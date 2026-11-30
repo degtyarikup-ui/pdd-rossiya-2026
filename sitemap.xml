@@ -3,13 +3,13 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://pdd-drive.app/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://pdd-drive.app/blog/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -18,6 +18,13 @@
     <lastmod>2026-07-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/blog/tormoznoy-i-ostanovochnyy-put-v-biletah/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/tormoznoy-i-ostanovochnyy-put-v-biletah/cover.jpg</image:loc></image:image>
   </url>
   <url>
     <loc>https://pdd-drive.app/blog/voprosy-pdd-so-slovom-ne/</loc>
@@ -293,6 +300,20 @@
     <image:image><image:loc>https://pdd-drive.app/blog/so-skolki-let-mozhno-uchitsya-na-prava/cover.jpg</image:loc></image:image>
   </url>
   <url>
+    <loc>https://pdd-drive.app/blog/vydelennaya-polosa-dlya-avtobusov-pdd/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/vydelennaya-polosa-dlya-avtobusov-pdd/cover.jpg</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/blog/ustupit-dorogu-peshehodu-na-zebre-pdd/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/ustupit-dorogu-peshehodu-na-zebre-pdd/cover.jpg</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://pdd-drive.app/blog/kak-vybrat-avtoshkolu-2026/</loc>
     <lastmod>2026-08-24</lastmod>
     <changefreq>monthly</changefreq>
@@ -305,6 +326,41 @@
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
     <image:image><image:loc>https://pdd-drive.app/blog/skolko-stoit-sdat-na-prava-2026/cover.jpg</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/blog/mehanika-ili-avtomat-na-chem-sdavat-na-prava/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/mehanika-ili-avtomat-na-chem-sdavat-na-prava/cover.jpg</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/blog/zaezd-v-boks-garazh-zadnim-hodom-ekzamen/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/zaezd-v-boks-garazh-zadnim-hodom-ekzamen/cover.jpg</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/blog/parallelnaya-parkovka-zadnim-hodom-orientiry/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/parallelnaya-parkovka-zadnim-hodom-orientiry/cover.jpg</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/cover.jpg</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/blog/strelka-svetofora-dop-sektsiya-prioritet/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <image:image><image:loc>https://pdd-drive.app/blog/strelka-svetofora-dop-sektsiya-prioritet/cover.jpg</image:loc></image:image>
   </url>
   <url>
     <loc>https://pdd-drive.app/blog/avariynaya-signalizatsiya-specsignaly/</loc>
@@ -511,19 +567,19 @@
   </url>
   <url>
     <loc>https://pdd-drive.app/blog/ekzamen-i-prava/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
   </url>
   <url>
     <loc>https://pdd-drive.app/blog/spravochnik-pdd/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
   </url>
   <url>
     <loc>https://pdd-drive.app/blog/podgotovka-k-ekzamenu/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
   </url>
