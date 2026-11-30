@@ -3,10 +3,10 @@ export class HttpFailure extends Error {
   constructor(status, error, headers = {}) { super(error); this.status = status; this.headers = headers; }
   response() { return Response.json({ error: this.message }, { status: this.status, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', ...this.headers } }); }
 }
-export async function boundedJson(request, maxBytes = 65536) {
+export async function boundedBytes(request, maxBytes) {
   if (Number(request.headers.get('content-length')) > maxBytes) throw new HttpFailure(413, 'request too large');
   const reader = request.body?.getReader();
-  if (!reader) throw new HttpFailure(400, 'invalid json');
+  if (!reader) return new Uint8Array();
   const parts = []; let length = 0;
   while (true) {
     const { done, value } = await reader.read();
@@ -17,6 +17,10 @@ export async function boundedJson(request, maxBytes = 65536) {
   }
   const bytes = new Uint8Array(length); let offset = 0;
   for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+  return bytes;
+}
+export async function boundedJson(request, maxBytes = 65536) {
+  const bytes = await boundedBytes(request, maxBytes);
   try {
     const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();

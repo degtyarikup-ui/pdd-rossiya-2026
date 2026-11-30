@@ -475,9 +475,16 @@ export async function uploadNotificationImage(request, env, origin) {
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength) return reply({ error: 'Пустой файл' }, 400);
   if (bytes.byteLength > IMAGE_MAX_BYTES) return reply({ error: 'Картинка больше 1 МБ — сожмите её' }, 413);
+  const url = await storeAdminImage(env, origin, bytes, type, 120 * 86400);
+  return reply({ ok: true, url });
+}
+
+export async function storeAdminImage(env, origin, bytes, type, expirationTtl) {
   const id = crypto.randomUUID();
-  await env.INSTALLS.put('ntimg:' + id, bytes, { metadata: { type }, expirationTtl: 120 * 86400 });
-  return reply({ ok: true, url: origin + '/api/notifications/image/' + id });
+  const options = { metadata: { type } };
+  if (expirationTtl) options.expirationTtl = expirationTtl;
+  await env.INSTALLS.put('ntimg:' + id, bytes, options);
+  return origin + '/api/notifications/image/' + id;
 }
 export async function serveNotificationImage(env, id) {
   if (!/^[a-f0-9-]{36}$/.test(id) || !env.INSTALLS) return new Response('not found', { status: 404 });

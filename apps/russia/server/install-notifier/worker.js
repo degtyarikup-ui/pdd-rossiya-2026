@@ -3497,8 +3497,9 @@ const workerHandlers = {
       }
       return jsonResponse({ error: 'not found' }, 404);
     }
-    if (url.pathname.startsWith('/api/notifications/image/') && request.method === 'GET') {
-      return serveNotificationImage(env, url.pathname.slice('/api/notifications/image/'.length));
+    if (url.pathname.startsWith('/api/notifications/image/') && ['GET', 'HEAD'].includes(request.method)) {
+      const image = await serveNotificationImage(env, url.pathname.slice('/api/notifications/image/'.length));
+      return request.method === 'HEAD' ? new Response(null, { status: image.status, headers: image.headers }) : image;
     }
     if (url.pathname === '/api/notifications' && request.method === 'GET') {
       const noticeSession = await readSession(request, env);

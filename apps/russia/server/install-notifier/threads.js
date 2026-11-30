@@ -9,6 +9,9 @@
 // хранятся в KV и продлеваются сами, как у Instagram.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { boundedBytes, HttpFailure } from './request_security.js';
+import { IMAGE_MAX_BYTES, storeAdminImage } from './notifications.js';
+
 const KV_SETTINGS = 'threads:settings';
 const KV_QUEUE = 'threads_queue';       // ключ исторический — очередь уже жила в нём
 const KV_LOG = 'threads:log';
@@ -146,7 +149,14 @@ async function patchPost(env, id, patch) {
   const queue = await getQueue(env);
   const idx = queue.findIndex((p) => p.id === id);
   if (idx === -1) return null;
-  queue[idx] = { ...queue[idx], ...patch };
+  const current = queue[idx];
+  if (patch.imageUrl !== undefined && patch.imageUrl !== current.imageUrl) {
+    if (current.status !== 'queued' && current.status !== 'failed') {
+      return { conflict: true };
+    }
+    patch = { ...patch, containerId: null };
+  }
+  queue[idx] = { ...current, ...patch };
   await kvPut(env, KV_QUEUE, queue);
   return queue[idx];
 }
@@ -336,6 +346,29 @@ export async function runThreadsSchedule(env, notify = null) {
 export async function handleThreadsAdmin(request, env, ctx, url, helpers) {
   const { jsonResponse, notify } = helpers;
   const path = url.pathname.replace(/\/$/, '');
+  const imagePost = path.match(/^\/api\/admin\/threads\/image\/([A-Za-z0-9_-]{1,64})$/);
+  if (imagePost && request.method === 'POST') {
+    const id = imagePost[1];
+    const post = (await getQueue(env)).find(item => item.id === id);
+    if (!post) return jsonResponse({ error: 'Пост не найден' }, 404);
+    if (!['queued', 'failed'].includes(post.status)) return jsonResponse({ error: 'Публикация уже началась' }, 409);
+    if (request.headers.get('content-type') !== 'image/jpeg') return jsonResponse({ error: 'Нужна картинка JPEG' }, 415);
+    let jpg;
+    try {
+      jpg = await boundedBytes(request, IMAGE_MAX_BYTES);
+    } catch (error) {
+      if (error instanceof HttpFailure) return jsonResponse({ error: 'Картинка больше 1 МБ' }, error.status);
+      throw error;
+    }
+    if (jpg.length < 4 || jpg[0] !== 255 || jpg[1] !== 216 || jpg[2] !== 255 || jpg.at(-2) !== 255 || jpg.at(-1) !== 217) return jsonResponse({ error: 'Некорректный JPEG' }, 400);
+    const imageUrl = await storeAdminImage(env, url.origin, jpg.buffer, 'image/jpeg');
+    const updated = await patchPost(env, id, { imageUrl });
+    if (!updated || updated.conflict) {
+      await env.INSTALLS.delete('ntimg:' + imageUrl.split('/').pop());
+      return jsonResponse({ error: 'Состояние поста изменилось' }, 409);
+    }
+    return jsonResponse({ ok: true, imageUrl });
+  }
   const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
 
   if (path === '/api/admin/threads/state' && request.method === 'GET') {
@@ -419,6 +452,7 @@ export async function handleThreadsAdmin(request, env, ctx, url, helpers) {
     if (typeof body.imageUrl === 'string') patch.imageUrl = body.imageUrl;
     if (body.scheduledAt !== undefined) patch.scheduledAt = body.scheduledAt || null;
     const updated = await patchPost(env, body.id, patch);
+    if (updated?.conflict) return jsonResponse({ error: 'Публикация уже началась' }, 409);
     return jsonResponse(updated ? { ok: true } : { error: 'not found' }, updated ? 200 : 404);
   }
 

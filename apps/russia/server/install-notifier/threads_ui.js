@@ -88,6 +88,7 @@ var thState = { posts: [], settings: {}, log: [] };
 var thFilter = 'queued';
 var thSelected = {};
 var thBusy = {};
+var thImageBusy = {};
 
 async function thApi(path, body) {
   var opts = body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {};
@@ -191,6 +192,7 @@ function thRenderList() {
       + state + link + '<span style="font-size:11px;color:var(--text-muted);">' + p.text.length + ' знаков</span></div>'
       + '<textarea class="sc-input" style="width:100%;min-height:64px;font-size:12.5px;" data-th-text="' + p.id + '"'
       + ' onchange="thSaveText(this)">' + scEsc(thDrafts[p.id]?.text ?? p.text) + '</textarea>'
+      + thImageControls(p)
       + (p.error ? '<div class="sc-err" style="font-size:11.5px;">' + scEsc(p.error) + '</div>' : '')
       + '</div>'
       + '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;">'
@@ -218,6 +220,80 @@ function thRenderList() {
   });
   thRenderBulk();
 }
+
+function thImageControls(post) {
+  var editable = post.status === 'queued' || post.status === 'failed';
+  var src = (post.imageUrl || '').toLowerCase().startsWith('https://') ? scEsc(post.imageUrl) : '';
+  var preview = src ? '<a href="' + src + '" target="_blank" rel="noopener"><img src="' + src + '" alt="Картинка поста" style="display:block;max-width:180px;max-height:100px;border-radius:6px"></a>' : '';
+  if (!editable) return preview;
+  var disabled = thImageBusy[post.id] ? ' disabled' : '';
+  var label = thImageBusy[post.id] ? 'Сохраняю…' : (src ? 'Заменить картинку' : 'Прикрепить картинку');
+  return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">' + preview
+    + '<input hidden type="file" accept="image/jpeg,image/png,image/webp" data-th-file="' + post.id + '">'
+    + '<button type="button" class="btn-action" data-th-choose="' + post.id + '"' + disabled + '>' + label + '</button>'
+    + (src ? '<button type="button" class="btn-action" data-th-remove="' + post.id + '"' + disabled + '>Убрать картинку</button>' : '') + '</div>';
+}
+
+async function thJpeg(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Выберите JPEG, PNG или WebP');
+  var maxBytes = 1024 * 1024;
+  var bitmap = await createImageBitmap(file);
+  try {
+    if (file.type === 'image/jpeg' && file.size <= maxBytes) return file;
+    var scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+    var canvas = document.createElement('canvas');
+    do {
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      var context = canvas.getContext('2d');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      var jpeg = await new Promise(function(resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.9); });
+      if (!jpeg) throw new Error('Не удалось подготовить картинку');
+      if (jpeg.size <= maxBytes) return jpeg;
+      scale *= 0.75;
+    } while (canvas.width > 1 || canvas.height > 1);
+    throw new Error('Не удалось уменьшить картинку');
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function thChangeImage(id, file) {
+  if (thImageBusy[id]) return;
+  thImageBusy[id] = true;
+  thRenderList();
+  try {
+    if (file) {
+      var jpeg = await thJpeg(file);
+      var response = await fetch('/api/admin/threads/image/' + id, { method:'POST', headers:{'content-type':'image/jpeg'}, body:jpeg });
+      var result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Ошибка загрузки');
+      document.dispatchEvent(new CustomEvent('pdd:publications-changed'));
+    } else {
+      await thApi('update', {id:id, imageUrl:''});
+    }
+    await loadThreads(true);
+    scToast(file ? 'Картинка прикреплена' : 'Картинка убрана');
+  } catch (error) {
+    scToast('Не удалось сохранить картинку: ' + error.message, true);
+  } finally {
+    delete thImageBusy[id];
+    thRenderList();
+  }
+}
+
+document.getElementById('th-list').addEventListener('click', function(event) {
+  var control = event.target.closest('[data-th-choose], [data-th-remove]');
+  if (!control) return;
+  if (control.dataset.thChoose) control.parentElement.querySelector('input[type=file]').click();
+  else thChangeImage(control.dataset.thRemove, null);
+});
+document.getElementById('th-list').addEventListener('change', function(event) {
+  var input = event.target;
+  if (input.dataset.thFile && input.files[0]) thChangeImage(input.dataset.thFile, input.files[0]);
+});
 
 function thPicked() {
   return Object.keys(thSelected).filter(function (k) { return thSelected[k]; });
@@ -312,6 +388,7 @@ window.thDeleteOne = async function (id) {
 };
 
 window.thPublishOne = async function (id) {
+  if (thImageBusy[id]) { scToast('Дождитесь загрузки картинки', true); return; }
   if (!confirm('Опубликовать в Threads прямо сейчас?')) return;
   if (thBusy[id]) return;
   thBusy[id] = true;
@@ -331,6 +408,7 @@ window.thPublishOne = async function (id) {
 window.thPublishSelected = async function () {
   var ids = thPicked();
   if (!ids.length) return;
+  if (ids.some(function(id) { return thImageBusy[id]; })) { scToast('Дождитесь загрузки картинок', true); return; }
   if (!confirm('Опубликовать ' + ids.length + ' постов? Уйдут по очереди, не больше трёх за раз.')) return;
   if (thBusy.selected) return;
   thBusy.selected = true;
