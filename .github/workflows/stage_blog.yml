@@ -1,0 +1,33 @@
+name: Stage primary blog content
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/russia/web_landing/ru/blog/**'
+      - 'apps/russia/web_landing/ru/index.html'
+      - 'apps/russia/web_landing/ru/glossary_data/**'
+      - 'apps/russia/tools/blog_admin/llms_preamble.md'
+      - 'apps/russia/tools/blog_admin/stage_edition.py'
+      - '.github/workflows/stage_blog.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-primary-blog
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - name: Upload content to the primary site's private store
+        working-directory: apps/russia
+        env:
+          BLOG_EDITION_TOKEN: ${{ secrets.BLOG_EDITION_TOKEN }}
+        run: python3 tools/blog_admin/stage_edition.py --upload

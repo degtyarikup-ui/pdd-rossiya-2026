@@ -307,6 +307,8 @@ Worker передаёт origin только GET/HEAD без cookies/Authorizatio
 API api.pdd-drive.app остаётся привязанным к pdd-install-notifier.
 Регрессионные проверки: `node --test server/site-edge/test-edge.mjs`.
 
+Для блога на .app site-edge использует закрытый service binding к `server/blog-render/`. Python Worker использует тот же генератор и CSP, что и статический сайт. Workflow Stage primary blog content кладёт исходники и список изображений в отдельный закрытый KV. Изображения отдаются с закреплённого коммита после проверки календаря. Токен `BLOG_EDITION_TOKEN` хранится в GitHub Actions и secrets site-edge и разрешает загрузку редакции блога. После изменения Python-генератора или CSP обновите сервис командой `wrangler deploy --keep-vars` из `server/blog-render/`. Изменения статей подхватывает CI.
+
 Apple callback сохраняет прежний URI: префикс `app_` в случайном state
 выбирает фиксированный .app origin, старый state возвращается на .ru.
 Google JS origin и оба Yandex Redirect URI для .app разрешены у провайдеров;

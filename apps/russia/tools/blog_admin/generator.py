@@ -275,9 +275,13 @@ def _article_cta(article):
         '<div class="article-app-cta-buttons">', content, 1)
 
 
-def render_article(slug, all_published=None):
-    with open(os.path.join(BLOG, slug, "source.json"), encoding="utf-8") as f:
-        a = json.load(f)
+def render_article(slug, all_published=None, *, source=None, public=None):
+    a = source
+    if a is None:
+        with open(os.path.join(BLOG, slug, "source.json"), encoding="utf-8") as f:
+            a = json.load(f)
+    if public is None:
+        public = is_article_public(a)
     a.setdefault("slug", slug)
     if all_published is None:
         all_published = load_articles()
@@ -389,7 +393,7 @@ def render_article(slug, all_published=None):
         https=HTTPS_ENFORCE_SNIPPET,
         lesson_style=('\n  <link rel="stylesheet" href="/assets/blog-lesson.css">'
                      if 'class="lesson-check"' in a.get("bodyHtml", "") else ""),
-        robots=('  <meta name="robots" content="noindex">' if not is_article_public(a) else ''),
+        robots=('  <meta name="robots" content="noindex">' if not public else ''),
         title=html.escape(short),
         desc=html.escape(desc),
         url=url,

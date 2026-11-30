@@ -7,3 +7,11 @@ routes = [
   { pattern = "www.pdd-drive.app", custom_domain = true },
   { pattern = "app.pdd-drive.app", custom_domain = true }
 ]
+
+[[services]]
+binding = "BLOG_RENDER"
+service = "pdd-blog-render"
+
+[[kv_namespaces]]
+binding = "BLOG_CONTENT"
+id = "6f0ebaba4c374c45b540c0626bb3a41f"

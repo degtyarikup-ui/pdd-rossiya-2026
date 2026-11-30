@@ -1,0 +1,18 @@
+name = "pdd-blog-render"
+main = ".bundle/entry.py"
+compatibility_date = "2026-11-05"
+compatibility_flags = ["python_workers", "disable_python_external_sdk"]
+workers_dev = false
+preview_urls = false
+find_additional_modules = true
+
+[build]
+command = "python3 prepare.py"
+
+[[services]]
+binding = "ADMIN"
+service = "pdd-install-notifier"
+
+[[kv_namespaces]]
+binding = "CONTENT"
+id = "6f0ebaba4c374c45b540c0626bb3a41f"
