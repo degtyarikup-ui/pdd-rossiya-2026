@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+  <script>
+    if (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+    }
+    // GitHub Pages отдаёт /index.html как отдельный адрес — сводим к каноническому /.
+    if (/\/index\.html$/.test(location.pathname)) {
+      location.replace(location.pathname.replace(/index\.html$/, '') + location.search + location.hash);
+    }
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>Разворот в ограниченном пространстве</title>
+  <meta name="description" content="Как выбрать место, контролировать края дороги и завершить разворот. Критерии задания категории B, авторская схема и два вопроса из билетов.">
+  <link rel="canonical" href="https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ПДД Россия 2026">
+  <meta property="og:title" content="Разворот в ограниченном пространстве">
+  <meta property="og:description" content="Как выбрать место, контролировать края дороги и завершить разворот. Критерии задания категории B, авторская схема и два вопроса из билетов.">
+  <meta property="og:url" content="https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/">
+  <meta property="article:published_time" content="2026-08-18">
+  <meta property="article:modified_time" content="2026-11-30">
+  <meta property="article:section" content="Экзамен и получение прав">
+  <meta property="og:image" content="https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/cover.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="ru_RU">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/style.css?v=8">
+  <link rel="stylesheet" href="/assets/blog-lesson.css">
+  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "headline": "Разворот в ограниченном пространстве на экзамене категории B: как использовать задний ход",
+    "description": "Как выбрать место, контролировать края дороги и завершить разворот. Критерии задания категории B, авторская схема и два вопроса из билетов.",
+    "datePublished": "2026-08-18",
+    "dateModified": "2026-11-30",
+    "author": {
+      "@type": "Organization",
+      "name": "Команда ПДД Россия 2026",
+      "url": "https://pdd-drive.app/about/#redaktsiya"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "ПДД Россия 2026",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://pdd-drive.app/assets/icon-192.png"
+      }
+    },
+    "image": "https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/cover.jpg",
+    "mainEntityOfPage": {
+      "@type": "WebPage",
+      "@id": "https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/"
+    },
+    "inLanguage": "ru-RU",
+    "citation": [
+      "https://www.consultant.ru/document/cons_doc_LAW_380236/e0fc32f5219f72807fdc5e49c26691d798b3f216/",
+      "https://www.consultant.ru/document/cons_doc_LAW_2709/2fdfa8559de67744dab415a31c1f987bc016016b/",
+      "https://www.consultant.ru/document/cons_doc_LAW_380236/a1012f709d4ff539ea131b11641794f8032ddc1c/"
+    ],
+    "articleSection": "Экзамен и получение прав"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Главная",
+        "item": "https://pdd-drive.app/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Блог",
+        "item": "https://pdd-drive.app/blog/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": "Разворот в ограниченном пространстве",
+        "item": "https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/"
+      }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Можно применить этот приём на любом тихом участке?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Проверьте ограничения на разворот и на задний ход отдельно, в том числе требования пунктов 8.11 и 8.12 ПДД. Небольшой поток не снимает запреты."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container">
+    <a class="logo" href="/">
+      <img src="/assets/icon-192.png" alt="ПДД Россия 2026 — логотип" width="32" height="32" loading="eager">
+      ПДД Россия 2026
+    </a>
+    <nav class="site-nav">
+      <a href="/#features">Возможности</a>
+      <a href="/proverit-znaniya/">Проверить себя</a>
+      <a href="/blog/">Блог</a>
+      <a href="/#exam">Экзамен</a>
+      <a class="nav-cta" href="/app/">Веб-версия<span class="nav-cta-tail"> приложения</span></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="section">
+  <div class="container">
+    <article class="prose">
+      <nav class="breadcrumbs">
+        <a href="/">Главная</a> / <a href="/blog/">Блог</a> / Разворот в ограниченном пространстве
+      </nav>
+
+      <header>
+        <h1>Разворот в ограниченном пространстве на экзамене категории B: как использовать задний ход</h1>
+        <p class="post-meta">
+          <time datetime="2026-08-18">18 августа 2026</time> · <a href="/about/#redaktsiya">Команда ПДД Россия 2026</a> · ~3 мин чтения
+          <span class="post-views" data-slug="razvorot-v-ogranichennom-prostranstve-ekzamen" hidden>· <svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+        </p>
+      </header>
+
+      <img class="post-cover" src="/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/cover.jpg" alt="Выполнение упражнения разворот в ограниченном пространстве на узкой улице" width="1200" height="630" loading="eager" fetchpriority="high">
+
+<p>При ограниченной ширине дороги экзаменационное задание предусматривает разворот с использованием заднего хода. Сначала установите, допускает ли место оба манёвра. На перекрёстке передача заднего хода для такого разворота недопустима.</p>
+<figure><img src="manevr.svg" alt="В начале и в конце автомобиль находится на своей стороне дороги. Между этими положениями водитель использует задний ход. Схема без масштаба." width="742" height="220" loading="lazy"><figcaption>В начале и в конце автомобиль находится на своей стороне дороги. Между этими положениями водитель использует задний ход. Схема без масштаба.</figcaption></figure>
+<h2>Где остановиться во время манёвра</h2><p><strong>Перед началом.</strong> Оцените края участка, видимость, встречный и попутный поток. На реальной улице в расчёт входят пешеходы, выезды и припаркованные машины. Свободная ширина на схеме сама по себе не делает место подходящим.</p><p><strong>Перед сменой направления.</strong> Остановитесь, оставив запас спереди. Перед движением назад снова проверьте пространство вокруг машины. Следите за той частью кузова, которая приближается к границе, включая передний угол на внешней стороне дуги.</p><p><strong>При завершении.</strong> Проверьте, что для выезда хватает места с учётом переднего свеса. Закончите разворот на своей стороне дороги в обратном направлении. Регламент отдельно проверяет число включений задней передачи и соблюдение границ. Третье включение задней передачи не отвечает критерию выполнения.</p>
+<section class="lesson-check"><h3>Если ширины не хватило на перекрёстке</h3><p class="lesson-origin">База A/B · билет 16, вопрос 9</p><img src="ab-16-9.webp" width="1024" height="381" loading="lazy" alt="Схема к вопросу 9 билета 16 A/B. Можно ли Вам на перекрёстке выполнить разворот, двигаясь задним ходом?"><p><strong>Можно ли Вам на перекрёстке выполнить разворот, двигаясь задним ходом?</strong></p><details class="lesson-choice" name="ab-16-9"><summary>Можно</summary><p><strong>Попробуйте ещё раз.</strong> Откройте другой вариант или посмотрите разбор ниже.</p></details><details class="lesson-choice" name="ab-16-9"><summary>Можно, если при этом не будут созданы помехи другим участникам движения</summary><p><strong>Попробуйте ещё раз.</strong> Откройте другой вариант или посмотрите разбор ниже.</p></details><details class="lesson-choice" name="ab-16-9"><summary>Нельзя</summary><p><strong>Верно.</strong> Такая ситуация отличается от экзаменационного задания на выбранном участке. На перекрёстке движение задним ходом запрещено, даже когда одним приёмом развернуться не получается.</p></details><details class="lesson-key"><summary>Показать разбор</summary><p><strong>Нельзя.</strong> Такая ситуация отличается от экзаменационного задания на выбранном участке. На перекрёстке движение задним ходом запрещено, даже когда одним приёмом развернуться не получается.</p></details></section>
+<section class="lesson-check"><h3>Если рядом въезд во двор</h3><p class="lesson-origin">База A/B · билет 20, вопрос 9</p><img src="ab-20-9.webp" width="1024" height="381" loading="lazy" alt="Схема к вопросу 9 билета 20 A/B. Разрешается ли Вам выполнить разворот с заездом во двор задним ходом?"><p><strong>Разрешается ли Вам выполнить разворот с заездом во двор задним ходом?</strong></p><details class="lesson-choice" name="ab-20-9"><summary>Разрешается</summary><p><strong>Попробуйте ещё раз.</strong> Откройте другой вариант или посмотрите разбор ниже.</p></details><details class="lesson-choice" name="ab-20-9"><summary>Разрешается, если при этом не будут созданы помехи другим участникам движения</summary><p><strong>Верно.</strong> На рисунке используется прилегающая территория. Нужны безопасный манёвр и отсутствие помех другим участникам. Проверьте тротуар и выезд до начала движения.</p></details><details class="lesson-choice" name="ab-20-9"><summary>Запрещается</summary><p><strong>Попробуйте ещё раз.</strong> Откройте другой вариант или посмотрите разбор ниже.</p></details><details class="lesson-key"><summary>Показать разбор</summary><p><strong>Разрешается, если при этом не будут созданы помехи другим участникам движения.</strong> На рисунке используется прилегающая территория. Нужны безопасный манёвр и отсутствие помех другим участникам. Проверьте тротуар и выезд до начала движения.</p></details></section>
+<p class="post-meta">Проверено <time datetime="2026-11-30">30 ноября 2026</time>. <a href="/about/#redaktsiya">Как мы готовим материалы</a></p>
+      <section class="article-sources" aria-labelledby="sources-title">
+      <h2 id="sources-title">Источники и проверка</h2>
+      <ul>
+        <li><a href="https://www.consultant.ru/document/cons_doc_LAW_380236/e0fc32f5219f72807fdc5e49c26691d798b3f216/" rel="noopener">Приложение 8, пункты 21–25. Разворот в ограниченном пространстве</a></li>
+        <li><a href="https://www.consultant.ru/document/cons_doc_LAW_2709/2fdfa8559de67744dab415a31c1f987bc016016b/" rel="noopener">ПДД РФ, раздел 8. Начало движения и маневрирование</a></li>
+        <li><a href="https://www.consultant.ru/document/cons_doc_LAW_380236/a1012f709d4ff539ea131b11641794f8032ddc1c/" rel="noopener">Приложение 4. Ошибки и нарушения с разбивкой по баллам</a></li>
+      </ul>
+      </section>
+<div class="article-app-cta">
+  <div class="article-app-cta-header">
+    <img class="article-app-cta-icon" src="/assets/icon-192.png" alt="Приложение ПДД Россия 2026" width="56" height="56" style="width:56px;height:56px;min-width:56px;max-width:56px;border-radius:12px;object-fit:cover;margin:0;display:block;flex-shrink:0;" loading="lazy">
+    <div class="article-app-cta-title">Продолжить подготовку</div>
+  </div>
+  <p class="article-app-cta-copy">Сравните вопросы 16/9 и 20/9 и назовите главное различие между двумя местами.</p>
+  <p><a class="btn btn-primary" href="/app/" data-cta="article-practice" data-context="razvorot-v-ogranichennom-prostranstve-ekzamen">Открыть приложение</a></p>
+  <div class="article-app-cta-buttons">
+    <a class="article-app-cta-btn" href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" target="_blank" rel="noopener" aria-label="Скачать в Google Play">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="#00D3FF" d="M3.609 1.814L13.792 12 3.61 22.186c-.365-.403-.61-.983-.61-1.748V3.562c0-.765.245-1.345.61-1.748z"/>
+        <path fill="#00E676" d="M17.156 8.636L13.792 12l3.364 3.364 3.824-2.185c.983-.561.983-1.793 0-2.358l-3.824-2.185z"/>
+        <path fill="#FFD500" d="M13.792 12L3.609 1.814c.382-.206.84-.287 1.342-.001l12.205 6.823L13.792 12z"/>
+        <path fill="#FF3A44" d="M17.156 15.364L4.951 22.187c-.502.286-.96.205-1.342-.001L13.792 12l3.364 3.364z"/>
+      </svg>
+      <div class="btn-text">
+        <small>Доступно в</small>
+        <span>Google Play</span>
+      </div>
+    </a>
+    <a class="article-app-cta-btn" href="https://apps.apple.com/ru/app/id6792369533" target="_blank" rel="noopener" aria-label="Скачать в App Store">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="#000000" aria-hidden="true">
+        <path d="M17.05 12.54c-.03-2.89 2.36-4.27 2.47-4.34-1.35-1.97-3.44-2.24-4.18-2.27-1.78-.18-3.47 1.05-4.37 1.05-.9 0-2.29-1.02-3.77-1-1.94.03-3.72 1.13-4.72 2.86-2.01 3.49-.51 8.66 1.45 11.5.96 1.39 2.1 2.95 3.6 2.89 1.44-.06 1.99-.93 3.73-.93 1.74 0 2.23.93 3.76.9 1.56-.03 2.54-1.41 3.49-2.81 1.1-1.61 1.55-3.17 1.57-3.25-.03-.02-3-1.15-3.03-4.6zM14.16 4.06c.8-.96 1.33-2.3 1.19-3.63-1.15.05-2.53.76-3.35 1.72-.74.85-1.38 2.21-1.21 3.51 1.28.1 2.58-.65 3.37-1.6z"/>
+      </svg>
+      <div class="btn-text">
+        <small>Загрузите в</small>
+        <span>App Store</span>
+      </div>
+    </a>
+    <a class="article-app-cta-btn" href="https://www.rustore.ru/catalog/app/ru.pdd.pdd_app" target="_blank" rel="noopener" aria-label="Скачать в RuStore">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="#0574F8" aria-hidden="true">
+        <path d="M13.88 14.8c-.65-.14-1.1-.73-1.1-1.39V6.97c0-.75.72-1.3 1.46-1.13l5.06 1.25c.65.17 1.1.75 1.1 1.4v7.83c0 .75-.72 1.3-1.46 1.13l-5.06-1.65zm-8.74 3.6c-.65-.14-1.1-.73-1.1-1.39v-6.44c0-.75.72-1.3 1.46-1.13l5.06 1.25c.65.17 1.1.75 1.1 1.4v7.83c0 .75-.72 1.3-1.46 1.13l-5.06-1.65z"/>
+      </svg>
+      <div class="btn-text">
+        <small>Скачать в</small>
+        <span>RuStore</span>
+      </div>
+    </a>
+  </div>
+</div>
+
+      <h2>Частые вопросы</h2>
+      <div class="faq">
+        <details>
+          <summary>Можно применить этот приём на любом тихом участке?</summary>
+          <p>Проверьте ограничения на разворот и на задний ход отдельно, в том числе требования пунктов 8.11 и 8.12 ПДД. Небольшой поток не снимает запреты.</p>
+        </details>
+      </div>
+
+      <h2>Читайте также</h2>
+      <div class="post-grid">
+        <a class="post-card" href="/blog/prakticheskiy-ekzamen-gibdd/">
+          <img class="post-card-cover" src="/blog/prakticheskiy-ekzamen-gibdd/cover.jpg" alt="Экзаменатор с планшетом на пассажирском сиденье наблюдает за кандидатом за рулём во время практического экзамена в городе" width="1200" height="630" loading="lazy">
+          <div class="post-card-meta">
+            <time datetime="2026-07-22">22 июля 2026</time>
+            <span class="post-card-views" data-slug="prakticheskiy-ekzamen-gibdd" hidden><svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+          </div>
+          <h2>Практический экзамен в ГИБДД 2026: маршрут, регламент и штрафные баллы</h2>
+        </a>
+        <a class="post-card" href="/blog/manevrirovanie-pdd/">
+          <img class="post-card-cover" src="/blog/manevrirovanie-pdd/cover.jpg" alt="Автомобиль выполняет разворот на дороге" width="1200" height="630" loading="lazy">
+          <div class="post-card-meta">
+            <time datetime="2026-07-23">23 июля 2026</time>
+            <span class="post-card-views" data-slug="manevrirovanie-pdd" hidden><svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+          </div>
+          <h2>Разворот, перестроение и движение задним ходом: манёвры по ПДД</h2>
+        </a>
+        <a class="post-card" href="/blog/povorot-nalevo-razvorot-traektoriya-pdd/">
+          <img class="post-card-cover" src="/blog/povorot-nalevo-razvorot-traektoriya-pdd/cover.jpg" alt="Траектории поворота налево и разворота на перекрестке по ПДД" width="1200" height="630" loading="lazy">
+          <div class="post-card-meta">
+            <time datetime="2026-09-28">28 сентября 2026</time>
+            <span class="post-card-views" data-slug="povorot-nalevo-razvorot-traektoriya-pdd" hidden><svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+          </div>
+          <h2>Поворот налево и разворот на перекрестке в 2026 году: малый или большой радиус</h2>
+        </a>
+      </div>
+
+    </article>
+  </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <nav>
+      <a href="/blog/">Блог</a>
+      <a href="/about/">О проекте</a>
+      <a href="/tarify/">Тарифы</a>
+      <a href="/links/">Соцсети</a>
+      <a href="/slovar-pdd/">Словарь терминов</a>
+      <a href="/privacy.html">Политика конфиденциальности</a>
+      <a href="/terms.html">Пользовательское соглашение</a>
+      <a href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" rel="noopener">Google Play</a>
+      <a href="https://apps.apple.com/ru/app/id6792369533" rel="noopener">App Store</a>
+      <a href="/app/">Веб-версия</a>
+      <a href="mailto:degtyarik.up@gmail.com">Поддержка</a>
+    </nav>
+    <div class="copy">
+      <span class="age-badge">16+</span> © 2026 ПДД Россия 2026
+    </div>
+    <div class="footer-disclaimer">
+      Сайт pdd-drive.app носит исключительно информационно-справочный и образовательный характер и не является официальным сайтом ГУОБДД МВД России или портала Госуслуг. Официальная информация и первоисточники нормативно-правовых актов РФ публикуются на гибдд.рф и pravo.gov.ru.
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js?v=8" defer></script>
+<script src="/assets/tracker.js" defer></script>
+<!-- Yandex.Metrika counter -->
+<script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=111960332', 'ym');
+
+    ym(111960332, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+</script>
+<noscript><div><img src="https://mc.yandex.ru/watch/111960332" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+<!-- /Yandex.Metrika counter -->
+</body>
+</html>

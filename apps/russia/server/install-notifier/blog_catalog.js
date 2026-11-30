@@ -170,6 +170,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "ekzamenatsionnyy-list-kategorii-b-kak-chitat",
+    "title": "Как читать экзаменационный лист категории B после поездки по городу",
+    "shortTitle": "Как читать экзаменационный лист категории B",
+    "description": "Учебный пример с отметкой V, кодами 3.6 и 4.1 и итогом. Как отличить проверенный навык от ошибки и выбрать вопросы для следующего занятия.",
+    "datePublished": "2026-12-14",
+    "dateModified": "2026-12-14",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover.jpg",
+    "coverAlt": "Разбор записей инструктора в учебном автомобиле",
+    "published": true
+  },
+  {
     "slug": "elektronnye-prava-gosuslugi-avto",
     "title": "Электронные права в «Госуслуги Авто» в 2026 году: можно ли не возить пластик",
     "shortTitle": "Электронные права в Госуслуги Авто",
@@ -180,6 +193,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "exam",
     "cover": "cover.jpg",
     "coverAlt": "Электронные водительские права и СТС в мобильном приложении Госуслуги Авто",
+    "published": true
+  },
+  {
+    "slug": "gde-ostanovitsya-u-znaka-stop-i-stop-linii",
+    "title": "Где остановиться у знака STOP, если стоп-линия есть, стёрта или отсутствует",
+    "shortTitle": "Знак STOP: где остановить автомобиль",
+    "description": "Четыре билета A/B о знаке 2.5, стоп-линии, светофоре и железнодорожном переезде. Сравните ориентиры и выберите точку остановки на схемах.",
+    "datePublished": "2026-12-18",
+    "dateModified": "2026-12-18",
+    "readingMinutes": 4,
+    "cluster": "reference",
+    "cover": "cover.jpg",
+    "coverAlt": "Знак STOP перед пересечением дорог",
     "published": true
   },
   {
@@ -352,6 +378,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "mehanika-ili-avtomat-na-chem-sdavat-na-prava",
+    "title": "Механика или автомат: на чём сдавать экзамен категории B и что потом можно водить",
+    "shortTitle": "Механика или автомат на экзамене",
+    "description": "Как тип трансмиссии на экзамене влияет на право управления. Сравнение двух вариантов, отметка АТ и тренировочные вопросы про сцепление и передачу.",
+    "datePublished": "2026-08-20",
+    "dateModified": "2026-11-30",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover.jpg",
+    "coverAlt": "Сравнение механической и автоматической коробки передач в учебном автомобиле",
+    "published": true
+  },
+  {
     "slug": "mezhdunarodnoe-voditelskoe-udostoverenie-mvu",
     "title": "Международное водительское удостоверение (МВУ) в 2026 году: где нужно и как получить",
     "shortTitle": "Международные права (МВУ) 2026",
@@ -443,6 +482,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "ostanovites-v-razreshennom-meste-ekzamen",
+    "title": "«Остановитесь в разрешённом месте». Как выбрать точку на экзамене в городе",
+    "shortTitle": "Где остановиться по команде экзаменатора",
+    "description": "Четыре задачи A/B помогут выбрать место для остановки. Разберём расстояние до сплошной, посадку пассажира и два похожих моста.",
+    "datePublished": "2026-12-11",
+    "dateModified": "2026-12-11",
+    "readingMinutes": 4,
+    "cluster": "exam",
+    "cover": "cover.jpg",
+    "coverAlt": "Инструктор и ученица смотрят на правый край улицы из машины",
+    "published": true
+  },
+  {
     "slug": "ostanovka-i-stoyanka-pdd",
     "title": "Остановка и стоянка: где можно, где нельзя",
     "shortTitle": "Остановка и стоянка",
@@ -479,6 +531,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "reference",
     "cover": "cover.jpg",
     "coverAlt": "Поднятая рука в жесте «стоп» на фоне вечерней городской улицы",
+    "published": true
+  },
+  {
+    "slug": "parallelnaya-parkovka-zadnim-hodom-orientiry",
+    "title": "Параллельная парковка задним ходом на экзамене: что видно в зеркалах",
+    "shortTitle": "Параллельная парковка задним ходом",
+    "description": "Как поставить автомобиль параллельно краю дороги и проверить переднюю и заднюю границы. Схема результата, критерии МВД и вопросы A/B.",
+    "datePublished": "2026-08-18",
+    "dateModified": "2026-11-30",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover.jpg",
+    "coverAlt": "Параллельная парковка задним ходом между реальными автомобилями в городе",
     "published": true
   },
   {
@@ -703,6 +768,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "ravnoznachnyy-perekrestok-kto-pervyy-shest-shem",
+    "title": "Кто проедет первым на равнозначном перекрёстке? Шесть схем для самопроверки",
+    "shortTitle": "Равнозначный перекрёсток: кто первым?",
+    "description": "Шесть иллюстраций A/B: проверьте, кому уступать при повороте, как разъезжаются трамваи и что делать, когда справа есть машина у каждого.",
+    "datePublished": "2026-12-09",
+    "dateModified": "2026-12-09",
+    "readingMinutes": 6,
+    "cluster": "prep",
+    "cover": "cover.jpg",
+    "coverAlt": "Две машины приближаются к городскому перекрёстку",
+    "published": true
+  },
+  {
     "slug": "razreshennaya-i-fakticheskaya-massa-pdd",
     "title": "Разрешённая и фактическая масса в ПДД: как выбрать нужное число",
     "shortTitle": "Разрешённая и фактическая масса в ПДД: как выбрать нужное число",
@@ -713,6 +791,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "prep",
     "cover": "cover.jpg",
     "coverAlt": "Грузовой автомобиль с грузом на автомобильных весах",
+    "published": true
+  },
+  {
+    "slug": "razvorot-v-ogranichennom-prostranstve-ekzamen",
+    "title": "Разворот в ограниченном пространстве на экзамене категории B: как использовать задний ход",
+    "shortTitle": "Разворот в ограниченном пространстве",
+    "description": "Как выбрать место, контролировать края дороги и завершить разворот. Критерии задания категории B, авторская схема и два вопроса из билетов.",
+    "datePublished": "2026-08-18",
+    "dateModified": "2026-11-30",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover.jpg",
+    "coverAlt": "Выполнение упражнения разворот в ограниченном пространстве на узкой улице",
     "published": true
   },
   {
@@ -859,6 +950,32 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "strelka-svetofora-dop-sektsiya-prioritet",
+    "title": "Зелёная стрелка светофора: кому уступать при красном и зелёном основном сигнале",
+    "shortTitle": "Дополнительная секция светофора и приоритет",
+    "description": "Сравните зелёную стрелку с разными основными сигналами. Две схемы A/B показывают, почему одинаковое направление ещё не означает одинаковый приоритет.",
+    "datePublished": "2026-08-12",
+    "dateModified": "2026-11-30",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover.jpg",
+    "coverAlt": "Проезд перекрестка по дополнительной секции светофора",
+    "published": true
+  },
+  {
+    "slug": "strelki-po-polosam-pered-perekrestkom",
+    "title": "Прямо, налево или на разворот? Как читать стрелки по полосам перед перекрёстком",
+    "shortTitle": "Что разрешают стрелки из вашей полосы",
+    "description": "Четыре схемы из билетов A/B. Определите, к какой полосе относится стрелка, когда можно развернуться и почему зелёный не разрешает любой манёвр.",
+    "datePublished": "2026-12-16",
+    "dateModified": "2026-12-16",
+    "readingMinutes": 4,
+    "cluster": "reference",
+    "cover": "cover.jpg",
+    "coverAlt": "Стрелки направления движения на трёх городских полосах",
+    "published": true
+  },
+  {
     "slug": "svetovye-pribory-i-signaly",
     "title": "Фары, габариты, поворотники и звуковой сигнал: когда что включать",
     "shortTitle": "Фары, поворотники и сигнал",
@@ -911,6 +1028,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "ustupit-dorogu-peshehodu-na-zebre-pdd",
+    "title": "Когда нужно уступить пешеходу на зебре: переход, соседняя полоса и поворот",
+    "shortTitle": "Когда нужно уступить пешеходу на зебре",
+    "description": "Как понять требование «уступить дорогу», что делать у остановившейся машины перед переходом и где остановиться при заторе. Три вопроса A/B.",
+    "datePublished": "2026-08-25",
+    "dateModified": "2026-11-30",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover.jpg",
+    "coverAlt": "Пешеход переходит многополосную дорогу по нерегулируемому пешеходному переходу",
+    "published": true
+  },
+  {
     "slug": "vafelnaya-razmetka-1-26-shtraf-pdd",
     "title": "Вафельная разметка 1.26 в 2026 году: правила проезда и штрафы с камер",
     "shortTitle": "Вафельная разметка 1.26: штрафы и правила",
@@ -934,6 +1064,32 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "prep",
     "cover": "cover.jpg",
     "coverAlt": "Ученица внимательно перечитывает вопрос во время подготовки к ПДД",
+    "published": true
+  },
+  {
+    "slug": "vydelennaya-polosa-dlya-avtobusov-pdd",
+    "title": "Выделенная полоса для автобусов: когда можно перестроиться и какой штраф за нарушение",
+    "shortTitle": "Выделенная полоса: поворот, высадка и штраф",
+    "description": "Когда легковой автомобиль может заехать на полосу маршрутного транспорта. Два билета со схемами, прерывистая линия и действующий размер штрафа.",
+    "datePublished": "2026-08-26",
+    "dateModified": "2026-11-30",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover.jpg",
+    "coverAlt": "Выделенная полоса для общественного транспорта с буквой А на асфальте",
+    "published": true
+  },
+  {
+    "slug": "zaezd-v-boks-garazh-zadnim-hodom-ekzamen",
+    "title": "Заезд в бокс задним ходом на экзамене категории B: ориентиры и границы",
+    "shortTitle": "Заезд в бокс задним ходом",
+    "description": "Как выполнить парковку с поворотом на 90 градусов, что проверяет экзаменатор и как увидеть внешний передний угол. Схема и задачи A/B.",
+    "datePublished": "2026-08-19",
+    "dateModified": "2026-11-30",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover.jpg",
+    "coverAlt": "Заезд учебного автомобиля в бокс задним ходом под углом 90 градусов",
     "published": true
   },
   {

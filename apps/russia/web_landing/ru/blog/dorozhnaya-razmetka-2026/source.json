@@ -29,5 +29,6 @@
     }
   ],
   "published": true,
-  "cluster": "reference"
+  "cluster": "reference",
+  "relatedSlugs": ["strelki-po-polosam-pered-perekrestkom", "gde-ostanovitsya-u-znaka-stop-i-stop-linii"]
 }

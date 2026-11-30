@@ -7,6 +7,78 @@
     <description>Статьи о ПДД и подготовке к теоретическому экзамену в ГИБДД: знаки, разметка, регламент экзамена, методики подготовки.</description>
     <language>ru</language>
     <item>
+      <title>Тормозной и остановочный путь в билетах ПДД: три вопроса без путаницы</title>
+      <link>https://pdd-drive.app/blog/tormoznoy-i-ostanovochnyy-put-v-biletah/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/tormoznoy-i-ostanovochnyy-put-v-biletah/</guid>
+      <pubDate>Mon, 30 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Чем остановочный путь отличается от тормозного, откуда берутся 25 метров за секунду и почему удвоение скорости меняет тормозной путь в четыре раза.</description>
+      <enclosure url="https://pdd-drive.app/blog/tormoznoy-i-ostanovochnyy-put-v-biletah/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Вопросы ПДД со словом «не»: как прочитать условие и выбрать нужный ответ</title>
+      <link>https://pdd-drive.app/blog/voprosy-pdd-so-slovom-ne/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/voprosy-pdd-so-slovom-ne/</guid>
+      <pubDate>Fri, 27 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Три вопроса A/B с отрицанием: перевозка груза, трамвай и остановка. Учимся отличать «не нарушил», «не обязан» и «не более», не теряя условия задачи.</description>
+      <enclosure url="https://pdd-drive.app/blog/voprosy-pdd-so-slovom-ne/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Почему поворотник не даёт преимущества: три задачи ПДД</title>
+      <link>https://pdd-drive.app/blog/povorotnik-ne-daet-preimushchestva-pdd/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/povorotnik-ne-daet-preimushchestva-pdd/</guid>
+      <pubDate>Wed, 25 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Как отделить сигнал поворота от преимущества в движении. Три вопроса A/B: общая норма, окончание полосы и остановка сразу за перекрёстком.</description>
+      <enclosure url="https://pdd-drive.app/blog/povorotnik-ne-daet-preimushchestva-pdd/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Знаки или разметка: что главнее при противоречии в билетах ПДД</title>
+      <link>https://pdd-drive.app/blog/znaki-i-razmetka-chto-glavnee-v-biletah/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/znaki-i-razmetka-chto-glavnee-v-biletah/</guid>
+      <pubDate>Mon, 23 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Три вопроса A/B о знаках и разметке: противоречие требований, белая и оранжевая линии, объезд препятствия. Таблица и проверка рассуждения.</description>
+      <enclosure url="https://pdd-drive.app/blog/znaki-i-razmetka-chto-glavnee-v-biletah/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Перекрёсток или выезд со двора: как отличить в билете ПДД</title>
+      <link>https://pdd-drive.app/blog/perekrestok-ili-vyezd-so-dvora-pdd/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/perekrestok-ili-vyezd-so-dvora-pdd/</guid>
+      <pubDate>Fri, 20 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Три вопроса A/B о прилегающей территории: как отличить двор от перекрёстка, кому уступать при выезде и почему ограничение после двора может продолжаться.</description>
+      <enclosure url="https://pdd-drive.app/blog/perekrestok-ili-vyezd-so-dvora-pdd/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Остановка дольше пяти минут: посадка, высадка и три задачи ПДД</title>
+      <link>https://pdd-drive.app/blog/ostanovka-pyat-minut-posadka-vysadka-pdd/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/ostanovka-pyat-minut-posadka-vysadka-pdd/</guid>
+      <pubDate>Wed, 18 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Когда остановка больше пяти минут остаётся остановкой и почему посадка пассажира не отменяет запреты. Три вопроса A/B со знаками, остановкой автобуса и тоннелем.</description>
+      <enclosure url="https://pdd-drive.app/blog/ostanovka-pyat-minut-posadka-vysadka-pdd/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Разрешённая и фактическая масса в ПДД: как выбрать нужное число</title>
+      <link>https://pdd-drive.app/blog/razreshennaya-i-fakticheskaya-massa-pdd/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/razreshennaya-i-fakticheskaya-massa-pdd/</guid>
+      <pubDate>Mon, 16 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Чем разрешённая максимальная масса отличается от фактической. Три задания A/B и C/D: определение, знак с 10 т и автопоезд 8 + 5 т перед мостом.</description>
+      <enclosure url="https://pdd-drive.app/blog/razreshennaya-i-fakticheskaya-massa-pdd/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>ПДД офлайн и без регистрации: как подготовить приложение к занятиям без сети</title>
+      <link>https://pdd-drive.app/blog/pdd-offlayn-bez-registratsii/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/pdd-offlayn-bez-registratsii/</guid>
+      <pubDate>Fri, 13 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Что работает без интернета в приложении ПДД: билеты, справочник и локальный прогресс. Чем отличаются веб-версия, облачная синхронизация и ИИ-разбор.</description>
+      <enclosure url="https://pdd-drive.app/blog/pdd-offlayn-bez-registratsii/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Как проверить актуальность билетов ПДД и выбрать приложение для подготовки</title>
+      <link>https://pdd-drive.app/blog/kak-proverit-aktualnost-biletov-pdd/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/kak-proverit-aktualnost-biletov-pdd/</guid>
+      <pubDate>Wed, 11 Nov 2026 08:00:00 +0300</pubDate>
+      <description>Что проверить кроме надписи «2026»: комплект A/B или C/D, текст вопроса, рисунок, источник правил и режим экзамена. Чек-лист на двух примерах.</description>
+      <enclosure url="https://pdd-drive.app/blog/kak-proverit-aktualnost-biletov-pdd/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
       <title>Готов ли я к экзамену ПДД: лист самопроверки перед теорией</title>
       <link>https://pdd-drive.app/blog/gotov-li-k-ekzamenu-pdd/</link>
       <guid isPermaLink="true">https://pdd-drive.app/blog/gotov-li-k-ekzamenu-pdd/</guid>
@@ -163,7 +235,7 @@
       <link>https://pdd-drive.app/blog/skolko-deystvuet-sdannaya-teoriya-gibdd/</link>
       <guid isPermaLink="true">https://pdd-drive.app/blog/skolko-deystvuet-sdannaya-teoriya-gibdd/</guid>
       <pubDate>Fri, 18 Sep 2026 08:00:00 +0300</pubDate>
-      <description>Срок действия положительного результата теоретического экзамена в ГИБДД в 2026 году: ровно 6 месяцев по закону РФ, что делать при истечении срока и как продлить.</description>
+      <description>Что происходит, если не сдать вождение за шесть месяцев после теории: сроки первой практики и повторной теории, перенос экзамена и госпошлина.</description>
       <enclosure url="https://pdd-drive.app/blog/skolko-deystvuet-sdannaya-teoriya-gibdd/cover.jpg" type="image/jpeg" length="0"/>
     </item>
     <item>
@@ -171,7 +243,7 @@
       <link>https://pdd-drive.app/blog/peresdacha-ekzamena-gibdd-sroki-2026/</link>
       <guid isPermaLink="true">https://pdd-drive.app/blog/peresdacha-ekzamena-gibdd-sroki-2026/</guid>
       <pubDate>Wed, 16 Sep 2026 08:00:00 +0300</pubDate>
-      <description>Сроки назначения пересдачи теории и города в ГИБДД в 2026 году: интервалы для 1, 2, 3 и 4 попытки по ПП РФ № 508, почему 4-ю попытку ждут 6-9 месяцев.</description>
+      <description>Сроки пересдачи в ГИБДД: вторая и третья попытки теории через 7–30 дней, практики через 7–60 дней, четвёртая и следующие — через 6–9 месяцев.</description>
       <enclosure url="https://pdd-drive.app/blog/peresdacha-ekzamena-gibdd-sroki-2026/cover.jpg" type="image/jpeg" length="0"/>
     </item>
     <item>
@@ -211,7 +283,7 @@
       <link>https://pdd-drive.app/blog/mezhdunarodnoe-voditelskoe-udostoverenie-mvu/</link>
       <guid isPermaLink="true">https://pdd-drive.app/blog/mezhdunarodnoe-voditelskoe-udostoverenie-mvu/</guid>
       <pubDate>Fri, 04 Sep 2026 08:00:00 +0300</pubDate>
-      <description>Как получить международное водительское удостоверение (МВУ) в 2026 году: список стран Венской и Женевской конвенций, госпошлина 1600 руб., оформление без экзаменов.</description>
+      <description>Как получить международное водительское удостоверение (МВУ) в 2026 году: список стран Венской и Женевской конвенций, госпошлина 3 200 ₽, оформление без экзаменов.</description>
       <enclosure url="https://pdd-drive.app/blog/mezhdunarodnoe-voditelskoe-udostoverenie-mvu/cover.jpg" type="image/jpeg" length="0"/>
     </item>
     <item>
@@ -235,7 +307,7 @@
       <link>https://pdd-drive.app/blog/gosposhlina-za-prava-2026/</link>
       <guid isPermaLink="true">https://pdd-drive.app/blog/gosposhlina-za-prava-2026/</guid>
       <pubDate>Mon, 31 Aug 2026 08:00:00 +0300</pubDate>
-      <description>Размер госпошлины за выдачу и замену водительского удостоверения в 2026 году: стоимость по ст. 333.33 НК РФ, инструкция по оплате через Госуслуги.</description>
+      <description>Госпошлина за российские водительские права в 2026 году: 4 000 ₽ за обычные, 6 000 ₽ за права нового поколения, 3 200 ₽ за международные.</description>
       <enclosure url="https://pdd-drive.app/blog/gosposhlina-za-prava-2026/cover.jpg" type="image/jpeg" length="0"/>
     </item>
     <item>
@@ -255,6 +327,22 @@
       <enclosure url="https://pdd-drive.app/blog/so-skolki-let-mozhno-uchitsya-na-prava/cover.jpg" type="image/jpeg" length="0"/>
     </item>
     <item>
+      <title>Выделенная полоса для автобусов: когда можно перестроиться и какой штраф за нарушение</title>
+      <link>https://pdd-drive.app/blog/vydelennaya-polosa-dlya-avtobusov-pdd/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/vydelennaya-polosa-dlya-avtobusov-pdd/</guid>
+      <pubDate>Wed, 26 Aug 2026 08:00:00 +0300</pubDate>
+      <description>Когда легковой автомобиль может заехать на полосу маршрутного транспорта. Два билета со схемами, прерывистая линия и действующий размер штрафа.</description>
+      <enclosure url="https://pdd-drive.app/blog/vydelennaya-polosa-dlya-avtobusov-pdd/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Когда нужно уступить пешеходу на зебре: переход, соседняя полоса и поворот</title>
+      <link>https://pdd-drive.app/blog/ustupit-dorogu-peshehodu-na-zebre-pdd/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/ustupit-dorogu-peshehodu-na-zebre-pdd/</guid>
+      <pubDate>Tue, 25 Aug 2026 08:00:00 +0300</pubDate>
+      <description>Как понять требование «уступить дорогу», что делать у остановившейся машины перед переходом и где остановиться при заторе. Три вопроса A/B.</description>
+      <enclosure url="https://pdd-drive.app/blog/ustupit-dorogu-peshehodu-na-zebre-pdd/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
       <title>Как выбрать автошколу в 2026 году: чек-лист из 10 критериев</title>
       <link>https://pdd-drive.app/blog/kak-vybrat-avtoshkolu-2026/</link>
       <guid isPermaLink="true">https://pdd-drive.app/blog/kak-vybrat-avtoshkolu-2026/</guid>
@@ -269,6 +357,46 @@
       <pubDate>Fri, 21 Aug 2026 08:00:00 +0300</pubDate>
       <description>Полный расчет стоимости получения водительских прав категории B в 2026 году: цены автошкол, медкомиссия, госпошлина и скрытые расходы.</description>
       <enclosure url="https://pdd-drive.app/blog/skolko-stoit-sdat-na-prava-2026/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Механика или автомат: на чём сдавать экзамен категории B и что потом можно водить</title>
+      <link>https://pdd-drive.app/blog/mehanika-ili-avtomat-na-chem-sdavat-na-prava/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/mehanika-ili-avtomat-na-chem-sdavat-na-prava/</guid>
+      <pubDate>Thu, 20 Aug 2026 08:00:00 +0300</pubDate>
+      <description>Как тип трансмиссии на экзамене влияет на право управления. Сравнение двух вариантов, отметка АТ и тренировочные вопросы про сцепление и передачу.</description>
+      <enclosure url="https://pdd-drive.app/blog/mehanika-ili-avtomat-na-chem-sdavat-na-prava/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Заезд в бокс задним ходом на экзамене категории B: ориентиры и границы</title>
+      <link>https://pdd-drive.app/blog/zaezd-v-boks-garazh-zadnim-hodom-ekzamen/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/zaezd-v-boks-garazh-zadnim-hodom-ekzamen/</guid>
+      <pubDate>Wed, 19 Aug 2026 08:00:00 +0300</pubDate>
+      <description>Как выполнить парковку с поворотом на 90 градусов, что проверяет экзаменатор и как увидеть внешний передний угол. Схема и задачи A/B.</description>
+      <enclosure url="https://pdd-drive.app/blog/zaezd-v-boks-garazh-zadnim-hodom-ekzamen/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Параллельная парковка задним ходом на экзамене: что видно в зеркалах</title>
+      <link>https://pdd-drive.app/blog/parallelnaya-parkovka-zadnim-hodom-orientiry/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/parallelnaya-parkovka-zadnim-hodom-orientiry/</guid>
+      <pubDate>Tue, 18 Aug 2026 08:00:00 +0300</pubDate>
+      <description>Как поставить автомобиль параллельно краю дороги и проверить переднюю и заднюю границы. Схема результата, критерии МВД и вопросы A/B.</description>
+      <enclosure url="https://pdd-drive.app/blog/parallelnaya-parkovka-zadnim-hodom-orientiry/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Разворот в ограниченном пространстве на экзамене категории B: как использовать задний ход</title>
+      <link>https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/</guid>
+      <pubDate>Tue, 18 Aug 2026 08:00:00 +0300</pubDate>
+      <description>Как выбрать место, контролировать края дороги и завершить разворот. Критерии задания категории B, авторская схема и два вопроса из билетов.</description>
+      <enclosure url="https://pdd-drive.app/blog/razvorot-v-ogranichennom-prostranstve-ekzamen/cover.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Зелёная стрелка светофора: кому уступать при красном и зелёном основном сигнале</title>
+      <link>https://pdd-drive.app/blog/strelka-svetofora-dop-sektsiya-prioritet/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/strelka-svetofora-dop-sektsiya-prioritet/</guid>
+      <pubDate>Wed, 12 Aug 2026 08:00:00 +0300</pubDate>
+      <description>Сравните зелёную стрелку с разными основными сигналами. Две схемы A/B показывают, почему одинаковое направление ещё не означает одинаковый приоритет.</description>
+      <enclosure url="https://pdd-drive.app/blog/strelka-svetofora-dop-sektsiya-prioritet/cover.jpg" type="image/jpeg" length="0"/>
     </item>
     <item>
       <title>Аварийная сигнализация и спецсигналы: когда включать и кому уступать</title>

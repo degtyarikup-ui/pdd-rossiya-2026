@@ -374,11 +374,13 @@ def render_article(slug, all_published=None):
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/style.css?v=8">
+  <link rel="stylesheet" href="/assets/style.css?v=8">{lesson_style}
   <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
 {ld}
 </head>""".format(
         https=HTTPS_ENFORCE_SNIPPET,
+        lesson_style=('\n  <link rel="stylesheet" href="/assets/blog-lesson.css">'
+                     if 'class="lesson-check"' in a.get("bodyHtml", "") else ""),
         robots=('  <meta name="robots" content="noindex">' if not is_article_public(a) else ''),
         title=html.escape(short),
         desc=html.escape(desc),

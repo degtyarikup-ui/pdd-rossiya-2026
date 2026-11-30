@@ -1,0 +1,15 @@
+.prose .lesson-check { margin: 28px 0; padding: clamp(14px, 3vw, 24px); background: var(--surface); border-radius: 18px; }
+.prose .lesson-check h3 { margin: 0 0 4px; }
+.prose .lesson-origin { margin: 0 0 14px; font-size: 0.9rem; color: var(--muted); }
+.prose .lesson-check img { display: block; width: 100%; height: auto; margin: 0 0 14px; border-radius: 8px; }
+.prose .lesson-choice { margin: 7px 0; background: var(--bg, white); border: 1px solid var(--surface-2, #d8e2ed); border-radius: 10px; }
+.prose .lesson-choice summary, .prose .lesson-key summary { cursor: pointer; padding: 12px 14px; line-height: 1.4; }
+.prose .lesson-choice summary:focus-visible, .prose .lesson-key summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.prose .lesson-choice p, .prose .lesson-key p { margin: 0; padding: 0 14px 14px; }
+.prose .lesson-key { margin-top: 8px; }
+.prose .lesson-key summary { color: var(--accent); font-weight: 600; }
+.prose .lesson-sheet { margin: 20px 0; padding: 20px; border: 1px solid var(--surface-2); border-radius: 12px; }
+.prose .lesson-sheet figcaption { font-weight: 700; margin-bottom: 14px; }
+.prose .lesson-sheet dl { margin: 0; }
+.prose .lesson-sheet dt { font-weight: 700; }
+.prose .lesson-sheet dd { margin: 3px 0 12px; }
