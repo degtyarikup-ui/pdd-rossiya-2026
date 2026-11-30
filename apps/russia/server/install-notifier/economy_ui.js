@@ -13,7 +13,7 @@ export const ECONOMY_VIEW_HTML = String.raw`
 #economy-view [hidden]{display:none!important}#economy-view button{cursor:pointer}#economy-view button:disabled{cursor:default}#economy-view .admin-refresh-button:disabled{cursor:progress}
 .ec-toolbar,.ec-actions,.ec-head,.ec-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.ec-actions{justify-content:flex-end;gap:8px}.ec-toolbar{margin-bottom:16px}.ec-period-note{font-size:11px;color:var(--ec-muted);margin:0 0 15px}.ec-seg{display:flex;gap:3px;padding:4px;background:#E9ECF1;border-radius:11px;width:fit-content;max-width:100%}
 #economy-view .ec-seg button{border:0;padding:8px 12px;min-height:34px;border-radius:8px;background:transparent;color:var(--ec-muted);font-size:11.5px;font-weight:550;white-space:nowrap}#economy-view .ec-seg button.active{background:#17191E;color:white}
-#economy-view .ec-card{background:#fff;border-radius:20px;padding:23px 24px;min-width:0}.ec-kpi-label{font-size:13px;color:var(--ec-muted);font-weight:500}.ec-value{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.ec-caption{font-size:11px;color:var(--ec-muted);line-height:1.5}.ec-caption:empty{display:none}#ec-gross-sub:not(:empty){display:flex;flex-wrap:wrap;gap:2px 12px}#ec-gross-sub>span{white-space:nowrap}
+#economy-view .ec-card{background:#fff;border-radius:20px;padding:23px 24px;min-width:0}.ec-kpi-label{font-size:13px;color:var(--ec-muted);font-weight:500}.ec-value{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.ec-caption{font-size:11px;color:var(--ec-muted);line-height:1.5}.ec-caption:empty{display:none}
 .ec-head{margin-bottom:18px;min-height:34px}.ec-head h2{font-size:15px;letter-spacing:-.3px;font-weight:600;margin:0}.ec-head-title{display:flex;align-items:center;gap:8px}.ec-head-title .ec-caption{font-variant-numeric:tabular-nums}
 .ec-ledger-tools{display:flex;gap:10px;align-items:center;margin-bottom:18px}.ec-search{width:100%;min-width:0;flex:1;padding:9px 12px}.ec-ledger-tools select{padding:9px 11px;max-width:160px}.ec-check{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ec-muted);white-space:nowrap}.ec-check input{margin:0}
 .ec-table-wrap{max-width:100%;overflow:auto}.ec-table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}#economy-view .ec-table th{font-size:10px;color:#89919F;font-weight:500;letter-spacing:.3px;text-align:left;padding:0 12px 11px 0;white-space:nowrap}#economy-view .ec-table td{border-top:1px solid var(--ec-line);padding:14px 12px 14px 0;vertical-align:middle;font-weight:450}#economy-view .ec-table th:last-child,#economy-view .ec-table td:last-child{padding-right:0}.ec-table .ec-money{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:550}.ec-table .ec-date{font-size:11px;color:var(--ec-muted);white-space:nowrap;width:100px}.ec-table .ec-cell-action{width:32px;text-align:right}.ec-name{min-width:120px;max-width:420px;overflow-wrap:anywhere}.ec-sub{display:block;color:var(--ec-muted);font-size:10.5px;font-weight:400;margin-top:3px}.ec-kind{font-size:11px;color:var(--ec-muted);white-space:nowrap}.ec-money.income{color:#16865F}.ec-money.commission,.ec-money.expense{color:#444C59}
@@ -51,8 +51,8 @@ export const ECONOMY_VIEW_HTML = String.raw`
 #ec-period-menu summary,#ec-breakdown summary{list-style:none;cursor:pointer}
 #ec-period-menu summary::-webkit-details-marker,#ec-breakdown summary::-webkit-details-marker{display:none}
 #ec-period-menu summary{display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 10px;background:#fff;border-radius:9px;font-size:var(--admin-type-control,11.5px);font-weight:var(--admin-weight-semibold,650);line-height:1.25;white-space:nowrap}
-#ec-period-menu summary i,#ec-breakdown summary::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
-#ec-period-menu[open] summary i,#ec-breakdown[open] summary::after{transform:translateY(2px) rotate(225deg)}
+#ec-period-menu summary i,#ec-breakdown>summary::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#ec-period-menu[open] summary i,#ec-breakdown[open]>summary::after{transform:translateY(2px) rotate(225deg)}
 .ec-period-options{position:absolute;top:calc(100% + 6px);right:0;z-index:5;width:210px;max-width:calc(100vw - 40px);padding:8px;background:white;border:1px solid var(--ec-line);border-radius:14px;box-shadow:0 10px 30px #1f293714}
 #ec-period-tabs{display:grid}#ec-period-tabs button{border:0;background:none;text-align:left;padding:10px;border-radius:8px;font:inherit;font-size:13px;color:inherit}
 #ec-period-tabs button.active,#ec-period-tabs button:hover{background:var(--ec-soft)}
@@ -66,10 +66,23 @@ export const ECONOMY_VIEW_HTML = String.raw`
 .ec-summary .ec-net.is-loss .ec-value{color:var(--ec-red)}.ec-summary .ec-net .ec-caption{margin-top:6px}
 .ec-summary .ec-metric{min-width:0;padding-left:clamp(16px,2.6vw,40px);border-left:1px solid var(--ec-line)}
 #ec-breakdown{border-top:1px solid var(--ec-line);padding:0 clamp(18px,2.2vw,36px)}
-#ec-breakdown summary{display:flex;align-items:center;gap:9px;min-height:42px;font-size:12px;font-weight:500;color:#525c6b}
-.ec-breakdown-grid{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:18px;font-size:13px}.ec-breakdown-grid h3{font-size:12px;color:var(--ec-muted);font-weight:500;margin:4px 0 8px}
-#ec-gross-sub:not(:empty){display:flex;flex-wrap:wrap;gap:5px 14px}
-.ec-breakdown-footer{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:18px 0}
+#ec-breakdown>summary{display:flex;align-items:center;gap:9px;min-height:44px;font-size:var(--admin-type-control,12px);font-weight:var(--admin-weight-semibold,600);color:#525c6b}
+.ec-breakdown-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(18px,2.6vw,40px);padding:8px 0 18px}
+.ec-breakdown-grid>section+section{border-left:1px solid var(--ec-line);padding-left:clamp(18px,2.6vw,40px)}
+.ec-breakdown-grid h3{font-size:var(--admin-type-body,13px);font-weight:var(--admin-weight-semibold,600);margin:0 0 8px}
+.ec-breakdown-list{list-style:none;margin:0;padding:0}.ec-breakdown-list>li+li{border-top:1px solid var(--ec-line)}
+#economy-view .ec-breakdown-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:9px 0;min-height:40px;border:0;background:none;text-align:left;color:inherit;font:inherit;font-size:var(--admin-type-body,13px);line-height:var(--admin-leading-body,1.4)}
+#economy-view #ec-costs-sub .ec-breakdown-row{grid-template-columns:minmax(0,1fr) auto 10px}
+.ec-breakdown-name{display:flex;align-items:center;gap:9px;min-width:0;overflow-wrap:anywhere}.ec-breakdown-name>span:last-child{min-width:0}
+.ec-breakdown-row .ec-source-logo{width:26px;height:26px;flex:0 0 26px;margin:0;border-radius:7px;background:var(--ec-soft)}
+.ec-breakdown-row .ec-source-logo :is(svg,img){width:15px;height:15px}
+.ec-breakdown-row .ec-caption{display:block;margin-top:2px}.ec-breakdown-amount{font-weight:var(--admin-weight-semibold,600);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ec-breakdown-amount.is-zero{color:var(--ec-muted);font-weight:500}
+#economy-view :is(button,summary).ec-breakdown-row:hover .ec-breakdown-title{color:var(--ec-blue)}
+#ec-costs-sub :is(button,summary).ec-breakdown-row::after{content:'';width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);color:var(--ec-muted)}
+#ec-costs-sub details[open]>summary.ec-breakdown-row::after{transform:translateY(-2px) rotate(45deg)}
+.ec-breakdown-invoices{margin:0 0 7px 12px;border-left:1px solid var(--ec-line);padding-left:12px}
+.ec-breakdown-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 0 16px;border-top:1px solid var(--ec-line)}
 .ec-overview-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
 #economy-view .ec-link{font:inherit;font-size:12px;font-weight:550;border:0;background:transparent;color:var(--ec-blue);padding:6px 0}
 #economy-view .ec-link span{margin-left:4px}
@@ -114,13 +127,13 @@ export const ECONOMY_VIEW_HTML = String.raw`
  .ec-share-table .ec-allocation-only td:first-of-type{grid-column:5/7;grid-row:1;text-align:right}
  .ec-shares-actions{margin-top:8px}
 }
-@media(max-width:760px){.ec-overview-grid{grid-template-columns:1fr}.ec-toolbar{align-items:flex-start}.ec-breakdown-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.ec-overview-grid{grid-template-columns:1fr}.ec-toolbar{align-items:flex-start}.ec-breakdown-grid{grid-template-columns:1fr;gap:16px}.ec-breakdown-grid>section+section{border-left:0;border-top:1px solid var(--ec-line);padding:14px 0 0}}
 @media(max-width:650px){
  .ec-toolbar{gap:10px}.ec-toolbar .ec-actions{width:100%;justify-content:flex-start}.ec-navigation{width:100%}#economy-view .ec-navigation button{font-size:12px;padding-inline:6px;flex:1}
  #ec-data-state{flex:0 0 100%;min-height:18px;padding:0}#ec-month-switcher .ec-month-step{min-width:24px;padding-inline:4px}#ec-period-menu{min-width:0}#ec-period-menu summary{padding-inline:6px}#ec-period-menu .ec-period-options{left:-26px;right:auto}
  .ec-toolbar #ec-add-operation{margin-left:auto}.ec-summary .ec-kpis{grid-template-columns:1fr 1fr;gap:16px;padding:18px}
  .ec-summary .ec-net{display:block;grid-column:1/-1}.ec-summary .ec-metric{border-left:0;padding:12px 0 0;border-top:1px solid var(--ec-line)}
- .ec-summary .ec-metric .ec-value{font-size:24px}.ec-breakdown-grid{gap:12px}
+ .ec-summary .ec-metric .ec-value{font-size:24px}
  .ec-overview-grid{gap:12px;margin-top:12px}
  .ec-ledger-tools select{min-width:0;width:0}
 }
@@ -166,10 +179,9 @@ export const ECONOMY_VIEW_HTML = String.raw`
    <div class="ec-metric"><div class="ec-kpi-label">Расходы</div><div class="ec-value" id="ec-costs-val">—</div></div>
   </div>
   <details id="ec-breakdown"><summary>Детали расчёта</summary><div class="ec-breakdown-grid">
-   <div><h3>Источники дохода</h3><div id="ec-gross-sub"></div></div>
-   <div><h3>Расходы и комиссии</h3><div id="ec-costs-sub"></div></div>
-   <div><h3>Курс доллара</h3><div id="ec-fx-status"></div></div>
-  </div><div class="ec-breakdown-footer"><button type="button" class="btn-action" id="ec-settings" disabled>Настройки расчёта</button></div></details>
+   <section aria-labelledby="ec-breakdown-income"><h3 id="ec-breakdown-income">Источники дохода</h3><ul class="ec-breakdown-list" id="ec-gross-sub"></ul></section>
+   <section aria-labelledby="ec-breakdown-expenses"><h3 id="ec-breakdown-expenses">Расходы и комиссии</h3><ul class="ec-breakdown-list" id="ec-costs-sub"></ul><button type="button" class="ec-link" id="ec-all-expenses" data-open-expenses="expense" hidden>Все расходы <span aria-hidden="true">→</span></button></section>
+  </div><div class="ec-breakdown-footer"><span class="ec-caption" id="ec-fx-status"></span><button type="button" class="btn-action" id="ec-settings" disabled>Настройки расчёта</button></div></details>
  </div>
  <div class="ec-overview-grid">
   <section class="ec-card" aria-labelledby="ec-recent-heading"><div class="ec-head"><h2 id="ec-recent-heading">Последние операции</h2><button type="button" class="ec-link" data-open-view="ledger">В журнал <span aria-hidden="true">→</span></button></div><div id="ec-recent-list"></div></section>
@@ -312,14 +324,8 @@ export const ECONOMY_CLIENT_JS = String.raw`
   finally{plategaLoading=false;el('ec-platega-refresh').disabled=false;}
  }
  function render(){
-  var rev=stats.revenue,exp=stats.expenses,profit=stats.profit,cfg=stats.config;
+  var rev=stats.revenue,exp=stats.expenses,profit=stats.profit;
   set('ec-gross-val',usd(rev.grossUsd));set('ec-costs-val',usd(exp.totalUsd));set('ec-net-val',usd(profit.operatingUsd));
-  var sources=['App Store '+usd(rev.appstoreUsd),'Platega '+usd(rev.webUsd),'Google Play '+usd(rev.gplayUsd)];
-  if(rev.rustoreUsd) sources.push('RuStore '+usd(rev.rustoreUsd));
-  if(rev.otherUsd) sources.push('Другое '+usd(rev.otherUsd));
-  el('ec-gross-sub').innerHTML=sources.map(function(source){return '<span>'+esc(source)+'</span>';}).join('');
-  var commissions=(exp.paymentFeesUsd||0)+(exp.withdrawalFeesUsd||0)+(exp.lines||[]).filter(function(line){return line.category==='commission';}).reduce(function(sum,line){return sum+line.periodUsd;},0);
-  set('ec-costs-sub',stats.cloudflare?.stale?'Cloudflare: показаны прежние счета':'Комиссии '+usd(commissions)+' · Platega '+pct(cfg.paymentFeePercent));
   var loss=profit.operatingUsd<0;el('ec-net-card').classList.toggle('is-loss',loss);set('ec-net-label',loss?'Убыток':'Прибыль');set('ec-net-sub',loss?'К распределению '+usd(0):rev.includedStoreSalesUsd>0?'Оценка после расходов':'После расходов и комиссий');
   updatePeriodControls();
   renderShares();
@@ -328,7 +334,60 @@ export const ECONOMY_CLIENT_JS = String.raw`
   set('ec-withdrawn-total',stats.withdrawalSummary?.count?'Выведено '+usd(stats.withdrawalSummary.receivedUsd):'');
   set('ec-monthly-cost',usd(exp.monthlyUsd)+' / мес');
   el('ec-ai-note').hidden=!exp.ai?.available;set('ec-ai-note','Gemini: '+usd(exp.ai?.usd)+(exp.ai?.includedInTotal?' · учтено в расходах':' за всё время · вне итога периода'));
-  journal=buildJournal();renderOverview();renderReceipts();renderExpenses();renderCloudflare();updatePlanner();
+  journal=buildJournal();renderBreakdown();renderOverview();renderReceipts();renderExpenses();renderCloudflare();updatePlanner();
+ }
+ function breakdownRow(item){
+  var tag=item.tag||(item.action?'button':'div');
+  return '<'+tag+' class="ec-breakdown-row"'+(tag==='button'?' type="button" '+item.action:'')+'><span class="ec-breakdown-name">'+
+   (item.logo?sourceLogo(item.logo):'')+'<span><span class="ec-breakdown-title">'+esc(item.title)+'</span>'+
+   (item.note?'<small class="ec-caption">'+esc(item.note)+'</small>':'')+'</span></span><span class="ec-breakdown-amount'+
+   (item.amount?'':' is-zero')+'">'+usd(item.amount)+'</span></'+tag+'>';
+ }
+ function renderBreakdown(){
+  var rev=stats.revenue,exp=stats.expenses;
+  var income=[{title:'Platega',logo:'web',amount:rev.webUsd},
+   {title:stores.appstore,logo:'appstore',amount:rev.appstoreUsd},{title:stores.googleplay,logo:'googleplay',amount:rev.gplayUsd}];
+  if(rev.rustoreUsd)income.push({title:stores.rustore,logo:'rustore',amount:rev.rustoreUsd});
+  if(rev.otherUsd)income.push({title:stores.other,amount:rev.otherUsd});
+  el('ec-gross-sub').innerHTML=income.map(function(item){return '<li>'+breakdownRow(item)+'</li>';}).join('');
+
+  var expenses=journal.filter(function(row){return (row.kind==='expense'||row.kind==='commission')&&row.amountUsd>0;});
+  var cloudflare={title:'Cloudflare',amount:0},cloudflareHtml;
+  if(exp.cloudflare.basis==='invoice'){
+   var invoices=exp.lines.filter(function(line){return line.imported&&line.source==='cloudflare'&&line.occurrences;});
+   cloudflare.amount=invoices.reduce(function(total,line){return total+line.periodUsd;},0);
+   cloudflare.note=invoices.length?'Закрытые счета · весь аккаунт':'За период нет закрытых счетов';
+   if(invoices.length===1){
+    cloudflare.note=dateText(invoices[0].date,false)+' · счёт всего аккаунта';
+    cloudflare.action='data-detail-key="expense:'+esc(invoices[0].id)+'"';
+   }
+   if(stats.cloudflare.stale)cloudflare.note+=' · прежние данные';
+   if(invoices.length>1){
+    cloudflare.tag='summary';
+    cloudflareHtml='<details id="ec-breakdown-invoices">'+breakdownRow(cloudflare)+'<ul class="ec-breakdown-list ec-breakdown-invoices">'+
+     invoices.map(function(line){return '<li>'+breakdownRow({title:'Счёт '+(line.receipt||line.date),note:dateText(line.date,false),
+      amount:line.periodUsd,action:'data-detail-key="expense:'+esc(line.id)+'"'})+'</li>';}).join('')+'</ul></details>';
+   }
+  }else{
+   cloudflare.note=exp.cloudflare.enabled?'Бюджет за период':'Бюджет отключён';
+   var budget=expenses.find(function(row){return row.original.source==='cloudflare';});
+   if(budget){cloudflare.amount=budget.amountUsd;cloudflare.action=rowAction(budget);}
+  }
+  var rows=['<li>'+(cloudflareHtml||breakdownRow(cloudflare))+'</li>'];
+  if(exp.paymentFeesUsd>0){
+   rows.push('<li>'+breakdownRow({title:'Комиссия Platega',logo:'web',note:pct(stats.config.paymentFeePercent)+' с платежей',
+    amount:exp.paymentFeesUsd,action:'data-open-expenses="commission" data-expense-source="web"'})+'</li>');
+  }
+  var otherExpenses=expenses.filter(function(row){return row.original.source!=='cloudflare'&&!row.key.startsWith('payment-fee:');});
+  otherExpenses.slice(0,4).forEach(function(row){
+   var note=row.dateLabel?row.sub||row.dateLabel:dateText(row.date,false);
+   if(row.key.startsWith('withdrawal-fee:'))note+=' · '+row.sub;
+   rows.push('<li>'+breakdownRow({title:row.title,note:note,amount:row.amountUsd,action:rowAction(row)})+'</li>');
+  });
+  var invoicesOpen=el('ec-breakdown-invoices')?.open;
+  el('ec-costs-sub').innerHTML=rows.join('');
+  if(invoicesOpen&&el('ec-breakdown-invoices'))el('ec-breakdown-invoices').open=true;
+  el('ec-all-expenses').hidden=otherExpenses.length<=4;
  }
  function renderShares(){
   var monthly=Array.isArray(stats.settlements),shares=monthly?stats.settlements:stats.profitShares;
@@ -659,10 +718,15 @@ export const ECONOMY_CLIENT_JS = String.raw`
    var button=event.target.closest('[data-open-view]');if(!button)return;
    if(button.dataset.openView==='ledger')openLedger('all');else showEconomyView('shares',true);
   });
-  function openLedger(type){
-   el('ec-search').value='';el('ec-store-filter').value='all';el('ec-receipt-mode').value=type;
+  function openLedger(type,source){
+   el('ec-search').value='';el('ec-store-filter').value=source||'all';el('ec-receipt-mode').value=type;
    receiptMode=type;page=0;renderReceipts();showEconomyView('ledger',true);
   }
+  el('ec-breakdown').addEventListener('click',function(event){
+   var button=event.target.closest('[data-open-expenses]');
+   if(button)openLedger(button.dataset.openExpenses,button.dataset.expenseSource);
+   else openRow(event);
+  });
   el('ec-recent-list').addEventListener('click',openRow);
   el('ec-shares').querySelector('[data-payout-history]').onclick=function(){openLedger('payout');};
   el('ec-allocation-list').onclick=function(event){

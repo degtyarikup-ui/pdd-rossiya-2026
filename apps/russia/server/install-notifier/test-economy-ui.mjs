@@ -228,11 +228,21 @@ if (process.argv.includes('--serve')) {
       await page.goBack(); await page.locator('#ec-overview').waitFor({state:'visible'});
       await page.locator('#ec-recent-list button').first().click();
       await page.locator('#ec-dialog').waitFor({state:'visible'}); await page.keyboard.press('Escape');
-      await page.locator('#ec-breakdown summary').click();
-      const incomeSources = page.locator('#ec-gross-sub > span');
-      assert.deepEqual(await incomeSources.allTextContents(), ['App Store $3,05', 'Platega $3,05', 'Google Play $0,00']);
-      assert.equal(await incomeSources.evaluateAll(nodes => new Set(nodes.map(node => node.offsetTop)).size), 1);
+      await page.locator('#ec-breakdown > summary').click();
+      const incomeSources = page.locator('#ec-gross-sub > li');
+      assert.deepEqual(await incomeSources.locator('.ec-breakdown-title').allTextContents(), ['Platega', 'App Store', 'Google Play']);
+      assert.deepEqual(await incomeSources.locator('.ec-breakdown-amount').allTextContents(), ['$3,05', '$3,05', '$0,00']);
+      assert.equal(await incomeSources.locator('.ec-source-logo :is(img,svg)').count(), 3);
       assert.match(await page.locator('#ec-fx-status').innerText(),/ЦБ.*95/);
+      assert.match(await page.locator('#ec-costs-sub > li').first().innerText(), /Cloudflare\s+Бюджет за период/);
+      await open('#ec-costs-sub [data-id="fixture-once"]');
+      await page.keyboard.press('Escape');
+      await screenshot('breakdown-desktop');
+      await page.locator('#ec-costs-sub [data-open-expenses="commission"]').click();
+      assert.equal(await page.locator('#ec-receipt-mode').inputValue(), 'commission');
+      assert.equal(await page.locator('#ec-store-filter').inputValue(), 'web');
+      assert.match(await page.locator('#ec-receipts-body').innerText(), /Комиссия Platega/);
+      await view('overview');
       assert.equal(initial.receipts.some(row=>row.isTest),false);
       await page.locator('[data-open-view="ledger"]').click();
       assert.match(await page.locator('#ec-receipts-body').innerText(), /Анна/);
@@ -412,8 +422,9 @@ if (process.argv.includes('--serve')) {
       const revenue = (await config()).manualRevenues.find(item => item.title === 'Партнёрское поступление');
       assert.equal(revenue.amountRub, 950);
       assert.equal((await stats()).revenue.grossRub, 1530);
-      await view('overview'); await page.locator('#ec-breakdown summary').click();
-      assert.match(await page.locator('#ec-gross-sub').innerText(), /Другое \$10,00/);
+      await view('overview');
+      if (await page.locator('#ec-breakdown').getAttribute('open') === null) await page.locator('#ec-breakdown > summary').click();
+      assert.match(await page.locator('#ec-gross-sub').innerText(), /Другое\s+\$10,00/);
 
       // Later settings edits do not revalue already recorded FX transactions.
       await open('#ec-settings'); await field('paymentFeePercent', 8); await save();
@@ -452,8 +463,8 @@ if (process.argv.includes('--serve')) {
         await view('overview');
         const clipped = await page.locator('#economy-view .ec-value').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent));
         assert.deepEqual(clipped, [], `KPI values fit ${width}px`);
-        assert.ok(await incomeSources.evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().right <= innerWidth)), 'income sources fit on mobile');
-        assert.equal(await page.locator('#ec-gross-sub').evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+        if (await page.locator('#ec-breakdown').getAttribute('open') === null) await page.locator('#ec-breakdown > summary').click();
+        assert.ok(await page.locator('.ec-breakdown-row').evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)), `calculation rows fit ${width}px`);
         await view('ledger');
         const rowActions = await page.locator('#ec-receipts-body .ec-money:visible, #ec-receipts-body .ec-edit:visible').evaluateAll(nodes => nodes.map(node => {
           const r = node.getBoundingClientRect(); return { text: node.textContent.trim() || node.getAttribute('aria-label'), left: r.left, right: r.right };
@@ -474,7 +485,7 @@ if (process.argv.includes('--serve')) {
         assert.equal(await page.locator('#ec-add-operation').evaluate(node => node === document.activeElement), true, 'Escape restores focus');
       }
       await page.setViewportSize({ width: 390, height: 844 }); await view('overview');
-      await page.locator('#ec-breakdown summary').click(); await screenshot('mobile');
+      await screenshot('breakdown-mobile');
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(preview.requests.filter(request => request.status >= 500), []);
     } finally {
@@ -495,8 +506,20 @@ if (!process.argv.includes('--serve')) test('Cloudflare invoices are read-only i
  await page.locator('#ec-cloudflare-panel summary').click();assert.match(await page.locator('#ec-cloudflare-body').innerText(),/весь|всего аккаунта/);
  await page.locator('#ec-receipts-body [data-detail-key="expense:cloudflare:today"]').first().click();assert.match(await page.locator('#ec-fields').innerText(),/IN-TODAY/);assert.equal(await page.locator('#ec-submit').isVisible(),false);await page.locator('#ec-cancel').click();
  await page.locator('#ec-expense-register summary').click();await page.locator('#ec-expenses-body [data-detail-key="expense:cloudflare:old"]').first().click();assert.match(await page.locator('#ec-fields').innerText(),/IN-OLD/);await page.locator('#ec-cancel').click();
- await page.locator('[data-ec-view="overview"]').click();await page.locator('#ec-breakdown summary').click();await page.locator('#ec-settings').click();await page.locator('#ec-submit').click();await page.locator('#ec-dialog').waitFor({state:'hidden'});
+ await page.locator('[data-ec-view="overview"]').click();await page.locator('#ec-breakdown > summary').click();
+ const invoiceRow = page.locator('#ec-costs-sub [data-detail-key="expense:cloudflare:today"]');
+ assert.match(await invoiceRow.innerText(), /Cloudflare\s+.*счёт всего аккаунта\s+\$10,15/);
+ await invoiceRow.click();assert.match(await page.locator('#ec-fields').innerText(),/IN-TODAY/);await page.locator('#ec-cancel').click();
+ if(process.env.ECONOMY_UI_SCREENSHOTS){
+  const dir=new URL('../../output/economy-ui/',import.meta.url);await mkdir(dir,{recursive:true});
+  await page.locator('.ec-summary').screenshot({path:fileURLToPath(new URL('breakdown-cloudflare-desktop.png',dir))});
+ }
+ await page.locator('#ec-settings').click();await page.locator('#ec-submit').click();await page.locator('#ec-dialog').waitFor({state:'hidden'});
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+ const allResponse=page.waitForResponse(response=>response.url().includes('/economy/stats?period=all'));
+ await page.locator('#ec-period-menu > summary').click();await page.locator('[data-period="all"]').click();await allResponse;
+ const invoices=page.locator('#ec-breakdown-invoices');assert.match(await invoices.locator('summary').innerText(), /\$15,15/);
+ await invoices.locator('summary').click();assert.deepEqual(await invoices.locator('ul .ec-breakdown-title').allTextContents(), ['Счёт IN-TODAY','Счёт IN-OLD']);
  await page.locator('[data-ec-view="ledger"]').click();
  if(process.env.ECONOMY_UI_SCREENSHOTS){await mkdir(new URL('../../output/cloudflare-billing/',import.meta.url),{recursive:true});await page.locator('#ec-cloudflare-panel').screenshot({path:fileURLToPath(new URL('../../output/cloudflare-billing/mobile-panel.png',import.meta.url))});}
  assert.deepEqual(errors,[]);

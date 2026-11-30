@@ -174,7 +174,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:#0574F8;box-shadow:none}
  font-size:var(--admin-type-caption);font-weight:var(--admin-weight-semibold);line-height:1.35;letter-spacing:.025em
 }
 .admin-data-state,.ec-caption,.an-caption,.an-legend,.an-period,.an-growth-grid .an-metric-summary>span,
-.ec-breakdown-grid h3,.ec-recent-text small,#ec-receipts-body .ec-sub,.ec-form-note,.ec-register-note,
+.ec-recent-text small,#ec-receipts-body .ec-sub,.ec-form-note,.ec-register-note,
 .uv-meta,.uv-row .uv-sub,.uv-note-state,.tasks-kpi-sub,.task-card-desc,.ai-kpi-footer,.ln-sub,#links-view .ln-sub-row td,
 .pb-row-meta,.pb-drawer-note,#blog-view .bl-caption,#blog-view .bl-meta,.sc-hint,.nf-note,.nf-msg small,.pc-field small{
  font-size:var(--admin-type-caption);line-height:var(--admin-leading-body)
