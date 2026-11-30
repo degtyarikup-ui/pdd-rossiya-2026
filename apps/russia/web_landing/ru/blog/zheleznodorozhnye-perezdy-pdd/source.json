@@ -33,5 +33,6 @@
     }
   ],
   "published": true,
-  "cluster": "reference"
+  "cluster": "reference",
+  "relatedSlugs": ["gde-ostanovitsya-pered-zhd-pereezdom"]
 }

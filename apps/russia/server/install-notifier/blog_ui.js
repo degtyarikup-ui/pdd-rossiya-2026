@@ -81,7 +81,7 @@ export const BLOG_VIEW_HTML = String.raw`
         <button type="button" class="bl-filter" data-blog-filter="all" aria-pressed="false">Все <span id="blog-count">0</span></button>
       </div>
     </div>
-    <div class="bl-summary"><span id="blog-results" aria-live="polite">Загрузка плана…</span><span>Даты по МСК</span></div>
+    <div class="bl-summary"><span id="blog-results" aria-live="polite">Загрузка плана…</span><span>Ежедневно в 18:00 МСК</span></div>
     <div id="blog-load-error" class="bl-error" role="alert" hidden></div>
     <div id="blog-articles-container"><div class="bl-empty">Загрузка статей…</div></div>
     <details class="bl-help"><summary>Как работает план</summary><p>Дата сохраняется кнопкой «Сохранить». Стрелки меняют местами даты двух соседних статей. «Прошедшие» показывает статьи с датой до сегодняшнего дня. Это не подтверждение публикации на сайте.</p></details>

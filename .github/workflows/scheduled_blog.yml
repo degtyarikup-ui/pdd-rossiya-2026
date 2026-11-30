@@ -2,9 +2,13 @@ name: Scheduled Blog Deploy
 
 on:
   schedule:
-    # Запуск каждый день в 06:00 UTC (09:00 по МСК)
-    - cron: '0 6 * * *'
+    # Запуск каждый день в 15:00 UTC (18:00 по МСК)
+    - cron: '0 15 * * *'
   workflow_dispatch: # возможность ручного запуска кнопкой в GitHub Actions
+
+concurrency:
+  group: russian-blog-publication
+  cancel-in-progress: false
 
 permissions:
   contents: write

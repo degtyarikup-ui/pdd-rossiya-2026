@@ -33,5 +33,6 @@
     }
   ],
   "published": true,
-  "cluster": "reference"
+  "cluster": "reference",
+  "relatedSlugs": ["obgon-na-perekrestke-po-glavnoy-doroge"]
 }

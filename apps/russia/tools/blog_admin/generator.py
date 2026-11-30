@@ -164,10 +164,18 @@ def _fmt_date(iso):
     return "%d %s %s" % (int(d), RU_MONTHS[int(m) - 1], y)
 
 
+EVENING_SCHEDULE_START = datetime.date(2026, 12, 1)
+PUBLICATION_HOUR_MSK = 18
+
+
 def publication_day(now=None):
-    """Дата выхода в плане — календарный день по МСК, независимо от TZ CI."""
+    """Последний разрешённый день выпуска, включая досрочные ручные сборки."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    return now.astimezone(MOSCOW_TZ).date().isoformat()
+    local = now.astimezone(MOSCOW_TZ)
+    day = local.date()
+    if day >= EVENING_SCHEDULE_START and local.hour < PUBLICATION_HOUR_MSK:
+        day -= datetime.timedelta(days=1)
+    return day.isoformat()
 
 
 def is_article_public(article, today=None):
@@ -877,9 +885,10 @@ def _rfc822(iso):
     import calendar
     import datetime
     dt = datetime.date(y, m, d)
-    return "%s, %02d %s %d 08:00:00 +0300" % (
+    hour = PUBLICATION_HOUR_MSK if dt >= EVENING_SCHEDULE_START else 8
+    return "%s, %02d %s %d %02d:00:00 +0300" % (
         ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][dt.weekday()], d,
-        calendar.month_abbr[m], y)
+        calendar.month_abbr[m], y, hour)
 
 
 # --- llms.txt / llms-full.txt ------------------------------------------------

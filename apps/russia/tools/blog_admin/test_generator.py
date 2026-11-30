@@ -133,6 +133,13 @@ class PublicationTests(unittest.TestCase):
 
 
 class MoscowDateTests(unittest.TestCase):
+    def test_evening_release_boundary_is_shared_by_manual_and_scheduled_builds(self):
+        for hour, minute, slug_day in [(0, 0, "2026-11-30"), (14, 59, "2026-11-30"), (15, 0, "2026-12-01")]:
+            now = datetime.datetime(2026, 12, 1, hour, minute, tzinfo=datetime.timezone.utc)
+            self.assertEqual(generator.publication_day(now), slug_day)
+        self.assertIn("18:00:00 +0300", generator._rfc822("2026-12-01"))
+        self.assertIn("08:00:00 +0300", generator._rfc822("2026-11-30"))
+
     def test_moscow_midnight_is_2100_utc_not_host_local_date(self):
         utc = datetime.timezone.utc
         self.assertEqual(generator.publication_day(datetime.datetime(2026, 10, 22, 20, 59, 59, tzinfo=utc)), "2026-10-22")

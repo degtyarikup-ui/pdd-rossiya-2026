@@ -114,6 +114,10 @@ export function normalizePublications(sources = {}, options = {}) {
     item.title = publicationTitle(article.title || article.shortTitle, 'Статья без названия');
     item.text = publicationText(article.description);
     item.date = date;
+    if (date >= '2026-12-01' && article.published !== false) {
+      item.time = '18:00';
+      item.scheduledAt = publicationMskToIso(date + 'T' + item.time);
+    }
     item.status = article.published === false ? 'draft' : date ? (date >= today ? 'scheduled' : 'dated') : 'draft';
     item.scheduleMode = date && article.published !== false ? 'date' : 'none';
     item.publicationVerified = false;

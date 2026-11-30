@@ -27,6 +27,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "avtobus-otezzhaet-ot-ostanovki-kto-ustupaet",
+    "title": "Автобус отъезжает от остановки. Кто уступает в городе и за его пределами?",
+    "shortTitle": "Автобус начинает движение от остановки",
+    "description": "Сочетание трёх условий меняет ответ: автобус или троллейбус, обозначенное место остановки и населённый пункт.",
+    "datePublished": "2026-12-25",
+    "dateModified": "2026-12-25",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Городской автобус у обозначенной остановки",
+    "published": true
+  },
+  {
     "slug": "avtomagistral-i-zhilaya-zona",
     "title": "Автомагистраль и жилая зона: два противоположных режима",
     "shortTitle": "Автомагистраль и жилая зона",
@@ -37,6 +50,32 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "reference",
     "cover": "cover.jpg",
     "coverAlt": "Автомобили на широкой автомагистрали за городом",
+    "published": true
+  },
+  {
+    "slug": "belo-lunnyy-t-obraznyy-svetofor-tramvaya",
+    "title": "Что показывает бело-лунный Т-образный светофор трамвая?",
+    "shortTitle": "Как читать Т-образный светофор",
+    "description": "У Т-образного светофора три верхние лампы задают направления, а нижняя нужна для разрешения движения.",
+    "datePublished": "2026-12-24",
+    "dateModified": "2026-12-24",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Бело-лунный светофор рядом с трамваем",
+    "published": true
+  },
+  {
+    "slug": "belyy-i-siniy-znak-naselennogo-punkta-skorost",
+    "title": "Белый и синий знак населённого пункта. Как выбрать скорость на маршруте?",
+    "shortTitle": "Белый или синий фон и скорость",
+    "description": "Наименование на указателе может быть тем же, а режим движения — разным.",
+    "datePublished": "2026-12-20",
+    "dateModified": "2026-12-20",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Белый знак начала населённого пункта Луга",
     "published": true
   },
   {
@@ -92,6 +131,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "do-kakogo-mesta-deystvuet-znak-ogranicheniya-skorosti",
+    "title": "До какого места действует знак ограничения скорости? Перекрёсток, двор и примыкание",
+    "shortTitle": "Где заканчивается ограничение скорости",
+    "description": "За знаком 3.24 ограничение начинается в месте его установки.",
+    "datePublished": "2026-12-10",
+    "dateModified": "2026-12-10",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Знак 40 у въезда на асфальтированную улицу",
+    "published": true
+  },
+  {
     "slug": "dokumenty-dlya-avtoshkoly-i-gibdd-2026",
     "title": "Какие документы нужны для автошколы и сдачи экзамена ГИБДД в 2026 году",
     "shortTitle": "Документы для автошколы и ГИБДД 2026",
@@ -144,6 +196,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "dve-mashiny-povorot-nalevo-razyezd",
+    "title": "Обе машины поворачивают налево. Как выбрать траектории встречного разъезда?",
+    "shortTitle": "Встречный разъезд при двух левых поворотах",
+    "description": "Когда встречные машины одновременно поворачивают налево, Правила не устанавливают для всех перекрёстков единственную сторону разъезда.",
+    "datePublished": "2026-12-27",
+    "dateModified": "2026-12-27",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Две машины на встречных подъездах к перекрёстку",
+    "published": true
+  },
+  {
     "slug": "dvizhenie-po-tramvaynym-putyam-pdd",
     "title": "Движение по трамвайным путям в 2026 году: когда можно и когда штраф",
     "shortTitle": "Движение по трамвайным путям по ПДД",
@@ -174,12 +239,12 @@ export const DEFAULT_BLOG_ARTICLES = [
     "title": "Как читать экзаменационный лист категории B после поездки по городу",
     "shortTitle": "Как читать экзаменационный лист категории B",
     "description": "Учебный пример с отметкой V, кодами 3.6 и 4.1 и итогом. Как отличить проверенный навык от ошибки и выбрать вопросы для следующего занятия.",
-    "datePublished": "2026-12-14",
-    "dateModified": "2026-12-14",
+    "datePublished": "2026-12-06",
+    "dateModified": "2026-12-06",
     "readingMinutes": 3,
     "cluster": "exam",
-    "cover": "cover.jpg",
-    "coverAlt": "Разбор записей инструктора в учебном автомобиле",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "На учебном столе лист оценки и ручка",
     "published": true
   },
   {
@@ -196,16 +261,55 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "gde-ostanovitsya-pered-zhd-pereezdom",
+    "title": "Где остановиться перед железнодорожным переездом без стоп-линии или шлагбаума?",
+    "shortTitle": "Остановка перед железнодорожным переездом",
+    "description": "Когда движение через переезд запрещено, ориентиры для остановки перечислены в пункте 15.4.",
+    "datePublished": "2027-01-01",
+    "dateModified": "2027-01-01",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Железнодорожный переезд со шлагбаумом",
+    "published": true
+  },
+  {
     "slug": "gde-ostanovitsya-u-znaka-stop-i-stop-linii",
     "title": "Где остановиться у знака STOP, если стоп-линия есть, стёрта или отсутствует",
     "shortTitle": "Знак STOP: где остановить автомобиль",
     "description": "Четыре билета A/B о знаке 2.5, стоп-линии, светофоре и железнодорожном переезде. Сравните ориентиры и выберите точку остановки на схемах.",
-    "datePublished": "2026-12-18",
-    "dateModified": "2026-12-18",
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
     "readingMinutes": 4,
     "cluster": "reference",
-    "cover": "cover.jpg",
-    "coverAlt": "Знак STOP перед пересечением дорог",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Знак STOP у примыкания со стоп-линией",
+    "published": true
+  },
+  {
+    "slug": "glavnaya-doroga-asfalt-grunt-korotkoe-pokrytie",
+    "title": "Где главная дорога без знаков? Асфальт, грунт и короткое покрытие перед перекрёстком",
+    "shortTitle": "Как определить главную по покрытию",
+    "description": "На нерегулируемом перекрёстке без знаков приоритета дорога с твёрдым покрытием является главной по отношению к грунтовой.",
+    "datePublished": "2026-12-22",
+    "dateModified": "2026-12-22",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Грунтовое примыкание к дороге с твёрдым покрытием",
+    "published": true
+  },
+  {
+    "slug": "glavnaya-doroga-povorachivaet-kto-proedet",
+    "title": "Главная дорога поворачивает. Кто проедет первым?",
+    "shortTitle": "Очередность на изгибе главной дороги",
+    "description": "Табличка 8.13 показывает направление главной дороги.",
+    "datePublished": "2026-12-14",
+    "dateModified": "2026-12-14",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Вид сверху на изгиб широкой городской улицы",
     "published": true
   },
   {
@@ -408,8 +512,8 @@ export const DEFAULT_BLOG_ARTICLES = [
     "title": "Недостаточная и ограниченная видимость: как различать их в билетах ПДД",
     "shortTitle": "Недостаточная и ограниченная видимость в ПДД",
     "description": "Туман или здание у поворота — разные условия ПДД. Разбираем определения на трёх вопросах A/B и проверяем, когда противотуманные фары дополняют основной свет.",
-    "datePublished": "2026-12-04",
-    "dateModified": "2026-12-04",
+    "datePublished": "2026-12-02",
+    "dateModified": "2026-12-02",
     "readingMinutes": 5,
     "cluster": "prep",
     "cover": "cover.jpg",
@@ -434,8 +538,8 @@ export const DEFAULT_BLOG_ARTICLES = [
     "title": "Объезд препятствия или обгон: как различить манёвры в билетах ПДД",
     "shortTitle": "Объезд препятствия и обгон: три разбора",
     "description": "Неподвижный объект, поворачивающий грузовик и очередь перед переездом: три задания A/B. Учимся проверять причину остановки, траекторию и ограничения манёвра.",
-    "datePublished": "2026-12-07",
-    "dateModified": "2026-12-07",
+    "datePublished": "2026-12-03",
+    "dateModified": "2026-12-03",
     "readingMinutes": 5,
     "cluster": "prep",
     "cover": "cover.jpg",
@@ -453,6 +557,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "reference",
     "cover": "cover.jpg",
     "coverAlt": "Три автомобиля на дороге с разметкой для обгона",
+    "published": true
+  },
+  {
+    "slug": "obgon-na-perekrestke-po-glavnoy-doroge",
+    "title": "Можно ли обогнать на перекрёстке, если едешь по главной дороге?",
+    "shortTitle": "Обгон на перекрёстке по главной",
+    "description": "Пункт 11.4 запрещает обгон на регулируемых перекрёстках и на нерегулируемых при движении по дороге, которая не является главной.",
+    "datePublished": "2026-12-18",
+    "dateModified": "2026-12-18",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Два автомобиля перед примыканием на загородной дороге",
     "published": true
   },
   {
@@ -482,16 +599,29 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "oslepili-vstrechnye-fary-poryadok-deystviy",
+    "title": "Ослепили встречные фары. В какой последовательности действовать?",
+    "shortTitle": "Что делать при ослеплении фарами",
+    "description": "Если свет лишил вас возможности видеть дорогу, пункт 19.2 требует включить аварийную сигнализацию и, не меняя полосы, снизить скорость и остановиться.",
+    "datePublished": "2027-01-02",
+    "dateModified": "2027-01-02",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Свет фар на встречной полосе в сумерках",
+    "published": true
+  },
+  {
     "slug": "ostanovites-v-razreshennom-meste-ekzamen",
     "title": "«Остановитесь в разрешённом месте». Как выбрать точку на экзамене в городе",
     "shortTitle": "Где остановиться по команде экзаменатора",
     "description": "Четыре задачи A/B помогут выбрать место для остановки. Разберём расстояние до сплошной, посадку пассажира и два похожих моста.",
-    "datePublished": "2026-12-11",
-    "dateModified": "2026-12-11",
+    "datePublished": "2026-12-05",
+    "dateModified": "2026-12-05",
     "readingMinutes": 4,
     "cluster": "exam",
-    "cover": "cover.jpg",
-    "coverAlt": "Инструктор и ученица смотрят на правый край улицы из машины",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Вид из учебного автомобиля на место для остановки у тротуара",
     "published": true
   },
   {
@@ -518,6 +648,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "prep",
     "cover": "cover.jpg",
     "coverAlt": "Пассажир садится в остановившийся автомобиль у тротуара",
+    "published": true
+  },
+  {
+    "slug": "ostanovka-zapreshchena-strelka-vverh-vniz",
+    "title": "«Остановка запрещена» со стрелками. Как понять, где заканчивается запрет?",
+    "shortTitle": "Стрелки под знаком «Остановка запрещена»",
+    "description": "Под знаком 3.27 стрелка объясняет, как место установки связано с зоной запрета.",
+    "datePublished": "2026-12-15",
+    "dateModified": "2026-12-15",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Знак запрета остановки с табличкой конца зоны",
     "published": true
   },
   {
@@ -612,6 +755,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "pervye-minuty-ekzamena-pered-nachalom-dvizheniya",
+    "title": "Первые минуты экзамена в городе. Что проверить перед началом движения?",
+    "shortTitle": "Перед первым выездом на экзамене",
+    "description": "Машина стоит у тротуара, экзаменатор дал команду начать движение.",
+    "datePublished": "2026-12-19",
+    "dateModified": "2026-12-19",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Ученица проверяет зеркало перед началом движения",
+    "published": true
+  },
+  {
     "slug": "podgotovka-za-nedelyu-pdd",
     "title": "Как подготовиться к экзамену ПДД за неделю: план для сжатых сроков",
     "shortTitle": "Подготовка к экзамену ПДД за неделю: план по дням",
@@ -661,6 +817,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "reference",
     "cover": "cover.jpg",
     "coverAlt": "Траектории поворота налево и разворота на перекрестке по ПДД",
+    "published": true
+  },
+  {
+    "slug": "povorot-nalevo-s-odnostoronney-dorogi",
+    "title": "Поворот налево с односторонней дороги. Как выбрать исходную полосу?",
+    "shortTitle": "Налево с односторонней дороги",
+    "description": "Если специальных указаний по полосам нет, обычная легковая машина перед левым поворотом с односторонней дороги заблаговременно занимает крайнее левое положение.",
+    "datePublished": "2026-12-21",
+    "dateModified": "2026-12-21",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Автомобиль подходит к левому повороту на односторонней улице",
     "published": true
   },
   {
@@ -742,6 +911,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "pyat-voprosov-kategorii-b-gde-znak-menyaet-otvet",
+    "title": "Пять вопросов категории B, где один знак меняет ответ",
+    "shortTitle": "Пять задач на внимательность к знакам",
+    "description": "Попробуйте решить пять задач до открытия разбора.",
+    "datePublished": "2026-12-13",
+    "dateModified": "2026-12-13",
+    "readingMinutes": 4,
+    "cluster": "prep",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Учебные карточки с дорожными знаками",
+    "published": true
+  },
+  {
     "slug": "raspolozhenie-tc-na-doroge",
     "title": "Расположение на проезжей части: полосы, обочина, встречная",
     "shortTitle": "Расположение на проезжей части",
@@ -759,8 +941,8 @@ export const DEFAULT_BLOG_ARTICLES = [
     "title": "5 и 15 метров в билетах ПДД: где остановиться у перехода и остановки",
     "shortTitle": "5 и 15 метров: переход и автобусная остановка",
     "description": "Три вопроса A/B об остановке: пять метров перед переходом, пятнадцать у автобусной остановки и исключение для высадки пассажиров. Разбор размерных линий.",
-    "datePublished": "2026-12-02",
-    "dateModified": "2026-12-02",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
     "readingMinutes": 5,
     "cluster": "prep",
     "cover": "cover.jpg",
@@ -772,12 +954,25 @@ export const DEFAULT_BLOG_ARTICLES = [
     "title": "Кто проедет первым на равнозначном перекрёстке? Шесть схем для самопроверки",
     "shortTitle": "Равнозначный перекрёсток: кто первым?",
     "description": "Шесть иллюстраций A/B: проверьте, кому уступать при повороте, как разъезжаются трамваи и что делать, когда справа есть машина у каждого.",
-    "datePublished": "2026-12-09",
-    "dateModified": "2026-12-09",
+    "datePublished": "2026-12-04",
+    "dateModified": "2026-12-04",
     "readingMinutes": 6,
     "cluster": "prep",
-    "cover": "cover.jpg",
-    "coverAlt": "Две машины приближаются к городскому перекрёстку",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Две машины приближаются к перекрёстку жилых улиц",
+    "published": true
+  },
+  {
+    "slug": "razmetku-zaneslo-snegom-kak-opredelit-polosy",
+    "title": "Разметку занесло снегом. Как определить полосы на зимнем экзамене?",
+    "shortTitle": "Полосы под снегом",
+    "description": "Колея показывает, где проехала предыдущая машина.",
+    "datePublished": "2026-12-17",
+    "dateModified": "2026-12-17",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Заснеженная жилая улица и припаркованные автомобили",
     "published": true
   },
   {
@@ -791,6 +986,32 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "prep",
     "cover": "cover.jpg",
     "coverAlt": "Грузовой автомобиль с грузом на автомобильных весах",
+    "published": true
+  },
+  {
+    "slug": "razvorot-na-t-obraznom-perekrestke",
+    "title": "Как проверить траекторию разворота на Т-образном перекрёстке?",
+    "shortTitle": "Разворот на Т-образном перекрёстке",
+    "description": "Форма буквы Т сама по себе не разрешает и не запрещает разворот.",
+    "datePublished": "2026-12-23",
+    "dateModified": "2026-12-23",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "План Т-образного перекрёстка сверху",
+    "published": true
+  },
+  {
+    "slug": "razvorot-s-prilegayushchey-territoriey-sprava-sleva",
+    "title": "Разворот с использованием прилегающей территории справа и слева. Два способа на схемах",
+    "shortTitle": "Разворот с заездом на прилегающую территорию",
+    "description": "В билетах правая и левая прилегающие территории дают два разных способа организовать разворот.",
+    "datePublished": "2026-12-28",
+    "dateModified": "2026-12-28",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Въезд на прилегающую территорию со стороны улицы",
     "published": true
   },
   {
@@ -898,6 +1119,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "skolko-proezzhih-chastey-i-peresecheniy",
+    "title": "Сколько проезжих частей на рисунке и сколько у них пересечений?",
+    "shortTitle": "Как считать проезжие части и пересечения",
+    "description": "Полоса движения, проезжая часть и пересечение проезжих частей — три разные вещи, которые в билетах просят посчитать.",
+    "datePublished": "2026-12-16",
+    "dateModified": "2026-12-16",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Разделительная полоса и боковая улица с высоты",
+    "published": true
+  },
+  {
     "slug": "skolko-stoit-sdat-na-prava-2026",
     "title": "Сколько стоит сдать на права в 2026 году: полная калькуляция",
     "shortTitle": "Сколько стоит сдать на права в 2026",
@@ -908,6 +1142,32 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "exam",
     "cover": "cover.jpg",
     "coverAlt": "Калькуляция расходов и договор на обучение в автошколе",
+    "published": true
+  },
+  {
+    "slug": "skorost-gruzovika-do-i-svyshe-3-5-tonn",
+    "title": "Скорость грузовика до и свыше 3,5 т. Как выбрать строку в таблице категории C?",
+    "shortTitle": "Скорость грузовика по массе и типу дороги",
+    "description": "Для обычного грузового автомобиля без специальных условий движения возьмите разрешённую максимальную массу из документов.",
+    "datePublished": "2026-12-30",
+    "dateModified": "2026-12-30",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Два грузовых автомобиля разных размеров",
+    "published": true
+  },
+  {
+    "slug": "skorost-legkovogo-avtomobilya-s-pricepom",
+    "title": "С какой скоростью ехать с прицепом? От двора до автомагистрали",
+    "shortTitle": "Скорость легкового автомобиля с прицепом",
+    "description": "Для обычного легкового автомобиля с прицепом базовые пределы за пределами населённого пункта — 70 км/ч на обычной дороге и 90 км/ч на автомагистрали.",
+    "datePublished": "2026-12-26",
+    "dateModified": "2026-12-26",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Легковой универсал с прицепом на трассе",
     "published": true
   },
   {
@@ -950,6 +1210,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "start-na-podyome-ekzamen-mehanika-avtomat",
+    "title": "Старт на подъёме на экзамене. Что проверяют на механике и автомате",
+    "shortTitle": "Старт на подъёме",
+    "description": "Манёвр можно проверять на наклонном участке дороги, территории или на эстакаде.",
+    "datePublished": "2026-12-11",
+    "dateModified": "2026-12-11",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Легковой автомобиль на подъёме",
+    "published": true
+  },
+  {
     "slug": "strelka-svetofora-dop-sektsiya-prioritet",
     "title": "Зелёная стрелка светофора: кому уступать при красном и зелёном основном сигнале",
     "shortTitle": "Дополнительная секция светофора и приоритет",
@@ -967,12 +1240,25 @@ export const DEFAULT_BLOG_ARTICLES = [
     "title": "Прямо, налево или на разворот? Как читать стрелки по полосам перед перекрёстком",
     "shortTitle": "Что разрешают стрелки из вашей полосы",
     "description": "Четыре схемы из билетов A/B. Определите, к какой полосе относится стрелка, когда можно развернуться и почему зелёный не разрешает любой манёвр.",
-    "datePublished": "2026-12-16",
-    "dateModified": "2026-12-16",
+    "datePublished": "2026-12-07",
+    "dateModified": "2026-12-07",
     "readingMinutes": 4,
     "cluster": "reference",
-    "cover": "cover.jpg",
-    "coverAlt": "Стрелки направления движения на трёх городских полосах",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Стрелки направления движения на городской улице",
+    "published": true
+  },
+  {
+    "slug": "svet-v-osveshchennom-tonnele-dho",
+    "title": "Какие фары включить в освещённом тоннеле, если днём вы ехали с ДХО?",
+    "shortTitle": "Свет в освещённом тоннеле",
+    "description": "В тоннеле на движущемся механическом транспортном средстве должны быть включены фары ближнего или дальнего света с учётом ограничений на использование дальнего.",
+    "datePublished": "2026-12-29",
+    "dateModified": "2026-12-29",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Въезд в освещённый автомобильный тоннель",
     "published": true
   },
   {
@@ -1054,6 +1340,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "vezd-na-zelenyy-vyezd-na-krasnyy",
+    "title": "Въехали на зелёный, а на выезде красный. Когда завершать проезд перекрёстка?",
+    "shortTitle": "Красный на выезде с перекрёстка",
+    "description": "Решение зависит от того, где вы находитесь, и есть ли перед следующим светофором собственная стоп-линия или знак 6.16.",
+    "datePublished": "2026-12-12",
+    "dateModified": "2026-12-12",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Красный сигнал на дальней стороне городского перекрёстка",
+    "published": true
+  },
+  {
     "slug": "voprosy-pdd-so-slovom-ne",
     "title": "Вопросы ПДД со словом «не»: как прочитать условие и выбрать нужный ответ",
     "shortTitle": "Вопросы ПДД со словом «не»: три разбора",
@@ -1080,6 +1379,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "published": true
   },
   {
+    "slug": "zadniy-hod-na-odnostoronney-doroge",
+    "title": "Можно ли сдавать назад на односторонней дороге? Три разных ситуации",
+    "shortTitle": "Задний ход на односторонней дороге",
+    "description": "Сначала установите, где автомобиль начал манёвр.",
+    "datePublished": "2026-12-31",
+    "dateModified": "2026-12-31",
+    "readingMinutes": 3,
+    "cluster": "reference",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Припаркованный автомобиль на односторонней улице",
+    "published": true
+  },
+  {
     "slug": "zaezd-v-boks-garazh-zadnim-hodom-ekzamen",
     "title": "Заезд в бокс задним ходом на экзамене категории B: ориентиры и границы",
     "shortTitle": "Заезд в бокс задним ходом",
@@ -1090,6 +1402,19 @@ export const DEFAULT_BLOG_ARTICLES = [
     "cluster": "exam",
     "cover": "cover.jpg",
     "coverAlt": "Заезд учебного автомобиля в бокс задним ходом под углом 90 градусов",
+    "published": true
+  },
+  {
+    "slug": "zagloh-na-ekzamene-v-gorode",
+    "title": "Заглох на экзамене в городе. Как продолжить и где искать ошибку в листе",
+    "shortTitle": "Остановка двигателя на экзамене",
+    "description": "Если на механике заглох двигатель, удержите автомобиль тормозом.",
+    "datePublished": "2026-12-09",
+    "dateModified": "2026-12-09",
+    "readingMinutes": 3,
+    "cluster": "exam",
+    "cover": "cover-evening.jpg",
+    "coverAlt": "Рука водителя на рычаге механической коробки",
     "published": true
   },
   {

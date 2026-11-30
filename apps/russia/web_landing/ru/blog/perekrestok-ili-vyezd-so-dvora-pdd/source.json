@@ -45,11 +45,7 @@
       "url": "https://www.consultant.ru/document/cons_doc_LAW_2709/bf1f4781b8aa1172e9993c89c36db0dcdc88c495/"
     }
   ],
-  "relatedSlugs": [
-    "proezd-perekrestkov-pdd",
-    "manevrirovanie-pdd",
-    "dorozhnye-znaki-2026"
-  ],
+  "relatedSlugs": ["proezd-perekrestkov-pdd", "manevrirovanie-pdd", "dorozhnye-znaki-2026", "glavnaya-doroga-asfalt-grunt-korotkoe-pokrytie"],
   "cta": {
     "title": "Определите объект до поиска приоритета",
     "text": "В новом билете сначала отличите перекрёсток от прилегающей территории, затем объясните обязанность уступить.",

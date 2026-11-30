@@ -38,6 +38,13 @@ test('blog past dates are plan metadata, not verified releases or failed posts',
   assert.equal(summary.counts.published, 0);
 });
 
+test('daily blog dates display the fixed evening slot without claiming a completed release', () => {
+  const [item] = normalizePublications({ blog: [{ slug: 'daily', datePublished: '2026-12-01', published: true }] }, { now });
+  assert.equal(item.time, '18:00');
+  assert.equal(item.scheduledAt, '2026-12-01T15:00:00.000Z');
+  assert.equal(item.publicationVerified, false);
+});
+
 test('blog plan changes from scheduled to dated at Moscow midnight and preserves drafts', () => {
   const source = { blog: [
     { slug: 'today', datePublished: '2026-10-08', published: true },
