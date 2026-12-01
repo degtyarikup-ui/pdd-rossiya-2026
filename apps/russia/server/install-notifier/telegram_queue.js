@@ -41,6 +41,7 @@ export async function getTopicThreadId(env, topic, fallback = null) {
       }
     } catch (_) {}
   }
+  if (topic === 'schools') return getTopicThreadId(env, 'purchases', fallback);
   return fallback;
 }
 

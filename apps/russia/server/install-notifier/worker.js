@@ -4,6 +4,8 @@ export { StoreReviews } from './store_reviews.js';
 import { adminOffers, checkSbpTrial, readCatalog } from './premium_offers.js';
 import { OFFERS_NAV, OFFERS_VIEW, OFFERS_JS } from './premium_offers_ui.js';
 import { PROMOCODES_NAV_HTML, PROMOCODES_VIEW_HTML, PROMOCODES_CLIENT_JS } from './promocodes_ui.js';
+import { SCHOOLS_NAV_HTML, SCHOOLS_VIEW_HTML, SCHOOLS_CLIENT_JS } from './schools_ui.js';
+import { executeSchoolPurchaseEffect, flushSchoolPayoutNotices, handleAdminSchools, handleSchoolPayoutPing, queueSchoolStorePurchase } from './school_finance.js';
 import { secureResponse } from './security_headers.js';
 import { rankedRequest } from './ranked_runs.js';
 export { RankedRuns } from './ranked_runs.js';
@@ -791,6 +793,7 @@ async function trackStoreRevenue(env, user, verified) {
   await trackStats(env, null, { kind: 'premium-revenue', id: 'premium-ledger:' + id + ':' + state, ts: Date.now(), revenue,
     ...(reference.store === 'googleplay' ? { googleRevenueOrder: { id: verified.orderId, country: reference.country } } : {}),
   });
+  await queueSchoolStorePurchase(env, user, verified);
   return true;
 }
 
@@ -2956,9 +2959,9 @@ function renderAdminPage() {
 
   const html = enhanceAdminHtml(enhancePublicationsHtml(withAi
     .replace('<button class="nav-item" data-feature="links">', TASKS_NAV_HTML + '\n      <button class="nav-item" data-feature="links">')
-    .replace('</nav>', OFFERS_NAV + PROMOCODES_NAV_HTML + ECONOMY_NAV_HTML + '\n      ' + NOTIFICATIONS_NAV_HTML + '    </nav>')
-    .replace('\n\n  </main>', '\n' + OFFERS_VIEW + PROMOCODES_VIEW_HTML + TASKS_VIEW_HTML + '\n' + ECONOMY_VIEW_HTML + '\n' + NOTIFICATIONS_VIEW_HTML + '\n' + SOCIAL_VIEW_HTML + '\n' + THREADS_VIEW_HTML + '\n' + PUBLICATIONS_VIEW_HTML + '\n  </main>')));
-  return html + ADMIN_THEME_HTML + ADMIN_DATA_STYLES + "<script>" + ADMIN_SECURITY_CLIENT_JS + ADMIN_DATA_CLIENT_JS + BRAND_SVGS_CLIENT_JS + clientJs + ANALYTICS_CLIENT_JS + USERS_CLIENT_JS + SOCIAL_CLIENT_JS + THREADS_CLIENT_JS + LINKS_CLIENT_JS + ECONOMY_CLIENT_JS + NOTIFICATIONS_CLIENT_JS + TASKS_CLIENT_JS + BLOG_CLIENT_JS + PUBLICATIONS_CLIENT_JS + PROMOCODES_CLIENT_JS + OFFERS_JS + ADMIN_UI_CLIENT_JS + ADMIN_THEME_CLIENT_JS + "</script></body></html>";
+    .replace('</nav>', OFFERS_NAV + PROMOCODES_NAV_HTML + SCHOOLS_NAV_HTML + ECONOMY_NAV_HTML + '\n      ' + NOTIFICATIONS_NAV_HTML + '    </nav>')
+    .replace('\n\n  </main>', '\n' + OFFERS_VIEW + PROMOCODES_VIEW_HTML + SCHOOLS_VIEW_HTML + TASKS_VIEW_HTML + '\n' + ECONOMY_VIEW_HTML + '\n' + NOTIFICATIONS_VIEW_HTML + '\n' + SOCIAL_VIEW_HTML + '\n' + THREADS_VIEW_HTML + '\n' + PUBLICATIONS_VIEW_HTML + '\n  </main>')));
+  return html + ADMIN_THEME_HTML + ADMIN_DATA_STYLES + "<script>" + ADMIN_SECURITY_CLIENT_JS + ADMIN_DATA_CLIENT_JS + BRAND_SVGS_CLIENT_JS + clientJs + ANALYTICS_CLIENT_JS + USERS_CLIENT_JS + SOCIAL_CLIENT_JS + THREADS_CLIENT_JS + LINKS_CLIENT_JS + ECONOMY_CLIENT_JS + NOTIFICATIONS_CLIENT_JS + TASKS_CLIENT_JS + BLOG_CLIENT_JS + PUBLICATIONS_CLIENT_JS + PROMOCODES_CLIENT_JS + SCHOOLS_CLIENT_JS + OFFERS_JS + ADMIN_UI_CLIENT_JS + ADMIN_THEME_CLIENT_JS + "</script></body></html>";
 }
 
 
@@ -3647,6 +3650,10 @@ const workerHandlers = {
       return handleTelegramAuthCheck(request, env);
     }
 
+    if (url.pathname === '/api/auth/schools/payouts/ping') {
+      return handleSchoolPayoutPing(request, env, { sendTelegram, esc });
+    }
+
     const authResponse = await handleAuth(request, env, undefined, event => deferIncident(ctx, env, event));
     if (authResponse) {
       for (const [key, value] of Object.entries(CORS_HEADERS)) authResponse.headers.set(key, value);
@@ -3660,6 +3667,10 @@ const workerHandlers = {
     if (url.pathname === '/api/admin/promocodes') {
       if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
       return handlePromoAdmin(request, env);
+    }
+    if (url.pathname === '/api/admin/schools' || url.pathname.startsWith('/api/admin/schools/')) {
+      if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
+      return handleAdminSchools(request, env, { sendTelegram, esc });
     }
     if (['/api/user/referral/claim', '/api/user/promo/claim'].includes(url.pathname) && request.method === 'POST') {
       const session = await readSession(request, env);
@@ -4528,6 +4539,10 @@ const workerHandlers = {
       if (event.cron === WEEKLY_CRON) return;
     }
 
+    if (env.SCHOOL_PORTAL && env.BOT_TOKEN && env.CHAT_ID) {
+      ctx.waitUntil(cronTask('school_payouts', flushSchoolPayoutNotices(env, { sendTelegram, esc })));
+    }
+
     // Триггер автопостинга: проверяет расписание и продолжает оборвавшиеся
     // публикации (у Instagram уходит несколько минут только на кодирование).
     if (event.cron === HOURLY_CRON) {
@@ -4584,6 +4599,7 @@ export async function executeAccountEffect(effect, env) {
     const response = await sendTelegram(env, effect.text, effect.dedupKey, effect.options);
     if (!response.ok) throw new Error('telegram queue unavailable');
   } else if (effect.kind === 'stats') await trackStats(env, null, effect.item);
+  else if (effect.kind === 'school-purchase') await executeSchoolPurchaseEffect(effect, env);
   else if (effect.kind === 'registration') await trafficRequest(env, 'counter:registered_users', 'install', {
     installId: effect.user.id, legacyKey: 'notified_reg:' + effect.user.id, registrationUser: effect.user,
   });

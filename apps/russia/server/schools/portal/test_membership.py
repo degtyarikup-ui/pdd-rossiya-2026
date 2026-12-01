@@ -82,7 +82,16 @@ class StudentMembershipTests(TestCase):
         )
         self.assertEqual(self.call("join", second)[0], 409)
         self.assertFalse(Learner.objects.filter(ended_at=None).exists())
-        self.assertFalse(SchoolAttribution.objects.filter(ended_at=None).exists())
+        # Leaving revokes school access, but preserves revenue attribution until joining another school.
+        open_attr = SchoolAttribution.objects.get(ended_at=None)
+        self.assertEqual(open_attr.school_id, self.second.instructor.school_id)
+        rejoin_first = self.confirmation(token, "out" if False else self.call("mine", {})[1]["version"])
+        self.assertEqual(self.call("join", rejoin_first)[0], 200)
+        self.assertFalse(SchoolAttribution.objects.filter(pk=open_attr.pk, ended_at=None).exists())
+        self.assertEqual(
+            SchoolAttribution.objects.get(ended_at=None).school_id,
+            self.first.instructor.school_id,
+        )
 
     def test_revoked_invite_does_not_unenroll_or_allow_new_members(self):
         token = self.token(self.first)

@@ -526,3 +526,9 @@ Premium (1–365), необязательный лимит (1–100000), нач�
 ## Тарифы
 
 Раздел `/admin#offers` управляет ценой новых заказов СБП, черновиком скидки и выбором подготовленной квартальной подписки в каждом магазине. [Порядок включения и условия продления](../premium/quarterly-offers.md).
+
+## Автошколы
+
+Раздел `/admin#schools` (модули `schools_ui.js`, `school_finance.js` и RPC `SchoolPortal.adminFinance`) показывает балансы автошкол, проверку тождества `confirmed_net == available + reserved + paid`, очередь покупок `pending_review` (пересчёт курса ЦБ РФ, повторная сверка с Platega и Google Play, подтверждение в рублях или отклонение), ручные корректировки баланса, управление статусом автошколы и обработку заявок на выплату (`in_progress`, `on_check`, `paid` с обязательным номером платёжного поручения, `rejected`).
+
+Проверки: `npm run test:schools`, `npm run test:schools:ui` (Playwright, `NODE_PATH`, Chrome).

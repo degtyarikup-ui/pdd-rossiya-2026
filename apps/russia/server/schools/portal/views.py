@@ -3,10 +3,12 @@ import uuid
 from datetime import timedelta
 from hashlib import sha256
 from smtplib import SMTPException
+from urllib.parse import urlencode
 
 import qrcode
 from allauth.account.models import EmailAddress
 from allauth.core.ratelimit import consume_or_429
+from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
@@ -20,21 +22,59 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from qrcode.image.svg import SvgPathImage
 
-from .access import active_roles, groups_for, school_view
+from .access import (
+    active_roles,
+    groups_for,
+    has_fresh_reauth,
+    has_totp,
+    school_view,
+    stamp_reauth,
+)
+from .finance import (
+    CHANNEL_LABELS,
+    COMMISSION_PCT,
+    MIN_PAYOUT_KOPECKS,
+    PAYOUT_SLA_BUSINESS_DAYS,
+    FinanceError,
+    cancel_payout_request,
+    create_payout_request,
+    format_rub_kopecks,
+    product_label,
+    save_payout_account,
+    school_balances,
+)
 from .forms import (
     TERMS_VERSION,
     GroupForm,
     InviteForm,
+    PayoutAccountForm,
+    ReauthPasswordForm,
     RenameSchoolForm,
     SchoolForm,
     TermsForm,
+    WithdrawForm,
 )
 from .membership import SIGNER_SALT, group_by_invite
-from .models import new_group_code, Employee, Event, Group, Learner, School, StaffInvite
+from .models import (
+    new_group_code,
+    new_idempotency_key,
+    CommissionEntry,
+    Employee,
+    Event,
+    Group,
+    Learner,
+    PayoutAccount,
+    PayoutRequest,
+    PurchaseOrder,
+    School,
+    StaffInvite,
+)
 from .notices import notify
+from .pdd_login import PROVIDERS as PDD_PROVIDERS
 
 
 def page(request, template, **context):
@@ -483,10 +523,257 @@ def leave_invitation(request):
     return redirect("home")
 
 
+REVIEW_REASON_LABELS = {
+    "fx_unavailable": "Ожидает курса ЦБ РФ",
+    "missing_amount": "Уточнение суммы у провайдера",
+    "mismatch": "Несовпадение суммы платежа",
+    "requires_refund": "Требует проверки возврата",
+    "manual_check": "Ручная сверка",
+}
+
+
+def _safe_finance_next(request, candidate=None):
+    target = candidate if candidate is not None else (request.POST.get("next") or request.GET.get("next") or "")
+    if target and url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return target
+    return reverse("finance")
+
+
+def _reauth_redirect(request, next_url):
+    messages.warning(request, "Подтвердите вход для операции с реквизитами или выводом средств.")
+    return redirect(f"{reverse('finance_reauth')}?{urlencode({'next': next_url})}")
+
+
+def _render_finance_page(request, withdraw_form=None):
+    school = request.employee.school
+    balances = school_balances(school)
+    account = PayoutAccount.objects.filter(school=school, active=True).first()
+    if withdraw_form is None:
+        withdraw_form = WithdrawForm(initial={"idempotency_key": new_idempotency_key()})
+
+    payout_rows = [
+        {
+            "id": p.pk,
+            "public_code": p.public_code,
+            "created_at": p.created_at,
+            "due_at": p.due_at,
+            "amount_kopecks": p.amount_kopecks,
+            "amount_fmt": format_rub_kopecks(p.amount_kopecks),
+            "status": p.status,
+            "status_label": p.get_status_display(),
+            "can_cancel": p.status == PayoutRequest.Status.NEW,
+            "account_masked": p.payout_account.masked_summary,
+            "bank_reference": p.bank_reference,
+            "paid_at": p.paid_at,
+            "operator_note": p.operator_note,
+        }
+        for p in PayoutRequest.objects.select_related("payout_account")
+        .filter(school=school)
+        .order_by("-created_at", "-pk")[:30]
+    ]
+
+    pending_rows = []
+    for o in (
+        PurchaseOrder.objects.filter(
+            school=school, status=PurchaseOrder.Status.PENDING_REVIEW
+        )
+        .order_by("-charged_at", "-pk")[:25]
+    ):
+        if o.net_kopecks or o.gross_kopecks:
+            amount_hint = format_rub_kopecks(o.net_kopecks or o.gross_kopecks)
+        elif o.original_micros is not None:
+            units = (o.net_original_micros if o.net_original_micros is not None else o.original_micros) / 1_000_000
+            amount_hint = f"{units:.2f} {o.original_currency}"
+        else:
+            amount_hint = "Сумма уточняется"
+        pending_rows.append(
+            {
+                "public_code": o.public_code,
+                "charged_at": o.charged_at,
+                "channel_label": CHANNEL_LABELS.get(o.channel, o.channel),
+                "product_label": product_label(o.product_id),
+                "amount_hint": amount_hint,
+                "reason_label": REVIEW_REASON_LABELS.get(
+                    o.review_reason, "На проверке оператора"
+                ),
+            }
+        )
+
+    entry_rows = [
+        {
+            "public_code": e.public_code,
+            "occurred_at": e.occurred_at,
+            "kind": e.kind,
+            "kind_label": e.get_kind_display(),
+            "note": e.note,
+            "base_net_fmt": format_rub_kopecks(e.base_net_kopecks)
+            if e.base_net_kopecks
+            else "",
+            "amount_kopecks": e.amount_kopecks,
+            "amount_fmt": format_rub_kopecks(e.amount_kopecks, signed=True),
+        }
+        for e in CommissionEntry.objects.filter(school=school).order_by(
+            "-occurred_at", "-pk"
+        )[:80]
+    ]
+
+    can_withdraw = (
+        school.active
+        and account is not None
+        and balances["available_kopecks"] >= MIN_PAYOUT_KOPECKS
+    )
+    return page(
+        request,
+        "finance",
+        title="Финансы",
+        section="finance",
+        balances=balances,
+        available_fmt=format_rub_kopecks(balances["available_kopecks"]),
+        withdrawable_fmt=format_rub_kopecks(balances["withdrawable_kopecks"]),
+        reserved_fmt=format_rub_kopecks(balances["reserved_kopecks"]),
+        paid_fmt=format_rub_kopecks(balances["paid_kopecks"]),
+        confirmed_net_fmt=format_rub_kopecks(balances["confirmed_net_kopecks"]),
+        pending_review_fmt=format_rub_kopecks(balances["pending_review_kopecks"]),
+        min_payout_kopecks=MIN_PAYOUT_KOPECKS,
+        min_payout_fmt=format_rub_kopecks(MIN_PAYOUT_KOPECKS),
+        commission_pct=COMMISSION_PCT,
+        sla_days=PAYOUT_SLA_BUSINESS_DAYS,
+        account=account,
+        withdraw_form=withdraw_form,
+        can_withdraw=can_withdraw,
+        has_negative_balance=balances["available_kopecks"] < 0,
+        needs_reauth=not has_fresh_reauth(request),
+        payouts=payout_rows,
+        pending_purchases=pending_rows,
+        entries=entry_rows,
+    )
+
+
 @school_view(manager=True)
 @require_GET
 def finance(request):
-    return page(request, "finance", title="Финансы", section="finance")
+    return _render_finance_page(request)
+
+
+@school_view(manager=True)
+@require_http_methods(["GET", "POST"])
+def finance_reauth(request):
+    next_url = _safe_finance_next(request)
+    has_password = request.user.has_usable_password()
+    require_totp = has_totp(request.user)
+    has_pdd = SocialAccount.objects.filter(
+        user=request.user, provider__in=PDD_PROVIDERS
+    ).exists()
+    form = (
+        ReauthPasswordForm(
+            request.POST if request.method == "POST" else None,
+            user=request.user,
+            require_totp=require_totp,
+        )
+        if has_password
+        else None
+    )
+    if request.method == "POST" and form is not None:
+        if form.is_valid():
+            stamp_reauth(request)
+            messages.success(request, "Подтверждение пройдено")
+            return redirect(next_url)
+    return page(
+        request,
+        "finance_reauth",
+        title="Подтверждение доступа",
+        section="finance",
+        next_url=next_url,
+        form=form,
+        has_password=has_password,
+        require_totp=require_totp,
+        has_pdd=has_pdd,
+    )
+
+
+@school_view(manager=True)
+@require_http_methods(["GET", "POST"])
+def finance_account(request):
+    if not has_fresh_reauth(request):
+        return _reauth_redirect(request, reverse("finance_account"))
+    school = request.employee.school
+    current = PayoutAccount.objects.filter(school=school, active=True).first()
+    initial = (
+        {
+            "entity_type": current.entity_type,
+            "legal_name": current.legal_name,
+            "inn": current.inn,
+            "kpp": current.kpp,
+            "bank_name": current.bank_name,
+            "bik": current.bik,
+            "corr_account": current.corr_account,
+            "settlement_account": current.settlement_account,
+        }
+        if current
+        else None
+    )
+    form = PayoutAccountForm(
+        request.POST if request.method == "POST" else None,
+        initial=initial,
+    )
+    if request.method == "POST" and form.is_valid():
+        account = save_payout_account(school, request.user, form.cleaned_data)
+        messages.success(
+            request, f"Реквизиты сохранены (версия {account.version})"
+        )
+        return redirect("finance")
+    return page(
+        request,
+        "finance_account",
+        title="Реквизиты автошколы",
+        section="finance",
+        form=form,
+        current_account=current,
+    )
+
+
+@school_view(manager=True)
+@require_POST
+def finance_withdraw(request):
+    if not has_fresh_reauth(request):
+        return _reauth_redirect(request, reverse("finance"))
+    form = WithdrawForm(request.POST)
+    if not form.is_valid():
+        return _render_finance_page(request, withdraw_form=form)
+    try:
+        payout, created = create_payout_request(
+            request.employee.school,
+            request.user,
+            form.cleaned_data["amount"],
+            form.cleaned_data["idempotency_key"],
+        )
+    except FinanceError as exc:
+        form.add_error("amount", exc.message)
+        return _render_finance_page(request, withdraw_form=form)
+    messages.success(
+        request,
+        f"Заявка {payout.public_code} на {format_rub_kopecks(payout.amount_kopecks)} создана.",
+    )
+    response = redirect("finance")
+    if created:
+        response["X-School-Payout-Ping"] = "1"
+    return response
+
+
+@school_view(manager=True)
+@require_POST
+def finance_cancel_payout(request, payout_id):
+    try:
+        payout = cancel_payout_request(
+            request.employee.school, request.user, payout_id
+        )
+    except FinanceError as exc:
+        messages.error(request, exc.message)
+        return redirect("finance")
+    messages.success(request, f"Заявка {payout.public_code} отменена.")
+    return redirect("finance")
 
 
 @school_view

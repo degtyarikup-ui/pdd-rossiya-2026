@@ -1,4 +1,5 @@
 import base64
+import time
 from contextlib import nullcontext
 from functools import wraps
 
@@ -76,6 +77,18 @@ def has_totp(user):
     return Authenticator.objects.filter(
         user=user, type=Authenticator.Type.TOTP
     ).exists()
+
+
+def stamp_reauth(request):
+    request.session["school_reauth_at"] = time.time()
+
+
+def has_fresh_reauth(request, max_age=15 * 60):
+    ts = request.session.get("school_reauth_at")
+    try:
+        return bool(ts is not None and (time.time() - float(ts)) <= max_age)
+    except (TypeError, ValueError):
+        return False
 
 
 def school_view(view=None, *, manager=False):

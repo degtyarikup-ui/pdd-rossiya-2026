@@ -14,23 +14,37 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils.crypto import constant_time_compare
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
+from .access import stamp_reauth
 from .social import connect_user, finish, problem
 
 PROVIDERS = {"apple", "google", "telegram", "yandex"}
 TOKEN = re.compile("[a-f0-9]{64}")
 
 
+def _safe_next(request, candidate):
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return candidate
+    return reverse("finance")
+
+
 @require_POST
 def start(request):
     verifier, state = secrets.token_hex(32), secrets.token_hex(32)
+    reauth_mode = request.user.is_authenticated and request.POST.get("process") == "reauth"
     request.session["school_pdd_login"] = {
         "verifier": verifier,
         "state": state,
         "expires": time.time() + 600,
-        "connect": connect_user(request),
+        "connect": None if reauth_mode else connect_user(request),
+        "reauth_user": request.user.pk if reauth_mode else None,
+        "next": _safe_next(request, request.POST.get("next", "")) if reauth_mode else "",
     }
     return redirect(
         "https://pdd-drive.app/app/?"
@@ -95,6 +109,26 @@ def callback(request):
     provider, uid = identity.get("provider"), identity.get("uid")
     if provider not in PROVIDERS or not isinstance(uid, str) or not 0 < len(uid) <= 180:
         return problem(request, "ПДД России", "Не удалось подтвердить аккаунт.")
+    reauth_user_id = flow.get("reauth_user")
+    if reauth_user_id is not None:
+        if not request.user.is_authenticated or request.user.pk != reauth_user_id:
+            return problem(
+                request,
+                "ПДД России",
+                "Сеанс изменился. Подтвердите вход ещё раз.",
+                403,
+            )
+        if not SocialAccount.objects.filter(
+            user=request.user, provider=provider, uid=uid
+        ).exists():
+            return problem(
+                request,
+                "ПДД России",
+                "Этот аккаунт ПДД России не привязан к текущему управляющему.",
+                403,
+            )
+        stamp_reauth(request)
+        return redirect(flow.get("next") or reverse("finance"))
     email = identity.get("email") or ""
     try:
         validate_email(email)

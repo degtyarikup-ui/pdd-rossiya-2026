@@ -64,7 +64,7 @@ def student_group(account_id, operation, data):
             return 200, snapshot()
         if data.get("version") != version:
             return 409, {"error": "membership_changed"}
-        end_membership(active, timezone.now())
+        end_membership(active, timezone.now(), keep_attribution=True)
         return 200, {"current": None, "version": f"{active.pk}:out"}
     if operation not in ("preview", "join"):
         return 400, {"error": "invalid_request"}
@@ -106,6 +106,10 @@ def student_group(account_id, operation, data):
     confirmed = timezone.now()
     if active:
         end_membership(active, confirmed)
+    # Close any open attribution left from an earlier leave before starting a new school interval.
+    SchoolAttribution.objects.filter(
+        membership__account_id=account_id, ended_at__isnull=True
+    ).update(ended_at=confirmed)
     member = Learner.objects.create(
         account_id=account_id,
         group=group,
@@ -123,7 +127,10 @@ def student_group(account_id, operation, data):
     return 200, {"current": group_info(group), "version": f"{member.pk}:in"}
 
 
-def end_membership(member, at):
+def end_membership(member, at, *, keep_attribution=False):
     member.ended_at = at
     member.save(update_fields=["ended_at"])
-    SchoolAttribution.objects.filter(membership=member).update(ended_at=member.ended_at)
+    if not keep_attribution:
+        SchoolAttribution.objects.filter(membership=member).update(
+            ended_at=member.ended_at
+        )

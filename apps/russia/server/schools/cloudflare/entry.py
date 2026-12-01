@@ -95,24 +95,77 @@ class SchoolPortal(DurableObject):
         self.digests = digests
         self.file_header = header
 
-    async def studentGroup(self, account_id, operation, payload):
-        # RPC is available to the app API's Durable Object binding only.
+    async def _run_rpc(self, fn):
         from django.db import connections
 
         async with self.lock:
             try:
                 if self.application is None:
                     self.restore()
-                from portal.membership import student_group
-
-                status, body = student_group(account_id, operation, json.loads(payload))
+                result = fn()
                 connections.close_all()
                 self.checkpoint()
-                return json.dumps({"status": status, "body": body})
+                return result
             except BaseException:
                 connections.close_all()
                 self.application = None
                 raise
+
+    async def studentGroup(self, account_id, operation, payload):
+        # RPC is available to the app API's Durable Object binding only.
+        def call():
+            from portal.membership import student_group
+
+            status, body = student_group(account_id, operation, json.loads(payload))
+            return json.dumps({"status": status, "body": body})
+
+        return await self._run_rpc(call)
+
+    async def recordPurchase(self, payload):
+        def call():
+            from portal.finance import FinanceError, record_school_purchase
+
+            try:
+                data = json.loads(payload) if isinstance(payload, str) else payload
+                return json.dumps(
+                    {"status": 200, "body": record_school_purchase(data)}
+                )
+            except FinanceError as exc:
+                return json.dumps(
+                    {
+                        "status": exc.status,
+                        "body": {"error": exc.code, "message": exc.message},
+                    }
+                )
+
+        return await self._run_rpc(call)
+
+    async def pendingPayoutNotices(self):
+        def call():
+            from portal.finance import pending_payout_notices
+
+            return json.dumps({"status": 200, "body": pending_payout_notices()})
+
+        return await self._run_rpc(call)
+
+    async def ackPayoutNotices(self, payload):
+        def call():
+            from portal.finance import ack_payout_notices
+
+            data = json.loads(payload) if isinstance(payload, str) else payload
+            return json.dumps({"status": 200, "body": ack_payout_notices(data)})
+
+        return await self._run_rpc(call)
+
+    async def adminFinance(self, operation, payload="{}"):
+        def call():
+            from portal.finance import admin_finance_action
+
+            data = json.loads(payload) if isinstance(payload, str) else (payload or {})
+            status, body = admin_finance_action(operation, data)
+            return json.dumps({"status": status, "body": body})
+
+        return await self._run_rpc(call)
 
     async def maintenance(self):
         from django.core.management import call_command
@@ -158,6 +211,10 @@ class SchoolPortal(DurableObject):
 class Default(WorkerEntrypoint):
     async def scheduled(self, controller):
         await self.env.PORTAL.getByName("schools-v1").maintenance()
+        from workers import import_from_javascript
+
+        identity = import_from_javascript("school-identity.mjs")
+        await identity.pingPayoutQueue()
 
     async def fetch(self, request):
         url = urlsplit(request.url)
@@ -179,4 +236,19 @@ class Default(WorkerEntrypoint):
         if request.method not in ("GET", "HEAD", "POST"):
             return Response("Method not allowed", status=405)
         stub = self.env.PORTAL.getByName("schools-v1")
-        return await stub.fetch(request)
+        response = await stub.fetch(request)
+        if response.headers.get("X-School-Payout-Ping"):
+            from workers import import_from_javascript
+
+            headers = js.Headers.new(response.headers)
+            headers.delete("X-School-Payout-Ping")
+            identity = import_from_javascript("school-identity.mjs")
+            ctx = getattr(self, "ctx", None)
+            if ctx is not None and hasattr(ctx, "waitUntil"):
+                ctx.waitUntil(identity.pingPayoutQueue())
+            else:
+                await identity.pingPayoutQueue()
+            return js.Response.new(
+                response.body, status=response.status, headers=headers
+            )
+        return response

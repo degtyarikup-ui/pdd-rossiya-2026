@@ -336,7 +336,7 @@ export function enhanceAdminHtml(html) {
 export function enhanceAdminClientJs(js) {
   let result = js
     .replace("links: 'Генератор ссылок и кампании',", "links: 'Ссылки',")
-    .replace("ai: 'Управление искусственным интеллектом',", "ai: 'Управление ИИ',\n    economy: 'Экономика',\n    promocodes: 'Промокоды',\n    offers: 'Тарифы',")
+    .replace("ai: 'Управление искусственным интеллектом',", "ai: 'Управление ИИ',\n    economy: 'Экономика',\n    promocodes: 'Промокоды',\n    schools: 'Автошколы',\n    offers: 'Тарифы',")
     .replace("users: 'Пользователи и Премиум-доступ',", "users: 'Пользователи',")
     .replace("let currentFeature = 'analytics';", "let currentFeature = localStorage.getItem('pdd-admin-feature') || 'analytics';")
     .replace("let cachedBlogArticles = [];", "")
@@ -361,12 +361,12 @@ export function enhanceAdminClientJs(js) {
     )
     .replace(
       "const allViews = ['analytics-view', 'links-view', 'blog-view', 'threads-view', 'users-view', 'ai-view'];",
-      "const allViews = ['analytics-view', 'links-view', 'publications-view', 'blog-view', 'threads-view', 'users-view', 'ai-view', 'economy-view', 'promocodes-view', 'offers-view'];"
+      "const allViews = ['analytics-view', 'links-view', 'publications-view', 'blog-view', 'threads-view', 'users-view', 'ai-view', 'economy-view', 'promocodes-view', 'schools-view', 'offers-view'];"
     )
     .replace("else if (currentFeature === 'blog') loadBlogArticles();", "")
     .replace(
       "else if (currentFeature === 'ai') loadAiStats();",
-      "else if (currentFeature === 'ai') loadAiStats();\n    else if (currentFeature === 'economy' && typeof window.loadEconomy === 'function') window.loadEconomy();\n    else if (currentFeature === 'promocodes') window.loadPromocodes();\n    else if (currentFeature === 'offers') window.loadPremiumOffers();"
+      "else if (currentFeature === 'ai') loadAiStats();\n    else if (currentFeature === 'economy' && typeof window.loadEconomy === 'function') window.loadEconomy();\n    else if (currentFeature === 'promocodes') window.loadPromocodes();\n    else if (currentFeature === 'schools' && typeof window.loadSchools === 'function') window.loadSchools();\n    else if (currentFeature === 'offers') window.loadPremiumOffers();"
     );
 
   // Кампании и источники приходят с публичных ссылок — только через adminEsc.
@@ -504,11 +504,12 @@ export const ADMIN_UI_CLIENT_JS = `
     return feature;
   }
   var initial = adminRouteFeature(location.hash ? location.hash.slice(1) : currentFeature);
-  var allowed = ['analytics', 'tasks', 'links', 'publications', 'users', 'ai', 'economy', 'promocodes', 'offers', 'notifications'];
+  var allowed = ['analytics', 'tasks', 'links', 'publications', 'users', 'ai', 'economy', 'promocodes', 'schools', 'offers', 'notifications'];
   if (allowed.indexOf(initial) === -1) initial = 'analytics';
   var initialButton = document.querySelector('.sidebar-menu .nav-item[data-feature="' + initial + '"]');
   if (initialButton) initialButton.click();
   if (initial === 'economy' && typeof window.loadEconomy === 'function') window.loadEconomy();
+  if (initial === 'schools' && typeof window.loadSchools === 'function') window.loadSchools();
 
   window.addEventListener('popstate', function () {
     var oldFeature = location.hash.slice(1).split('/')[0];
@@ -519,11 +520,17 @@ export const ADMIN_UI_CLIENT_JS = `
     if (feature === 'economy' && typeof window.loadEconomy === 'function') {
       window.loadEconomy();
     }
+    if (feature === 'schools' && typeof window.loadSchools === 'function') {
+      window.loadSchools();
+    }
     if (feature === currentFeature || allowed.indexOf(feature) === -1) return;
     var button = document.querySelector('.sidebar-menu .nav-item[data-feature="' + feature + '"]');
     if (button) button.click();
     if (feature === 'economy' && typeof window.loadEconomy === 'function') {
       window.loadEconomy();
+    }
+    if (feature === 'schools' && typeof window.loadSchools === 'function') {
+      window.loadSchools();
     }
   });
   // Сворачивание и разворачивание левого меню

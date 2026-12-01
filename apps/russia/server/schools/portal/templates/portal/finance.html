@@ -1,1 +1,222 @@
-{% extends "portal/base.html" %}{% load school_ui %}{% block content %}<header class="page-head"><h1>Финансы</h1></header><section class="panel"><div class="empty">{% icon "wallet" %}<h2>Начисления ещё не подключены</h2><p>Доля школы с подтверждённых покупок учеников — 30%.</p></div></section>{% endblock %}
+{% extends "portal/base.html" %}{% load school_ui %}{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Финансы</h1>
+    <p>Доля школы — {{ commission_pct }}% от подтверждённых оплат учеников. Вывод от {{ min_payout_fmt }} до {{ sla_days }} рабочих дней.</p>
+  </div>
+  {% if account %}
+  <a class="btn" href="{% url 'finance_account' %}">{% icon "edit" %}Реквизиты</a>
+  {% else %}
+  <a class="btn btn-primary" href="{% url 'finance_account' %}">{% icon "plus" %}Указать реквизиты</a>
+  {% endif %}
+</header>
+
+{% if has_negative_balance %}
+<div class="fin-alert fin-alert-danger" role="alert">
+  <strong>Отрицательный баланс: {{ available_fmt }}</strong>
+  <p>Возвраты по покупкам превысили доступный остаток. Создание новых выплат временно приостановлено, а неисполненные заявки переведены на проверку до покрытия разницы новыми начислениями.</p>
+</div>
+{% endif %}
+
+{% if not employee.school.active %}
+<div class="fin-alert fin-alert-warn" role="status">
+  <strong>Выплаты для автошколы приостановлены</strong>
+  <p>Обратитесь к оператору платформы для уточнения деталей.</p>
+</div>
+{% endif %}
+
+<section class="fin-cards" aria-label="Финансовые показатели">
+  <article class="fin-card">
+    <div class="fin-card-top">
+      <span class="small-label">Доступно к выводу</span>
+      <span class="icon-tile mint">{% icon "wallet" %}</span>
+    </div>
+    <strong class="fin-value{% if has_negative_balance %} fin-neg{% endif %}">{{ available_fmt }}</strong>
+    <span class="fin-sub">{% if has_negative_balance %}Отрицательный остаток после возврата{% elif can_withdraw %}Можно заказать выплату{% else %}Минимум для заявки — {{ min_payout_fmt }}{% endif %}</span>
+  </article>
+
+  <article class="fin-card">
+    <div class="fin-card-top">
+      <span class="small-label">На проверке</span>
+      <span class="icon-tile apricot">{% icon "clock" %}</span>
+    </div>
+    <strong class="fin-value">{{ pending_review_fmt }}</strong>
+    <span class="fin-sub">{% if balances.pending_review_count %}{{ balances.pending_review_count }} оп. ожидают сверки или курса ЦБ{% else %}Нет операций на ручной сверке{% endif %}</span>
+  </article>
+
+  <article class="fin-card">
+    <div class="fin-card-top">
+      <span class="small-label">В заявках</span>
+      <span class="icon-tile blue">{% icon "shield" %}</span>
+    </div>
+    <strong class="fin-value">{{ reserved_fmt }}</strong>
+    <span class="fin-sub">Зарезервировано под активные заявки</span>
+  </article>
+
+  <article class="fin-card">
+    <div class="fin-card-top">
+      <span class="small-label">Выплачено</span>
+      <span class="icon-tile lavender">{% icon "arrow" %}</span>
+    </div>
+    <strong class="fin-value">{{ paid_fmt }}</strong>
+    <span class="fin-sub">Всего начислено нетто: {{ confirmed_net_fmt }}</span>
+  </article>
+</section>
+
+<div class="fin-grid">
+  <section class="panel fin-withdraw-panel">
+    <header class="panel-head">
+      <h2>Заявка на вывод</h2>
+      {% if account %}<a class="text-action" href="{% url 'finance_account' %}">Изменить реквизиты</a>{% endif %}
+    </header>
+
+    {% if account %}
+    <div class="fin-account-box">
+      <div>
+        <strong>{{ account.legal_name }}</strong>
+        <span class="fin-sub">{{ account.get_entity_type_display }} · {{ account.masked_summary }} · версия {{ account.version }}</span>
+      </div>
+    </div>
+
+    <form class="fin-withdraw-form" method="post" action="{% url 'finance_withdraw' %}">
+      {% csrf_token %}
+      {{ withdraw_form.idempotency_key }}
+      <div class="fin-field">
+        <label for="{{ withdraw_form.amount.id_for_label }}">{{ withdraw_form.amount.label }}</label>
+        <div class="fin-input-row">
+          {{ withdraw_form.amount }}
+          <button class="btn btn-primary" type="submit" {% if not can_withdraw %}disabled aria-disabled="true"{% endif %}>Заказать выплату</button>
+        </div>
+        {% if withdraw_form.amount.errors %}
+        <div class="errorlist">{{ withdraw_form.amount.errors }}</div>
+        {% endif %}
+        {% if withdraw_form.non_field_errors %}
+        <div class="errorlist">{{ withdraw_form.non_field_errors }}</div>
+        {% endif %}
+      </div>
+      {% if needs_reauth and can_withdraw %}
+      <p class="fin-hint">При отправке потребуется подтвердить личность для защиты реквизитов и выплат.</p>
+      {% elif not can_withdraw %}
+      <p class="fin-hint">Вывод откроется, когда доступный баланс достигнет {{ min_payout_fmt }}.</p>
+      {% else %}
+      <p class="fin-hint">Средства резервируются сразу, срок перевода — до {{ sla_days }} рабочих дней.</p>
+      {% endif %}
+    </form>
+    {% else %}
+    <div class="empty fin-empty-compact">
+      {% icon "wallet" %}
+      <p>Укажите реквизиты юридического лица, ИП или самозанятого для получения выплат.</p>
+      <a class="btn btn-primary" href="{% url 'finance_account' %}">Добавить реквизиты</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel fin-rules-panel">
+    <header class="panel-head"><h2>Правила начислений</h2></header>
+    <ul class="fin-rules-list">
+      <li><strong>{{ commission_pct }}%</strong> начисляется с подтверждённых оплат учеников, закреплённых за школой на дату платежа.</li>
+      <li>При частичном или полном возврате комиссия пересчитывается пропорционально и отражается отдельной строкой.</li>
+      <li>Пробные периоды, тестовые покупки и промо-доступы не формируют вознаграждение.</li>
+      <li>Операции в иностранной валюте конвертируются в рубли по курсу ЦБ РФ на дату покупки.</li>
+      <li>Журнал обезличен и не содержит персональных данных учеников.</li>
+    </ul>
+  </section>
+</div>
+
+{% if pending_purchases %}
+<section class="panel">
+  <header class="panel-head">
+    <h2>Операции на проверке</h2>
+    <span class="today">{{ pending_purchases|length }}</span>
+  </header>
+  <div class="fin-list">
+    {% for item in pending_purchases %}
+    <div class="fin-row">
+      <div class="fin-row-main">
+        <div class="fin-row-title">
+          <code>{{ item.public_code }}</code>
+          <strong>{{ item.channel_label }} · {{ item.product_label }}</strong>
+        </div>
+        <span class="fin-sub">{{ item.charged_at|date:"d.m.Y H:i" }} · {{ item.amount_hint }}</span>
+      </div>
+      <div class="fin-row-side">
+        <span class="fin-badge badge-warn">{{ item.reason_label }}</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>Заявки на вывод</h2>
+    {% if payouts %}<span class="today">Последние {{ payouts|length }}</span>{% endif %}
+  </header>
+  {% if payouts %}
+  <div class="fin-list">
+    {% for p in payouts %}
+    <div class="fin-row">
+      <div class="fin-row-main">
+        <div class="fin-row-title">
+          <code>{{ p.public_code }}</code>
+          <strong>{{ p.amount_fmt }}</strong>
+          <span class="fin-badge badge-{{ p.status }}">{{ p.status_label }}</span>
+        </div>
+        <span class="fin-sub">
+          Создана {{ p.created_at|date:"d.m.Y H:i" }} · срок до {{ p.due_at|date:"d.m.Y" }} · {{ p.account_masked }}
+          {% if p.bank_reference %} · ПП № {{ p.bank_reference }}{% if p.paid_at %} ({{ p.paid_at|date:"d.m.Y" }}){% endif %}{% endif %}
+          {% if p.operator_note %} · {{ p.operator_note }}{% endif %}
+        </span>
+      </div>
+      <div class="fin-row-side">
+        {% if p.can_cancel %}
+        <form method="post" action="{% url 'finance_cancel_payout' p.id %}">
+          {% csrf_token %}
+          <button class="btn fin-cancel-btn" type="submit" data-confirm="Отменить заявку {{ p.public_code }} на {{ p.amount_fmt }}?">Отменить</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty fin-empty-compact">
+    <p>Заявок на вывод пока нет.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>История начислений и возвратов</h2>
+    {% if entries %}<span class="today">Последние {{ entries|length }}</span>{% endif %}
+  </header>
+  {% if entries %}
+  <div class="fin-list">
+    {% for e in entries %}
+    <div class="fin-row">
+      <div class="fin-row-main">
+        <div class="fin-row-title">
+          <code>{{ e.public_code }}</code>
+          <strong>{{ e.kind_label }}</strong>
+        </div>
+        <span class="fin-sub">
+          {{ e.occurred_at|date:"d.m.Y H:i" }}{% if e.note %} · {{ e.note }}{% endif %}{% if e.base_net_fmt %} · база {{ e.base_net_fmt }}{% endif %}
+        </span>
+      </div>
+      <div class="fin-row-side">
+        <strong class="fin-amount {% if e.amount_kopecks > 0 %}fin-pos{% elif e.amount_kopecks < 0 %}fin-neg{% endif %}">{{ e.amount_fmt }}</strong>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">
+    {% icon "wallet" %}
+    <h2>Начислений пока нет</h2>
+    <p>Как только ученики вашей автошколы оплатят Премиум, здесь появятся расчёты 30% комиссии без персональных данных учеников.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

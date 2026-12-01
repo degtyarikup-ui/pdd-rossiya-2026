@@ -1,0 +1,39 @@
+{% extends "portal/base.html" %}{% load school_ui %}{% block content %}
+<a class="back" href="{% url 'finance' %}">{% icon "back" %}К финансам</a>
+<header class="page-head">
+  <div>
+    <h1>Подтверждение доступа</h1>
+    <p>Для просмотра и изменения банковских реквизитов или оформления выплаты подтвердите текущий вход.</p>
+  </div>
+</header>
+
+{% if has_password %}
+<form class="form-surface panel" method="post">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next_url }}">
+  {{ form.as_p }}
+  <button class="btn btn-primary" type="submit">Подтвердить</button>
+</form>
+{% endif %}
+
+{% if has_pdd %}
+<section class="panel form-surface">
+  <h2>Подтвердить через ПДД России</h2>
+  <p>Вы авторизованы через аккаунт ПДД России. Подтвердите вход в том же профиле.</p>
+  <form method="post" action="{% url 'pdd_login' %}">
+    {% csrf_token %}
+    <input type="hidden" name="process" value="reauth">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <button class="btn btn-primary" type="submit">Подтвердить через ПДД России</button>
+  </form>
+</section>
+{% endif %}
+
+{% if not has_password and not has_pdd %}
+<section class="panel form-surface">
+  <h2>Необходимо настроить пароль</h2>
+  <p>Для защиты выплат задайте пароль в настройках профиля или войдите заново.</p>
+  <a class="btn btn-primary" href="{% url 'settings' %}">Открыть настройки</a>
+</section>
+{% endif %}
+{% endblock %}

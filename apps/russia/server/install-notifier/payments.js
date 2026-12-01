@@ -24,6 +24,7 @@ import { putUserRecord } from './user_store.js';
 import { entitlementsOf, extendEntitlement, setEntitlement } from './entitlements.js';
 
 import { WEB_TARIFFS, quotedWebTariff } from './premium_offers.js';
+import { buildPlategaSchoolPurchase, queueSchoolPurchase } from './school_finance.js';
 export { WEB_TARIFFS };
 
 const PLATEGA_API = 'https://app.platega.io';
@@ -316,6 +317,7 @@ export async function settleOrder(env, order, deps) {
     if (!details || !(paidAmount >= order.amount && paidAmount <= order.amount * 1.15) || String(details.currency).toUpperCase() !== order.currency) {
       order.status = 'mismatch';
       await env.INSTALLS.put('pay_order:' + order.orderId, JSON.stringify(order));
+      await queueSchoolPurchase(env, buildPlategaSchoolPurchase(order, 'mismatch', details), deps);
       await notify(env, deps, `⚠️ <b>Оплата СБП: сумма не совпала</b>\nЗаказ ${deps.esc(order.orderId)} · ожидали ${order.amount} ₽`, 'pay_mismatch:' + order.orderId);
       return order;
     }
@@ -324,6 +326,7 @@ export async function settleOrder(env, order, deps) {
       order.status = 'requires_refund'; order.supportReason = 'account_deleted';
       order.name = ''; order.accountEmail = '';
       await env.INSTALLS.put('pay_order:' + order.orderId, JSON.stringify(order));
+      await queueSchoolPurchase(env, buildPlategaSchoolPurchase(order, 'requires_refund', details), deps);
       return order;
     }
     const user = await loadUser(env, order);
@@ -365,6 +368,7 @@ export async function settleOrder(env, order, deps) {
     order.confirmedAt = order.confirmedAt || new Date().toISOString();
     await env.INSTALLS.put('pay_order:' + order.orderId, JSON.stringify(order));
     if (wasConfirmed) return order;
+    await queueSchoolPurchase(env, buildPlategaSchoolPurchase(order, 'confirmed', details), deps);
     if (order.noticeCampaignId && env.SESSION_SECRET) {
       const identity = await privatePushTopic(env, 'account:' + order.userId);
       await deps.trackStats?.(env, null, { id: `notice:${order.noticeCampaignId}:${identity}:buyer`,
@@ -392,6 +396,7 @@ export async function settleOrder(env, order, deps) {
     }
     order.status = 'chargebacked';
     await env.INSTALLS.put('pay_order:' + order.orderId, JSON.stringify(order));
+    await queueSchoolPurchase(env, buildPlategaSchoolPurchase(order, 'chargebacked'), deps);
     await notify(env, deps, `↩️ <b>Возврат платежа на сайте</b>\n${deps.esc(order.accountEmail || order.userId)} · ${order.amount} ₽ — срок снят`, 'pay_chargeback:' + order.orderId);
   } else if (['CANCELED', 'FAILED'].includes(status) && ['pending', 'creating', 'creation_unknown'].includes(order.status)) {
     order.status = status === 'FAILED' ? 'failed' : 'canceled';

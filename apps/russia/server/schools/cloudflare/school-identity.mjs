@@ -12,3 +12,12 @@ export async function redeemSchoolGrant(endpoint, body) {
   if (response.status !== 200) throw new Error('School sign-in unavailable');
   return response.text();
 }
+
+export async function pingPayoutQueue() {
+  try {
+    await env.PDD_IDENTITY.fetch('https://api.pdd-drive.app/api/auth/schools/payouts/ping', {
+      method: 'POST',
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {}
+}

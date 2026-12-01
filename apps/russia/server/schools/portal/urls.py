@@ -77,6 +77,14 @@ urlpatterns = [
     ),
     path("join/<str:token>/", v.join, name="join"),
     path("finance/", v.finance, name="finance"),
+    path("finance/reauth/", v.finance_reauth, name="finance_reauth"),
+    path("finance/account/", v.finance_account, name="finance_account"),
+    path("finance/withdraw/", v.finance_withdraw, name="finance_withdraw"),
+    path(
+        "finance/payouts/<int:payout_id>/cancel/",
+        v.finance_cancel_payout,
+        name="finance_cancel_payout",
+    ),
     path("settings/", v.preferences, name="settings"),
     path("art/car.png", v.car, name="car"),
     path(

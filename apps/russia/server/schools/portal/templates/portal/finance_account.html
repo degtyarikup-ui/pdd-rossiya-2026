@@ -1,0 +1,25 @@
+{% extends "portal/base.html" %}{% load school_ui %}{% block content %}
+<a class="back" href="{% url 'finance' %}">{% icon "back" %}К финансам</a>
+<header class="page-head">
+  <div>
+    <h1>Реквизиты автошколы</h1>
+    <p>При сохранении создаётся новая версия реквизитов. Прошлые заявки сохраняют те реквизиты, по которым были оформлены.</p>
+  </div>
+</header>
+
+{% if current_account %}
+<div class="fin-alert fin-alert-info">
+  <strong>Активная версия {{ current_account.version }}</strong>
+  <p>{{ current_account.legal_name }} ({{ current_account.get_entity_type_display }}, ИНН {{ current_account.inn }}) · {{ current_account.masked_summary }}</p>
+</div>
+{% endif %}
+
+<form class="form-surface panel" method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <div class="actions">
+    <button class="btn btn-primary" type="submit">Сохранить реквизиты</button>
+    <a class="btn" href="{% url 'finance' %}">Отмена</a>
+  </div>
+</form>
+{% endblock %}
