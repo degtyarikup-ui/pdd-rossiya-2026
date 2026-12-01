@@ -12,11 +12,29 @@ export async function aiQuota(request, env, body = {}, reserve = true) {
   if (!session && !installation && legacyAllowed) installation = (await tokenHash('legacy-ai:' + (request.headers.get('cf-connecting-ip') || 'unknown') + ':' + (request.headers.get('user-agent') || ''))).slice(0, 32);
   if (!session && (typeof installation !== 'string' || !/^[a-f0-9]{32}$/.test(installation))) return { response: reply({ error: 'installation required' }, 400) };
   let premium = false;
+  let userProfile = null;
   if (session) {
     const raw = await accountRead(env, session.user.id, 'user:' + session.user.id);
-    const user = raw ? JSON.parse(raw) : null;
-    premium = Boolean(user && applyEntitlements(user).isPremium);
+    userProfile = raw ? JSON.parse(raw) : null;
+    premium = Boolean(userProfile && applyEntitlements(userProfile).isPremium);
   }
+  const actor = session
+    ? {
+        userType: 'account',
+        userId: session.user.id,
+        userName: String(userProfile?.name || session.user.name || '').slice(0, 120),
+        userEmail: String(userProfile?.email || session.user.email || '').slice(0, 120),
+        provider: String(userProfile?.provider || session.user.provider || '').slice(0, 32),
+        isPremium: premium,
+      }
+    : {
+        userType: 'guest',
+        userId: '',
+        userName: 'Гость',
+        userEmail: '',
+        installationId: typeof installation === 'string' ? installation.slice(0, 32) : '',
+        isPremium: false,
+      };
   const limit = session ? premium ? 200 : 10 : 3;
   const id = await tokenHash(session ? 'user:' + session.user.id : 'installation:' + installation);
   const ip = await tokenHash(request.headers.get('cf-connecting-ip') || 'unknown');
@@ -24,13 +42,13 @@ export async function aiQuota(request, env, body = {}, reserve = true) {
     if (accountStateRequired(env)) return { response: reply({ error: 'AI quota storage unavailable' }, 503) };
     // Old unit fixtures without bindings must opt into an isolated allowance.
     if (!env.__AI_TEST_QUOTA) return { response: reply({ error: 'AI quota storage unavailable' }, 503) };
-    return { quota: { limit, remaining: limit - (reserve ? 1 : 0), resetsAt: new Date(Date.now() + 86400000).toISOString() } };
+    return { quota: { limit, remaining: limit - (reserve ? 1 : 0), resetsAt: new Date(Date.now() + 86400000).toISOString() }, actor };
   }
   const response = await env.AI_QUOTAS.get(env.AI_QUOTAS.idFromName('ai-budget-v1')).fetch('https://ai-quota/' + (reserve ? 'reserve' : 'status'), {
     method: 'POST', body: JSON.stringify({ id, ip, guest: !session, limit, globalLimit: limitNumber(env.AI_GLOBAL_DAILY_LIMIT, 5000), now: Date.now() }),
   });
   const quota = await response.json();
-  return response.ok ? { quota } : { response: reply(quota, response.status) };
+  return response.ok ? { quota, actor } : { response: reply(quota, response.status) };
 }
 export class AiQuotaState {
   constructor(state) { this.state = state; }

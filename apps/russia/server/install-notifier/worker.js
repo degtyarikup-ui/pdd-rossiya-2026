@@ -83,7 +83,7 @@ import { BLOG_VIEW_HTML, BLOG_CLIENT_JS } from './blog_ui.js';
 import { PUBLICATIONS_VIEW_HTML, PUBLICATIONS_CLIENT_JS, enhancePublicationsHtml } from './publications_ui.js';
 import { ADMIN_THEME_HTML, ADMIN_THEME_CLIENT_JS } from './admin_theme.js';
 import { AI_VIEW_HTML, enhanceAiClientJs } from './ai_ui.js';
-import { AI_MODELS, getActiveAiModel, isSupportedAiModel, aiModelPricing, aiGenerationConfig, aiReply, aiUsage } from './ai_models.js';
+import { AI_MODELS, getActiveAiModel, isSupportedAiModel, aiModelPricing, aiModelName, aiGenerationConfig, aiReply, aiUsage } from './ai_models.js';
 import { LINKS_VIEW_HTML, LINKS_CLIENT_JS } from './links_ui.js';
 import { enhanceAdminHtml, enhanceAdminClientJs, ADMIN_UI_CLIENT_JS } from './admin_ui.js';
 import { ADMIN_DATA_STYLES, ADMIN_DATA_CLIENT_JS } from './admin_data.js';
@@ -2482,7 +2482,7 @@ export async function flushBufferedStats(env, items, persistBatch = null) {
   const noticeMetrics = new Map();
   const viewsBySlug = new Map();
   const feed = [];
-  const ai = { req: 0, prompt: 0, candidate: 0, cost: 0, todayReq: new Map() };
+  const ai = { req: 0, prompt: 0, candidate: 0, cost: 0, todayReq: new Map(), logs: [] };
 
   const dayOf = (now) => cachedKv(env, days, `day:${mskDayKey(now)}`, (v) => normalizeDayData(v, mskDayKey(now)));
   const slotOf = (now) => {
@@ -2513,7 +2513,8 @@ export async function flushBufferedStats(env, items, persistBatch = null) {
     } else if (item.kind === 'usage') {
       applyUsage(await dayOf(now), item);
     } else if (item.kind === 'ai') {
-      const pricing = aiModelPricing(item.model, item.ts || Date.now());
+      const ts = Number(item.ts) || Date.now();
+      const pricing = aiModelPricing(item.model, ts);
       const pTokens = Number(item.promptTokens) || 0;
       const cTokens = Number(item.candidateTokens) || 0;
       const costUsd = ((pTokens * pricing.inputPerM) + (cTokens * pricing.outputPerM)) / 1000000;
@@ -2529,6 +2530,22 @@ export async function flushBufferedStats(env, items, persistBatch = null) {
       const dayData = await dayOf(now);
       dayData.aiRequests = (dayData.aiRequests || 0) + 1;
       dayData.aiCostUsd = (dayData.aiCostUsd || 0) + costUsd;
+      ai.logs.push({
+        ts,
+        model: String(item.model || ''),
+        promptTokens: pTokens,
+        candidateTokens: cTokens,
+        totalTokens: pTokens + cTokens,
+        costUsd: Number(costUsd.toFixed(6)),
+        userType: item.userType || (item.userId ? 'account' : 'unknown'),
+        ...(item.userId ? { userId: String(item.userId).slice(0, 120) } : {}),
+        ...(item.userName ? { userName: String(item.userName).slice(0, 120) } : {}),
+        ...(item.userEmail ? { userEmail: String(item.userEmail).slice(0, 120) } : {}),
+        ...(item.provider ? { provider: String(item.provider).slice(0, 32) } : {}),
+        ...(item.installationId ? { installationId: String(item.installationId).slice(0, 32) } : {}),
+        ...(typeof item.isPremium === 'boolean' ? { isPremium: item.isPremium } : {}),
+        ...(item.requestKind ? { requestKind: String(item.requestKind).slice(0, 24) } : {}),
+      });
     }
   }
 
@@ -2561,11 +2578,21 @@ export async function flushBufferedStats(env, items, persistBatch = null) {
     const totalPrompt = (parseInt(await env.INSTALLS.get('ai_stats_prompt_tokens') || '0', 10)) + ai.prompt;
     const totalCandidate = (parseInt(await env.INSTALLS.get('ai_stats_candidate_tokens') || '0', 10)) + ai.candidate;
     const currentCost = parseFloat((await env.INSTALLS.get('ai_stats_cost_usd')) || '0.18');
+    let prevLogs = [];
+    try {
+      const rawLogs = await env.INSTALLS.get('ai_stats_logs');
+      if (rawLogs) {
+        const parsedLogs = JSON.parse(rawLogs);
+        if (Array.isArray(parsedLogs)) prevLogs = parsedLogs;
+      }
+    } catch (_) {}
+    const nextLogs = ai.logs.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).concat(prevLogs).slice(0, 300);
     puts.push(
       env.INSTALLS.put('ai_stats_total_req', String(totalReq)),
       env.INSTALLS.put('ai_stats_prompt_tokens', String(totalPrompt)),
       env.INSTALLS.put('ai_stats_candidate_tokens', String(totalCandidate)),
       env.INSTALLS.put('ai_stats_cost_usd', (currentCost + ai.cost).toFixed(6)),
+      env.INSTALLS.put('ai_stats_logs', JSON.stringify(nextLogs)),
     );
     for (const [dayKey, n] of ai.todayReq) {
       const key = 'ai_stats_today_req_' + dayKey;
@@ -2974,6 +3001,26 @@ async function getAiAnalyticsStats(env) {
       activeModelName: AI_MODELS[activeModel]?.name || activeModel,
       availableModels
     }
+  };
+}
+
+async function getAiAnalyticsLogs(env) {
+  let logs = [];
+  if (env.INSTALLS) {
+    try {
+      const raw = await env.INSTALLS.get('ai_stats_logs');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) logs = parsed;
+      }
+    } catch (_) {}
+  }
+  return {
+    ok: true,
+    logs: logs.map(entry => ({
+      ...entry,
+      modelName: aiModelName(entry?.model),
+    })),
   };
 }
 
@@ -4058,7 +4105,21 @@ const workerHandlers = {
           if (geminiResp.ok) {
             reply = aiReply(data);
             if (data?.usageMetadata) {
-              await trackStats(env, ctx, { kind: 'ai', model: activeModel, ...aiUsage(data) });
+              await trackStats(env, ctx, {
+                kind: 'ai',
+                model: activeModel,
+                ...aiUsage(data),
+                requestKind: (userMessage || messages.length) ? 'chat' : 'explain',
+                ...(access.actor ? {
+                  userType: access.actor.userType,
+                  ...(access.actor.userId ? { userId: access.actor.userId } : {}),
+                  ...(access.actor.userName ? { userName: access.actor.userName } : {}),
+                  ...(access.actor.userEmail ? { userEmail: access.actor.userEmail } : {}),
+                  ...(access.actor.provider ? { provider: access.actor.provider } : {}),
+                  ...(access.actor.installationId ? { installationId: access.actor.installationId } : {}),
+                  isPremium: access.actor.isPremium,
+                } : {}),
+              });
             }
           } else {
             console.error('Gemini API error status:', geminiResp.status, JSON.stringify(data));
@@ -4102,6 +4163,18 @@ const workerHandlers = {
       return jsonResponse(data);
     }
 
+    if (url.pathname === '/api/admin/ai/logs' && request.method === 'GET') {
+      if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
+      const data = await getAiAnalyticsLogs(env);
+      return jsonResponse(data);
+    }
+
+    if (url.pathname === '/api/admin/ai/logs/flush' && request.method === 'POST') {
+      if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
+      const flushed = await flushStatsBuffer(env);
+      return jsonResponse({ ok: true, flushed });
+    }
+
     if (url.pathname === '/api/admin/ai/config' && request.method === 'POST') {
       if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
       let body;
@@ -4141,7 +4214,17 @@ const workerHandlers = {
         });
         const data = await geminiResp.json();
         if (!geminiResp.ok) return jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable' }, 503);
-        if (data?.usageMetadata) await trackStats(env, ctx, { kind: 'ai', model: activeModel, ...aiUsage(data) });
+        if (data?.usageMetadata) {
+          await trackStats(env, ctx, {
+            kind: 'ai',
+            model: activeModel,
+            ...aiUsage(data),
+            requestKind: 'admin_test',
+            userType: 'admin',
+            userId: 'admin',
+            userName: 'Администратор (тест)',
+          });
+        }
         const reply = aiReply(data);
         if (!reply) return jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable' }, 503);
         return jsonResponse({ ok: true, model: activeModel, ...parseScopedAiReply(reply, 'ru') });

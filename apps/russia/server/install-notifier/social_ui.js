@@ -1038,67 +1038,6 @@ document.querySelectorAll('#social-view .sc-tabs .sc-tab').forEach(function (tab
   };
 });
 
-// ── Тумблер доступа старых сборок к ИИ (карточка в разделе «Управление ИИ») ──
-// Живёт здесь, а не в основном скрипте админки: тот собран экранированной
-// строкой внутри worker.js и правится только скриптами.
-(function () {
-  var aiView = document.getElementById('ai-view');
-  if (!aiView) return;
-
-  var card = document.createElement('details');
-  card.className = 'admin-disclosure ai-access';
-  card.innerHTML = '<summary>Доступ старых версий'
-    + '<span id="ai-key-state"></span></summary><div class="admin-disclosure-body">'
-    + '<label style="display:flex;gap:9px;align-items:flex-start;cursor:pointer;font-size:12px;">'
-    + '<input type="checkbox" id="ai-legacy-toggle" style="margin-top:3px;">'
-    + '<span>Разрешить доступ без ключа<br><span style="font-size:11px;color:var(--text-muted);">'
-    + 'Для версий, выпущенных до появления ключа приложения.'
-    + '</span></span></label></div>';
-  aiView.appendChild(card);
-
-  var toggle = card.querySelector('#ai-legacy-toggle');
-  var state = card.querySelector('#ai-key-state');
-
-  var flagLoadId=0;
-  async function loadFlag(force) {
-    var id=++flagLoadId;
-    function accept(data){
-      if(id!==flagLoadId||toggle.disabled)return;
-      toggle.checked=data.open;
-      state.textContent=data.hasAppKey?'ключ приложения задан':'ключ приложения не задан';
-      state.style.color=data.hasAppKey?'var(--success)':'var(--danger)';
-    }
-    try {
-      if(window.AdminData)await AdminData.load('/api/admin/ai/legacy',{view:'ai-view',force:force===true,onData:accept});
-      else{var res=await fetch('/api/admin/ai/legacy');if(!res.ok)return;accept(await res.json());}
-    }catch(e){ /* статус общей загрузки показывает ошибку */ }
-  }
-
-  toggle.addEventListener('change', async function () {
-    var next = toggle.checked;
-    toggle.disabled = true;
-    try {
-      var res = await fetch('/api/admin/ai/legacy', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ open: next })
-      });
-      var data = await res.json().catch(function () { return {}; });
-      if (!res.ok || data.ok === false) throw new Error(data.error || ('ошибка сервера ' + res.status));
-      scToast(next ? 'Старые сборки пускаем' : 'Доступ без ключа закрыт');
-    } catch (e) {
-      toggle.checked = !next;
-      scToast('Настройка не сохранена: ' + e.message, true);
-    } finally {
-      toggle.disabled = false;
-    }
-  });
-
-  document.querySelectorAll('.sidebar-menu .nav-item').forEach(function (btn) {
-    if (btn.dataset.feature === 'ai') btn.addEventListener('click', loadFlag);
-  });
-  if(location.hash.split('/')[0]==='#ai'||localStorage.getItem('pdd-admin-feature')==='ai')loadFlag();
-})();
-
 // Раздел добавлен после того, как основной скрипт уже разобрал меню, поэтому
 // переключение вкладки довешиваем отдельно.
 VIEW_TITLES.social = 'Автопостинг';
