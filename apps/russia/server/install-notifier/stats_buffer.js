@@ -22,6 +22,14 @@ export class StatsBuffer {
   fetch(request) {
     return this.serial(async () => {
       const url = new URL(request.url);
+      if (url.pathname === '/pending-ai' && request.method === 'GET') {
+        const entries = await this.state.storage.list({ prefix: 'q:', limit: 500 });
+        const items = [];
+        for (const item of entries.values()) {
+          if (item?.kind === 'ai') items.push(item);
+        }
+        return Response.json({ items });
+      }
       if (request.method !== 'POST') return new Response('not found', { status: 404 });
       if (url.pathname === '/enqueue' || url.pathname === '/enqueue-batch') {
         let body;

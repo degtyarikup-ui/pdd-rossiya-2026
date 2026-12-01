@@ -5,7 +5,8 @@ import worker, { flushBufferedStats } from './worker.js';
 import { AI_DEFAULT_MODEL, AI_MODELS, isSupportedAiModel, getActiveAiModel,
   aiModelPricing, aiModelName, aiGenerationConfig, aiReply, aiUsage } from './ai_models.js';
 import { AI_PROVIDER_TIMEOUT_MS } from './ai_request.js';
-import { fixture, identity, session } from './fixture-account.mjs';
+import { fixture, identity, session, MemoryStorage } from './fixture-account.mjs';
+import { StatsBuffer } from './stats_buffer.js';
 
 class MemoryKV {
   data = new Map();
@@ -270,4 +271,45 @@ test('AI expense logs record user, tokens, cost, and model, and require admin au
   assert.equal(logs[0].totalTokens, 1000);
   // 800 * $1.50/1M + 200 * $7.50/1M = 0.0012 + 0.0015 = 0.0027
   assert.equal(logs[0].costUsd, 0.0027);
+});
+
+test('queued AI test requests in StatsBuffer show up immediately in stats and logs without duplicating after flush', async () => {
+  const { env } = fixture();
+  env.GEMINI_API_KEY = randomUUID();
+  await env.INSTALLS.put('ai_stats_cost_usd', '0');
+  const statsStorage = new MemoryStorage();
+  const statsBuffer = new StatsBuffer({ storage: statsStorage }, env);
+  env.STATS = { idFromName: id => id, get: () => ({ fetch: (url, opts) => statsBuffer.fetch(new Request(url, opts)) }) };
+
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(success());
+  try {
+    const testResp = await admin(env, 'test', { model: 'gemini-4-hydrogen', prompt: 'Разрешен ли разворот?' });
+    assert.equal(testResp.status, 200);
+  } finally {
+    globalThis.fetch = original;
+  }
+
+  // Before StatsBuffer flushes to KV: both stats and logs include the pending item.
+  assert.equal(await env.INSTALLS.get('ai_stats_logs'), null);
+  const statsBefore = (await (await admin(env, 'stats')).json()).stats;
+  assert.equal(statsBefore.totalRequests, 1);
+  assert.equal(statsBefore.todayRequests, 1);
+  assert.equal(statsBefore.totalTokens, 1000);
+  assert.equal(statsBefore.costUsd, 0.0027);
+  const logsBefore = (await (await admin(env, 'logs')).json()).logs;
+  assert.equal(logsBefore.length, 1);
+  assert.equal(logsBefore[0].userType, 'admin');
+  assert.equal(logsBefore[0].requestKind, 'admin_test');
+  assert.equal(logsBefore[0].modelName, 'Gemini 4 Hydrogen');
+
+  // After flushing to KV: totals and logs remain exact with no double-counting.
+  assert.equal((await admin(env, 'logs/flush', {})).status, 200);
+  assert.ok(await env.INSTALLS.get('ai_stats_logs'));
+  const statsAfter = (await (await admin(env, 'stats')).json()).stats;
+  assert.equal(statsAfter.totalRequests, 1);
+  assert.equal(statsAfter.totalTokens, 1000);
+  assert.equal(statsAfter.costUsd, 0.0027);
+  const logsAfter = (await (await admin(env, 'logs')).json()).logs;
+  assert.equal(logsAfter.length, 1);
 });

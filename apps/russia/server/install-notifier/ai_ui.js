@@ -127,7 +127,7 @@ export const AI_VIEW_HTML = String.raw`
  <div class="ai-logs-head">
   <div>
    <h2 class="ai-card-title" id="ai-logs-title">Лог расходов</h2>
-   <div class="ai-logs-sub" id="ai-logs-summary">Последние запросы · обновляется с буфером до 5 мин</div>
+   <div class="ai-logs-sub" id="ai-logs-summary">Последние 300 запросов по пользователям и моделям</div>
   </div>
   <div class="ai-logs-controls">
    <input type="search" id="ai-logs-search" class="ai-input ai-logs-search" placeholder="Пользователь, email или модель" aria-label="Поиск в логе расходов">
@@ -229,8 +229,8 @@ function aiRenderLogs() {
   var totalTokens = filtered.reduce(function(sum, e) { return sum + (Number(e.totalTokens) || 0); }, 0);
   if (summary) {
     summary.textContent = filtered.length
-      ? 'Записей: ' + filtered.length.toLocaleString('ru-RU') + ' · ' + formatAiCost(totalCost) + ' · ' + totalTokens.toLocaleString('ru-RU') + ' токенов · буфер до 5 мин'
-      : 'Последние запросы · обновляется с буфером до 5 мин';
+      ? 'Записей: ' + filtered.length.toLocaleString('ru-RU') + ' · ' + formatAiCost(totalCost) + ' · ' + totalTokens.toLocaleString('ru-RU') + ' токенов'
+      : 'Последние 300 запросов по пользователям и моделям';
   }
   var pageSize = 20;
   var maxPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
@@ -397,6 +397,7 @@ document.getElementById('ai-test-send-btn').addEventListener('click', async func
       ? 'Модель сейчас недоступна или не успела ответить. Попробуйте ещё раз.'
       : data.error || 'Не удалось получить ответ');
     box.innerText = name + '\n\n' + data.reply;
+    loadAiStats(true);
   } catch (error) { box.innerText = 'Ошибка: ' + error.message; }
   finally { this.disabled = false; this.innerText = 'Проверить модель'; }
 });

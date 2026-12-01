@@ -2464,6 +2464,40 @@ async function cachedKv(env, cache, key, parse) {
   return value;
 }
 
+function buildAiLogEntry(item) {
+  const ts = Number(item.ts) || Date.now();
+  const pricing = aiModelPricing(item.model, ts);
+  const promptTokens = Number(item.promptTokens) || 0;
+  const candidateTokens = Number(item.candidateTokens) || 0;
+  const costUsd = ((promptTokens * pricing.inputPerM) + (candidateTokens * pricing.outputPerM)) / 1000000;
+  return {
+    ts,
+    model: String(item.model || ''),
+    promptTokens,
+    candidateTokens,
+    totalTokens: promptTokens + candidateTokens,
+    costUsd: Number(costUsd.toFixed(6)),
+    userType: item.userType || (item.userId ? 'account' : 'unknown'),
+    ...(item.userId ? { userId: String(item.userId).slice(0, 120) } : {}),
+    ...(item.userName ? { userName: String(item.userName).slice(0, 120) } : {}),
+    ...(item.userEmail ? { userEmail: String(item.userEmail).slice(0, 120) } : {}),
+    ...(item.provider ? { provider: String(item.provider).slice(0, 32) } : {}),
+    ...(item.installationId ? { installationId: String(item.installationId).slice(0, 32) } : {}),
+    ...(typeof item.isPremium === 'boolean' ? { isPremium: item.isPremium } : {}),
+    ...(item.requestKind ? { requestKind: String(item.requestKind).slice(0, 24) } : {}),
+  };
+}
+
+async function readPendingAiItems(env) {
+  if (!env.STATS) return [];
+  try {
+    const resp = await env.STATS.get(env.STATS.idFromName('main')).fetch('https://stats/pending-ai');
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return Array.isArray(data?.items) ? data.items : [];
+  } catch (_) { return []; }
+}
+
 // Применяет пачку событий буфера к KV. На каждый затронутый ключ — ровно
 // один put. Бросает исключение, если запись не удалась: буфер тогда
 // сохранит события и повторит позже.
@@ -2513,10 +2547,10 @@ export async function flushBufferedStats(env, items, persistBatch = null) {
     } else if (item.kind === 'usage') {
       applyUsage(await dayOf(now), item);
     } else if (item.kind === 'ai') {
-      const ts = Number(item.ts) || Date.now();
-      const pricing = aiModelPricing(item.model, ts);
-      const pTokens = Number(item.promptTokens) || 0;
-      const cTokens = Number(item.candidateTokens) || 0;
+      const entry = buildAiLogEntry(item);
+      const pricing = aiModelPricing(item.model, entry.ts);
+      const pTokens = entry.promptTokens;
+      const cTokens = entry.candidateTokens;
       const costUsd = ((pTokens * pricing.inputPerM) + (cTokens * pricing.outputPerM)) / 1000000;
       ai.req++;
       ai.prompt += pTokens;
@@ -2530,22 +2564,7 @@ export async function flushBufferedStats(env, items, persistBatch = null) {
       const dayData = await dayOf(now);
       dayData.aiRequests = (dayData.aiRequests || 0) + 1;
       dayData.aiCostUsd = (dayData.aiCostUsd || 0) + costUsd;
-      ai.logs.push({
-        ts,
-        model: String(item.model || ''),
-        promptTokens: pTokens,
-        candidateTokens: cTokens,
-        totalTokens: pTokens + cTokens,
-        costUsd: Number(costUsd.toFixed(6)),
-        userType: item.userType || (item.userId ? 'account' : 'unknown'),
-        ...(item.userId ? { userId: String(item.userId).slice(0, 120) } : {}),
-        ...(item.userName ? { userName: String(item.userName).slice(0, 120) } : {}),
-        ...(item.userEmail ? { userEmail: String(item.userEmail).slice(0, 120) } : {}),
-        ...(item.provider ? { provider: String(item.provider).slice(0, 32) } : {}),
-        ...(item.installationId ? { installationId: String(item.installationId).slice(0, 32) } : {}),
-        ...(typeof item.isPremium === 'boolean' ? { isPremium: item.isPremium } : {}),
-        ...(item.requestKind ? { requestKind: String(item.requestKind).slice(0, 24) } : {}),
-      });
+      ai.logs.push(entry);
     }
   }
 
@@ -2946,6 +2965,8 @@ function renderAdminPage() {
 // ────────────────────── AI Model Pricing & Analytics ──────────────────────
 async function getAiAnalyticsStats(env) {
   const activeModelPromise = getActiveAiModel(env);
+  const pendingPromise = readPendingAiItems(env);
+  const today = mskDayKey(new Date());
   let totalRequests = 0;
   let todayRequests = 0;
   let promptTokens = 0;
@@ -2954,7 +2975,6 @@ async function getAiAnalyticsStats(env) {
 
   if (env.INSTALLS) {
     try {
-      const today = mskDayKey(new Date());
       const values = await Promise.allSettled([
         'ai_stats_total_req', 'ai_stats_today_req_' + today,
         'ai_stats_prompt_tokens', 'ai_stats_candidate_tokens', 'ai_stats_cost_usd',
@@ -2974,6 +2994,16 @@ async function getAiAnalyticsStats(env) {
         costUsd = parseFloat(rawCost);
       }
     } catch (_) {}
+  }
+
+  const pendingItems = await pendingPromise;
+  for (const item of pendingItems) {
+    const entry = buildAiLogEntry(item);
+    totalRequests += 1;
+    if (mskDayKey(new Date(entry.ts)) === today) todayRequests += 1;
+    promptTokens += entry.promptTokens;
+    candidateTokens += entry.candidateTokens;
+    costUsd += entry.costUsd;
   }
 
   const activeModel = await activeModelPromise;
@@ -3005,19 +3035,22 @@ async function getAiAnalyticsStats(env) {
 }
 
 async function getAiAnalyticsLogs(env) {
+  const [rawLogs, pendingItems] = await Promise.all([
+    env.INSTALLS ? env.INSTALLS.get('ai_stats_logs').catch(() => null) : null,
+    readPendingAiItems(env),
+  ]);
   let logs = [];
-  if (env.INSTALLS) {
+  if (rawLogs) {
     try {
-      const raw = await env.INSTALLS.get('ai_stats_logs');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) logs = parsed;
-      }
+      const parsed = JSON.parse(rawLogs);
+      if (Array.isArray(parsed)) logs = parsed;
     } catch (_) {}
   }
+  const pendingLogs = pendingItems.map(buildAiLogEntry).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const merged = pendingLogs.concat(logs).slice(0, 300);
   return {
     ok: true,
-    logs: logs.map(entry => ({
+    logs: merged.map(entry => ({
       ...entry,
       modelName: aiModelName(entry?.model),
     })),
