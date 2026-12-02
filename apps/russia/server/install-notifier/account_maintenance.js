@@ -44,9 +44,13 @@ async function page(env, scope, prefix, operation, select) {
 export async function reconcileAccounts(env) {
   if (!env.ACCOUNTS || !env.INSTALLS) return;
   // KV only discovers candidate keys; authoritative mutations live in AccountState.
-  await page(env, 'payments', 'pay_order:', '/_account/reconcile', order =>
-    ['pending', 'confirmed', 'creating'].includes(order.status) && order.userId && Date.now() - Date.parse(order.createdAt || order.confirmedAt) < 180 * 86400000
-      ? { userId: order.userId, orderId: order.orderId } : null);
+  await page(env, 'payments', 'pay_order:', '/_account/reconcile', order => {
+    const age = Date.now() - Date.parse(order.createdAt || order.confirmedAt);
+    const unresolved = order.status === 'creation_unknown' && (order.txId || age <= 86400000);
+    if (!order.userId || !(age < 180 * 86400000) ||
+        (!unresolved && !['pending', 'confirmed', 'creating'].includes(order.status))) return null;
+    return { userId: order.userId, orderId: order.orderId };
+  });
   await page(env, 'subscriptions', 'user:', '/_account/refresh', user =>
     user.id && (user.verifiedPurchase || user.verifiedPurchases) ? { userId: user.id } : null);
 }

@@ -223,6 +223,7 @@ test('сбой создания СБП: один подробный инциде
   const cases = [
     ['payment_provider_unavailable', null, () => { throw new Error('secret-1 https://pay.test/?token=private'); }],
     ['payment_provider_timeout', null, () => { throw new DOMException('private token', 'TimeoutError'); }],
+    ['payment_provider_timeout', null, () => ({ ok: true, status: 200, json: async () => { throw new DOMException('body timeout', 'AbortError'); } })],
     ['payment_provider_auth', 401, () => new Response('secret-1 raw provider response', { status: 401 })],
     ['payment_provider_rate_limited', 429, () => new Response('{}', { status: 429 })],
     ['payment_provider_rejected', 422, () => new Response('{}', { status: 422 })],
@@ -458,5 +459,29 @@ test('banner buyers: pending checkout keeps original campaign and counts only a 
     assert.equal(messages.length, 2);
     assert.doesNotMatch(messages[1].text, /Переход к оплате:/);
     assert.equal(JSON.parse(await env.INSTALLS.get(key)).buyer, 1);
+  } finally { fake.restore(); }
+});
+
+
+test('checkout allows a slow provider to create one usable link within the mobile deadline', async t => {
+  const deadlines = [];
+  const original = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    deadlines.push(ms);
+    return original(ms);
+  });
+  const fake = fakePlatega();
+  try {
+    const env = baseEnv(), token = await login(env);
+    const body = { email: 'receipt@example.invalid', tier: 'weekly', method: 'sbp', client: 'android' };
+    const buy = async () => (await worker.fetch(req('/api/user/pay-intent', body, token), env)).json();
+    const first = await buy();
+    assert.ok(first.url);
+    assert.equal((await buy()).url, first.url);
+    assert.equal(fake.txs.size, 1);
+    assert.ok(deadlines.includes(20000));
+    const check = await worker.fetch(req('/api/user/pay-check', { order: first.order }, token), env);
+    assert.equal((await check.json()).status, 'pending');
+    assert.ok(deadlines.includes(7000));
   } finally { fake.restore(); }
 });

@@ -101,6 +101,7 @@ test('lost Platega create response retains durable reservation; no second POST a
  const{env,restart}=fixture();await env.INSTALLS.put('user:google_123',JSON.stringify(identity()));const token=await session(env),original=globalThis.fetch;let creates=0,orderId;const txId=crypto.randomUUID();
  globalThis.fetch=async(url,options)=>{
   if(String(url).endsWith('/transaction/process')){creates++;orderId=JSON.parse(options.body).payload;throw new DOMException('fixture lost response','TimeoutError');}
+  if(String(url).endsWith('/transaction/export/json')) return Response.json([]);
   assert.ok(String(url).endsWith('/transaction/'+txId));return Response.json({status:'CONFIRMED',payload:orderId,paymentDetails:{amount:99,currency:'RUB'}});
  };
  try{const body={email:'receipt@example.invalid',tier:'weekly',method:'sbp'};
@@ -191,4 +192,105 @@ test('current checkout recovery reads primary account intent after restart with 
   const foreign=await(await worker.fetch(request('/api/user/pay-check',{current:true},other),env)).json();
   assert.deepEqual(foreign,{ok:true,status:'none'});
  } finally {globalThis.fetch=original;}
+});
+
+
+test('lost checkout is located by payload and unlocked only by the verified provider status', async t => {
+  const { env } = fixture();
+  const order = await seedOrder(env, { txId: null, status: 'creating',
+    createdAt: new Date(Date.now() - 21 * 60000).toISOString() });
+  const token = await session(env);
+  const txId = crypto.randomUUID();
+  let rows = [], payload = 'unrelated', lookups = 0, checks = 0;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(url).endsWith('/transaction/export/json')) {
+      lookups++;
+      const filter = JSON.parse(init.body);
+      assert.ok(Date.parse(filter.from) < Date.parse(order.createdAt));
+      assert.ok(Date.parse(filter.to) > Date.parse(order.createdAt));
+      return Response.json(rows);
+    }
+    assert.equal(new URL(url).pathname, '/transaction/' + txId);
+    assert.equal(init.method, 'GET');
+    checks++;
+    return Response.json({ payload, status: 'CANCELED', paymentDetails: { amount: 99, currency: 'RUB' } });
+  });
+  const status = async () => (await worker.fetch(request('/api/user/pay-check', { order: order.orderId }, token), env)).json();
+  const admin = () => worker.fetch(request('/api/admin/users/reconcile-payment',
+    { userId: order.userId, order: order.orderId }, null, { authorization: 'Bearer fixture-admin' }), env);
+  assert.equal((await status()).status, 'creation_unknown');
+  assert.equal((await status()).status, 'creation_unknown');
+  assert.equal(lookups, 1);
+  rows = [{ recordId: txId, payload: order.orderId, status: 'CONFIRMED' }];
+  rows.push({ ...rows[0], recordId: crypto.randomUUID() });
+  assert.equal((await admin()).status, 409);
+  assert.equal(checks, 0);
+  rows.pop();
+  assert.equal((await admin()).status, 409);
+  assert.equal(JSON.parse(await accountRead(env, order.userId, 'pay_order:' + order.orderId)).txId, null);
+  payload = order.orderId;
+  const maintenance = await accountRpc(env, order.userId, '/_account/reconcile', { orderId: order.orderId });
+  assert.equal(maintenance.status, 200);
+  assert.equal(lookups, 3, 'the scheduled check also respects the persisted cooldown');
+  assert.equal((await (await admin()).json()).status, 'canceled');
+  assert.equal((await status()).status, 'canceled');
+  assert.equal(await accountRead(env, order.userId, 'payment_ledger:' + order.orderId), null);
+});
+
+test('serialized account response keeps the detailed Platega timeout as the only incident', async t => {
+  const { env } = fixture();
+  const incidents = [];
+  env.BOT_TOKEN = 'fixture'; env.CHAT_ID = 'fixture';
+  env.TELEGRAM = { idFromName: id => id, get: () => ({ fetch: async (_, init) => {
+    incidents.push(JSON.parse(init.body).incident);
+    return Response.json({ ok: true });
+  } }) };
+  const binding = env.ACCOUNTS.get.bind(env.ACCOUNTS);
+  env.ACCOUNTS.get = id => ({ fetch: async (...args) => {
+    const res = await binding(id).fetch(...args);
+    return new Response(res.body, res);
+  } });
+  t.mock.method(globalThis, 'fetch', async () => { throw new DOMException('fixture', 'TimeoutError'); });
+  const res = await worker.fetch(request('/api/user/pay-intent',
+    { tier: 'weekly', method: 'sbp', email: 'a@example.invalid' }, await session(env)), env);
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.has('x-pdd-incident-reported'), false);
+  assert.deepEqual(incidents.map(i => i.code), ['payment_provider_timeout']);
+});
+
+test('a repeat tap recovers an aged reservation before offering another checkout', async t => {
+  for (const status of ['CONFIRMED', 'CANCELED']) {
+    await t.test(status, async t => {
+      const { env } = fixture();
+      const order = await seedOrder(env, { txId: null, status: 'creating',
+        createdAt: new Date(Date.now() - 21 * 60000).toISOString() });
+      await env.INSTALLS.put('pay_intent:' + order.userId, JSON.stringify({ lastOrder: { orderId: order.orderId } }));
+      const txId = crypto.randomUUID();
+      let creates = 0;
+      t.mock.method(globalThis, 'fetch', async (url, init) => {
+        const path = new URL(url).pathname;
+        if (path === '/transaction/export/json') return Response.json([{ payload: order.orderId, recordId: txId }]);
+        if (path === '/transaction/' + txId) return Response.json({ payload: order.orderId, status, paymentDetails: { amount: 99, currency: 'RUB' } });
+        assert.equal(path, '/transaction/process');
+        assert.equal(init.method, 'POST');
+        creates++;
+        return Response.json({ transactionId: crypto.randomUUID(), redirect: 'https://pay.example.invalid/new' });
+      });
+      const res = await worker.fetch(request('/api/user/pay-intent', {
+        tier: 'weekly', method: 'sbp', email: 'a@example.invalid',
+      }, await session(env)), env);
+      const result = await res.json();
+      if (status === 'CONFIRMED') {
+        assert.equal(res.status, 409);
+        assert.equal(result.order, order.orderId);
+        assert.equal(result.status, 'confirmed');
+        assert.equal(creates, 0);
+      } else {
+        assert.equal(res.status, 200);
+        assert.notEqual(result.order, order.orderId);
+        assert.equal(result.url, 'https://pay.example.invalid/new');
+        assert.equal(creates, 1);
+      }
+    });
+  }
 });

@@ -57,7 +57,7 @@ import { verifyStorePurchase, claimPurchase, refreshStoreEntitlement, storeEntit
 import { setEntitlement, extendEntitlement } from './entitlements.js';
 import { accountTokenForUserId } from './store_account.js';
 import { deleteAccountDocuments, executeAppleRevocation } from './apple_account.js';
-import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, settleOrder } from './payments.js';
+import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, refreshPaymentOrder } from './payments.js';
 import { handleAuth, authorizeUserRequest, revokeUserSessions, readSession, sessionAccountId } from './user_auth.js';
 import { refreshProviderKeyCaches } from './provider_keys.js';
 import { readAiRequest, AiRequestError, AI_PROVIDER_TIMEOUT_MS, AI_FAILURE_REASONS, aiHttpFailure } from './ai_request.js';
@@ -70,7 +70,7 @@ import { privatePushTopic } from './notification_identity.js';
 import { reconcileAccounts, ReconcilePageFailure } from './account_maintenance.js';
 import { handleStoreNotification, appleNotificationToken } from './store_notifications.js';
 import { handleTelegramAuthRequest, handleTelegramAuthCheck } from './telegram_auth.js';
-import { handleClientIncident, deferIncident, errorCode, isIncidentReported } from './diagnostics.js';
+import { handleClientIncident, deferIncident, errorCode, isIncidentReported, incidentReportedHeader } from './diagnostics.js';
 import { APPLE_WEB_CALLBACK_PATH, handleAppleWebCallback } from './apple_web_callback.js';
 import { premiumEventSource, isPaidPremiumEvent, premiumPurchaseEvent, recordPremiumPurchase, buildPremiumDailyMessage,
   premiumChartPoint, premiumChartSlots, premiumHistoryMissing, premiumNeedsFx, validPremiumMoney } from './premium_analytics.js';
@@ -4648,10 +4648,7 @@ export async function handleAccountMaintenance(path, request, env) {
     if (raw) {
       const order = JSON.parse(raw);
       if (order.userId !== env.__ACCOUNT_ID) return jsonResponse({ error: 'wrong account' }, 403);
-      if (!order.txId && order.status === 'creating' && Date.now() - Date.parse(order.createdAt) >= 20 * 60000) {
-        order.status = 'creation_unknown';
-        await env.INSTALLS.put('pay_order:' + orderId, JSON.stringify(order));
-      } else await settleOrder(env, order, { jsonResponse, sendTelegram, esc, trackStats });
+      await refreshPaymentOrder(env, order, { jsonResponse, sendTelegram, esc, trackStats });
     }
   }
   return jsonResponse({ ok: true });
@@ -4692,7 +4689,9 @@ export default {
         } catch (_) {}
         await reportFailure(response.status, code);
       }
-      return secureResponse(request, response);
+      const result = await secureResponse(request, response);
+      result.headers.delete(incidentReportedHeader);
+      return result;
     } catch (error) {
       if (error instanceof HttpFailure) return secureResponse(request, error.response());
       const code = errorCode(error), context = serverErrorContext(error);
