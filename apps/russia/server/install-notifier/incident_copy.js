@@ -120,7 +120,7 @@ const REASONS = {
   missing_purchase_token: 'Не получено подтверждение покупки от магазина.',
   payment_provider_unavailable: 'Платёжный сервис недоступен.',
   payment_provider_error: 'Платёжный сервис вернул некорректный ответ.',
-  payment_provider_timeout: 'Platega не ответила за 7 секунд.',
+  payment_provider_timeout: 'Platega не успела ответить на запрос сервера.',
   payment_provider_auth: 'Platega отклонила доступ кассы (HTTP 401/403).',
   payment_provider_rate_limited: 'Platega временно ограничила частоту запросов.',
   payment_provider_rejected: 'Platega отклонила запрос платежа.',

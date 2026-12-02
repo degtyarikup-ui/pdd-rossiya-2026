@@ -7,9 +7,13 @@ const escape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll(
 const tag = (value, fallback = 'unknown') => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,80}$/.test(value) ? value : fallback;
 const GROUPS = { auth: 'Не удалось войти', purchase: 'Ошибка Premium / оплаты', app: 'Ошибка приложения', infrastructure: 'Сбой инфраструктуры' };
 const text = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : null;
-const reportedResponses = new WeakSet();
-export const isIncidentReported = response => reportedResponses.has(response);
-export function markIncidentReported(response) { reportedResponses.add(response); return response; }
+// A Durable Object response is serialized before the public Worker sees it.
+export const incidentReportedHeader = 'x-pdd-incident-reported';
+export const isIncidentReported = response => response.headers.get(incidentReportedHeader) === '1';
+export function markIncidentReported(response) {
+  response.headers.set(incidentReportedHeader, '1');
+  return response;
+}
 
 // Only server-built payment details are accepted. Never forward provider bodies,
 // exception messages, checkout URLs, credentials or arbitrary metadata.

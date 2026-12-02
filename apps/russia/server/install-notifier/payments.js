@@ -63,22 +63,27 @@ function safeEquals(a, b) {
   return diff === 0 && x.length > 0;
 }
 
-async function platega(env, path, body) {
-  const operation = body ? 'create' : 'status';
+async function platega(env, path, body, operation = body ? 'create' : 'status') {
   let response;
   try {
     response = await fetch((env.PLATEGA_API || PLATEGA_API) + path, {
       method: body ? 'POST' : 'GET',
       headers: { 'content-type': 'application/json', 'X-MerchantId': env.PLATEGA_MERCHANT_ID, 'X-Secret': env.PLATEGA_SECRET },
       ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(7000),
+      // The Android checkout waits 30s for the whole request, including the account checkpoint.
+      signal: AbortSignal.timeout(operation === 'create' ? 20000 : 7000),
+      redirect: 'error',
     });
   } catch (error) {
     const code = ['AbortError', 'TimeoutError'].includes(error?.name) ? 'payment_provider_timeout' : 'payment_provider_unavailable';
     throw new PaymentError('payment provider unavailable', 503, { code, operation });
   }
   let data = null;
-  try { data = await response.json(); } catch (_) {}
+  try { data = await response.json(); } catch (error) {
+    if (response.ok && ['AbortError', 'TimeoutError'].includes(error?.name)) {
+      throw new PaymentError('payment provider unavailable', 503, { code: 'payment_provider_timeout', operation });
+    }
+  }
   if (response.status === 404) throw new PaymentError('transaction not found', 404, { code: 'payment_transaction_not_found', status: response.status, operation });
   if (!response.ok) {
     const code = [401, 403].includes(response.status) ? 'payment_provider_auth'
@@ -86,7 +91,7 @@ async function platega(env, path, body) {
       : response.status >= 500 ? 'payment_provider_unavailable' : 'payment_provider_rejected';
     throw new PaymentError('payment provider error', 503, { code, status: response.status, operation });
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+  if (!data || typeof data !== 'object' || Array.isArray(data) !== (operation === 'lookup')) {
     throw new PaymentError('payment provider error', 503, { code: 'payment_provider_invalid_response', operation });
   }
   return data;
@@ -181,15 +186,19 @@ export async function handlePayIntent(request, env, user, deps) {
     previous.priceRub === tariff.priceRub && now - Date.parse(previous.at) < REPEAT_MS;
   if (repeat && !live) return jsonResponse({ ok: true, available: false });
   if (previous?.lastOrder?.orderId) {
-    const reserved = await readJson(env, 'pay_order:' + previous.lastOrder.orderId);
+    let reserved = await readJson(env, 'pay_order:' + previous.lastOrder.orderId);
     if (reserved && ['creating', 'creation_unknown'].includes(reserved.status)) {
-      if (reserved.status === 'creating' && now - Date.parse(reserved.createdAt) >= 20 * 60000) {
-        reserved.status = 'creation_unknown';
-        await env.INSTALLS.put('pay_order:' + reserved.orderId, JSON.stringify(reserved));
+      if (live && reserved.userId === user.id && now - Date.parse(reserved.createdAt) >= 20 * 60000) {
+        try { reserved = await refreshPaymentOrder(env, reserved, deps); }
+        catch { return jsonResponse({ error: 'payment status unavailable' }, 503); }
       }
-      // An uncertain external create never becomes safe to repeat with age.
-      // 409 commits the unknown marker and asks support to reconcile it.
-      return jsonResponse({ error: reserved.status === 'creation_unknown' ? 'payment creation requires review' : 'payment creation pending', code: reserved.status === 'creation_unknown' ? 'payment_creation_unknown' : 'payment_creation_pending', order: reserved.orderId, status: reserved.status }, reserved.status === 'creation_unknown' ? 409 : 503);
+      // A repeat tap can open a fresh checkout only after verified cancellation.
+      if (!['failed', 'canceled'].includes(reserved.status)) {
+        const info = { order: reserved.orderId, status: reserved.status };
+        if (reserved.status === 'creating') return jsonResponse({ ...info, error: 'payment creation pending', code: 'payment_creation_pending' }, 503);
+        if (reserved.status === 'creation_unknown') return jsonResponse({ ...info, error: 'payment creation requires review', code: 'payment_creation_unknown' }, 409);
+        return jsonResponse({ ...info, error: 'pending_order', code: 'pending_order', tier: reserved.tier, amount: reserved.amount }, 409);
+      }
     }
     if (live && reserved?.userId === user.id && reserved.status === 'pending') {
       const versioned = body.catalogVersion === 1 || reserved.catalogVersion === 1;
@@ -303,7 +312,10 @@ export async function settleOrder(env, order, deps) {
   // Оплаченный заказ ещё может вернуться возвратом (CHARGEBACKED).
   if (order.status === 'chargebacked' || order.status === 'mismatch') return order;
   if (!order.txId) return order; // Unknown create is never retried as a POST.
-  const tx = await readPaymentTransaction(env, order.txId);
+  return applyPaymentStatus(env, order, deps, await readPaymentTransaction(env, order.txId));
+}
+
+async function applyPaymentStatus(env, order, deps, tx) {
   if (order.requirePayload && tx.payload !== order.orderId) throw new PaymentError('payment payload mismatch', 409);
   const status = String(tx.status || '').toUpperCase();
   const details = typeof tx.paymentDetails === 'object' && tx.paymentDetails ? tx.paymentDetails : null;
@@ -447,14 +459,32 @@ export async function handlePlategaCallback(request, env, deps) {
   return jsonResponse({ ok: true });
 }
 
-/** Admin-only caller supplies the provider transaction found by payload in
- * the merchant dashboard. Never accepts a declared paid/cancelled status. */
+// The merchant export is only a transaction locator. The status endpoint must
+// independently return this order's exact payload before we bind the ID.
+async function findPaymentTransaction(env, order) {
+  const created = Date.parse(order.createdAt);
+  if (!Number.isFinite(created)) throw new PaymentError('invalid order timestamp', 409);
+  const rows = await platega(env, '/transaction/export/json', {
+    from: new Date(created - 60000).toISOString(),
+    to: new Date(Math.min(Date.now(), created + 5 * 60000)).toISOString(),
+    paymentMethods: ['2'], timeZoneId: 'UTC',
+  }, 'lookup');
+  const matches = rows.filter(row => row?.payload === order.orderId);
+  if (matches.length !== 1 || !ORDER_RE.test(matches[0]?.recordId || '')) {
+    throw new PaymentError('no unique provider transaction for order', 409);
+  }
+  return matches[0].recordId;
+}
+
+/** Reconcile an order using the merchant's export or an explicit dashboard reference. */
 export async function reconcilePayment(env, userId, body, deps) {
   const orderId = String(body.order || '');
-  const txId = String(body.txId || '').trim();
-  if (!ORDER_RE.test(orderId) || !txId || txId.length > 128) throw new PaymentError('invalid payment reference', 400);
+  const supplied = body.txId === undefined ? null : String(body.txId || '').trim();
+  if (!ORDER_RE.test(orderId) || (supplied !== null && (!supplied || supplied.length > 128))) throw new PaymentError('invalid payment reference', 400);
   const order = await readJson(env, 'pay_order:' + orderId);
   if (!order || order.userId !== userId) throw new PaymentError('order not found', 404);
+  if (supplied === null && !['creating', 'creation_unknown'].includes(order.status)) return order;
+  const txId = supplied ?? order.txId ?? await findPaymentTransaction(env, order);
   if (order.txId && order.txId !== txId) throw new PaymentError('payment transaction mismatch', 409);
   const tx = await readPaymentTransaction(env, txId);
   if (tx.payload !== orderId) throw new PaymentError('payment payload mismatch', 409);
@@ -463,8 +493,30 @@ export async function reconcilePayment(env, userId, body, deps) {
   order.reconciledAt = new Date().toISOString();
   await env.INSTALLS.put('pay_tx:' + txId, orderId);
   await env.INSTALLS.put('pay_order:' + orderId, JSON.stringify(order));
-  await settleOrder(env, order, deps);
-  return order;
+  return applyPaymentStatus(env, order, deps, tx);
+}
+
+// Used by both customer status checks and the scheduled reconciliation. A missing
+// export row is inconclusive. Look again later without creating a new payment.
+export async function refreshPaymentOrder(env, order, deps) {
+  if (order.txId || !['creating', 'creation_unknown'].includes(order.status)) {
+    return settleOrder(env, order, deps);
+  }
+  const age = Date.now() - Date.parse(order.createdAt);
+  if (age >= 20 * 60000 && order.status === 'creating') {
+    order.status = 'creation_unknown';
+    await env.INSTALLS.put('pay_order:' + order.orderId, JSON.stringify(order));
+  }
+  if (age < 60000 || Date.now() < (order.nextLookupAt || 0)) return order;
+  order.nextLookupAt = Date.now() + 5 * 60000;
+  await env.INSTALLS.put('pay_order:' + order.orderId, JSON.stringify(order));
+  try {
+    return await reconcilePayment(env, order.userId, { order: order.orderId }, deps);
+  } catch (error) {
+    if (!(error instanceof PaymentError)) throw error;
+    console.warn('Unlinked SBP order lookup deferred', error.diagnosticCode || error.status);
+    return order;
+  }
 }
 
 /**
@@ -480,13 +532,13 @@ export async function handlePayCheck(request, env, user, deps) {
   const orderId = String(current ? intent?.lastOrder?.orderId || '' : body?.order || '');
   if (current && !orderId) return jsonResponse({ ok: true, status: 'none' });
   if (!ORDER_RE.test(orderId)) return jsonResponse({ error: 'invalid order' }, 400);
-  const order = env.INSTALLS ? await readJson(env, 'pay_order:' + orderId) : null;
+  let order = env.INSTALLS ? await readJson(env, 'pay_order:' + orderId) : null;
   if (!order || order.userId !== user.id) return jsonResponse({ error: 'order not found' }, 404);
   if (current && !['pending', 'creating', 'creation_unknown', 'requires_refund', 'mismatch'].includes(order.status)) {
     return jsonResponse({ ok: true, status: 'none' });
   }
-  if (['pending', 'confirmed', 'creating', 'creation_unknown'].includes(order.status) && order.txId && webPaymentsLive(env)) {
-    try { await settleOrder(env, order, deps); } catch (error) {
+  if (['pending', 'confirmed', 'creating', 'creation_unknown'].includes(order.status) && webPaymentsLive(env)) {
+    try { order = await refreshPaymentOrder(env, order, deps); } catch (error) {
       await reportPaymentFailure(env, 'payment.check', error, order, user);
     }
   }
