@@ -742,11 +742,11 @@ export function buildPremiumPurchaseMessage(p) {
   const checks = Math.min(renewalNumber, 1000);
   const banner = renewalNumber
     ? '✅'.repeat(checks) + '⭐'.repeat(Math.max(0, 3 - checks)) + (renewalNumber > checks ? '…' : '')
-    : renewal ? '✅' : premiumBanner(p.tier);
+    : renewal ? '🔄' : premiumBanner(p.tier);
   const lines = [
     banner,
     p.trialConversion ? '<b>💳 Первая оплата после пробного периода</b>'
-      : renewalNumber ? `<b>${p.paymentNumber} продление Premium</b>`
+      : renewalNumber ? `<b>${renewalNumber}-е продление Premium</b>`
       : renewal ? '<b>Продление Premium</b>' : '<b>Покупка Premium</b>',
     '',
     `• <b>Тариф:</b> ${tierStr}`,

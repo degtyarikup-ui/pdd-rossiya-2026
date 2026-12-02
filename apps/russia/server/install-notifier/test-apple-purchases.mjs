@@ -105,7 +105,7 @@ test('one quarterly Apple renewal notification for repeated verified callbacks',
       assert.equal(effects.filter(effect => effect.kind === 'telegram').length, Number(renewal));
     }
     const [notice] = effects.filter(effect => effect.kind === 'telegram');
-    assert.ok(notice.text.startsWith('✅⭐⭐\n<b>2 продление Premium</b>'));
+    assert.ok(notice.text.startsWith('✅⭐⭐\n<b>1-е продление Premium</b>'));
     assert.equal(historyRequests, 1);
   });
 });
@@ -195,7 +195,7 @@ test('restoring an App Store receipt logs only a current paid period and uses Ap
       assert.equal(effect.item.revenue.money?.milliunits || 0, data.price);
     }
     if (shouldLog) {
-      assert.ok(purchaseEffects[0].text.startsWith('✅\n<b>Продление Premium</b>'));
+      assert.ok(purchaseEffects[0].text.startsWith('🔄\n<b>Продление Premium</b>'));
       assert.match(purchaseEffects[0].text, /0,99\s*\$/);
       assert.doesNotMatch(purchaseEffects[0].text, /99 ₽/);
       assert.ok(purchaseEffects[0].text.includes('Дата транзакции:</b> ' + premiumDate(purchaseDate)));
@@ -303,7 +303,7 @@ test('refresh and Apple callback recover one paid renewal in its purchase slot, 
       assert.equal(notices.length, 1);
       assert.equal(notices[0].dedupKey, 'notified_purch:123');
       assert.equal(notices[0].options.topic, 'purchases');
-      assert.match(notices[0].text, /2 продление Premium/);
+      assert.match(notices[0].text, /1-е продление Premium/);
       const purchases = effects.filter(effect => effect.item?.kind === 'analytics');
       assert.equal(purchases.length, 1);
       assert.equal(purchases[0].item.ts, purchaseDate);
@@ -430,7 +430,7 @@ test('verified trial, cancellation and first paid order go to their own Telegram
   });
   const messages = effects.filter(item => item.kind === 'telegram');
   assert.deepEqual(messages.map(item => item.options.topic), ['subscriptions', 'subscriptions', 'purchases', 'purchases']);
-  for (const [i, pattern] of [/бесплатный пробный период/, /Отключено автопродление/, /Первая оплата после пробного периода/, /2 продление Premium/].entries()) {
+  for (const [i, pattern] of [/бесплатный пробный период/, /Отключено автопродление/, /Первая оплата после пробного периода/, /1-е продление Premium/].entries()) {
     assert.match(messages[i].text, pattern);
   }
 });

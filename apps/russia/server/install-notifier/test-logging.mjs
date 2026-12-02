@@ -40,9 +40,15 @@ test('marketing attribution is distinct from store, sanitized and HTML-escaped',
   assert.ok(buildReportMessage({message:'<complaint>'}).startsWith('🚩🚩🚩🚩🚩🚩🚩🚩\n'));
 });
 test('store renewal banner shows one check per renewal and fills the first three slots with stars', () => {
-  for (const [paymentNumber, banner] of [[2, '✅⭐⭐'], [3, '✅✅⭐'], [4, '✅✅✅'], [5, '✅✅✅✅'], [6, '✅✅✅✅✅']]) {
+  for (const [paymentNumber, banner, renewalNumber] of [
+    [2, '✅⭐⭐', 1],
+    [3, '✅✅⭐', 2],
+    [4, '✅✅✅', 3],
+    [5, '✅✅✅✅', 4],
+    [6, '✅✅✅✅✅', 5],
+  ]) {
     const message = buildPremiumPurchaseMessage({ store: 'appstore', tier: 'threeMonths', renewal: true, paymentNumber });
-    assert.ok(message.startsWith(banner + '\n<b>' + paymentNumber + ' продление Premium</b>'));
+    assert.ok(message.startsWith(banner + '\n<b>' + renewalNumber + '-е продление Premium</b>'));
   }
   const trial = buildPremiumPurchaseMessage({ tier: 'weekly', renewal: true, trialConversion: true });
   assert.ok(trial.startsWith('⭐⭐⭐\n<b>💳 Первая оплата после пробного периода</b>'));
