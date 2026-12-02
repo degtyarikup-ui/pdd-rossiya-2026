@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;self&#x27;; script-src &#x27;self&#x27; &#x27;wasm-unsafe-eval&#x27; &#x27;sha256-6yctnUBY9aJ/NkcLelDWDLjit6cB/C/KtMM8D2uwCwY=&#x27; &#x27;sha256-GAyAFmIY/qQRSPlS53/QEH3lD1fotAdmU9l6fQqeCIg=&#x27; &#x27;sha256-GnfjswmED1bWJbvfMYvbBaUz0wgnuyIj/zl/ibJ29Do=&#x27; &#x27;sha256-XTKrJRR+PFgIuqSCoOcctJ72bX2OQewOZEknX7bRxww=&#x27; &#x27;sha256-llEgTbNTMG8cROmAqq7b+eVeugcH85gJCYZx061rDi0=&#x27; https://accounts.google.com https://apis.google.com https://mc.yandex.ru https://mc.yandex.com https://yastatic.net https://www.gstatic.com; script-src-attr &#x27;none&#x27;; object-src &#x27;none&#x27;; base-uri &#x27;self&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com https://accounts.google.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27; blob: https:; worker-src &#x27;self&#x27; blob:; frame-src &#x27;self&#x27; https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; connect-src &#x27;self&#x27; https://pdd-install-notifier.sergei-pdd.workers.dev https://api.pdd-drive.app https://accounts.google.com https://*.googleapis.com https://*.gstatic.com https://mc.yandex.ru https://mc.yandex.com https://yandex.ru; form-action &#x27;self&#x27;; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>
+    if (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+    }
+    // GitHub Pages отдаёт /index.html как отдельный адрес — сводим к каноническому /.
+    if (/\/index\.html$/.test(location.pathname)) {
+      location.replace(location.pathname.replace(/index\.html$/, '') + location.search + location.hash);
+    }
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>5 и 15 метров: переход и автобусная остановка</title>
+  <meta name="description" content="Три вопроса A/B об остановке: пять метров перед переходом, пятнадцать у автобусной остановки и исключение для высадки пассажиров. Разбор размерных линий.">
+  <link rel="canonical" href="https://pdd-drive.app/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ПДД Россия 2026">
+  <meta property="og:title" content="5 и 15 метров: переход и автобусная остановка">
+  <meta property="og:description" content="Три вопроса A/B об остановке: пять метров перед переходом, пятнадцать у автобусной остановки и исключение для высадки пассажиров. Разбор размерных линий.">
+  <meta property="og:url" content="https://pdd-drive.app/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/">
+  <meta property="article:published_time" content="2026-12-01">
+  <meta property="article:modified_time" content="2026-12-01">
+  <meta property="article:section" content="Подготовка к экзамену">
+  <meta property="og:image" content="https://pdd-drive.app/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/cover.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="ru_RU">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/style.css?v=8">
+  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "headline": "5 и 15 метров в билетах ПДД: где остановиться у перехода и остановки",
+    "description": "Три вопроса A/B об остановке: пять метров перед переходом, пятнадцать у автобусной остановки и исключение для высадки пассажиров. Разбор размерных линий.",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "author": {
+      "@type": "Organization",
+      "name": "Команда ПДД Россия 2026",
+      "url": "https://pdd-drive.app/about/#redaktsiya"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "ПДД Россия 2026",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://pdd-drive.app/assets/icon-192.png"
+      }
+    },
+    "image": "https://pdd-drive.app/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/cover.jpg",
+    "mainEntityOfPage": {
+      "@type": "WebPage",
+      "@id": "https://pdd-drive.app/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/"
+    },
+    "inLanguage": "ru-RU",
+    "citation": [
+      "https://www.consultant.ru/document/cons_doc_LAW_2709/59ded54942baa2143676e12b31244b0cb7ada00d/",
+      "https://www.consultant.ru/document/cons_doc_LAW_2709/8b4d779e30a40c4f48df8edd7c7d2e1a12e91d77/",
+      "https://гибдд.рф/mens/avtovladeltsam/abm"
+    ],
+    "articleSection": "Подготовка к экзамену"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Главная",
+        "item": "https://pdd-drive.app/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Блог",
+        "item": "https://pdd-drive.app/blog/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": "5 и 15 метров: переход и автобусная остановка",
+        "item": "https://pdd-drive.app/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/"
+      }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "После перехода тоже всегда нужно пять метров?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "В этом запрете п. 12.4 сказано «перед ними». Это не отменяет других требований к выбранному месту: знаков, расстояний до иных объектов и запрета создавать помехи."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "У автобусной остановки всегда отсчитывать от знака?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Нет. Норма сначала указывает обозначенное разметкой место; от указателя отсчитывают при отсутствии такой разметки. Важно прочитать конкретный рисунок."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Можно ждать пассажира в зоне остановки, если автобус ещё не приехал?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Не считайте ожидание автоматически разрешённой посадкой или высадкой. Исключение привязано к этим действиям и к отсутствию помех; обычное ожидание им не подменяется."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container">
+    <a class="logo" href="/">
+      <img src="/assets/icon-192.png" alt="ПДД Россия 2026 — логотип" width="32" height="32" loading="eager">
+      ПДД Россия 2026
+    </a>
+    <nav class="site-nav">
+      <a href="/#features">Возможности</a>
+      <a href="/proverit-znaniya/">Проверить себя</a>
+      <a href="/blog/">Блог</a>
+      <a href="/#exam">Экзамен</a>
+      <a class="nav-cta" href="/app/">Веб-версия<span class="nav-cta-tail"> приложения</span></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="section">
+  <div class="container">
+    <article class="prose">
+      <nav class="breadcrumbs">
+        <a href="/">Главная</a> / <a href="/blog/">Блог</a> / 5 и 15 метров: переход и автобусная остановка
+      </nav>
+
+      <header>
+        <h1>5 и 15 метров в билетах ПДД: где остановиться у перехода и остановки</h1>
+        <p class="post-meta">
+          <time datetime="2026-12-01">1 декабря 2026</time> · <a href="/about/#redaktsiya">Команда ПДД Россия 2026</a> · ~5 мин чтения
+          <span class="post-views" data-slug="rasstoyaniya-v-biletah-pdd-perehod-ostanovka" hidden>· <svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+        </p>
+      </header>
+
+      <img class="post-cover" src="/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/cover.jpg" alt="Автобус у современного остановочного павильона на чистой городской улице" width="1200" height="630" loading="eager" fetchpriority="high">
+
+<p>У пешеходного перехода правило говорит о запрете остановки на переходе и ближе пяти метров перед ним. У места остановки маршрутного транспорта действует другое расстояние — пятнадцать метров и специальное исключение для посадки и высадки. Чтобы решить билет, мало запомнить числа: нужно определить объект, точку отсчёта и действие водителя.</p>
+<p>Эта статья разбирает только две ситуации из пункта 12.4. Здесь нет общего списка всех расстояний ПДД. Для остальных ограничений используйте <a href="/blog/ostanovka-i-stoyanka-pdd/">разбор остановки и стоянки</a>. Три задания ниже взяты из комплекта A/B; сначала рассмотрите рисунок, затем откройте объяснение.</p>
+<h2>Две строки, которые нельзя менять местами</h2>
+<table><thead><tr><th>Что находится рядом</th><th>Какое правило проверяем</th><th>На что смотреть в билете</th></tr></thead><tbody><tr><td>Пешеходный переход</td><td>Остановка запрещена на переходе и ближе 5 м перед ним</td><td>Где ближайшая граница перехода и куда направлен автомобиль</td></tr><tr><td>Остановка маршрутных ТС</td><td>Остановка запрещена ближе 15 м от обозначенного места; при отсутствии разметки отсчёт от указателя</td><td>Есть ли разметка, что требуется: стоянка или высадка, создаётся ли помеха</td></tr></tbody></table>
+<p>Слова «перед ним» относятся к направлению движения и переходу. Не превращайте их в симметричное правило «пять метров в любую сторону от любого знака». Для остановки маршрутного транспорта тоже нельзя без проверки измерять расстояние от фонаря, павильона или автобуса: в норме указаны разметка и, при её отсутствии, соответствующий указатель.</p>
+<h2>Задача 1: пятнадцать метров от указателя</h2>
+<section aria-labelledby="question-23-12"><h3 id="question-23-12">A/B, билет 23, вопрос 12</h3><figure><img src="/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/ab-23-12.webp" alt="Указатель автобусной остановки без разметки, автомобиль намерен остановиться перед ним; расстояние показано размерной стрелкой" width="1024" height="381" loading="lazy"><figcaption>A/B, билет 23, вопрос 12. Иллюстрация из базы приложения.</figcaption></figure><p><strong>На каком расстоянии от знака Вам разрешено поставить автомобиль на стоянку?</strong></p><ol><li>Не менее 5 м</li><li>Не менее 10 м</li><li>Не менее 15 м</li></ol><details><summary>Показать ответ и разбор</summary><p><strong>Ответ 3: Не менее 15 м.</strong> Для стоянки в показанном месте нужно не менее 15 м от указателя, поскольку разметки остановочного места нет. Запрет остановки действует и для стоянки по п. 12.5. Исключение для посадки и высадки не относится к заданной стоянке.</p></details></section>
+<p>На рисунке нет разметки остановочного места. Поэтому в этом вопросе расстояние связывается с указателем остановки. Варианты 5 и 10 метров не подходят. Двигатель, работающий во время ожидания, не превратил бы стоянку в разрешённое действие: в условии прямо спрашивается постановка на стоянку.</p>
+<h2>Задача 2: на рисунке написано «5 м», но остановка запрещена</h2>
+<section aria-labelledby="question-25-12"><h3 id="question-25-12">A/B, билет 25, вопрос 12</h3><figure><img src="/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/ab-25-12.webp" alt="Легковой автомобиль перед пешеходным переходом и размерная линия 5 м: нужно проверить ближайшую границу перехода" width="1024" height="381" loading="lazy"><figcaption>A/B, билет 25, вопрос 12. Иллюстрация из базы приложения.</figcaption></figure><p><strong>Разрешена ли остановка в этом месте?</strong></p><ol><li>Разрешена</li><li>Разрешена, если расстояние между транспортным средством и сплошной линией разметки не менее 3 м</li><li>Запрещена</li></ol><details><summary>Показать ответ и разбор</summary><p><strong>Ответ 3: Запрещена.</strong> Необходимое расстояние перед переходом не выдержано: 5 м отложены до дальнего от автомобиля края перехода, а ближайший край расположен ближе. Проверять нужно расстояние до ближайшей границы, поэтому сама отметка 5 м ещё не разрешает остановку. Соблюдение расстояния до сплошной линии не устраняет отдельное нарушение п. 12.4.</p></details></section>
+<p>Размерная линия — часть условия, а не готовый ответ. Здесь она идёт до дальнего от машины края перехода. Найдите оба её конца и ближайшую к автомобилю границу: расстояние до неё меньше указанного. Само число «5» ещё не показывает, что между машиной и этой границей есть необходимые пять метров. Проверка расстояния до сплошной линии также не отменяет запрет возле перехода: соблюдать нужно все применимые ограничения.</p>
+<p>Полезный приём: сначала закройте варианты и закончите фразу «пять метров от ... до ...». Если не можете назвать обе точки, вы ещё не прочитали рисунок. Для подобных заданий это надёжнее, чем выбирать ответ по одной крупной цифре на картинке.</p>
+<h2>Задача 3: высадка пассажира и условие отсутствия помех</h2>
+<section aria-labelledby="question-36-12"><h3 id="question-36-12">A/B, билет 36, вопрос 12</h3><figure><img src="/blog/rasstoyaniya-v-biletah-pdd-perehod-ostanovka/ab-36-12.webp" alt="Место остановки автобуса с жёлтой зигзагообразной разметкой на левой стороне двухполосной дороги в населённом пункте" width="1024" height="381" loading="lazy"><figcaption>A/B, билет 36, вопрос 12. Иллюстрация из базы приложения.</figcaption></figure><p><strong>Разрешена ли Вам остановка для высадки пассажиров в указанном месте?</strong></p><ol><li>Разрешена</li><li>Разрешена, если при этом не будут созданы помехи для движения маршрутных транспортных средств</li><li>Запрещена</li></ol><details><summary>Показать ответ и разбор</summary><p><strong>Ответ 2: Разрешена, если при этом не будут созданы помехи для движения маршрутных транспортных средств.</strong> В показанных условиях п. 12.1 допускает остановку слева. Для высадки пассажиров у остановки маршрутного транспорта действует исключение из п. 12.4, только если не создаётся помех движению маршрутных транспортных средств. Поэтому нужен второй, условный вариант.</p></details></section>
+<p>Здесь вопрос не про ожидание знакомого и не про разгрузку вещей: цель остановки — высадка пассажиров. Для этого случая пункт 12.4 предусматривает исключение при отсутствии помех маршрутному транспорту. На рисунке нужно также учитывать допустимую сторону остановки по п. 12.1. Верный вариант сохраняет условие, а не даёт безусловное разрешение.</p>
+<h2>Почему «я на минуту» не заменяет исключение</h2>
+<p>Продолжительность сама по себе не разрешает остановку в запрещённом месте. В рассматриваемом исключении важны назначение действия и отсутствие помех. Если водитель просто ждёт пассажира, нельзя автоматически объявлять всё ожидание «посадкой». Разберите фактическое условие задания, прежде чем применять исключение.</p>
+<p>Не переносите это исключение на пешеходный переход. Разрешение для высадки у остановочного места не отменяет самостоятельный запрет остановки на переходе и ближе пяти метров перед ним. Если на одном рисунке есть оба объекта, выполнение одного расстояния не означает выполнения второго.</p>
+<h2>Короткий порядок решения нового рисунка</h2>
+<ol><li><strong>Определите действие.</strong> Спрашивают остановку, стоянку, посадку или высадку? Не меняйте его мысленно на более удобное.</li><li><strong>Найдите объект ограничения.</strong> Переход или место остановки? Если их несколько, проверьте каждый.</li><li><strong>Найдите обозначение и границы.</strong> Для остановки посмотрите разметку; если её нет, указатель. Для перехода не спутайте ближайший и дальний край.</li><li><strong>Примените условие целиком.</strong> Число, направление отсчёта и исключение должны соответствовать одному правилу.</li><li><strong>Проверьте остальные ограничения.</strong> Разрешённое расстояние не отменяет знаки, разметку и требования к стороне дороги.</li></ol>
+<p>После разбора запишите не «перепутал 5 и 15», а точную причину: выбрал число для другого объекта, неверно прочитал размерную линию или распространил исключение на ожидание. Затем решите другой вопрос по этой теме. Так вы проверите перенос правила на новый рисунок, а не только память на разобранную сцену.</p>
+<p class="post-meta">Проверено <time datetime="2026-10-22">22 октября 2026</time>. <a href="/about/#redaktsiya">Как мы готовим материалы</a></p>
+      <section class="article-sources" aria-labelledby="sources-title">
+      <h2 id="sources-title">Источники и проверка</h2>
+      <ul>
+        <li><a href="https://www.consultant.ru/document/cons_doc_LAW_2709/59ded54942baa2143676e12b31244b0cb7ada00d/" rel="noopener">ПДД, пп. 12.1, 12.4 и 12.5: сторона, расстояния и исключение для посадки/высадки</a></li>
+        <li><a href="https://www.consultant.ru/document/cons_doc_LAW_2709/8b4d779e30a40c4f48df8edd7c7d2e1a12e91d77/" rel="noopener">ПДД, приложение 2: разметка пешеходных переходов и остановок</a></li>
+        <li><a href="https://гибдд.рф/mens/avtovladeltsam/abm" rel="noopener">Госавтоинспекция: экзаменационные билеты A/B</a></li>
+      </ul>
+      </section>
+<div class="article-app-cta">
+  <div class="article-app-cta-header">
+    <img class="article-app-cta-icon" src="/assets/icon-192.png" alt="Приложение ПДД Россия 2026" width="56" height="56" style="width:56px;height:56px;min-width:56px;max-width:56px;border-radius:12px;object-fit:cover;margin:0;display:block;flex-shrink:0;" loading="lazy">
+    <div class="article-app-cta-title">Проверьте точки отсчёта на других рисунках</div>
+  </div>
+  <p class="article-app-cta-copy">Откройте тему остановки и стоянки. Для каждого расстояния назовите, между какими объектами оно измеряется.</p>
+  <p><a class="btn btn-primary" href="/app/" data-cta="article-practice" data-context="rasstoyaniya-v-biletah-pdd-perehod-ostanovka">Открыть тренировку по темам</a></p>
+  <div class="article-app-cta-buttons">
+    <a class="article-app-cta-btn" href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" target="_blank" rel="noopener" aria-label="Скачать в Google Play">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="#00D3FF" d="M3.609 1.814L13.792 12 3.61 22.186c-.365-.403-.61-.983-.61-1.748V3.562c0-.765.245-1.345.61-1.748z"/>
+        <path fill="#00E676" d="M17.156 8.636L13.792 12l3.364 3.364 3.824-2.185c.983-.561.983-1.793 0-2.358l-3.824-2.185z"/>
+        <path fill="#FFD500" d="M13.792 12L3.609 1.814c.382-.206.84-.287 1.342-.001l12.205 6.823L13.792 12z"/>
+        <path fill="#FF3A44" d="M17.156 15.364L4.951 22.187c-.502.286-.96.205-1.342-.001L13.792 12l3.364 3.364z"/>
+      </svg>
+      <div class="btn-text">
+        <small>Доступно в</small>
+        <span>Google Play</span>
+      </div>
+    </a>
+    <a class="article-app-cta-btn" href="https://apps.apple.com/ru/app/id6792369533" target="_blank" rel="noopener" aria-label="Скачать в App Store">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="#000000" aria-hidden="true">
+        <path d="M17.05 12.54c-.03-2.89 2.36-4.27 2.47-4.34-1.35-1.97-3.44-2.24-4.18-2.27-1.78-.18-3.47 1.05-4.37 1.05-.9 0-2.29-1.02-3.77-1-1.94.03-3.72 1.13-4.72 2.86-2.01 3.49-.51 8.66 1.45 11.5.96 1.39 2.1 2.95 3.6 2.89 1.44-.06 1.99-.93 3.73-.93 1.74 0 2.23.93 3.76.9 1.56-.03 2.54-1.41 3.49-2.81 1.1-1.61 1.55-3.17 1.57-3.25-.03-.02-3-1.15-3.03-4.6zM14.16 4.06c.8-.96 1.33-2.3 1.19-3.63-1.15.05-2.53.76-3.35 1.72-.74.85-1.38 2.21-1.21 3.51 1.28.1 2.58-.65 3.37-1.6z"/>
+      </svg>
+      <div class="btn-text">
+        <small>Загрузите в</small>
+        <span>App Store</span>
+      </div>
+    </a>
+    <a class="article-app-cta-btn" href="https://www.rustore.ru/catalog/app/ru.pdd.pdd_app" target="_blank" rel="noopener" aria-label="Скачать в RuStore">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="#0574F8" aria-hidden="true">
+        <path d="M13.88 14.8c-.65-.14-1.1-.73-1.1-1.39V6.97c0-.75.72-1.3 1.46-1.13l5.06 1.25c.65.17 1.1.75 1.1 1.4v7.83c0 .75-.72 1.3-1.46 1.13l-5.06-1.65zm-8.74 3.6c-.65-.14-1.1-.73-1.1-1.39v-6.44c0-.75.72-1.3 1.46-1.13l5.06 1.25c.65.17 1.1.75 1.1 1.4v7.83c0 .75-.72 1.3-1.46 1.13l-5.06-1.65z"/>
+      </svg>
+      <div class="btn-text">
+        <small>Скачать в</small>
+        <span>RuStore</span>
+      </div>
+    </a>
+  </div>
+</div>
+
+      <h2>Частые вопросы</h2>
+      <div class="faq">
+        <details>
+          <summary>После перехода тоже всегда нужно пять метров?</summary>
+          <p>В этом запрете п. 12.4 сказано «перед ними». Это не отменяет других требований к выбранному месту: знаков, расстояний до иных объектов и запрета создавать помехи.</p>
+        </details>
+        <details>
+          <summary>У автобусной остановки всегда отсчитывать от знака?</summary>
+          <p>Нет. Норма сначала указывает обозначенное разметкой место; от указателя отсчитывают при отсутствии такой разметки. Важно прочитать конкретный рисунок.</p>
+        </details>
+        <details>
+          <summary>Можно ждать пассажира в зоне остановки, если автобус ещё не приехал?</summary>
+          <p>Не считайте ожидание автоматически разрешённой посадкой или высадкой. Исключение привязано к этим действиям и к отсутствию помех; обычное ожидание им не подменяется.</p>
+        </details>
+      </div>
+
+      <h2>Читайте также</h2>
+      <div class="post-grid">
+        <a class="post-card" href="/blog/ostanovka-i-stoyanka-pdd/">
+          <img class="post-card-cover" src="/blog/ostanovka-i-stoyanka-pdd/cover.jpg" alt="Знак «Остановка запрещена» у городской дороги" width="1200" height="630" loading="lazy">
+          <div class="post-card-meta">
+            <time datetime="2026-07-23">23 июля 2026</time>
+            <span class="post-card-views" data-slug="ostanovka-i-stoyanka-pdd" hidden><svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+          </div>
+          <h2>Остановка и стоянка: где можно, где нельзя</h2>
+        </a>
+        <a class="post-card" href="/blog/prioritet-obschestvennogo-transporta/">
+          <img class="post-card-cover" src="/blog/prioritet-obschestvennogo-transporta/cover.jpg" alt="Городской автобус у остановки с ожидающими пассажирами" width="1200" height="630" loading="lazy">
+          <div class="post-card-meta">
+            <time datetime="2026-07-23">23 июля 2026</time>
+            <span class="post-card-views" data-slug="prioritet-obschestvennogo-transporta" hidden><svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+          </div>
+          <h2>Приоритет общественного транспорта и посадка пассажиров по ПДД</h2>
+        </a>
+        <a class="post-card" href="/blog/dorozhnaya-razmetka-2026/">
+          <img class="post-card-cover" src="/blog/dorozhnaya-razmetka-2026/cover.jpg" alt="Дорожная разметка с высоты: прерывистая осевая линия, стрелы направлений движения по полосам и пешеходный переход «зебра»" width="1200" height="630" loading="lazy">
+          <div class="post-card-meta">
+            <time datetime="2026-07-21">21 июля 2026</time>
+            <span class="post-card-views" data-slug="dorozhnaya-razmetka-2026" hidden><svg class="icon-eye" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <span class="views-count"></span></span>
+          </div>
+          <h2>Дорожная разметка 2026: горизонтальная и вертикальная — что означает каждая линия</h2>
+        </a>
+      </div>
+
+    </article>
+  </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <nav>
+      <a href="/blog/">Блог</a>
+      <a href="/about/">О проекте</a>
+      <a href="/tarify/">Тарифы</a>
+      <a href="/links/">Соцсети</a>
+      <a href="/slovar-pdd/">Словарь терминов</a>
+      <a href="/privacy.html">Политика конфиденциальности</a>
+      <a href="/terms.html">Пользовательское соглашение</a>
+      <a href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" rel="noopener">Google Play</a>
+      <a href="https://apps.apple.com/ru/app/id6792369533" rel="noopener">App Store</a>
+      <a href="/app/">Веб-версия</a>
+      <a href="mailto:degtyarik.up@gmail.com">Поддержка</a>
+    </nav>
+    <div class="copy">
+      <span class="age-badge">16+</span> © 2026 ПДД Россия 2026
+    </div>
+    <div class="footer-disclaimer">
+      Сайт pdd-drive.app носит исключительно информационно-справочный и образовательный характер и не является официальным сайтом ГУОБДД МВД России или портала Госуслуг. Официальная информация и первоисточники нормативно-правовых актов РФ публикуются на гибдд.рф и pravo.gov.ru.
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js?v=8" defer></script>
+<script src="/assets/tracker.js" defer></script>
+<!-- Yandex.Metrika counter -->
+<script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=111960332', 'ym');
+
+    ym(111960332, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+</script>
+<noscript><div><img src="https://mc.yandex.ru/watch/111960332" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+<!-- /Yandex.Metrika counter -->
+</body>
+</html>
