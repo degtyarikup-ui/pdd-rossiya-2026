@@ -749,6 +749,7 @@ export function buildPremiumPurchaseMessage(p) {
       : renewalNumber ? `<b>${renewalNumber}-е продление Premium</b>`
       : renewal ? '<b>Продление Premium</b>' : '<b>Покупка Premium</b>',
     '',
+    Number.isFinite(p.purchaseDate) ? `• <b>Дата оплаты:</b> ${premiumDate(p.purchaseDate)}` : null,
     `• <b>Тариф:</b> ${tierStr}`,
     `• <b>Пользователь:</b> ${name}`,
     `• <b>Email:</b> ${email}`,
@@ -759,9 +760,8 @@ export function buildPremiumPurchaseMessage(p) {
     p.expiresAt ? `• <b>Действует до:</b> ${premiumDate(p.expiresAt)}` : '• <b>Действует:</b> Навсегда',
     '',
     p.orderId ? `• <b>Транзакция:</b> <code>${esc(p.orderId)}</code>` : null,
-    Number.isFinite(p.purchaseDate) ? `• <b>Дата транзакции:</b> ${premiumDate(p.purchaseDate)}` : null,
     '',
-    `🕓 ${premiumDate(new Date())}`,
+    `🕓 Уведомление: ${premiumDate(new Date())}`,
   ].filter((l) => l !== null);
 
   return lines.join('\n');
@@ -799,14 +799,8 @@ const PURCHASE_NOTICE_TTL_SECONDS = 30 * 86400;
 async function refreshUserStoreEntitlement(env, user) {
   return refreshStoreEntitlement(env, user, { onVerified: async verified => {
     const trialConversion = await observeSubscription(env, user, verified, sendTelegram);
-    // The callback may have failed even when a previous refresh already saved
-    // this order. Its marker still distinguishes an unreported charge for the
-    // whole retention window. Beyond it an old quarterly receipt is ambiguous.
-    const age = Date.now() - verified.purchaseDate;
-    const recentRenewal = verified.reference.store === 'appstore' && verified.renewal &&
-      verified.reference.paid === true && Number.isFinite(verified.purchaseDate) &&
-      age >= 0 && age < PURCHASE_NOTICE_TTL_SECONDS * 1000;
-    if (trialConversion || recentRenewal) await logStorePurchase(env, user, verified, { trialConversion });
+    const paidRenewal = verified.reference.store === 'appstore' && verified.renewal && verified.reference.paid === true;
+    if (trialConversion || paidRenewal) await logStorePurchase(env, user, verified, { trialConversion });
     else await trackStoreRevenue(env, user, verified);
   } });
 }
@@ -816,7 +810,14 @@ async function logStorePurchase(env, user, verified, details = {}) {
   const { store, productId, isTest, paid, refunded } = verified.reference;
   if (!verified.active || isTest || paid === false || refunded || (isTrialProduct(productId) && paid !== true)) return;
   // Restores also reach this path. Grace can preserve access after the paid period ends.
-  if (store === 'appstore' && verified.billingPeriodEndsAt <= Date.now()) return;
+  if (store === 'appstore') {
+    const now = Date.now();
+    const age = now - verified.purchaseDate;
+    if (paid !== true || !Number.isFinite(verified.purchaseDate) || age < 0 || verified.billingPeriodEndsAt <= now) return;
+    // Ordinary notification markers expire. An older receipt can still grant access
+    // and update revenue, but a restore cannot prove it was never announced.
+    if (!details.trialConversion && age >= PURCHASE_NOTICE_TTL_SECONDS * 1000) return;
+  }
   const plan = storeProducts[store]?.[productId];
   const tier = plan || details.tier;
   const purchaseId = verified.orderId || `${user.id}_${details.tier || productId}_${(verified.expiresAt || '').slice(0, 10)}`;

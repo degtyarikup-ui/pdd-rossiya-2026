@@ -101,6 +101,7 @@ test('premium revenue combines currencies in USD with four metrics and logos acr
   assert.match(compact(await page.locator('#an-tip').innerText()),/9,85\$/);
   assert.equal(await chart.getAttribute('data-active-point'),String(last),'hover selects a daily point');
   assert.equal(await chart.locator('[data-premium-marker]').getAttribute('visibility'),'visible');
+  assert.match(await page.locator('#an-tip').innerText(),/дата оплаты \(МСК\)/);
   assert.match(await page.locator('#an-tip').innerText(),/СБП/,'selected day includes its payment methods');
   assert.match(await page.locator('#an-premium-sources').innerText(),/СБП/);
   assert.match(await page.locator('#an-tip').innerText(),/Покупки\s*4/);

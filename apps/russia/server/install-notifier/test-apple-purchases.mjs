@@ -147,6 +147,9 @@ test('restoring an App Store receipt logs only a current paid period and uses Ap
     { patch: { revocationDate: expired }, active: false },
     { patch: { environment: 'Sandbox' }, active: true },
     { patch: { price: 0 }, active: true },
+    { patch: { price: null }, active: true },
+    { patch: { purchaseDate: Date.now() - 31 * 86400000 }, active: true },
+    { patch: { purchaseDate: Date.now() + 3600000 }, active: true },
     { patch: {}, active: true, shouldLog: true },
   ];
   for (const { patch, status, active, shouldLog = false } of cases) {
@@ -183,22 +186,24 @@ test('restoring an App Store receipt logs only a current paid period and uses Ap
     assert.equal(records.has('notified_purch:123'), shouldLog);
     assert.equal(historyRequests, Number(shouldLog));
     const profile = JSON.parse(records.get('user:' + id));
-    const isPaidProduction = data.environment === 'Production' && data.price > 0 && !data.revocationDate;
-    assert.equal(profile.purchasedAt, isPaidProduction ? new Date(purchaseDate).toISOString() : undefined);
+    // Legacy Apple receipts can grant access without a price. The profile keeps
+    // the verified receipt date while the purchase feed requires proof of payment.
+    const profileHasReceipt = data.environment === 'Production' && data.price !== 0 && !data.revocationDate;
+    assert.equal(profile.purchasedAt, profileHasReceipt ? new Date(data.purchaseDate).toISOString() : undefined);
     const purchaseEffects = effects.filter(effect => effect.kind !== 'stats' || effect.item.kind !== 'premium-revenue');
     assert.deepEqual(purchaseEffects.map(effect => effect.kind), shouldLog ? ['telegram', 'stats'] : []);
     const revenueEffects = effects.filter(effect => effect.kind === 'stats' && effect.item.kind === 'premium-revenue');
     assert.equal(revenueEffects.length, data.environment === 'Production' ? 2 : 0, 'both restores retain only analytics observations of the exact transaction');
     for (const effect of revenueEffects) {
-      assert.equal(effect.item.revenue.purchasedAt, new Date(purchaseDate).toISOString());
+      assert.equal(effect.item.revenue.purchasedAt, new Date(data.purchaseDate).toISOString());
       assert.equal(effect.item.revenue.refunded, Boolean(data.revocationDate));
-      assert.equal(effect.item.revenue.money?.milliunits || 0, data.price);
+      assert.equal(effect.item.revenue.money?.milliunits || 0, data.price || 0);
     }
     if (shouldLog) {
       assert.ok(purchaseEffects[0].text.startsWith('🔄\n<b>Продление Premium</b>'));
       assert.match(purchaseEffects[0].text, /0,99\s*\$/);
       assert.doesNotMatch(purchaseEffects[0].text, /99 ₽/);
-      assert.ok(purchaseEffects[0].text.includes('Дата транзакции:</b> ' + premiumDate(purchaseDate)));
+      assert.ok(purchaseEffects[0].text.includes('Дата оплаты:</b> ' + premiumDate(data.purchaseDate)));
     }
   }
 });

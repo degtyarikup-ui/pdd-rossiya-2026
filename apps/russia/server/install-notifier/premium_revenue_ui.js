@@ -113,7 +113,7 @@ function anRenderPremium(data){
  }else{
   var points=timeline.map(function(day){
    var value=day.amountCents==null?null:day.amountCents/100;
-   var tip='<b>'+anDayLabel(day.date,true)+'</b><div class="an-tip-row"><span>Выручка</span><b>'+anPremiumValue(day)+'</b></div><div class="an-tip-row"><span>Покупки</span><b>'+anNum(day.purchases)+'</b></div>';
+   var tip='<b>'+anDayLabel(day.date,true)+' · дата оплаты (МСК)</b><div class="an-tip-row"><span>Выручка</span><b>'+anPremiumValue(day)+'</b></div><div class="an-tip-row"><span>Покупки</span><b>'+anNum(day.purchases)+'</b></div>';
    (day.methods||[]).filter(function(row){return row.purchases>0;}).forEach(function(row){tip+='<div class="an-tip-row"><span>'+anEsc(anPremiumMethod(row.key).label)+'</span><b>'+anPremiumValue(row)+'</b></div>';});
    if(day.missingAmounts)tip+='<div class="an-tip-note">Без суммы: '+anNum(day.missingAmounts)+'</div>';
    return {label:anDayLabel(day.date),value:value,amountCents:day.amountCents,tip:tip};
