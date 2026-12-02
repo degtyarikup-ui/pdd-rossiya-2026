@@ -1,7 +1,9 @@
 import { storeRecheckWithPremium } from './diagnostic_context.js';
+import { AI_FAILURE_REASONS } from './ai_request.js';
 // Human-readable Telegram diagnostics. Technical identifiers remain unchanged
 // for grouping and investigation; unknown failures are never guessed.
 const ACTIONS = {
+  'api.admin.ai.test': ['Не прошла проверка ИИ в админке', 'Тестовый запрос администратора не получил ответ модели.'],
   'api.user.progress.sync': ['Не удалось синхронизировать прогресс', 'Не удалось обновить облачную копию результатов обучения. Локальный прогресс сохраняется на устройстве.'],
   'api.user.progress': ['Не удалось загрузить прогресс', 'Приложение не смогло получить сохранённые результаты обучения из облака.'],
   'api.user.sync': ['Не удалось обновить профиль', 'Сервер не смог обработать обновление профиля пользователя.'],
@@ -48,6 +50,7 @@ const ACTIONS = {
   'cron.daily_report': ['Сбой суточного отчёта', 'Не удалось завершить подготовку или отправку суточного отчёта.'],
 };
 const REASONS = {
+  ...AI_FAILURE_REASONS,
   network: 'Не удалось связаться с сервером или внешним сервисом.',
   gms_unavailable: 'На телефоне нет работающих сервисов Google Play: вход через Google невозможен.',
   network_error: 'Не удалось связаться с сервером или внешним сервисом.',

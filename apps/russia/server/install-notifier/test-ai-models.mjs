@@ -146,21 +146,37 @@ test('admin can test a selected model without changing the globally saved model'
   } finally { globalThis.fetch = original; }
 });
 
-test('the admin test rejects upstream errors and empty or thought-only answers', async () => {
+test('the admin test records a safe provider cause without forwarding upstream data', async () => {
   const original = globalThis.fetch;
   try {
-    for (const response of [
-      () => Response.json({ error: { message: 'Provider error' } }, { status: 429 }),
-      () => Response.json({ candidates: [] }),
-      () => Response.json({ candidates: [{ content: { parts: [{ thought: true, text: 'Thought' }] } }] }),
+    for (const [reason, response] of [
+      ['ai_billing', () => Response.json({ error: { message: 'There are issues with your billing account, please resolve / pay your outstanding balance for project: PRIVATE_PROJECT' } }, { status: 403 })],
+      ['ai_billing', () => Response.json({ error: { details: [{ reason: 'BILLING_DISABLED' }] } }, { status: 403 })],
+      ['ai_access_denied', () => Response.json({ error: { message: 'Forbidden PRIVATE_PROJECT' } }, { status: 403 })],
+      ['ai_quota', () => Response.json({ error: { message: 'Provider error' } }, { status: 429 })],
+      ['ai_upstream_unavailable', () => new Response('PRIVATE_PROJECT', { status: 502 })],
+      ['ai_timeout', () => { throw new DOMException('PRIVATE_PROJECT', 'TimeoutError'); }],
+      ['ai_invalid_reply', () => new Response('PRIVATE_PROJECT')],
+      ['ai_invalid_reply', () => Response.json({ candidates: [] })],
+      ['ai_invalid_reply', () => Response.json({ candidates: [{ content: { parts: [{ thought: true, text: 'Thought' }] } }] })],
     ]) {
       const env = environment();
+      let incident;
+      Object.assign(env, { BOT_TOKEN: 'test', CHAT_ID: 'test', TELEGRAM: {
+        idFromName: name => name, get: () => ({ fetch: async (_url, options) => {
+          incident = JSON.parse(options.body).incident;
+          return Response.json({ ok: true });
+        } }),
+      } });
       globalThis.fetch = async () => response();
       const result = await admin(env, 'test', { model: AI_DEFAULT_MODEL, prompt: 'Fixture' });
       assert.equal(result.status, 503);
       const data = await result.json();
       assert.equal(data.ok, false);
       assert.equal(data.error, 'ai_unavailable');
+      assert.equal(data.reason, reason);
+      assert.equal(incident?.code, reason);
+      assert.doesNotMatch(JSON.stringify([data, incident]), /PRIVATE_PROJECT/);
     }
   } finally { globalThis.fetch = original; }
 });

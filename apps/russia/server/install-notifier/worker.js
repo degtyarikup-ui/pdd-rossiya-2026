@@ -60,7 +60,7 @@ import { deleteAccountDocuments, executeAppleRevocation } from './apple_account.
 import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, settleOrder } from './payments.js';
 import { handleAuth, authorizeUserRequest, revokeUserSessions, readSession, sessionAccountId } from './user_auth.js';
 import { refreshProviderKeyCaches } from './provider_keys.js';
-import { readAiRequest, AiRequestError, AI_PROVIDER_TIMEOUT_MS } from './ai_request.js';
+import { readAiRequest, AiRequestError, AI_PROVIDER_TIMEOUT_MS, AI_FAILURE_REASONS, aiHttpFailure } from './ai_request.js';
 import { aiScopePrompt, aiScopeContents, AI_SCOPE_SCHEMA, aiScopeRefusal, isExplicitCodeRequest, parseScopedAiReply } from './ai_scope.js';
 import { routeAccountRequest, accountRead, accountWrite, accountRpc } from './account_state.js';
 export { AccountState } from './account_state.js';
@@ -4166,10 +4166,10 @@ const workerHandlers = {
               });
             }
           } else {
-            console.error('Gemini API error status:', geminiResp.status, JSON.stringify(data));
+            console.error('Gemini API error', geminiResp.status, aiHttpFailure(geminiResp.status, data?.error));
           }
         } catch (e) {
-          console.error('Gemini catch error:', e);
+          console.error('Gemini request failed', e?.name === 'TimeoutError' ? 'ai_timeout' : 'ai_unavailable');
         }
       }
 
@@ -4245,6 +4245,9 @@ const workerHandlers = {
       if (!geminiKey) return jsonResponse({ error: 'no gemini key configured in env' }, 400);
       if (isExplicitCodeRequest(prompt)) return jsonResponse({ ok: true, model: activeModel, reply: aiScopeRefusal('ru'), scopeBlocked: true });
 
+      const failed = reason => jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable',
+        reason, message: AI_FAILURE_REASONS[reason] }, 503);
+
       try {
         const geminiResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent`, {
           method: 'POST',
@@ -4256,8 +4259,11 @@ const workerHandlers = {
             generationConfig: { ...aiGenerationConfig(activeModel), responseMimeType: 'application/json', responseSchema: AI_SCOPE_SCHEMA }
           })
         });
+        if (!geminiResp.ok) {
+          const data = await geminiResp.json().catch(() => null);
+          return failed(aiHttpFailure(geminiResp.status, data?.error));
+        }
         const data = await geminiResp.json();
-        if (!geminiResp.ok) return jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable' }, 503);
         if (data?.usageMetadata) {
           await trackStats(env, ctx, {
             kind: 'ai',
@@ -4270,9 +4276,11 @@ const workerHandlers = {
           });
         }
         const reply = aiReply(data);
-        if (!reply) return jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable' }, 503);
+        if (!reply) return failed('ai_invalid_reply');
         return jsonResponse({ ok: true, model: activeModel, ...parseScopedAiReply(reply, 'ru') });
-      } catch (_) {
+      } catch (error) {
+        if (error?.name === 'TimeoutError') return failed('ai_timeout');
+        if (error instanceof SyntaxError) return failed('ai_invalid_reply');
         return jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable' }, 503);
       }
     }
@@ -4675,7 +4683,9 @@ export default {
       if (!isIncidentReported(response) && path !== '/api/auth/session' && (response.status >= 500 || (path === '/api/user/purchase' && [400, 403, 409, 422].includes(response.status)))) {
         let code = 'http_' + response.status;
         try {
-          const reason = (await response.clone().json()).error;
+          const details = await response.clone().json();
+          const reason = details.error;
+          if (path === '/api/admin/ai/test' && reason === 'ai_unavailable' && Object.hasOwn(AI_FAILURE_REASONS, details.reason)) code = details.reason;
           const allowed = ['purchase owner not ready', 'purchase reference not ready', 'store status unavailable', 'store verification unavailable', 'store verification timeout', 'store verification not configured', 'purchase ownership not configured', 'purchase ownership unavailable', 'purchase belongs to another account', 'unknown product', 'wrong product', 'wrong transaction', 'wrong subscription', 'invalid transaction', 'missing purchase token', 'payment provider unavailable', 'payment provider error'];
           if (allowed.includes(reason)) code = reason.replaceAll(' ', '_');
         } catch (_) {}

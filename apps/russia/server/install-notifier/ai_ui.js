@@ -394,7 +394,7 @@ document.getElementById('ai-test-send-btn').addEventListener('click', async func
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error === 'ai_unavailable'
-      ? 'Модель сейчас недоступна или не успела ответить. Попробуйте ещё раз.'
+      ? data.message || 'Модель сейчас недоступна или не успела ответить. Попробуйте ещё раз.'
       : data.error || 'Не удалось получить ответ');
     box.innerText = name + '\n\n' + data.reply;
     loadAiStats(true);

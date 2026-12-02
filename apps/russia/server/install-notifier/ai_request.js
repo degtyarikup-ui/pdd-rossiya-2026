@@ -10,6 +10,29 @@ export const AI_REQUEST_LIMITS = Object.freeze({
 // provider first so the worker can return its existing local fallback.
 export const AI_PROVIDER_TIMEOUT_MS = 9000;
 
+// Only these static causes can reach admin diagnostics. Provider messages can
+// contain IDs, URLs and fragments of request data.
+export const AI_FAILURE_REASONS = Object.freeze({
+  ai_billing: 'Google приостановил запросы из-за проблемы с оплатой. Проверьте платёжный аккаунт проекта в Google Cloud Billing.',
+  ai_access_denied: 'Google отклонил доступ к модели. Проверьте ключ и доступ проекта к Gemini API.',
+  ai_quota: 'Google ограничил запросы. Проверьте квоту Gemini API.',
+  ai_timeout: 'Модель не успела ответить. Повторите запрос позже.',
+  ai_invalid_reply: 'Gemini не вернул читаемый ответ.',
+  ai_upstream_unavailable: 'Сервис Gemini временно недоступен.',
+  ai_request_rejected: 'Gemini отклонил запрос к модели.',
+});
+
+export function aiHttpFailure(status, error) {
+  if ([400, 402, 403].includes(status) && ((Array.isArray(error?.details) && error.details.some(item =>
+    ['BILLING_DISABLED', 'BILLING_NOT_ACTIVE'].includes(item?.reason))) ||
+    /issues with your billing account|pay your outstanding balance|billing (?:is )?disabled/i.test(String(error?.message || '')))) {
+    return 'ai_billing';
+  }
+  if (status === 401 || status === 403) return 'ai_access_denied';
+  if (status === 429) return 'ai_quota';
+  return status >= 500 ? 'ai_upstream_unavailable' : 'ai_request_rejected';
+}
+
 export class AiRequestError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
