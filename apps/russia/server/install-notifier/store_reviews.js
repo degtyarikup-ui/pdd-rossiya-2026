@@ -2,6 +2,17 @@ import { ReviewStores, STORE_NAMES, REPLY_LIMITS } from './review_stores.js';
 import { telegramChatId } from './telegram_queue.js';
 import { telegramWebhookSecret } from './telegram_auth.js';
 
+const POLL_INTERVAL = 9 * 60000;
+const FAILED_POLL_INTERVAL = 4 * 60000;
+const ALERT_INTERVAL = 6 * 3600000;
+function describePollError(error) {
+  if (error.message === 'store_not_configured') return 'Нет настроек доступа';
+  if (error.status) return (error.stage === 'auth' ? 'Авторизация: HTTP ' : 'HTTP ') + error.status;
+  if (error.message === 'store_timeout') return 'Истекло время ожидания';
+  if (error.message === 'store_connection') return 'Ошибка соединения';
+  if (error.message === 'invalid_store_response') return 'Некорректный ответ магазина';
+  return 'Ошибка обработки отзывов';
+}
 const escape = value => String(value ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 function excerpt(value, limit) {
   let result = '';
@@ -103,9 +114,11 @@ export class StoreReviews {
   async poll() {
     await this.setup();
     const statuses = await this.state.storage.get('stores') || {};
+    const results = {};
     for (const store of Object.keys(STORE_NAMES)) {
       const previous = statuses[store] || {};
-      if (Date.now() - (previous.checkedAt || 0) < 9 * 60000) continue;
+      const interval = previous.ok === false ? FAILED_POLL_INTERVAL : POLL_INTERVAL;
+      if (Date.now() - (previous.checkedAt || 0) < interval) continue;
       let count = 0, added = 0;
       try {
         for await (const fetched of this.stores.list(store)) {
@@ -127,17 +140,29 @@ export class StoreReviews {
           }
           count++;
         }
-        statuses[store] = { ok: true, count, checkedAt: Date.now(), initialized: true, lastSuccess: Date.now() };
+        const now = Date.now();
+        statuses[store] = { ok: true, count, checkedAt: now, initialized: true, lastSuccess: now,
+          ...(previous.alertAt ? { alertAt: previous.alertAt } : {}) };
+        results[store] = { ok: true, count };
       } catch (error) {
-        statuses[store] = { ...previous, ok: false, checkedAt: Date.now(), error: error.status ? 'HTTP ' + error.status : 'Ошибка соединения' };
-        if (!previous.alertAt || Date.now() - previous.alertAt > 6 * 3600000) {
-          await this.say(`⚠️ ${STORE_NAMES[store]}: не удалось обновить отзывы (${escape(statuses[store].error)}). Повторим проверку автоматически.`);
-          statuses[store].alertAt = Date.now();
-        } else statuses[store].alertAt = previous.alertAt;
+        const now = Date.now();
+        const failures = previous.ok === false ? (previous.failures || 1) + 1 : 1;
+        const reason = describePollError(error);
+        statuses[store] = { ...previous, ok: false, checkedAt: now, failures, error: reason };
+        results[store] = { ok: false, failures, reason };
+        if (failures >= 2 && (!previous.alertAt || now - previous.alertAt >= ALERT_INTERVAL)) {
+          try {
+            await this.say(`⚠️ ${STORE_NAMES[store]} — повторная проверка отзывов не удалась (${escape(reason)}). Проверим снова автоматически.`);
+            statuses[store].alertAt = now;
+          } catch {
+            results[store].alertFailed = true;
+          }
+        }
       }
       await this.state.storage.put('stores', statuses);
       if (added) await this.wake();
     }
+    if (Object.keys(results).length) console.info(JSON.stringify({ event: 'store_reviews_poll', results }));
     // Recover successful but unacknowledged writes by reading the store. Never
     // issue a second public write from this reconciliation path.
     for (const [key, draft] of await this.state.storage.list({ prefix: 'd:' })) {

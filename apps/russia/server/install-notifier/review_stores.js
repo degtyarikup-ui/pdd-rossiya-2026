@@ -3,19 +3,28 @@ import { SignJWT, importPKCS8 } from 'jose';
 export const STORE_NAMES = { apple: 'App Store', google: 'Google Play', rustore: 'RuStore' };
 export const REPLY_LIMITS = { apple: 3000, google: 350, rustore: 500 };
 export class StoreError extends Error {
-  constructor(status, code = 'store_request_failed') { super(code); this.status = status; }
+  constructor(status, code = 'store_request_failed', stage = 'read') { super(code); this.status = status; this.stage = stage; }
 }
-async function jsonFetch(url, options = {}) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(20000) });
-  if (!response.ok) { await response.body?.cancel(); throw new StoreError(response.status); }
-  return response.json();
+async function jsonFetch(url, options, stage) {
+  let response;
+  try {
+    response = await fetch(url, { ...options, signal: AbortSignal.timeout(20000) });
+    if (response.ok) return await response.json();
+  } catch (cause) {
+    const code = cause?.name === 'TimeoutError' ? 'store_timeout' : cause instanceof SyntaxError ? 'invalid_store_response' : 'store_connection';
+    throw new StoreError(null, code, stage);
+  }
+  const error = new StoreError(response.status, 'store_request_failed', stage);
+  error.retryAfter = response.headers.get('retry-after');
+  await response.body?.cancel().catch(() => {});
+  throw error;
 }
 export class ReviewStores {
   constructor(env) { this.config = JSON.parse(env.STORE_REVIEW_CREDENTIALS || '{}'); this.tokens = {}; }
   async auth(store) {
     if (this.tokens[store]?.expires > Date.now()) return this.tokens[store].value;
     const c = this.config[store];
-    if (!c) throw new StoreError(503, 'store_not_configured');
+    if (!c) throw new StoreError(503, 'store_not_configured', 'auth');
     let value;
     if (store === 'apple') {
       value = await new SignJWT({}).setProtectedHeader({ alg: 'ES256', kid: c.keyId, typ: 'JWT' })
@@ -27,7 +36,7 @@ export class ReviewStores {
         .setAudience('https://oauth2.googleapis.com/token').setIssuedAt().setExpirationTime('10m')
         .sign(await importPKCS8(c.private_key, 'RS256'));
       const result = await jsonFetch('https://oauth2.googleapis.com/token', { method: 'POST',
-        body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) });
+        body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) }, 'auth');
       value = result.access_token;
     } else {
       const timestamp = new Date().toISOString();
@@ -36,25 +45,42 @@ export class ReviewStores {
       const signature64 = btoa(String.fromCharCode(...new Uint8Array(signature)));
       const result = await jsonFetch((c.base || 'https://public-api-m.rustore.ru') + '/public/auth/', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ keyId: c.keyId, timestamp, signature: signature64 }) });
+        body: JSON.stringify({ keyId: c.keyId, timestamp, signature: signature64 }) }, 'auth');
       value = result.body?.jwe;
     }
-    if (!value) throw new StoreError(502, 'store_auth_failed');
+    if (!value) throw new StoreError(502, 'store_auth_failed', 'auth');
     this.tokens[store] = { value, expires: Date.now() + 8 * 60000 };
     return value;
   }
   async call(store, path, method = 'GET', body) {
     const c = this.config[store];
-    const token = await this.auth(store);
+    if (!c) throw new StoreError(503, 'store_not_configured', 'auth');
     const base = store === 'apple' ? 'https://api.appstoreconnect.apple.com' : store === 'google'
       ? `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${c.package}`
       : (c.base || 'https://public-api-m.rustore.ru');
-    const result = await jsonFetch(base + path, { method, headers: {
-      ...(store === 'rustore' ? { 'Public-Token': token } : { Authorization: 'Bearer ' + token }),
-      'content-type': 'application/json',
-    }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    if (store === 'rustore' && !['OK', 0, '0'].includes(result.code)) throw new StoreError(502, 'rustore_request_failed');
-    return result;
+    const started = Date.now();
+    for (let attempt = 0; ; attempt++) {
+      let token;
+      try {
+        token = await this.auth(store);
+        const result = await jsonFetch(base + path, { method, headers: {
+          ...(store === 'rustore' ? { 'Public-Token': token } : { Authorization: 'Bearer ' + token }),
+          'content-type': 'application/json',
+        }, ...(body ? { body: JSON.stringify(body) } : {}) }, method === 'GET' ? 'read' : 'publish');
+        if (store === 'rustore' && !['OK', 0, '0'].includes(result.code)) throw new StoreError(502, 'rustore_request_failed');
+        return result;
+      } catch (error) {
+        const rejectedToken = Boolean(token) && error.status === 401;
+        if (rejectedToken && this.tokens[store]?.value === token) delete this.tokens[store];
+        // Repeat a read once. An ambiguous public reply must go through reconciliation.
+        if (method !== 'GET' || attempt > 0) throw error;
+        if (rejectedToken) continue;
+        const transient = error.message === 'store_connection' ||
+          (error.message === 'store_request_failed' && [500, 502, 503, 504].includes(error.status));
+        if (!transient || error.retryAfter || Date.now() - started > 10000) throw error;
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
   }
   normalize(store, data, included = []) {
     if (store === 'apple') {
@@ -77,6 +103,7 @@ export class ReviewStores {
       version: data.appVersionName || '', response: data.devResponses?.at(-1)?.text || '', responseStatus: '' };
   }
   async *list(store) {
+    if (!this.config[store]) throw new StoreError(503, 'store_not_configured', 'auth');
     const responses = store === 'rustore' ? await this.rustoreResponses() : new Map();
     let next = store === 'apple' ? `/v1/apps/${this.config.apple.appId}/customerReviews?limit=200&sort=-createdDate&include=response`
       : store === 'google' ? '/reviews?maxResults=100' : '';

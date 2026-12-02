@@ -69,6 +69,78 @@ test('adapters route replies correctly and read existing Apple response',async()
  assert.equal(calls[0][3].data.relationships.review.data.id,'id');assert.equal(calls[1][3].replyText,'Reply');assert.equal(calls[2][3].message,'Reply');
  const r=client.normalize('apple',{id:'id',attributes:{title:'Title',body:'Body'},relationships:{response:{data:{id:'resp'}}}},[{id:'resp',attributes:{responseBody:'Existing',state:'PUBLISHED'}}]);assert.equal(r.response,'Existing');assert.equal(r.responseId,'resp');
 });
+
+test('one failed poll is visible in status and retries at the next cron; alerts survive successful polls and restarts', async t => {
+  const now = Date.UTC(2026, 11, 2, 12);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const f = await fixture();
+  let fail = true;
+  f.hub.stores.list = async function* (store) {
+    if (store === 'rustore' && fail) throw new StoreError(503);
+    yield { ...f.r, store };
+  };
+  const warnings = () => f.calls.filter(call => call.method === 'sendMessage');
+  await f.hub.poll();
+  assert.equal((await f.storage.get('stores')).rustore.failures, 1);
+  assert.equal(warnings().length, 0);
+  t.mock.timers.tick(5 * 60000);
+  await f.hub.poll();
+  assert.equal(warnings().length, 1);
+  const alertAt = (await f.storage.get('stores')).rustore.alertAt;
+  t.mock.timers.tick(5 * 60000);
+  fail = false;
+  await f.hub.poll();
+  assert.equal((await f.storage.get('stores')).rustore.ok, true);
+  assert.equal((await f.storage.get('stores')).rustore.alertAt, alertAt);
+  const restarted = new StoreReviews({ storage: f.storage }, f.hub.env);
+  restarted.tg = f.hub.tg;
+  restarted.stores = f.hub.stores;
+  fail = true;
+  t.mock.timers.tick(10 * 60000);
+  await restarted.poll();
+  t.mock.timers.tick(5 * 60000);
+  await restarted.poll();
+  assert.equal(warnings().length, 1);
+  t.mock.timers.tick(6 * 3600000);
+  await restarted.poll();
+  assert.equal(warnings().length, 2);
+});
+
+test('RuStore read refreshes a rejected token once and limits failures to two attempts', async t => {
+  const client = new ReviewStores({ STORE_REVIEW_CREDENTIALS: JSON.stringify({ rustore: { package: 'example' } }) });
+  let issues = 0;
+  client.auth = async store => {
+    const entry = client.tokens[store] ||= { value: 'issued-' + (++issues) };
+    return entry.value;
+  };
+  const seen = [];
+  let deny = false;
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    const token = opts.headers['Public-Token'];
+    seen.push(token);
+    return deny || token === 'issued-1' ? new Response(null, { status: 401 }) : Response.json({ code: 'OK', body: [] });
+  });
+  assert.deepEqual(await client.call('rustore', '/comments'), { code: 'OK', body: [] });
+  assert.deepEqual(seen, ['issued-1', 'issued-2']);
+  deny = true;
+  await assert.rejects(client.call('rustore', '/comments'), { status: 401 });
+  assert.deepEqual(seen.slice(2), ['issued-2', 'issued-3']);
+  await assert.rejects(client.publish({ store: 'rustore', id: '1' }, 'Спасибо'), { status: 401 });
+  assert.deepEqual(seen.slice(4), ['issued-4']);
+});
+
+test('a temporary store 503 is retried on read only; public replies are sent at most once', async t => {
+  const client = new ReviewStores({ STORE_REVIEW_CREDENTIALS: JSON.stringify({ google: { package: 'example' } }) });
+  client.auth = async () => 'fixture';
+  const methods = [];
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    methods.push(opts.method);
+    return methods.length === 2 ? Response.json({ reviews: [] }) : new Response(null, { status: 503 });
+  });
+  assert.deepEqual(await client.call('google', '/reviews'), { reviews: [] });
+  await assert.rejects(client.publish({ store: 'google', id: '1' }, 'Спасибо'), { status: 503 });
+  assert.deepEqual(methods, ['GET', 'GET', 'POST']);
+});
 test('non-review updates pass through support handler, review callbacks forward once',async()=>{
  let forwarded=0;const env={STORE_REVIEWS_ENABLED:'true',STORE_REVIEWS:{idFromName:x=>x,get:()=>({fetch:async()=>{forwarded++;return Response.json({handled:true});}})}};
  assert.equal(await handleStoreReviewUpdate({message:{text:'Support'}},env),false);assert.equal(await handleStoreReviewUpdate({callback_query:{data:'rv:p:test'}},env),true);assert.equal(forwarded,1);
