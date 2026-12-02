@@ -111,10 +111,7 @@ class _SubscriptionManagementSheetState
         } else {
           AppToast.show(
             context,
-            IapService.instance.lastFailure ==
-                    PurchaseFailure.legacyOwnerRequired
-                ? appL10n.purchaseLegacyOwnerRequired
-                : appL10n.payRestoreNone,
+            IapService.instance.restoreFailureMessage,
             type: AppToastType.normal,
           );
         }

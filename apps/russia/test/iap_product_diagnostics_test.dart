@@ -10,12 +10,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class DiagnosticStore extends InAppPurchasePlatform {
   int queries = 0;
+  int availabilityChecks = 0;
+  Completer<bool>? availability;
   Completer<ProductDetailsResponse>? pending;
   bool hang = false;
   @override
   Stream<List<PurchaseDetails>> get purchaseStream => const Stream.empty();
   @override
-  Future<bool> isAvailable() async => true;
+  Future<bool> isAvailable() async {
+    availabilityChecks++;
+    final check = availability;
+    return check == null ? true : await check.future;
+  }
+
   @override
   Future<ProductDetailsResponse> queryProductDetails(
     Set<String> identifiers,
@@ -59,6 +66,22 @@ void main() {
     expect(iap.isAvailable, isTrue);
   });
   test(
+    'startup and paywall share one pending store connection check',
+    () async {
+      store.availability = Completer<bool>();
+      final iap = IapService.forTesting();
+      addTearDown(iap.dispose);
+      final startup = iap.init();
+      final paywall = iap.loadProducts(phase: ProductLoadPhase.paywall);
+      await Future<void>.delayed(Duration.zero);
+      expect(store.availabilityChecks, 1);
+      store.availability!.complete(true);
+      await Future.wait([startup, paywall]);
+      expect(store.availabilityChecks, 1);
+      expect(store.queries, 3);
+    },
+  );
+  test(
     'foreground failure reports final attempt, counts and only known missing IDs',
     () async {
       final events = <Map<String, dynamic>>[];
@@ -84,6 +107,29 @@ void main() {
       expect(events.single.toString(), isNot(contains('secret@example.com')));
     },
   );
+  test('missing product counts include every requested product ID', () async {
+    store.pending = Completer<ProductDetailsResponse>()
+      ..complete(
+        ProductDetailsResponse(productDetails: const [], notFoundIDs: const []),
+      );
+    final events = <Map<String, dynamic>>[];
+    final iap = IapService.forTesting(
+      readPolicy: (_) async => (standard: true, trial: false),
+      onProductDiagnostic: (code, context) =>
+          events.add({'code': code, ...context}),
+    );
+    addTearDown(iap.dispose);
+    await iap.loadProducts(phase: ProductLoadPhase.paywall);
+    expect(events.single['code'], 'products_not_found');
+    expect(events.single['requestedCount'], 3);
+    expect(events.single['returnedCount'], 0);
+    expect(events.single['missingCount'], 3);
+    expect(events.single['missingIds'], [
+      IapService.productIdWeek,
+      IapService.productId3Months,
+      IapService.productIdQuarterStandard,
+    ]);
+  });
   test(
     'purchase promotes an in-flight prefetch, shares its query and reports foreground failure',
     () async {
@@ -148,13 +194,18 @@ void main() {
       store.hang = true;
       IapService.productQueryTimeout = const Duration(milliseconds: 1);
       final codes = <String>[];
+      final attempts = <int>[];
       final iap = IapService.forTesting(
-        onProductDiagnostic: (code, _) => codes.add(code),
+        onProductDiagnostic: (code, context) {
+          codes.add(code);
+          attempts.add(context['attempt'] as int);
+        },
       );
       addTearDown(iap.dispose);
       await iap.loadProducts(phase: ProductLoadPhase.paywall);
       expect(store.queries, 1);
       expect(codes, ['timeout']);
+      expect(attempts, [1]);
     },
   );
 }

@@ -1660,7 +1660,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get purchaseAccountMismatch =>
-      'Незавершённая покупка связана с другим аккаунтом приложения. Войдите в аккаунт, с которого начинали покупку, и нажмите «Восстановить».';
+      'Эта покупка связана с другим аккаунтом ПДД. Войдите в аккаунт, с которого совершали покупку, и восстановите её.';
 
   @override
   String get payErrorGeneric =>

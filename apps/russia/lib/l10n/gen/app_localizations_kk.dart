@@ -1630,7 +1630,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get purchaseAccountMismatch =>
-      'Аяқталмаған сатып алу қолданбадағы басқа аккаунтқа тиесілі. Сатып алуды бастаған аккаунтқа кіріп, «Қалпына келтіру» түймесін басыңыз.';
+      'Бұл сатып алу басқа ПДД аккаунтына тіркелген. Сатып алу үшін пайдаланған аккаунтқа кіріп, сатып алуды қалпына келтіріңіз.';
 
   @override
   String get payErrorGeneric =>

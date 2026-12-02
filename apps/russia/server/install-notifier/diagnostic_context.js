@@ -40,6 +40,9 @@ export function storeRecheckWithPremium(event) {
 export function diagnosticNotificationPolicy(event) {
   // A recovered sign-in is a successful outcome; it remains in the CSV.
   if (event.operation === 'auth.recovered') return { notify: false, windowMs: 600000 };
+  // The purchase endpoint independently reports this exact rejection.
+  if (event.origin === 'client' && event.operation === 'premium.verify' &&
+      event.code === 'purchase_belongs_to_another_account') return { notify: false, windowMs: 600000 };
   const expectedSlowStartup = event.operation === 'startup.premium' && event.code === 'timeout';
   // Old clients cannot tell prefetch from paywall. Keep their first warning,
   // but group repetition for an hour. Foreground reports keep a 10 min window.

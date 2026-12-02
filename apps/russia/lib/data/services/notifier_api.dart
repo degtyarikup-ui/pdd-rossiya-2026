@@ -13,10 +13,11 @@ class NotifierApi {
   /// address cannot even be connected to (blocked name, refused route, broken
   /// TLS handshake) the request never left the device, so the other address
   /// may take it. Any other failure has an unknown outcome and is returned.
-  static Future<http.Response> _postOnce(
+  static Future<http.Response> postOnce(
     String path, {
     Map<String, String>? headers,
     String? body,
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     final hosts = BackendConfig.notifierHosts;
     final start = NotifierRoute.preferredIndex(hosts);
@@ -25,7 +26,7 @@ class NotifierApi {
       try {
         final response = await http
             .post(Uri.parse('$host$path'), headers: headers, body: body)
-            .timeout(const Duration(seconds: 30));
+            .timeout(timeout);
         if (i > 0) NotifierRoute.remember(host);
         return response;
       } catch (error) {
@@ -78,7 +79,7 @@ class NotifierApi {
     if (DevMockEndpoint.shouldHandle(headers)) {
       return DevMockEndpoint.handlePost(path, headers: headers, body: body);
     }
-    if (!idempotent) return _postOnce(path, headers: headers, body: body);
+    if (!idempotent) return postOnce(path, headers: headers, body: body);
     return sendWithRetry(
       (host) =>
           http.post(Uri.parse('$host$path'), headers: headers, body: body),

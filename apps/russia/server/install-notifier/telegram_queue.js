@@ -221,7 +221,7 @@ export class TelegramQueue {
         if (tracked.spike) text = buildSpikeMessage(signal.family, tracked.spike);
       }
     }
-    else if (!urgent && !policy.notify) { reason = 'info_only'; }
+    else if (!policy.notify) { reason = 'info_only'; }
     else if (!merge && group && now - group.at < policy.windowMs) {
       group.repeats++;
       reason = 'grouped';
@@ -277,7 +277,8 @@ export class TelegramQueue {
       const ts = Number.isFinite(incident.ts) ? incident.ts : now;
       const receivedAt = Number.isFinite(incident.receivedAt) ? incident.receivedAt : now;
       const record = errorLogRecord({ ...incident, receivedAt }, { ts, sent, reason,
-        level: SIGNAL_REASONS.includes(reason) ? 'Фон' : errorLevelLabel(incident) });
+        level: reason === 'info_only' ? 'Для сведения'
+          : SIGNAL_REASONS.includes(reason) ? 'Фон' : errorLevelLabel(incident) });
       await this.state.storage.put(errorLogKey(receivedAt, record.id || now), record);
     } catch (error) {
       console.error('Error log write failed', error?.name || 'unknown');

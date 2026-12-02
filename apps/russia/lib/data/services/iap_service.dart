@@ -189,6 +189,7 @@ class IapService extends ChangeNotifier {
   Timer? _retryTimer;
   bool _observingAuth = false;
   Future<void>? _initializing;
+  Future<bool>? _checkingAvailability;
 
   static String get productIdWeek =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
@@ -232,6 +233,12 @@ class IapService extends ChangeNotifier {
 
   PurchaseFailure _lastFailure = PurchaseFailure.other;
   PurchaseFailure get lastFailure => _lastFailure;
+  String get restoreFailureMessage => switch (_lastFailure) {
+    PurchaseFailure.accountMismatch => appL10n.purchaseAccountMismatch,
+    PurchaseFailure.legacyOwnerRequired => appL10n.purchaseLegacyOwnerRequired,
+    PurchaseFailure.verificationPending => appL10n.purchaseVerificationPending,
+    _ => appL10n.payRestoreNone,
+  };
 
   void _report(
     String operation, {
@@ -282,8 +289,7 @@ class IapService extends ChangeNotifier {
         },
       );
 
-      _isAvailable = await _iap.isAvailable().timeout(productQueryTimeout);
-      if (!_isAvailable) return;
+      if (!_isAvailable && !await _checkStoreAvailability()) return;
       // Страна аккаунта Play нужна пейволлу: узнаём заранее, чтобы он не ждал.
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         unawaited(DeviceRegion.playCountry());
@@ -295,6 +301,12 @@ class IapService extends ChangeNotifier {
       _isAvailable = false;
     }
   }
+
+  Future<bool> _checkStoreAvailability() =>
+      _checkingAvailability ??= Future<bool>.sync(_iap.isAvailable)
+          .timeout(productQueryTimeout)
+          .then((available) => _isAvailable = available)
+          .whenComplete(() => _checkingAvailability = null);
 
   void _enqueuePurchases(List<PurchaseDetails> purchases) {
     // Capture ownership when StoreKit delivers the event. Queue processing
@@ -340,6 +352,7 @@ class IapService extends ChangeNotifier {
 
   PurchaseResult _accountMismatch() {
     _lastFailure = PurchaseFailure.accountMismatch;
+    _lastErrorMessage = appL10n.purchaseAccountMismatch;
     _report('iap.buy', code: 'purchase_account_mismatch');
     debugPrint('IapService: purchase blocked by another account owner');
     return PurchaseResult.error;
@@ -554,8 +567,7 @@ class IapService extends ChangeNotifier {
       String? failure;
       StackTrace? failureStack;
       try {
-        _isAvailable = await _iap.isAvailable().timeout(productQueryTimeout);
-        if (_isAvailable) break;
+        if (await _checkStoreAvailability()) break;
         failure = 'store_unavailable';
       } catch (error, stack) {
         _lastErrorMessage = error.toString();
@@ -569,20 +581,23 @@ class IapService extends ChangeNotifier {
       }
       await Future<void>.delayed(productRetryUnit * attempt);
     }
-    for (var attempt = 1; ; attempt++) {
+    var queryAttempt = 0;
+    for (var wait = 1; ; wait++) {
       if (_disposed) return;
+      if (_storeProductQuery == null) queryAttempt++;
+      final query = _storeProductQuery ?? _startProductQuery();
       _productContext = {
         'stage': 'query',
-        'attempt': attempt,
-        'requestedCount': _productIds.length,
+        'attempt': queryAttempt,
+        'requestedCount': query.ids.length,
       };
-      final failure = await _queryProducts();
+      final failure = await _queryProducts(query);
       if (failure == null) return;
-      if (attempt == _productAttempts || _permanentProductFailure(failure)) {
+      if (wait == _productAttempts || _permanentProductFailure(failure)) {
         _reportProducts(failure);
         return;
       }
-      await Future<void>.delayed(productRetryUnit * attempt);
+      await Future<void>.delayed(productRetryUnit * wait);
     }
   }
 
@@ -593,8 +608,7 @@ class IapService extends ChangeNotifier {
     'item_unavailable',
   }.contains(code);
 
-  Future<String?> _queryProducts() async {
-    final query = _storeProductQuery ?? _startProductQuery();
+  Future<String?> _queryProducts(_StoreProductQuery query) async {
     try {
       // Bound the caller's wait, not the native query. A slow success remains
       // usable by the next wait and also updates an already-open paywall.
@@ -647,10 +661,12 @@ class IapService extends ChangeNotifier {
         if (!regular.containsKey(productIdWeek)) productIdWeek,
         if (quarter == null) productId3Months,
       };
+      final returnedIds = products.map((product) => product.id).toSet();
+      final missingIds = query.ids.difference(returnedIds);
       query.context.addAll({
-        'returnedCount': products.length,
-        'missingCount': missing.length,
-        'missingIds': missing.toList(),
+        'returnedCount': returnedIds.length,
+        'missingCount': missingIds.length,
+        'missingIds': missingIds.toList(),
       });
       final error = response.error;
       if (error != null) {
@@ -1141,6 +1157,7 @@ class IapService extends ChangeNotifier {
       _safeCompleteRestore(false);
       return;
     }
+    PurchaseFailure? failedRestore;
     for (final (purchaseDetails, owner) in purchaseDetailsList) {
       if (purchaseDetails.status == PurchaseStatus.pending) {
         // In progress
@@ -1182,7 +1199,7 @@ class IapService extends ChangeNotifier {
               !_ownerMatches(pending.$2, auth.currentUser?.id)) {
             _accountMismatch();
             _safeCompletePurchase(PurchaseResult.error);
-            _safeCompleteRestore(false);
+            failedRestore = PurchaseFailure.accountMismatch;
             continue;
           }
           final tier = _tierFromProductId(purchaseDetails.productID);
@@ -1203,21 +1220,30 @@ class IapService extends ChangeNotifier {
                 purchaseDetails.verificationData.serverVerificationData,
           );
           if (!verified) {
-            final legacy =
-                PremiumService.instance.purchaseVerificationFailure ==
-                PurchaseVerificationFailure.legacyOwnerRequired;
-            _lastErrorMessage = legacy
-                ? appL10n.purchaseLegacyOwnerRequired
-                : appL10n.purchaseVerificationPending;
-            _lastFailure = legacy
-                ? PurchaseFailure.legacyOwnerRequired
-                : PurchaseFailure.verificationPending;
+            final failure = PremiumService.instance.purchaseVerificationFailure;
+            _lastFailure = switch (failure) {
+              PurchaseVerificationFailure.accountMismatch =>
+                PurchaseFailure.accountMismatch,
+              PurchaseVerificationFailure.legacyOwnerRequired =>
+                PurchaseFailure.legacyOwnerRequired,
+              PurchaseVerificationFailure.unavailable ||
+              null => PurchaseFailure.verificationPending,
+              _ => PurchaseFailure.other,
+            };
+            _lastErrorMessage = _lastFailure == PurchaseFailure.other
+                ? appL10n.payErrorGeneric
+                : restoreFailureMessage;
             _safeCompletePurchase(PurchaseResult.error);
-            _safeCompleteRestore(false);
+            if (failedRestore == null ||
+                _lastFailure == PurchaseFailure.accountMismatch ||
+                (failedRestore == PurchaseFailure.other ||
+                        failedRestore == PurchaseFailure.verificationPending) &&
+                    _lastFailure == PurchaseFailure.legacyOwnerRequired) {
+              failedRestore = _lastFailure;
+            }
             // Do not acknowledge a payment we could not deliver. The store
             // can redeliver it; the user can retry restoration after reconnecting.
-            if (PremiumService.instance.purchaseVerificationFailure ==
-                PurchaseVerificationFailure.unavailable) {
+            if (failure == PurchaseVerificationFailure.unavailable) {
               _scheduleRetry();
             } else {
               // A rejected or expired subscription is not a network retry.
@@ -1253,6 +1279,12 @@ class IapService extends ChangeNotifier {
           await _iap.completePurchase(purchaseDetails);
         }
       }
+    }
+    // A restore can replay several transactions. Give an owned, active receipt
+    // in the same batch a chance to confirm access before returning a failure.
+    if (failedRestore != null && _restoreCompleter?.isCompleted == false) {
+      _lastFailure = failedRestore;
+      _safeCompleteRestore(false);
     }
   }
 

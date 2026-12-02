@@ -1628,7 +1628,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get purchaseAccountMismatch =>
-      'An unfinished purchase belongs to another app account. Sign in to the account that started the purchase and tap Restore.';
+      'This purchase is linked to another PDD account. Sign in to the account you used to make the purchase, then restore it.';
 
   @override
   String get payErrorGeneric =>

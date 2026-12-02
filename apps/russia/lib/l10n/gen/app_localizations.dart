@@ -2791,7 +2791,7 @@ abstract class AppLocalizations {
   /// No description provided for @purchaseAccountMismatch.
   ///
   /// In ru, this message translates to:
-  /// **'Незавершённая покупка связана с другим аккаунтом приложения. Войдите в аккаунт, с которого начинали покупку, и нажмите «Восстановить».'**
+  /// **'Эта покупка связана с другим аккаунтом ПДД. Войдите в аккаунт, с которого совершали покупку, и восстановите её.'**
   String get purchaseAccountMismatch;
 
   /// No description provided for @payErrorGeneric.

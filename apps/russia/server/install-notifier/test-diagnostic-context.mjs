@@ -27,6 +27,23 @@ function setup() {
 const entries = (storage, prefix) => [...storage.data].filter(([key]) => key.startsWith(prefix)).map(([, value]) => value);
 const id = () => crypto.randomUUID().replaceAll('-', '');
 
+test('only the server alerts on a confirmed purchase ownership conflict, while both reports stay in the log', async () => {
+  const {env, storage} = setup();
+  const incident = { category: 'purchase', code: 'purchase_belongs_to_another_account', status: 403 };
+  await reportIncident(env, { ...incident, id: id(), origin: 'client', operation: 'premium.verify' });
+  assert.equal(entries(storage, 'q:').length, 0);
+  const [record] = entries(storage, 'log:');
+  assert.equal(record.notificationReason, 'info_only');
+  assert.equal(record.level, 'Для сведения');
+
+  await reportIncident(env, { ...incident, id: id(), origin: 'server', operation: 'api.user.purchase' });
+  assert.equal(entries(storage, 'q:').length, 1);
+  assert.equal(entries(storage, 'log:').length, 2);
+
+  await reportIncident(env, { ...incident, id: id(), origin: 'client', operation: 'premium.verify', code: 'http_403' });
+  assert.equal(entries(storage, 'q:').length, 2);
+});
+
 test('image failures retain a safe subsystem in diagnostics and CSV', async () => {
   const {env, storage} = setup();
   await reportIncident(env, { id:id(), origin:'client', category:'app',

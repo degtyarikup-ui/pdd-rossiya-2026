@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -178,6 +179,34 @@ void main() {
       );
     });
     tearDown(NotifierRoute.reset);
+
+    test(
+      'sending uses the fallback when the primary hostname cannot be reached',
+      () async {
+        final calls = <Uri>[];
+        final primary = Uri.parse(BackendConfig.notifierHosts.first);
+        final fallback = Uri.parse(BackendConfig.notifierHosts.last);
+        final result = await http.runWithClient(
+          () => SupportChatService.instance.sendMessage('Help'),
+          () => MockClient((request) async {
+            if (request.url.path != '/api/support/send') {
+              return http.Response('{}', 200);
+            }
+            calls.add(request.url);
+            if (request.url.host == primary.host) {
+              throw const SocketException('Failed host lookup');
+            }
+            expect(jsonDecode(request.body)['text'], 'Help');
+            return http.Response(
+              '{"ok":true,"message":{"id":"server-1","sender":"user","text":"Help","ts":1}}',
+              200,
+            );
+          }),
+        );
+        expect(calls.map((url) => url.host), [primary.host, fallback.host]);
+        expect(result?.id, 'server-1');
+      },
+    );
 
     test(
       'an ambiguous timeout is not automatically sent a second time',

@@ -246,13 +246,12 @@ class SupportChatService {
       // have the message. Replaying on another host silently sent duplicates.
       // The existing server can spend 30 seconds on topic + intro + text, or
       // 50 with a photo and its long caption. Leave room for storage and transit.
-      final response = await http
-          .post(
-            NotifierApi.uri('/api/support/send'),
-            headers: requestHeaders,
-            body: jsonEncode(payload),
-          )
-          .timeout(Duration(seconds: imageBytes?.isNotEmpty == true ? 60 : 40));
+      final response = await NotifierApi.postOnce(
+        '/api/support/send',
+        headers: requestHeaders,
+        body: jsonEncode(payload),
+        timeout: Duration(seconds: imageBytes?.isNotEmpty == true ? 60 : 40),
+      );
 
       if (response.statusCode != 200) {
         _reportSendFailure('http_${response.statusCode}');

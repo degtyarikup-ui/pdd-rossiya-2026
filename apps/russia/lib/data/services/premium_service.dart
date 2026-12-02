@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -77,6 +78,7 @@ enum PurchaseVerificationFailure {
   rejected,
   inactive,
   legacyOwnerRequired,
+  accountMismatch,
 }
 
 class PremiumService extends ChangeNotifier {
@@ -615,21 +617,18 @@ class PremiumService extends ChangeNotifier {
         }),
       );
       if (response.statusCode != 200) {
+        _purchaseVerificationFailure = _verificationFailure(response);
         ErrorReporter.report(
           ErrorCategory.purchase,
           'premium.verify',
-          code: 'http_${response.statusCode}',
+          code:
+              _purchaseVerificationFailure ==
+                  PurchaseVerificationFailure.accountMismatch
+              ? 'purchase_belongs_to_another_account'
+              : 'http_${response.statusCode}',
           provider: store,
           context: {'httpStatus': response.statusCode},
         );
-        if (response.statusCode == 409 &&
-            jsonDecode(response.body)['error'] ==
-                'legacy purchase owner required') {
-          _purchaseVerificationFailure =
-              PurchaseVerificationFailure.legacyOwnerRequired;
-        } else if ([400, 403, 409, 422].contains(response.statusCode)) {
-          _purchaseVerificationFailure = PurchaseVerificationFailure.rejected;
-        }
         if (revision == auth.accountRevision &&
             (response.statusCode == 408 ||
                 response.statusCode == 429 ||
@@ -686,6 +685,32 @@ class PremiumService extends ChangeNotifier {
       }
       return false;
     }
+  }
+
+  static PurchaseVerificationFailure _verificationFailure(
+    http.Response response,
+  ) {
+    final status = response.statusCode;
+    if (status == 403 || status == 409) {
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map) {
+          if (status == 403 &&
+              body['error'] == 'purchase belongs to another account') {
+            return PurchaseVerificationFailure.accountMismatch;
+          }
+          if (status == 409 &&
+              body['error'] == 'legacy purchase owner required') {
+            return PurchaseVerificationFailure.legacyOwnerRequired;
+          }
+        }
+      } on FormatException {
+        // A proxy can return a non-JSON rejection.
+      }
+    }
+    return [400, 403, 409, 422].contains(status)
+        ? PurchaseVerificationFailure.rejected
+        : PurchaseVerificationFailure.unavailable;
   }
 
   /// Включена ли оплата на сайте (у воркера есть ключи платёжки). Пока нет —
