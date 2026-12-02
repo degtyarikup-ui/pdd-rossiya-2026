@@ -272,7 +272,11 @@ service account email. Затем актуальный статус покупк
 
 Apple: админский `GET /api/admin/store-webhooks` возвращает приватный URL
 `/api/store/apple/notifications?token=...`. Настроить его в App Store Connect,
-не копировать токен в отчёт/логи. MAC URL защищает callback; содержимое JWS
+не копировать токен в отчёт/логи. Для production используем отдельный секрет
+`APPLE_NOTIFICATION_TOKEN` (32 случайных байта в нижнем hex). При его смене
+обновить URL в App Store Connect и проверить доставку через Request a Test
+Notification и Get Test Notification Status. У окружений без этого секрета
+продолжает работать прежний URL с HMAC от `SESSION_SECRET`. Содержимое JWS
 используется только как подсказка originalTransactionId, **не** как доверенный
 статус. Итог перечитывается через App Store Server API и проверяются
 bundle/product/claim/owner UUID. Это не проверка цепочки x5c подписи JWS.

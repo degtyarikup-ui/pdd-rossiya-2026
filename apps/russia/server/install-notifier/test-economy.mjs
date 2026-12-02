@@ -1,3 +1,4 @@
+import { PREMIUM_HISTORY_KEY, premiumTransactionId } from './premium_transactions.js';
 import { payoutBinding } from './fixture-economy-payouts.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,7 +6,10 @@ import { DEFAULT_ECONOMY_CONFIG, getEconomyConfig, saveEconomyConfig, computeEco
 
 class MemoryKV {
   constructor() { this.store = new Map(); }
-  async get(key) { return this.store.get(key) ?? null; }
+  async get(key, type) {
+    if (Array.isArray(key)) return new Map(key.map(name => [name, type === 'json' ? JSON.parse(this.store.get(name) ?? null) : this.store.get(name) ?? null]));
+    return this.store.get(key) ?? null;
+  }
   async put(key, value) { this.store.set(key, String(value)); }
   async list({ prefix = '', limit = 1000, cursor = '0' } = {}) {
     const all = [...this.store.keys()].filter(key => key.startsWith(prefix));
@@ -807,4 +811,47 @@ test('a fund purchase stored with a payer can be retried and edited by the short
   assert.equal(development.length,1);
   assert.equal(development[0].amount,15);
   assert.equal(development[0].payer,'Сергей');
+});
+
+
+test('Apple history stays on the purchase date and reconciles restored, renewed and refunded orders by ID', async () => {
+  const env = environment();
+  await seedConfig(env);
+  const now = Date.parse('2026-12-02T08:00:00Z');
+  const october = '2026-10-07T18:40:40.000Z', checked = '2026-12-01T17:30:44.000Z';
+  const sale = async (order, date, milliunits, currency) => ({
+    id: await premiumTransactionId('appstore', order), app: 'ru', method: 'appstore', paid: true, isTest: false,
+    purchasedAt: date, checkedAt: date, refunded: false, money: { currency, milliunits },
+  });
+  const historical = await sale('100', october, 3990, 'USD');
+  const renewed = await sale('101', '2026-11-30T23:32:30.000Z', 990, 'USD');
+  const refunded = await sale('102', '2026-12-01T05:00:00.000Z', 99000, 'RUB');
+  const unpriced = await sale('103', '2026-12-01T04:00:00.000Z', 1000, 'XXX');
+  await env.INSTALLS.put(PREMIUM_HISTORY_KEY, JSON.stringify({ version: 1, transactions: [historical, renewed, refunded] }));
+  await env.INSTALLS.put('day:2026-12-01', JSON.stringify({ premiumRevenue: { apps: { ru: {
+    transactions: Object.fromEntries([renewed, { ...refunded, refunded: true, checkedAt: checked }, unpriced].map(t => [t.id,t])),
+  } } } }));
+  const users = [
+    { id: 'one', name: 'Customer', premiumSource: 'appstore', storeVerifiedAt: Date.parse(checked),
+      verifiedPurchase: { store: 'appstore', productId: 'store.3months', transactionId: '100', environment: 'Production', evidenceVersion: 1, paid: true } },
+    { id: 'two', premiumSource: 'appstore', storeVerifiedAt: Date.parse(checked),
+      verifiedPurchase: { store: 'appstore', productId: 'week', transactionId: '104', environment: 'Production', evidenceVersion: 1,
+        purchasedAt: checked, paid: true, money: { currency: 'EUR', milliunits: 1490 } } },
+    { id: 'unknown-date', premiumSource: 'appstore', storeVerifiedAt: Date.parse(checked), verifiedPurchase: { store: 'appstore', transactionId: '105' } },
+  ];
+  const deps = { now, listUserSummaries: async () => users, fx: { rubPerUsd: 80, rubPerUnit: { EUR: 100 } } };
+  const oct = await stats(env, '2026-10', deps);
+  assert.equal(oct.receipts.length, 1);
+  assert.deepEqual([oct.receipts[0].id, oct.receipts[0].customer, oct.receipts[0].date, oct.receipts[0].verifiedAt, oct.receipts[0].currency], ['100', 'Customer', october, checked, 'USD']);
+  assert.equal(oct.usd.revenue.grossUsd, 3.99);
+  const dec = await stats(env, 'month', deps);
+  assert.equal(dec.receipts.length, 3);
+  assert.equal(dec.usd.revenue.grossUsd, 2.85);
+  assert.equal(dec.estimatedReceipts.length, 0);
+  assert.equal(dec.revenue.unpricedStorePurchases, 1);
+  assert.equal(dec.usd.receipts.find(r => r.currency === 'XXX').amountUsd, null);
+  assert.equal(dec.receipts.some(r => r.id === '100'), false);
+  assert.equal((await stats(env, 'all', deps)).usd.revenue.appstoreUsd, 6.84);
+  users[0].verifiedPurchase.refunded = true;
+  assert.equal((await stats(env, '2026-10', deps)).usd.revenue.grossUsd, 0);
 });

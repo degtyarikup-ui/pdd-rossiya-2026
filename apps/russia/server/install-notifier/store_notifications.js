@@ -4,6 +4,9 @@ import { tokenHash } from './user_auth.js';
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function appleNotificationToken(env) {
+  if (env.APPLE_NOTIFICATION_TOKEN !== undefined) {
+    return /^[a-f0-9]{64}$/.test(env.APPLE_NOTIFICATION_TOKEN) ? env.APPLE_NOTIFICATION_TOKEN : '';
+  }
   if (!env.SESSION_SECRET) return '';
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('apple-store-callback-v1')))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -34,7 +37,7 @@ export async function handleStoreNotification(request, env, store, verifyGoogle=
   let key,reference,renewalEvent,eventTime;
   try {
    if(store==='appstore') {
-    // The configured callback has a private MAC token. JWS fields are only
+    // The configured callback has a private token. JWS fields are only
     // lookup hints: entitlement always comes from an authenticated Apple API
     // reread in AccountState, including exact originalTransactionId/account UUID.
     const envelope=decodeJwt(body.signedPayload);

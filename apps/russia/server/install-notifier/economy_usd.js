@@ -7,9 +7,13 @@ const sum=(items,key)=>round(items.reduce((total,item)=>total+(item[key]||0),0))
 export function economyInUsd(data,fx){
  const rate=fx.rubPerUsd,convert=rub=>round(rub/rate),native=(amount,currency)=>currency==='USD'?round(amount):convert(amount);
  const receipts=data.receipts.filter(r=>!r.isTest).map(r=>{
-   const amountUsd=r.type==='manual'?native(r.amount,r.currency):convert(r.amountRub);
+   let amountUsd;
+   if (r.type === 'store') {
+     const rubPerUnit = r.currency === 'RUB' ? 1 : fx.rubPerUnit?.[r.currency];
+     amountUsd = !r.includedInRevenue ? null : r.currency === 'USD' ? round(r.amount) : convert(r.amount * rubPerUnit);
+   } else amountUsd = r.type === 'manual' ? native(r.amount,r.currency) : convert(r.amountRub);
    const feeUsd=r.storeKey==='web'&&r.includedInRevenue?round(amountUsd*data.config.paymentFeePercent/100):0;
-   return {...r,amountUsd,feeUsd,netUsd:round(amountUsd-feeUsd)};
+   return {...r,amountUsd,feeUsd,netUsd:amountUsd===null?null:round(amountUsd-feeUsd)};
  });
  const lines=data.expenses.lines.map(line=>{
    const amountUsd=native(line.amount??line.amountRub,line.currency);
@@ -28,7 +32,7 @@ export function economyInUsd(data,fx){
  const allocation=profitAllocation(data.config,operatingUsd);
  const monthlyUsd=round(sum(lines,'monthlyUsd')+(data.cloudflare?.subscriptions||[]).reduce((n,s)=>n+s.usd,0));
  return {currency:'USD',fx,receipts,withdrawals,withdrawalSummary:{count:withdrawals.length,amountUsd:sum(withdrawals,'amountUsd'),feeUsd:withdrawalFeesUsd,receivedUsd:sum(withdrawals,'receivedUsd'),debitedUsd:sum(withdrawals,'debitedUsd')},
- revenue:{...data.revenue,grossUsd,webUsd:byStore('web'),appstoreUsd:byStore('appstore'),gplayUsd:byStore('googleplay'),rustoreUsd:byStore('rustore'),otherUsd:byStore('other'),includedStoreSalesUsd:sum(included.filter(r=>r.type==='estimate'),'amountUsd')},
+ revenue:{...data.revenue,grossUsd,webUsd:byStore('web'),appstoreUsd:byStore('appstore'),gplayUsd:byStore('googleplay'),rustoreUsd:byStore('rustore'),otherUsd:byStore('other'),includedStoreSalesUsd:sum(included.filter(r=>r.type==='estimate'||r.type==='store'),'amountUsd')},
  expenses:{...data.expenses,totalUsd,monthlyUsd,paymentFeesUsd,withdrawalFeesUsd,lines,ai:{...data.expenses.ai,usd:aiUsd,periodUsd:aiPeriod}},
  profit:{...data.profit,operatingUsd,reinvestUsd:allocation.reinvest,distributableNetUsd:allocation.distributable,marginPercent:grossUsd>0?round(allocation.distributable/grossUsd*100):0},
  profitShares:allocation.shares.map(({amount,...share},i)=>({...data.profitShares[i],...share,payoutUsd:amount})),

@@ -84,7 +84,7 @@ test('economy reads 24 orders and 16 store profiles in bounded rounds with stabl
   const result = await kv.finish(computeEconomyStats(envFor(kv), 'month', { now: NOW, fx: {rubPerUsd:95,effectiveDate:'2026-11-04'}, listUserSummaries: async () => summaries }));
   assert.equal(kv.maxActive, 8);
   assert.equal(kv.waves.length, 7, '1 metadata + 3 orders + 2 profiles + 1 AI round');
-  assert.equal(kv.reads.length, 46);
+  assert.equal(kv.reads.length, 48);
   assert.equal(kv.count('user:free'), 0);
   for (const key of kv.reads) assert.equal(kv.count(key), 1, key);
   assert.deepEqual(result.receipts.filter(row => row.storeKey === 'web').map(row => row.id), Array.from({ length: 24 }, (_, i) => String(i)));
@@ -94,7 +94,7 @@ test('economy reads 24 orders and 16 store profiles in bounded rounds with stabl
   assert.equal(result.expenses.paymentFeesRub, 192);
   assert.equal(result.profit.operatingRub, 2400 + 15 * 99 - 192);
   assert.equal(result.estimatedReceipts[0].customer, 'buyer-0');
-  t.diagnostic('24 orders + 16 store profiles: 46 storage operations, 7 delayed read rounds; previous serial path required 43 rounds. Peak in flight: 8.');
+  t.diagnostic('24 orders + 16 store profiles and ledger lookup: 48 storage operations, 7 delayed read rounds; previous serial path required 43 rounds. Peak in flight: 8.');
 });
 
 test('economy skips full profiles supplied by the caller and isolates corrupt or rejected records', async () => {
@@ -113,8 +113,8 @@ test('economy skips full profiles supplied by the caller and isolates corrupt or
   assert.equal(kv.count('user:missing'), 1);
   assert.equal(kv.count('user:broken'), 1);
   assert.equal(result.revenue.webRub, 100);
-  assert.equal(result.revenue.appstoreRub, 297);
-  assert.deepEqual(result.estimatedReceipts.map(row => row.id), ['full', 'missing', 'broken']);
+  assert.equal(result.revenue.appstoreRub, 99);
+  assert.deepEqual(result.estimatedReceipts.map(row => row.id), ['full']);
 });
 
 test('AI model and five counters load in one round and retain existing partial-error defaults', async t => {

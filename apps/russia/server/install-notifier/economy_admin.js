@@ -1,5 +1,6 @@
 // Админский учёт экономики. Платежи и сроки Premium здесь не изменяются.
-// Доход включает продажи магазинов по тарифу; выплаты магазинов — справочные.
+// Магазинные выплаты справочные. Для App Store приоритет у подтверждённых транзакций.
+import { readPremiumHistory, mergePremiumTransaction, mergePremiumDay, premiumTransactionId } from './premium_transactions.js';
 import { isTrialProduct } from './store_products.js';
 import { readCatalog, WEB_TARIFFS } from './premium_offers.js';
 import { getUsdRate } from './economy_fx.js';
@@ -237,6 +238,38 @@ async function listAll(env, prefix) {
   } while (cursor);
   return keys;
 }
+// Bounded periods read only their existing daily partitions. Bulk GETs keep
+// all-time reads within the Worker subrequest limit; discard activity data per batch.
+async function appleTransactions(env, start, end) {
+  const from = start ? reportDay(start) : '', to = reportDay(end);
+  const prefix = from && from.slice(0, 7) === to.slice(0, 7) ? 'day:' + from.slice(0, 7) : 'day:';
+  const [history, listed] = await Promise.all([readPremiumHistory(env), listAll(env, prefix)]);
+  const transactions = new Map();
+  for (const value of history?.transactions || []) mergePremiumTransaction(transactions, value);
+  const keys = listed.map(key => key.name).filter(key => {
+    const date = key.slice(4);
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= from && date <= to;
+  });
+  async function readBatch(batch) {
+    // If the combined payload hits KV's 25 MiB limit, retry smaller batches.
+    let values;
+    try { values = await env.INSTALLS.get(batch, 'json'); }
+    catch (error) {
+      if (batch.length === 1 || !/\b413\b/.test(String(error))) throw error;
+      const middle = Math.ceil(batch.length / 2);
+      await readBatch(batch.slice(0, middle));
+      await readBatch(batch.slice(middle));
+      return;
+    }
+    for (const key of batch) {
+      const data = values.get(key);
+      if (!object(data)) throw new Error('Дневной журнал покупок недоступен');
+      mergePremiumDay(transactions, data);
+    }
+  }
+  for (let i = 0; i < keys.length; i += 16) await readBatch(keys.slice(i, i + 16));
+  return transactions;
+}
 function timestamp(value) {
   const parsed = typeof value === 'number' ? value
     : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(value) - MOSCOW_OFFSET
@@ -300,10 +333,10 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   const monthStart = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), 1);
   const calendarPeriodStart = selectedMonth ? monthStart : period === '30d' ? calendarNow - 29 * DAY : 0;
   const periodStart = period === 'all' ? 0 : calendarPeriodStart - MOSCOW_OFFSET;
-  const [currentConfig, orderKeys, users, cloudflare, fx, entries, quarterPriceRub] = await Promise.all([
+  const [currentConfig, orderKeys, users, cloudflare, fx, entries, quarterPriceRub, storeTransactions] = await Promise.all([
     getEconomyConfig(env), listAll(env, 'pay_order:'),
     typeof deps.listUserSummaries === 'function' ? deps.listUserSummaries(env) : [],
-    getCloudflareBilling(env, deps), getUsdRate(env, selectedMonth && now < actualNow ? { ...deps, reportDay: reportDay(now) } : deps),
+    getCloudflareBilling(env, deps), getUsdRate(env, { ...deps, allCurrencies: true, ...(selectedMonth && now < actualNow ? { reportDay: reportDay(now) } : {}) }),
     env.ECONOMY_PAYOUTS ? payoutLedger(env).fetch('https://ledger/entries').then(response => {
       if (!response.ok) throw new Error('Журнал выплат недоступен');
       return response.json();
@@ -311,6 +344,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     env.ACCOUNTS
       ? readCatalog(env).then(catalog => catalog.tariffs.threeMonths.priceRub).catch(() => null)
       : WEB_TARIFFS.threeMonths.priceRub,
+    appleTransactions(env, periodStart, now),
   ]);
   const config = selectedMonth ? { ...currentConfig, profitShares: undefined, ...schemeForMonth(currentConfig, selectedMonth) } : currentConfig;
   const orders = await mapAdminReads(orderKeys, async key => {
@@ -356,10 +390,26 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   const realUsersCount = fullUsers.filter(user => !isTestOrder(user)).length;
   const storeCounts = { web: 0, appstore: 0, googleplay: 0, rustore: 0, admin_grant: 0 };
   let activePayingCount = 0;
-  const seenTransactions = new Set();
+  const seenTransactions = new Set(), appleOwners = new Map(), excludedApple = new Set();
   for (let index = 0; index < users.length; index++) {
     const user = users[index];
     const full = fullUsers[index];
+    const apple = full.verifiedPurchases?.appstore || (full.verifiedPurchase?.store === 'appstore' ||
+      (!full.verifiedPurchase?.store && user.premiumSource === 'appstore') ? full.verifiedPurchase : null);
+    const appleId = apple?.transactionId ? await premiumTransactionId('appstore', apple.transactionId) : null;
+    if (appleId) {
+      if (isTestOrder({ ...full, verifiedPurchase: apple })) excludedApple.add(appleId);
+      else {
+        const checkedAt = timestamp(full.storeVerifiedAtByStore?.appstore || (apple.transactionId === full.verifiedPurchase?.transactionId ? full.storeVerifiedAt : null));
+        appleOwners.set(appleId, { user, apple, checkedAt });
+        const known = storeTransactions.get(appleId), purchasedAt = apple.purchasedAt || known?.purchasedAt;
+        if (apple.evidenceVersion === 1 && apple.environment === 'Production' && purchasedAt && checkedAt &&
+            (typeof apple.paid === 'boolean' || apple.refunded === true)) {
+          mergePremiumTransaction(storeTransactions, { ...known, ...apple, id: appleId, method: 'appstore', app: full.app,
+            purchasedAt, checkedAt: new Date(checkedAt).toISOString() });
+        }
+      }
+    }
     if (isTestOrder({ ...full, environment: full.verifiedPurchase?.environment })) continue;
     remember(user.createdAt);
     const source = String(user.premiumSource || '').toLowerCase();
@@ -372,11 +422,13 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     }
     if (!['appstore', 'googleplay', 'rustore'].includes(source) && !user.purchasedAt && !user.storeVerifiedAt) continue;
     const purchase = full.verifiedPurchase || {};
-    if (isTrialProduct(purchase.productId) && (purchase.paid !== true || purchase.refunded)) continue;
+    if (purchase.refunded || purchase.paid === false || (isTrialProduct(purchase.productId) && purchase.paid !== true)) continue;
     const purchaseSource = String(purchase.store || source).toLowerCase();
     if (!['appstore', 'googleplay', 'rustore'].includes(purchaseSource)) continue;
     // Проверка подписки может повторяться: storeVerifiedAt не дата продажи.
-    const time = remember(full.purchasedAt || user.purchasedAt || full.storeVerifiedAt || user.storeVerifiedAt);
+    if (purchaseSource === 'appstore' && (!purchase.transactionId || purchase.evidenceVersion === 1 ||
+        (appleId && storeTransactions.has(appleId)))) continue;
+    const time = remember(full.purchasedAt || user.purchasedAt);
     if (!inPeriod(time, periodStart, now)) continue;
     const txId = purchase.transactionId || purchase.orderId || user.id;
     const unique = purchaseSource + ':' + txId;
@@ -393,7 +445,25 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     estimatedReceipts.push({ id: txId, date: new Date(time).toISOString(), customer: user.name || user.email || 'Пользователь',
       email: user.email || '', store: stores[purchaseSource], storeKey: purchaseSource, tier: is3m ? '3 месяца' : '1 неделя',
       amountRub: newRussianQuarter ? 370 : is3m ? 290 : 99, txId, isTest, status: 'estimated', type: 'estimate', includedInRevenue: false,
-      dateBasis: full.purchasedAt || user.purchasedAt ? 'purchase' : 'verification' });
+      dateBasis: 'purchase' });
+  }
+  let unpricedStorePurchases = 0, includedStoreSalesRub = 0;
+  for (const sale of storeTransactions.values()) {
+    if (sale.method !== 'appstore' || sale.app !== 'ru' || !sale.paid || sale.isTest || sale.refunded || excludedApple.has(sale.id)) continue;
+    if (!inPeriod(remember(sale.purchasedAt), periodStart, now)) continue;
+    const owner = appleOwners.get(sale.id);
+    const money = sale.money, currency = money?.currency, amount = money ? money.milliunits / 1000 : null;
+    const rate = currency === 'RUB' ? 1 : currency === 'USD' ? fx.rubPerUsd : fx.rubPerUnit?.[currency];
+    const amountRub = rate > 0 && amount !== null ? round(amount * rate) : null;
+    const receipt = { id: owner?.apple.transactionId || 'appstore:' + sale.id, date: sale.purchasedAt,
+      customer: owner?.user.name || owner?.user.email || 'Покупка App Store', email: owner?.user.email || '',
+      store: stores.appstore, storeKey: 'appstore', type: 'store', status: 'confirmed', dateBasis: 'purchase',
+      amount, currency, amountRub, txId: owner?.apple.transactionId, isTest: false, includedInRevenue: amountRub !== null,
+      verifiedAt: new Date(Math.max(owner?.checkedAt || 0, Date.parse(sale.checkedAt))).toISOString() };
+    if (owner?.apple.productId) receipt.tier = owner.apple.productId.includes('3month') ? '3 месяца' : '1 неделя';
+    receipts.push(receipt);
+    if (amountRub === null) unpricedStorePurchases++;
+    else { revenueByStore.appstore += amountRub; includedStoreSalesRub += amountRub; }
   }
   let manualRevenuesRub = 0;
   for (const revenue of config.manualRevenues) {
@@ -409,7 +479,6 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
       amount: revenue.amount, currency: revenue.currency, usdRate: revenue.usdRate,
       isTest: false, status: 'confirmed', type: 'manual', includedInRevenue: !isStorePayout, editable: true });
   }
-  let includedStoreSalesRub = 0;
   for (const receipt of estimatedReceipts) {
     receipt.includedInRevenue = !receipt.isTest || !config.excludeTestOrders;
     if (receipt.includedInRevenue) {
@@ -504,7 +573,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     revenue: { grossRub: grossRevenueRub, webRub: round(revenueByStore.web), appstoreRub: round(revenueByStore.appstore),
       gplayRub: round(revenueByStore.googleplay), rustoreRub: round(revenueByStore.rustore), otherRub: round(revenueByStore.other),
       manualRub: round(manualRevenuesRub), ordersCount: webConfirmedOrdersCount, activePayingCount, storeCounts,
-      estimatedStoresRub, includedStoreSalesRub: round(includedStoreSalesRub),
+      unpricedStorePurchases, estimatedStoresRub, includedStoreSalesRub: round(includedStoreSalesRub),
       estimatesIncludedInGross: estimatedReceipts.some(receipt => receipt.includedInRevenue) },
     receipts, estimatedReceipts, withdrawals, withdrawalSummary,
     expenses: { totalRub: totalExpensesRub, monthlyRub: round(monthlyRub), recurringRub: round(recurringRub), oneOffRub: round(oneOffRub),

@@ -794,10 +794,19 @@ async function trackStoreRevenue(env, user, verified) {
   return true;
 }
 
+const PURCHASE_NOTICE_TTL_SECONDS = 30 * 86400;
+
 async function refreshUserStoreEntitlement(env, user) {
   return refreshStoreEntitlement(env, user, { onVerified: async verified => {
     const trialConversion = await observeSubscription(env, user, verified, sendTelegram);
-    if (trialConversion) await logStorePurchase(env, user, verified, { trialConversion });
+    // The callback may have failed even when a previous refresh already saved
+    // this order. Its marker still distinguishes an unreported charge for the
+    // whole retention window. Beyond it an old quarterly receipt is ambiguous.
+    const age = Date.now() - verified.purchaseDate;
+    const recentRenewal = verified.reference.store === 'appstore' && verified.renewal &&
+      verified.reference.paid === true && Number.isFinite(verified.purchaseDate) &&
+      age >= 0 && age < PURCHASE_NOTICE_TTL_SECONDS * 1000;
+    if (trialConversion || recentRenewal) await logStorePurchase(env, user, verified, { trialConversion });
     else await trackStoreRevenue(env, user, verified);
   } });
 }
@@ -831,7 +840,9 @@ async function logStorePurchase(env, user, verified, details = {}) {
     const notification = await sendTelegram(env, msg, key, { topic: 'purchases' });
     if (!notification.ok) throw new Error('purchase notification queue unavailable');
   }
-  const ts = Date.now();
+  // Delayed Apple notifications and recovered renewals belong to the report
+  // slot of the charge; the footer of the Telegram message shows delivery time.
+  const ts = store === 'appstore' && Number.isFinite(verified.purchaseDate) ? verified.purchaseDate : Date.now();
   const event = await premiumPurchaseEvent(env, user, store, platform, ts, verified.reference);
   event.premiumPaid = verified.reference.paid === true;
   event.premiumLedgerTracked = revenueTracked === true;
@@ -840,7 +851,7 @@ async function logStorePurchase(env, user, verified, details = {}) {
   const googleOrder = store === 'googleplay' && verified.orderId && !event.premiumReportExcluded
     ? { id: verified.orderId, country: verified.reference.country } : null;
   await trackStats(env, null, { id: key, kind: 'analytics', ts, event, ...(googleOrder ? { googleOrder } : {}) });
-  await env.INSTALLS.put(key, '1', details.trialConversion ? {} : { expirationTtl: 30 * 86400 });
+  await env.INSTALLS.put(key, '1', details.trialConversion ? {} : { expirationTtl: PURCHASE_NOTICE_TTL_SECONDS });
 }
 
 export function buildPremiumGrantMessage(user, grant) {

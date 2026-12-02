@@ -175,7 +175,7 @@ export const ECONOMY_VIEW_HTML = String.raw`
  <div class="ec-summary ec-card">
   <div class="ec-kpis" aria-label="Итоги периода">
    <div class="ec-net" id="ec-net-card"><div class="ec-kpi-label" id="ec-net-label">Прибыль</div><div class="ec-value" id="ec-net-val">—</div><div class="ec-caption" id="ec-net-sub"></div></div>
-   <div class="ec-metric"><div class="ec-kpi-label">Доход</div><div class="ec-value" id="ec-gross-val">—</div></div>
+   <div class="ec-metric"><div class="ec-kpi-label">Доход</div><div class="ec-value" id="ec-gross-val">—</div><div class="ec-caption" id="ec-unpriced" hidden></div></div>
    <div class="ec-metric"><div class="ec-kpi-label">Расходы</div><div class="ec-value" id="ec-costs-val">—</div></div>
   </div>
   <details id="ec-breakdown"><summary>Детали расчёта</summary><div class="ec-breakdown-grid">
@@ -245,7 +245,7 @@ export const ECONOMY_CLIENT_JS = String.raw`
  function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function num(value){return Number(value||0).toLocaleString('ru-RU',{maximumFractionDigits:2});}
  function usd(value){var amount=Number(value||0);return (amount<0?'−':'')+'$'+Math.abs(amount).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});}
- function money(value,currency){return currency==='USD'?usd(value):num(value)+' ₽';}
+ function money(value,currency){return currency==='USD'?usd(value):currency==='RUB'?num(value)+' ₽':new Intl.NumberFormat('ru-RU',{style:'currency',currency:currency}).format(value);}
  function pct(value){return num(value)+'%';}
  function set(id,value){var node=el(id);if(node)node.textContent=value;}
  function today(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());}
@@ -326,11 +326,12 @@ export const ECONOMY_CLIENT_JS = String.raw`
  function render(){
   var rev=stats.revenue,exp=stats.expenses,profit=stats.profit;
   set('ec-gross-val',usd(rev.grossUsd));set('ec-costs-val',usd(exp.totalUsd));set('ec-net-val',usd(profit.operatingUsd));
-  var loss=profit.operatingUsd<0;el('ec-net-card').classList.toggle('is-loss',loss);set('ec-net-label',loss?'Убыток':'Прибыль');set('ec-net-sub',loss?'К распределению '+usd(0):rev.includedStoreSalesUsd>0?'Оценка после расходов':'После расходов и комиссий');
+  var loss=profit.operatingUsd<0;el('ec-net-card').classList.toggle('is-loss',loss);set('ec-net-label',loss?'Убыток':'Прибыль');set('ec-net-sub',loss?'К распределению '+usd(0):rev.estimatesIncludedInGross?'Оценка после расходов':'После расходов и комиссий');
   updatePeriodControls();
   renderShares();
   set('ec-fx-status',(stats.fx.stale?'Курс не обновлён · ':'')+'ЦБ '+dateText(stats.fx.effectiveDate,true)+' · $1 = '+Number(stats.fx.rubPerUsd).toLocaleString('ru-RU',{maximumFractionDigits:4})+' ₽');
   var range=stats.periodInfo||{};set('ec-period-note',range.from?dateText(range.from,true)+' — '+dateText(range.to,true):'');
+  el('ec-unpriced').hidden=!rev.unpricedStorePurchases;set('ec-unpriced','Без суммы в итогах: '+num(rev.unpricedStorePurchases));
   set('ec-withdrawn-total',stats.withdrawalSummary?.count?'Выведено '+usd(stats.withdrawalSummary.receivedUsd):'');
   set('ec-monthly-cost',usd(exp.monthlyUsd)+' / мес');
   el('ec-ai-note').hidden=!exp.ai?.available;set('ec-ai-note','Gemini: '+usd(exp.ai?.usd)+(exp.ai?.includedInTotal?' · учтено в расходах':' за всё время · вне итога периода'));
@@ -434,7 +435,7 @@ export const ECONOMY_CLIENT_JS = String.raw`
   var range=stats.periodInfo||{},rows=[];
   (stats.receipts||[]).forEach(function(receipt){
    var manual=(stats.config.manualRevenues||[]).find(function(item){return item.id===receipt.id;});
-   rows.push({key:'receipt:'+receipt.id,id:receipt.id,kind:receipt.includedInRevenue||receipt.isTest?'income':'withdrawal',date:receipt.date,title:receipt.customer||receipt.title||'Поступление',sourceKey:receipt.storeKey,source:stores[receipt.storeKey]||receipt.store,amountUsd:receipt.amountUsd,amount:manual?.amount,currency:manual?.currency,sub:receipt.type==='estimate'?'По тарифу, до комиссии':receipt.isTest?(receipt.includedInRevenue?'Тест · учтён':'Тест · не учтён'):!receipt.includedInRevenue?'Выплата магазина · доход уже учтён':'',search:[receipt.email,receipt.txId,receipt.tier].join(' '),feeUsd:receipt.feeUsd,isTest:receipt.isTest,editKind:manual?'revenue':null,original:receipt});
+   rows.push({key:'receipt:'+receipt.id,id:receipt.id,kind:receipt.includedInRevenue||receipt.isTest||receipt.type==='store'?'income':'withdrawal',date:receipt.date,title:receipt.customer||receipt.title||'Поступление',sourceKey:receipt.storeKey,source:stores[receipt.storeKey]||receipt.store,amountUsd:receipt.amountUsd,amount:manual?.amount,currency:manual?.currency,sub:receipt.type==='store'?(receipt.includedInRevenue?'По чеку магазина':'Нет суммы в USD'):receipt.type==='estimate'?'По тарифу, до комиссии':receipt.isTest?(receipt.includedInRevenue?'Тест · учтён':'Тест · не учтён'):!receipt.includedInRevenue?'Выплата магазина · доход уже учтён':'',search:[receipt.email,receipt.txId,receipt.tier].join(' '),feeUsd:receipt.feeUsd,isTest:receipt.isTest,editKind:manual?'revenue':null,original:receipt});
    if(receipt.feeUsd>0)rows.push({key:'payment-fee:'+receipt.id,kind:'commission',date:receipt.date,title:'Комиссия Platega',sourceKey:receipt.storeKey,source:stores[receipt.storeKey],amountUsd:receipt.feeUsd,sub:receipt.customer||receipt.title||'Поступление',search:[receipt.email,receipt.txId].join(' '),original:{},hiddenInAll:true});
   });
   (stats.expenses.lines||[]).filter(function(line){return line.periodUsd>0;}).forEach(function(line){
@@ -456,6 +457,7 @@ export const ECONOMY_CLIENT_JS = String.raw`
  }
  function rowAction(row){return row.editKind?'data-edit-kind="'+esc(row.editKind)+'" data-id="'+esc(row.id)+'"':'data-detail-key="'+esc(row.key)+'"';}
  function signedAmount(row){
+  if(row.original?.type==='store'&&row.amountUsd==null)return row.original.amount==null?'—':money(row.original.amount,row.original.currency);
   var sign=row.kind==='income'?'+':row.kind==='development'||row.kind==='expense'||row.kind==='commission'?'−':'';
   return sign+usd(row.amountUsd);
  }
@@ -659,9 +661,13 @@ export const ECONOMY_CLIENT_JS = String.raw`
  function detailLine(label,value,raw){return '<dt>'+esc(label)+'</dt><dd>'+ (raw?value:esc(value))+'</dd>';}
  function showDetails(key){
   var row=journal.find(function(item){return item.key===key;});if(!row){var invoice=(stats.expenses.lines||[]).find(function(line){return line.imported&&'expense:'+line.id===key;});if(invoice)row={title:invoice.title,amountUsd:invoice.amountUsd,date:invoice.date,source:'Cloudflare · весь аккаунт',original:invoice};}if(!row||saving)return;
-  returnFocus=document.activeElement;dialogContext={kind:'detail'};set('ec-dialog-title',row.title);var receipt=row.original||{},html=detailLine('Сумма',usd(row.amountUsd))+detailLine('Дата',row.dateLabel||(row.date&&row.date.includes('T')?new Date(row.date).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})+' МСК':dateText(row.date,true)))+detailLine('Источник',row.source);
+  returnFocus=document.activeElement;dialogContext={kind:'detail'};set('ec-dialog-title',row.title);var receipt=row.original||{},html=detailLine('Сумма',row.amountUsd==null?'—':usd(row.amountUsd))+detailLine('Дата',row.dateLabel||(row.date&&row.date.includes('T')?new Date(row.date).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})+' МСК':dateText(row.date,true)))+detailLine('Источник',row.source);
   if(receipt.amount!=null||receipt.amountRub!=null)html+=detailLine('Исходная сумма',money(receipt.amount??receipt.amountRub,receipt.currency||'RUB'));
   if(receipt.imported)html+=detailLine('Счёт',receipt.receipt||receipt.id)+detailLine('В валюте счёта',money(receipt.amount,receipt.currency))+detailLine('Курс ЦБ','$1 = '+num(stats.fx.rubPerUsd)+' ₽')+detailLine('Учёт','Закрытый счёт · весь аккаунт')+(receipt.matchedManualId?detailLine('Сверка','Заменяет совпадающую ручную запись'): '');
+  if(receipt.type==='store'){
+   html+=detailLine('Учёт',receipt.includedInRevenue?'По чеку магазина, до комиссии':'Сумма в USD неизвестна');
+   if(receipt.verifiedAt)html+=detailLine('Проверка чека',new Date(receipt.verifiedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'})+' МСК');
+  }
   if(receipt.type==='estimate')html+=detailLine('Учёт','По тарифу, до комиссии');
   if(receipt.email)html+=detailLine('Email',receipt.email);
   if(receipt.tier)html+=detailLine('Тариф',receipt.tier);

@@ -302,6 +302,9 @@ export async function verifyStorePurchase(body, env, userId, { refresh = false }
     })),
     reference: { store, country, productId: data.productId, transactionId: String(data.transactionId),
       ...(/^[A-Z]{3}$/.test(data.storefront) ? { storefront: data.storefront } : {}),
+      ...(Number.isFinite(data.purchaseDate) ? { purchasedAt: new Date(data.purchaseDate).toISOString() } : {}),
+      ...(Number.isSafeInteger(data.price) && data.price > 0 && /^[A-Z]{3}$/.test(data.currency || '')
+        ? { money: { milliunits: data.price, currency: data.currency } } : {}),
       evidenceVersion: 1, environment: data.environment, isTest: data.environment !== 'Production',
       paid: applePaid(data), refunded: Boolean(data.revocationDate) } };
 }

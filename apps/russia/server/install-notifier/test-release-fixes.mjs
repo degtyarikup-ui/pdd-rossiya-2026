@@ -137,6 +137,24 @@ test('both store references refresh independently and preserve a longer web enti
  try{await refreshStoreEntitlement(env,user);assert.ok(seen.some(u=>u.includes('androidpublisher')));assert.ok(seen.some(u=>u.includes('storekit')));assert.deepEqual(Object.keys(user.verifiedPurchases).sort(),['appstore','googleplay']);assert.deepEqual(Object.keys(user.storeVerifiedAtByStore).sort(),['appstore','googleplay']);assert.equal(user.premiumSource,'web');assert.equal(user.premiumExpiresAt,webEnd);}finally{globalThis.fetch=original;}
 });
 
+test('Apple callback uses its configured secret across session key rotations', async () => {
+  const { appleNotificationToken } = await import('./store_notifications.js');
+  const { env } = fixture();
+  env.PURCHASE_CLAIMS = {};
+  const previous = await appleNotificationToken(env);
+  assert.match(previous, /^[a-f0-9]{64}$/);
+  env.APPLE_NOTIFICATION_TOKEN = crypto.randomUUID().replaceAll('-', '').repeat(2);
+  env.SESSION_SECRET = crypto.randomUUID();
+  const url = '/api/store/apple/notifications?token=';
+  const body = { signedPayload: jws({ notificationType: 'TEST' }) };
+  assert.equal((await worker.fetch(request(url + previous, body), env)).status, 401);
+  assert.equal((await worker.fetch(request(url + env.APPLE_NOTIFICATION_TOKEN, body), env)).status, 200);
+  env.APPLE_NOTIFICATION_TOKEN = 'invalid';
+  assert.equal(await appleNotificationToken(env), '');
+  assert.equal((await worker.fetch(request(url, body), env)).status, 401);
+  assert.equal((await worker.fetch(request(url + 'invalid', body), env)).status, 401);
+});
+
 test('Apple callback authentication and provider reread defeat forged notification entitlement',async()=>{
  const{appleNotificationToken}=await import('./store_notifications.js');const{env}=fixture();Object.assign(env,appleFixture());const owner='google_123',storage=new MemoryStorage();await storage.put('owner',owner);const claims=new PurchaseClaims({storage});env.PURCHASE_CLAIMS={idFromName:id=>id,get:()=>({fetch:(url,options)=>claims.fetch(new Request(url,options))})};
  const expiry=new Date(Date.now()+86400000).toISOString();await env.INSTALLS.put('user:'+owner,JSON.stringify({...identity(),entitlements:{appstore:{expiresAt:expiry},admin_grant:{expiresAt:null}}}));

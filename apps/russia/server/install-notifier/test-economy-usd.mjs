@@ -65,7 +65,7 @@ test('a free quarterly trial grants access without creating revenue, projections
     } }),
   };
   const profile = { id: 'trial', isPremium: true, premiumSource: 'appstore', premiumExpiresAt: '2026-11-06',
-    storeVerifiedAt: now, verifiedPurchase: { store: 'appstore', productId: 'ru.pdd.pddApp.sub.3months.trial3d', storefront: 'RUS', paid: false } };
+    storeVerifiedAt: now, verifiedPurchase: { store: 'appstore', transactionId: 'trial-order', productId: 'ru.pdd.pddApp.sub.3months.trial3d', storefront: 'RUS', paid: false } };
   const deps = { now, fx: { rubPerUsd: 100 }, listUserSummaries: async () => [profile] };
   const trial = await computeEconomyStats(env, 'month', deps);
   assert.equal(trial.revenue.storeCounts.appstore, 1);
@@ -74,6 +74,7 @@ test('a free quarterly trial grants access without creating revenue, projections
   assert.equal(trial.estimatedReceipts.length, 0);
   assert.equal(trial.usd.tariffs.quarterlyUsd, 3.7);
   profile.verifiedPurchase.paid = true;
+  profile.purchasedAt = now;
   const converted = await computeEconomyStats(env, 'month', deps);
   assert.equal(converted.revenue.activePayingCount, 1);
   assert.equal(converted.estimatedReceipts[0].amountRub, 370);

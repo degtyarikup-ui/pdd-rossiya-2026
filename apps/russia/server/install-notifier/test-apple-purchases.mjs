@@ -266,11 +266,73 @@ test('status polling refreshes renewed subscription without restarting the app',
     const data = await response.json();
     assert.equal(data.isPremium, true); assert.equal(data.premiumExpiresAt, new Date(renewed.expiresDate).toISOString());
     assert.equal(JSON.parse(records.get('user:apple_test')).verifiedPurchase.transactionId, '124');
-    assert.equal(effects.length, 1, 'a renewal found by status refresh is accounted without sending Telegram');
+    assert.equal(effects.length, 1, 'an order without a verified renewal reason is only accounted');
     assert.equal(effects[0].item.kind, 'premium-revenue');
     assert.equal(effects[0].item.revenue.money.milliunits, 1990);
     assert.equal(effects[0].item.revenue.purchasedAt, new Date(renewed.purchaseDate).toISOString());
   });
+});
+
+test('refresh and Apple callback recover one paid renewal in its purchase slot, including an already saved order', async t => {
+  // A delayed check the following Moscow day mirrors the missed billing recovery.
+  const now = Date.UTC(2026, 11, 2, 3, 25), purchaseDate = Date.UTC(2026, 10, 30, 23, 32);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const id = 'apple_test', data = transaction({ purchaseDate, transactionReason: 'RENEWAL', price: 990, currency: 'USD' });
+  const original = transaction({ transactionId: '100', purchaseDate: purchaseDate - 7 * 86400000, price: 990 });
+  await withApple(async url => {
+    const path = new URL(url).pathname;
+    if (path.includes('/history/')) return historyResponse([original, data]);
+    return path.includes('/subscriptions/') ? statusResponse(data) : Response.json({ signedTransactionInfo: await signed(data) });
+  }, async () => {
+    for (const flow of [['refresh', 'iap-event', 'refresh'], ['iap-event', 'refresh', 'iap-event']]) {
+      const records = new Map([['user:' + id, JSON.stringify({ id, app: 'ru', isPremium: true,
+        premiumSource: 'appstore', premiumExpiresAt: new Date(data.expiresDate).toISOString(), verifiedPurchase: body })]]);
+      const effects = [];
+      const e = { ...env, __ACCOUNT_ID: id, BOT_TOKEN: 'test', CHAT_ID: 'test', __DURABLE_EFFECTS: effects,
+        INSTALLS: { get: async key => records.get(key), put: async (key, value) => records.set(key, value) },
+        PURCHASE_CLAIMS: { idFromName: key => key, get: () => ({ fetch: async () => Response.json({ userId: id }) }) } };
+      for (const action of flow) {
+        const path = '/_account/' + action;
+        const request = new Request('https://internal' + path, { method: 'POST', body: JSON.stringify({
+          reference: body, key: 'appstore:100', renewalEvent: true,
+        }) });
+        assert.equal((await handleAccountMaintenance(path, request, e)).status, 200);
+        t.mock.timers.tick(6 * 60000);
+      }
+      const notices = effects.filter(effect => effect.kind === 'telegram');
+      assert.equal(notices.length, 1);
+      assert.equal(notices[0].dedupKey, 'notified_purch:123');
+      assert.equal(notices[0].options.topic, 'purchases');
+      assert.match(notices[0].text, /2 продление Premium/);
+      const purchases = effects.filter(effect => effect.item?.kind === 'analytics');
+      assert.equal(purchases.length, 1);
+      assert.equal(purchases[0].item.ts, purchaseDate);
+      assert.equal(purchases[0].item.event.premiumLedgerTracked, true);
+    }
+  });
+});
+
+test('background Apple checks do not send old, expired, unpriced, free, sandbox, refunded or initial receipts as renewals', async () => {
+  const id = 'apple_test', now = Date.now();
+  const cases = [{ purchaseDate: now - 31 * 86400000 }, { expiresDate: now - 1000 },
+    { price: null }, { price: 0 }, { environment: 'Sandbox' }, { revocationDate: now },
+    { transactionReason: 'PURCHASE' }, { purchaseDate: now + 3600000 }];
+  for (const patch of cases) {
+    const data = transaction({ purchaseDate: now - 60000, price: 990, currency: 'USD',
+      transactionReason: 'RENEWAL', ...patch });
+    const records = new Map([['user:' + id, JSON.stringify({ id, app: 'ru', isPremium: true,
+      premiumSource: 'appstore', premiumExpiresAt: new Date(data.expiresDate).toISOString(), verifiedPurchase: body })]]);
+    const effects = [];
+    const e = { ...env, __ACCOUNT_ID: id, BOT_TOKEN: 'test', CHAT_ID: 'test', __DURABLE_EFFECTS: effects,
+      APPLE_IAP_ENVIRONMENT: data.environment === 'Sandbox' ? 'sandbox' : 'production',
+      INSTALLS: { get: async key => records.get(key), put: async (key, value) => records.set(key, value) } };
+    await withApple(async url => new URL(url).pathname.includes('/subscriptions/') ? statusResponse(data, 1)
+      : Response.json({ signedTransactionInfo: await signed(data) }), async () => {
+      assert.equal((await handleAccountMaintenance('/_account/refresh', new Request('https://internal/_account/refresh'), e)).status, 200);
+    });
+    assert.equal(effects.some(effect => effect.kind === 'telegram' || effect.item?.kind === 'analytics'), false, JSON.stringify(patch));
+    assert.equal(records.has('notified_purch:123'), false);
+  }
 });
 
 test('Apple renewal status is read even outside grace period', async () => {

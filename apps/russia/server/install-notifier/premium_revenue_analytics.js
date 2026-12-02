@@ -1,3 +1,5 @@
+import { readPremiumHistory, mergePremiumTransaction, mergePremiumDay, sanitizePremiumTransaction } from './premium_transactions.js';
+export { PREMIUM_HISTORY_KEY, premiumTransactionId, sanitizePremiumTransaction } from './premium_transactions.js';
 import { mapAdminReads } from './admin_reads.js';
 import { isTestOrder } from './economy_admin.js';
 import { isPaidPremiumEvent, premiumEventSource, validPremiumMoney } from './premium_analytics.js';
@@ -9,26 +11,6 @@ const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const metrics = () => ({ purchases: 0, missingAmounts: 0, amounts: {}, pricedPurchases: {} });
 const methodKey = value => Object.hasOwn(METHOD_LABELS, value) ? value : 'unknown';
 const appKey = value => ['ru', 'by', 'rs'].includes(value) ? value : 'ru';
-export const PREMIUM_HISTORY_KEY = 'premium:revenue_history:v1';
-const STORE_METHODS = new Set(['appstore', 'googleplay', 'rustore']);
-
-export async function premiumTransactionId(method, transactionId) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(method + ':' + transactionId));
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-export function sanitizePremiumTransaction(value) {
-  if (!value || !/^[a-f0-9]{64}$/.test(value.id || '') || !STORE_METHODS.has(value.method)) return null;
-  const purchasedAt = Date.parse(value.purchasedAt || ''), checkedAt = Date.parse(value.checkedAt || '');
-  if (!Number.isFinite(purchasedAt) || !Number.isFinite(checkedAt)) return null;
-  return { id: value.id, method: value.method, app: appKey(value.app),
-    purchasedAt: new Date(purchasedAt).toISOString(), checkedAt: new Date(checkedAt).toISOString(),
-    ...(Number.isFinite(Date.parse(value.confirmedAt || '')) ? { confirmedAt: new Date(value.confirmedAt).toISOString() } : {}),
-    paid: value.paid === true, isTest: value.isTest === true, refunded: value.refunded === true,
-    ...(validPremiumMoney(value.money) ? { money: { milliunits: value.money.milliunits, currency: value.money.currency } } : {}),
-  };
-}
-
 // Uses the existing batched day write. IDs are one-way hashes, never receipts,
 // account IDs, order IDs, email addresses or purchase tokens.
 export function recordPremiumTransaction(day, value) {
@@ -97,8 +79,8 @@ async function paymentOrders(env) {
 }
 
 export async function premiumRevenueSnapshot(env, days, app = 'all', now = Date.now()) {
-  const [orders, historyRaw, accountingDays] = await Promise.all([
-    paymentOrders(env), Promise.resolve().then(() => env.INSTALLS.get(PREMIUM_HISTORY_KEY)),
+  const [orders, history, accountingDays] = await Promise.all([
+    paymentOrders(env), readPremiumHistory(env),
     mapAdminReads(days, async ({ date }) => {
       const raw = await env.INSTALLS.get('day:' + date);
       const data = raw == null ? null : JSON.parse(raw);
@@ -109,8 +91,6 @@ export async function premiumRevenueSnapshot(env, days, app = 'all', now = Date.
   // Purchase dates can precede confirmation by months, and later refunds update
   // that original day. Accounting must not use the immutable activity-day cache.
   days = accountingDays;
-  const history = historyRaw == null ? null : JSON.parse(historyRaw);
-  if (historyRaw != null && (!history || history.version !== 1 || !Array.isArray(history.transactions))) throw new Error('invalid premium history');
   const rows = new Map(days.map(({ date }) => [date, { date, ...metrics(), methods: new Map() }]));
   const totals = metrics();
   const methods = new Map();
@@ -119,16 +99,8 @@ export async function premiumRevenueSnapshot(env, days, app = 'all', now = Date.
   const webHistory = new Map();
   const coverage = { unverifiedPurchases: 0, missingDates: 0 };
   const transactions = new Map();
-  const ingestTransaction = value => {
-    const transaction = sanitizePremiumTransaction(value);
-    if (!transaction) throw new Error('invalid premium history transaction');
-    const existing = transactions.get(transaction.id);
-    if (!existing || Date.parse(existing.checkedAt) <= Date.parse(transaction.checkedAt)) transactions.set(transaction.id, transaction);
-  };
-  for (const transaction of history?.transactions || []) ingestTransaction(transaction);
-  for (const { data } of days) for (const aggregate of Object.values(data?.premiumRevenue?.apps || {})) {
-    for (const transaction of Object.values(aggregate.transactions || {})) ingestTransaction(transaction);
-  }
+  for (const value of history?.transactions || []) mergePremiumTransaction(transactions, value);
+  for (const { data } of days) mergePremiumDay(transactions, data);
   const addSale = (row, key, sale) => {
     sales.push({ date: row.date, key, sale });
     const method = row.methods.get(key) || { key, label: METHOD_LABELS[key], ...metrics() };
