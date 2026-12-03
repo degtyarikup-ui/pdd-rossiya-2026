@@ -175,6 +175,33 @@ test('unknown creation stays blocked after verified PENDING and unlocks only aft
  }finally{globalThis.fetch=original;}
 });
 
+test('a verified unsent reservation unlocks the next checkout and the new form is reused', async t => {
+  const { env } = fixture();
+  const order = await seedOrder(env, { status: 'creation_unknown', txId: null, url: null,
+    createdAt: new Date(Date.now() - 21 * 60000).toISOString() });
+  await env.INSTALLS.put('pay_intent:google_123', JSON.stringify({ lastOrder: { orderId: order.orderId } }));
+  env.PLATEGA_VERIFIED_UNSENT_ORDERS = order.orderId;
+  const token = await session(env);
+  let creates = 0;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(new URL(url).pathname, '/transaction/process');
+    assert.equal(init.redirect, 'manual');
+    creates++;
+    return Response.json({ transactionId: crypto.randomUUID(), redirect: 'https://pay.example.invalid/checkout' });
+  });
+  const start = () => worker.fetch(request('/api/user/pay-intent',
+    { email: 'receipt@example.invalid', tier: 'weekly', method: 'sbp', client: 'android' }, token), env);
+  const first = await (await start()).json();
+  assert.ok(first.available);
+  assert.notEqual(first.order, order.orderId);
+  assert.equal((await (await start()).json()).order, first.order);
+  assert.equal(creates, 1);
+  const closed = JSON.parse(await accountRead(env, order.userId, 'pay_order:' + order.orderId));
+  assert.equal(closed.status, 'failed');
+  assert.equal(closed.failureReason, 'request_not_sent');
+  assert.equal(await accountRead(env, order.userId, 'payment_ledger:' + order.orderId), null);
+});
+
 test('current checkout recovery reads primary account intent after restart with stale KV', async () => {
  const {env,restart}=fixture(),id='google_123';
  await env.INSTALLS.put('user:'+id,JSON.stringify(identity()));

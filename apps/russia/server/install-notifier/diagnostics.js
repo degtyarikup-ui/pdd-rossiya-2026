@@ -27,7 +27,7 @@ function paymentContext(value) {
     method: value.method === 'sbp' ? 'sbp' : null,
     client: ['android', 'web'].includes(value.client) ? value.client : null,
     providerOperation: ['create', 'status'].includes(value.providerOperation) ? value.providerOperation : null,
-    providerStatus: Number.isInteger(value.providerStatus) && value.providerStatus >= 400 && value.providerStatus <= 599 ? value.providerStatus : null,
+    providerStatus: Number.isInteger(value.providerStatus) && value.providerStatus >= 300 && value.providerStatus <= 599 ? value.providerStatus : null,
   };
 }
 export function errorCode(error) {
