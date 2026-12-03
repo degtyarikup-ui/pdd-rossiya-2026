@@ -6,6 +6,8 @@ import worker, { handleAccountMaintenance } from './worker.js';
 import { signSession } from './user_auth.js';
 import { accountTokenForUserId } from './store_account.js';
 import { premiumDate } from './premium_message.js';
+import { accountRead } from './account_state.js';
+import { fixture, identity, request } from './fixture-account.mjs';
 const { privateKey } = await generateKeyPair('ES256', { extractable: true });
 const env = { APPLE_IAP_PRIVATE_KEY: await exportPKCS8(privateKey), APPLE_IAP_KEY_ID: 'test-key', APPLE_IAP_ISSUER_ID: 'test-issuer' };
 const body = { store: 'appstore', country: 'ru', productId: 'u.pdd.pddApp.premium.week', transactionId: '123' };
@@ -314,6 +316,120 @@ test('refresh and Apple callback recover one paid renewal in its purchase slot, 
       assert.equal(purchases[0].item.ts, purchaseDate);
       assert.equal(purchases[0].item.event.premiumLedgerTracked, true);
     }
+  });
+});
+
+async function earlyRenewalFixture(t) {
+  const now = Date.UTC(2026, 11, 3, 1, 8, 29);
+  const purchaseDate = Date.UTC(2026, 11, 3, 9, 8, 10);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const id = 'apple_early_renewal', profileKey = 'user:' + id;
+  const { env: e, states, objects, restart } = fixture();
+  Object.assign(e, env, { APPLE_NOTIFICATION_TOKEN: 'a'.repeat(64), BOT_TOKEN: 'test', CHAT_ID: 'test' });
+  await e.INSTALLS.put(profileKey, JSON.stringify({ ...identity(id), app: 'ru' }));
+  let renewal = transaction({ transactionReason: 'RENEWAL', purchaseDate, price: 99000, currency: 'RUB',
+    expiresDate: purchaseDate + 7 * 86400000 });
+  const initial = transaction({ transactionId: '100', purchaseDate: purchaseDate - 7 * 86400000,
+    expiresDate: purchaseDate, price: 99000, currency: 'RUB' });
+  const payload = { signedPayload: await signed({ notificationType: 'DID_RENEW', signedDate: now,
+    data: { signedTransactionInfo: await signed(renewal) } }) };
+  const notices = [], stats = [], verifiedAt = [];
+  e.PURCHASE_CLAIMS = { idFromName: key => key, get: () => ({
+    fetch: async () => Response.json({ userId: id }),
+  }) };
+  e.TELEGRAM = { idFromName: key => key, get: () => ({
+    fetch: async (_url, options) => { notices.push(JSON.parse(options.body)); return Response.json({ ok: true }); },
+  }) };
+  e.STATS = { idFromName: key => key, get: () => ({
+    fetch: async (_url, options) => { stats.push(JSON.parse(options.body)); return Response.json({ ok: true }); },
+  }) };
+  let providerStatus = 'active';
+  return {
+    purchaseDate, notices, stats, verifiedAt,
+    fireAlarm: async at => {
+      t.mock.timers.tick(at - Date.now());
+      await states.get(id).deleteAlarm();
+      await objects.get(id).alarm();
+    },
+    nextAlarm: () => states.get(id).getAlarm(),
+    restart: async () => { restart(id); await accountRead(e, id, profileKey); },
+    setStatus: value => { providerStatus = value; },
+    movePurchaseTo: at => { renewal = { ...renewal, purchaseDate: at, expiresDate: at + 7 * 86400000 }; },
+    deliver: () => worker.fetch(request('/api/store/apple/notifications?token=' + e.APPLE_NOTIFICATION_TOKEN, payload), e),
+    run: run => withApple(async url => {
+      const path = new URL(url).pathname;
+      if (path.includes('/history/')) return historyResponse([initial, renewal]);
+      if (path.includes('/subscriptions/')) {
+        verifiedAt.push(Date.now());
+        if (providerStatus === 'unavailable') return new Response('', { status: 503 });
+      }
+      const data = providerStatus === 'refunded' ? { ...renewal, revocationDate: Date.now() } : renewal;
+      return path.includes('/subscriptions/') ? statusResponse(data, providerStatus === 'refunded' ? 5 : 1)
+        : Response.json({ signedTransactionInfo: await signed(data) });
+    }, run),
+  };
+}
+
+test('an Apple renewal confirmed eight hours early survives restart and sends once at purchase time', async t => {
+  const f = await earlyRenewalFixture(t);
+  await f.run(async () => {
+    for (let i = 0; i < 2; i++) assert.equal((await f.deliver()).status, 200);
+    assert.equal(f.notices.length, 0);
+    await f.restart();
+    await f.fireAlarm(await f.nextAlarm());
+    assert.equal(f.notices.length, 0);
+    assert.equal(await f.nextAlarm(), f.purchaseDate);
+    assert.ok(f.stats.some(item => item.kind === 'premium-revenue' && item.revenue.purchasedAt === new Date(f.purchaseDate).toISOString()));
+
+    await f.fireAlarm(f.purchaseDate);
+    assert.equal(f.verifiedAt.filter(at => at === f.purchaseDate).length, 1);
+    assert.equal(f.notices.length, 1);
+    const [notice] = f.notices;
+    assert.equal(notice.topic, 'purchases');
+    assert.equal(notice.dedupKey, 'notified_purch:123');
+    assert.match(notice.text, /1-е продление Premium/);
+    assert.ok(notice.text.includes('Дата оплаты:</b> ' + premiumDate(f.purchaseDate)));
+    assert.ok(notice.text.includes('Уведомление: ' + premiumDate(f.purchaseDate)));
+    assert.equal((await f.deliver()).status, 200);
+    await f.fireAlarm(await f.nextAlarm());
+    assert.equal(f.notices.length, 1);
+  });
+});
+
+test('a scheduled Apple renewal retries a failed verification and suppresses a refund at delivery', async t => {
+  const f = await earlyRenewalFixture(t);
+  await f.run(async () => {
+    assert.equal((await f.deliver()).status, 200);
+    await f.fireAlarm(await f.nextAlarm());
+    f.setStatus('unavailable');
+    await f.fireAlarm(f.purchaseDate);
+    assert.equal(f.notices.length, 0);
+    const retryAt = await f.nextAlarm();
+    assert.ok(retryAt > f.purchaseDate && retryAt <= f.purchaseDate + 65000);
+
+    f.setStatus('refunded');
+    await f.restart();
+    await f.fireAlarm(retryAt);
+    assert.ok(f.stats.some(item => item.kind === 'premium-revenue' && item.revenue.refunded === true));
+    assert.equal(f.notices.length, 0);
+    assert.equal(await f.nextAlarm(), null);
+  });
+});
+
+test('a changed Apple purchase date keeps the renewal scheduled at the new time', async t => {
+  const f = await earlyRenewalFixture(t);
+  await f.run(async () => {
+    assert.equal((await f.deliver()).status, 200);
+    await f.fireAlarm(await f.nextAlarm());
+    const newPurchaseTime = f.purchaseDate + 60 * 60000;
+    f.movePurchaseTo(newPurchaseTime);
+    await f.fireAlarm(f.purchaseDate);
+    assert.equal(f.notices.length, 0);
+    assert.equal(await f.nextAlarm(), newPurchaseTime);
+
+    await f.fireAlarm(newPurchaseTime);
+    assert.equal(f.notices.length, 1);
+    assert.ok(f.notices[0].text.includes('Дата оплаты:</b> ' + premiumDate(newPurchaseTime)));
   });
 });
 
