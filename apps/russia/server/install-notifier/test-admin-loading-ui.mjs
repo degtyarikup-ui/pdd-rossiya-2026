@@ -223,6 +223,26 @@ test('all admin sections show accessible loading skeletons until their first res
   } finally { await fixture.close(); }
 });
 
+test('a pasted account code finds the user and is copyable in the card', { timeout: 30000 }, async () => {
+  const fixture = await browserFixture();
+  try {
+    const { page, errors } = await fixture.page();
+    await page.goto(fixture.app.url + '/admin#users');
+    await state(page, 'users-view', 'ready');
+    const search = page.getByRole('searchbox', { name: 'Поиск пользователей' });
+    const row = page.locator('.uv-row[data-user="google_loading"]');
+    const code = 'PDD-D944B95E98C4';
+    await search.fill('pdd-000000000000');
+    await row.waitFor({ state: 'hidden' });
+    await search.fill(' ' + code.toLowerCase() + ' ');
+    await row.waitFor();
+    assert.match(await row.innerText(), /PDD-D944B95E98C4/);
+    await row.click();
+    await page.locator('.uv-hero [data-copy="' + code + '"]').waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await fixture.close(); }
+});
+
 test('revisits reuse data, stale data stays visible, refresh and concurrent callers share one request', { timeout: 60000 }, async () => {
   const fixture = await browserFixture(), { page, context, errors } = await fixture.page();
   const app = fixture.app;

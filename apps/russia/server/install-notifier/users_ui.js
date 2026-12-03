@@ -120,7 +120,7 @@ export const USERS_VIEW_HTML = String.raw`
           <div class="uv-toolbar">
             <label class="uv-search">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input id="uv-search" type="search" placeholder="Имя, email, ID или источник" aria-label="Поиск пользователей" autocomplete="off">
+              <input id="uv-search" type="search" placeholder="Имя, email, код аккаунта или источник" aria-label="Поиск пользователей" autocomplete="off">
             </label>
             <div class="uv-seg" id="uv-filter" role="tablist" aria-label="Статус">
               <button data-filter="all" class="active">Все</button>
@@ -309,7 +309,7 @@ function uvFiltered() {
     if (uvState.filter === 'new' && Date.now() - uvTime(u.createdAt) > 7 * UV_DAY) return false;
     if (uvState.app !== 'all' && uvAppCode(u) !== uvState.app) return false;
     if (q) {
-      var hay = [u.name, u.email, u.id, u.appVersion, u.marketingSource, uvAcquisitionName(u), u.marketingCampaign, u.marketingMedium, u.landingPage, u.referrerHost, u.installStore].join(' ').toLocaleLowerCase('ru');
+      var hay = [u.name, u.email, u.accountCode, u.id, u.appVersion, u.marketingSource, uvAcquisitionName(u), u.marketingCampaign, u.marketingMedium, u.landingPage, u.referrerHost, u.installStore].join(' ').toLocaleLowerCase('ru');
       if (hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -370,7 +370,7 @@ function uvRenderList() {
   var head = '<div class="uv-row uv-head"><div>Пользователь</div><div class="uv-hide-sm">Устройство</div><div>Статус</div><div class="uv-hide-sm">Заходил</div><div class="uv-hide-sm">Регистрация</div><div></div></div>';
   box.innerHTML = head + list.slice(0, uvState.limit).map(function (u) {
     var pIcon = uvProviderIcon(u);
-    var sub = u.email || ('ID ' + u.id);
+    var sub = [u.accountCode, u.email].filter(Boolean).join(' · ') || ('ID ' + u.id);
     var flags = u.suspect ? ' <span class="uv-chip warn" title="Похоже на бота или тестовое устройство Google Play: адрес вида имя.12345@gmail.com или запрос не из приложения. Не считается в регистрациях и не приходит в Telegram.">бот?</span>' : '';
     return '<button class="uv-row" data-user="' + uvEsc(u.id) + '">'
       + '<div class="uv-user">' + uvAvatar(u) + '<div style="min-width:0"><div class="uv-name">' + uvEsc(u.name || 'Пользователь') + flags + '</div><div class="uv-sub" style="display:flex;align-items:center;gap:5px;">' + (pIcon ? '<span style="display:inline-flex;flex-shrink:0;">' + pIcon + '</span>' : '') + '<span style="overflow:hidden;text-overflow:ellipsis;">' + uvEsc(sub) + '</span></div>' + uvAcquisitionChip(u) + '</div></div>'
@@ -465,6 +465,7 @@ function uvHeroHtml(u) {
   return '<div class="uv-hero">' + uvAvatar(u, true)
     + '<div style="min-width:0"><div class="uv-hero-name">' + uvEsc(u.name || 'Пользователь') + '</div>'
     + '<div class="uv-sub">' + (u.email ? uvEsc(u.email) + '<button class="uv-copy" data-copy="' + uvEsc(u.email) + '">копировать</button>' : 'без email') + '</div>'
+    + (u.accountCode ? '<div class="uv-sub">Код аккаунта · ' + uvEsc(u.accountCode) + '<button class="uv-copy" data-copy="' + uvEsc(u.accountCode) + '">копировать</button></div>' : '')
     + '<div class="uv-hero-chips">' + chips.join('') + '</div></div>'
     + '<div class="uv-hero-actions">'
     + (u.email ? '<a class="uv-btn" href="mailto:' + uvEsc(u.email) + '" style="text-decoration:none">Написать</a>' : '')

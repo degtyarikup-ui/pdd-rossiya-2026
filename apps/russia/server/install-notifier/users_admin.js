@@ -8,6 +8,7 @@ import { deleteAccountDocuments } from './apple_account.js';
 // входе (saveUserProfile) и лишние поля оттуда бы пропадали.
 
 import { putUserRecord } from './user_store.js';
+import { accountLookupCode } from './user_auth.js';
 import { refreshStoreEntitlement } from './store_verification.js';
 import { setEntitlement, clearEntitlements } from './entitlements.js';
 import { deleteGameBest } from './game_weeks.js';
@@ -121,10 +122,14 @@ async function writeAdminMeta(env, userId, meta, event) {
   return meta;
 }
 
-function adminUser(user) {
+async function withAccountCode(user) {
+  return { ...user, accountCode: await accountLookupCode(user.id) };
+}
+
+async function adminUser(user) {
   if (!user) return null;
   const { pushToken, ...rest } = user;
-  return { ...rest, hasPushToken: Boolean(pushToken), premiumActive: isPremiumActive(user) };
+  return withAccountCode({ ...rest, hasPushToken: Boolean(pushToken), premiumActive: isPremiumActive(user) });
 }
 
 async function readBody(request) {
@@ -143,7 +148,7 @@ export async function handleUsersAdmin(request, env, url, deps) {
   const path = url.pathname;
 
   if (path === '/api/admin/users' && request.method === 'GET') {
-    const users = await getAllUsers(env);
+    const users = await Promise.all((await getAllUsers(env)).map(withAccountCode));
     return jsonResponse({ ok: true, users });
   }
 
@@ -161,7 +166,7 @@ export async function handleUsersAdmin(request, env, url, deps) {
       const board = await readGameBoard(env, gameWeekKey());
       if (board && board[userId]) weeklyGame = board[userId];
     } catch (_) {}
-    return jsonResponse({ ok: true, user: adminUser(user), progress: summarizeProgress(progress), weeklyGame, admin: meta });
+    return jsonResponse({ ok: true, user: await adminUser(user), progress: summarizeProgress(progress), weeklyGame, admin: meta });
   }
 
   if (request.method !== 'POST') return jsonResponse({ error: 'not found' }, 404);
@@ -233,7 +238,7 @@ export async function handleUsersAdmin(request, env, url, deps) {
         if (!notification.ok) throw new Error('grant notification queue unavailable');
       } catch (_) { console.error('Manual Premium grant saved; notification unavailable'); }
     }
-    return jsonResponse({ ok: true, user: adminUser(user), admin: meta });
+    return jsonResponse({ ok: true, user: await adminUser(user), admin: meta });
   }
 
   if (path === '/api/admin/users/revoke-premium') {
@@ -241,7 +246,7 @@ export async function handleUsersAdmin(request, env, url, deps) {
     clearEntitlements(user);
     await putUserRecord(env, user);
     await writeAdminMeta(env, userId, meta, { action: 'revoke', from: previous });
-    return jsonResponse({ ok: true, user: adminUser(user), admin: meta });
+    return jsonResponse({ ok: true, user: await adminUser(user), admin: meta });
   }
 
   if (path === '/api/admin/users/note') {
@@ -255,7 +260,7 @@ export async function handleUsersAdmin(request, env, url, deps) {
     user.suspect = body.suspect === true;
     await putUserRecord(env, user);
     await writeAdminMeta(env, userId, meta, { action: user.suspect ? 'flag' : 'unflag' });
-    return jsonResponse({ ok: true, user: adminUser(user), admin: meta });
+    return jsonResponse({ ok: true, user: await adminUser(user), admin: meta });
   }
 
   if (path === '/api/admin/users/revoke-sessions') {

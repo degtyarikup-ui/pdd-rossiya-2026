@@ -438,4 +438,7 @@ test('verified trial, cancellation and first paid order go to their own Telegram
   for (const [i, pattern] of [/бесплатный пробный период/, /Отключено автопродление/, /Первая оплата после пробного периода/, /1-е продление Premium/].entries()) {
     assert.match(messages[i].text, pattern);
   }
+  for (const message of messages.filter(item => item.options.topic === 'purchases')) {
+    assert.ok(message.text.includes('<b>Код аккаунта:</b> <code>PDD-906F1DE2BD77</code>'));
+  }
 });
