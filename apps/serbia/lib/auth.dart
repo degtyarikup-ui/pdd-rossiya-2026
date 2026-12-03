@@ -129,6 +129,29 @@ class SerbiaAuth extends ChangeNotifier {
   }
 
   bool get busy => _busy;
+  Future<void> Function(String id)? onAccountDeleted;
+  Future<void> Function(String id)? beforeSignOut;
+
+  Future<Map<String, dynamic>> exchangeProgress(
+    String id,
+    Map<String, dynamic> input,
+  ) async {
+    final session = _session;
+    if (session == null || user?.id != id) throw StateError('Account changed.');
+    try {
+      return await _request(
+        'POST',
+        'progress',
+        token: session.token,
+        body: input,
+      );
+    } on _RequestFailure catch (error) {
+      if (error.status == 401 && _session?.token == session.token) {
+        await restore();
+      }
+      rethrow;
+    }
+  }
 
   void _emit() {
     if (!_disposed) notifyListeners();
@@ -263,6 +286,15 @@ class SerbiaAuth extends ChangeNotifier {
 
   Future<SerbiaAuthResult> signOut() => _run(() async {
     final session = _session;
+    if (session != null) {
+      try {
+        await beforeSignOut
+            ?.call(session.user.id)
+            .timeout(const Duration(seconds: 4));
+      } catch (_) {
+        // Offline progress remains queued for the next sign-in on this phone.
+      }
+    }
     await _forget();
     if (session != null) {
       try {
@@ -283,7 +315,11 @@ class SerbiaAuth extends ChangeNotifier {
       if (e.status == 401) await _forget();
       rethrow;
     }
-    await _forget();
+    try {
+      await onAccountDeleted?.call(session.user.id);
+    } finally {
+      await _forget();
+    }
     return SerbiaAuthResult.success;
   });
 

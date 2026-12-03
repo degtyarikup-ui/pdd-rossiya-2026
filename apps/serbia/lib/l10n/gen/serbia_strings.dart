@@ -775,7 +775,7 @@ abstract class SerbiaStrings {
   /// No description provided for @resetDetail.
   ///
   /// In sr, this message translates to:
-  /// **'Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja na ovom uređaju.'**
+  /// **'Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja. Ako si prijavljen, napredak se briše i na ostalim uređajima povezanim sa nalogom.'**
   String get resetDetail;
 
   /// No description provided for @delete.
@@ -1321,7 +1321,7 @@ abstract class SerbiaStrings {
   /// No description provided for @authRegisterHint.
   ///
   /// In sr, this message translates to:
-  /// **'Pri prvom prijavljivanju kreira se nalog za Auto testovi Srbija.'**
+  /// **'Prijavi se da sačuvaš napredak i nastaviš učenje na drugom telefonu. Postojeći napredak sa ovog uređaja biće dodat tvom nalogu.'**
   String get authRegisterHint;
 
   /// No description provided for @authAccount.
@@ -1357,14 +1357,38 @@ abstract class SerbiaStrings {
   /// No description provided for @authDeleteDetail.
   ///
   /// In sr, this message translates to:
-  /// **'Podaci naloga biće trajno obrisani. Napredak ostaje na ovom uređaju. Pretplatom možeš zasebno upravljati u Google Play-u.'**
+  /// **'Nalog i njegov sačuvani napredak biće trajno obrisani. Pretplatom možeš zasebno upravljati u Google Play-u.'**
   String get authDeleteDetail;
 
   /// No description provided for @authLocalProgress.
   ///
   /// In sr, this message translates to:
-  /// **'Napredak u učenju čuva se na ovom uređaju.'**
+  /// **'Napredak u učenju vezan je za ovaj Google nalog.'**
   String get authLocalProgress;
+
+  /// No description provided for @syncWorking.
+  ///
+  /// In sr, this message translates to:
+  /// **'Sinhronizacija napretka…'**
+  String get syncWorking;
+
+  /// No description provided for @syncPending.
+  ///
+  /// In sr, this message translates to:
+  /// **'Promene čekaju sinhronizaciju'**
+  String get syncPending;
+
+  /// No description provided for @syncComplete.
+  ///
+  /// In sr, this message translates to:
+  /// **'Napredak je sinhronizovan'**
+  String get syncComplete;
+
+  /// No description provided for @syncRetry.
+  ///
+  /// In sr, this message translates to:
+  /// **'Sinhronizuj sada'**
+  String get syncRetry;
 
   /// No description provided for @authFailed.
   ///

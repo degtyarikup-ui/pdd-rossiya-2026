@@ -1,10 +1,19 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+part 'progress_replica.dart';
+part 'progress_account.dart';
+
 class SerbiaProgressStore {
-  SerbiaProgressStore(this._preferences, {DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  SerbiaProgressStore(
+    this._preferences, {
+    DateTime Function()? now,
+    String? writerId,
+  }) : _now = now ?? DateTime.now,
+       _installationId = writerId;
 
   static const _storageKey = 'serbia_progress_v1';
 
@@ -12,6 +21,13 @@ class SerbiaProgressStore {
   final DateTime Function() _now;
   Future<void> _pendingWrite = Future<void>.value();
   int _resetRevision = 0;
+  String? _owner;
+  String? _installationId;
+  _AccountProgress? _account;
+  void Function()? onDirty;
+  int scopeRevision = 0;
+  bool get hasPendingChanges => _account?.dirty == true;
+  String? get accountId => _owner;
 
   int get resetRevision => _resetRevision;
 
@@ -163,6 +179,7 @@ class SerbiaProgressStore {
         settings: state.settings,
         streak: SerbiaStreak._(observedAt: _now()),
       ),
+      reset: true,
     );
   }
 
@@ -175,20 +192,45 @@ class SerbiaProgressStore {
     return next;
   }
 
-  Future<void> _update(SerbiaProgress Function(SerbiaProgress) change) =>
-      _enqueue(() async {
-        final previous = await _read();
-        final updated = change(previous);
-        if (!identical(updated, previous)) await _write(updated);
-      });
+  Future<void> _update(
+    SerbiaProgress Function(SerbiaProgress) change, {
+    bool reset = false,
+  }) {
+    final generation = scopeRevision;
+    return _enqueue(() async {
+      if (generation != scopeRevision) return;
+      final previous = await _read();
+      final updated = change(previous);
+      if (identical(updated, previous)) return;
+      if (_owner == null) {
+        await _write(updated);
+      } else {
+        await _saveChange(previous, updated, reset);
+      }
+    });
+  }
 
   Future<SerbiaProgress> _read() async {
     final now = _now();
-    if (_preferences.containsKey(_storageKey)) {
-      return SerbiaProgress._fromJson(
-        _object(_decode(_preferences.get(_storageKey))),
+    if (_account != null) {
+      return _account!.replica.materialize(
         now,
+        _preferences.getBool(_remindersKey) ?? false,
       );
+    }
+    if (_preferences.containsKey(_storageKey)) {
+      final guest = _object(_decode(_preferences.get(_storageKey)));
+      if (guest.containsKey('_claim')) await _finishClaim(guest);
+      final data = guest.containsKey('_claim') ? <String, Object?>{} : guest;
+      final reminders = _preferences.getBool(_remindersKey);
+      return SerbiaProgress._fromJson({
+        ...data,
+        if (reminders != null)
+          'settings': {
+            ..._object(data['settings']),
+            'remindersEnabled': reminders,
+          },
+      }, now);
     }
     final legacy = _legacySnapshot();
     final state = SerbiaProgress._fromJson(legacy, now);
@@ -198,6 +240,13 @@ class SerbiaProgressStore {
 
   Future<void> _write(SerbiaProgress state) async {
     try {
+      if (_preferences.containsKey(_remindersKey) &&
+          !await _preferences.setBool(
+            _remindersKey,
+            state.settings.remindersEnabled,
+          )) {
+        throw StateError('Could not save reminders.');
+      }
       final saved = await _preferences.setString(
         _storageKey,
         jsonEncode(state._toJson()),

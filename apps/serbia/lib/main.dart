@@ -65,6 +65,10 @@ class _SerbiaAppState extends State<SerbiaApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.paused) {
+      _controller?.sync.foreground(state == AppLifecycleState.resumed);
+    }
     if (state == AppLifecycleState.resumed) {
       unawaited(_controller?.billing.refresh());
       unawaited(_controller?.auth.restore());
@@ -99,7 +103,12 @@ class _SerbiaAppState extends State<SerbiaApp> with WidgetsBindingObserver {
                   };
               return _buildApp(
                 themeMode: themeMode,
-                home: SerbiaShell(controller: controller),
+                scope: controller.store.scopeRevision,
+                home: controller.sync.switching
+                    ? const Scaffold(
+                        body: Center(child: CircularProgressIndicator()),
+                      )
+                    : SerbiaShell(controller: controller),
               );
             },
           );
@@ -134,10 +143,12 @@ class _SerbiaAppState extends State<SerbiaApp> with WidgetsBindingObserver {
 
   MaterialApp _buildApp({
     required Widget home,
+    int scope = 0,
     ThemeMode themeMode = ThemeMode.system,
   }) {
     const locale = Locale.fromSubtags(languageCode: 'sr', scriptCode: 'Latn');
     return MaterialApp(
+      key: ValueKey(scope),
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => SerbiaStrings.of(context).appTitle,
       locale: locale,

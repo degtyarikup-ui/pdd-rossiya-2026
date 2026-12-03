@@ -112,3 +112,32 @@ test('missing server resources never create an account', async t => {
   assert.equal((await login(env, await credential())).status, 503);
   assert.equal(states.size, 0);
 });
+
+test('progress survives a restart and concurrent phones, is account-scoped, and is erased with the account', async t => {
+  const { env, states, restart } = setup(t);
+  const proof = await credential();
+  const sign = async c => (await (await login(env,c)).json()).token;
+  const [a,b,other] = await Promise.all([sign(proof),sign(proof),sign(await credential({sub:'second-account'}))]);
+  const sync = (token, revision, snapshot) => api(env,'progress','POST',{revision,snapshot},token);
+  const fields = Object.fromEntries(Array.from({length:1747},(_,i)=>['q/'+i,[1,{isCorrect:i%2===0,selectedAnswers:[0]}]]));
+  const snapshot = {epoch:0,fields};
+  assert.equal((await sync(null,0)).status,401);
+  assert.equal((await sync(a,0,{epoch:0,fields:{'attempt/q/a':[1,[]]}})).status,400);
+  assert.deepEqual(await (await sync(a,0,snapshot)).json(),{revision:1});
+  for (const id of states.keys()) restart(id);
+  const stale = await (await sync(b,0,{epoch:0,fields:{}})).json();
+  assert.deepEqual(stale,{revision:1,snapshot});
+  assert.deepEqual(await (await sync(other,0)).json(),{revision:0});
+  const first = {epoch:0,fields:{...fields,'fav/a':[2,true]}};
+  const second = {epoch:0,fields:{...fields,'fav/b':[3,true]}};
+  const writes = await Promise.all([sync(a,1,first),sync(b,1,second)]);
+  const results = await Promise.all(writes.map(r=>r.json()));
+  assert.deepEqual(results.map(r=>r.revision),[2,2]);
+  assert.equal(results.filter(r=>r.snapshot).length,1);
+  assert.equal((await sync(b,2,{epoch:500,fields:{}})).status,200);
+  assert.deepEqual(await (await sync(a,2,first)).json(),{revision:3,snapshot:{epoch:500,fields:{}}});
+  assert.equal((await remove(env,a)).status,200);
+  assert.equal((await sync(b,3)).status,401);
+  assert.deepEqual(await (await sync(await sign(proof),0)).json(),{revision:0});
+  assert.ok([...states.values()].every(s=>[...s.data.keys()].every(k=>!k.startsWith('rs-progress'))));
+});

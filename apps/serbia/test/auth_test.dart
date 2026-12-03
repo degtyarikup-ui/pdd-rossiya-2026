@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pdd_serbia/auth.dart';
+import 'package:pdd_serbia/progress.dart';
+import 'package:pdd_serbia/progress_sync.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Storage implements SerbiaSessionStorage {
   String? value;
@@ -50,6 +53,79 @@ void main() {
     addTearDown(auth.dispose);
     return auth;
   }
+
+  test(
+    'Google login automatically restores another phone and logout flushes the last answer',
+    () async {
+      var revision = 0;
+      Map<String, dynamic> remote = {'epoch': 0, 'fields': {}};
+      Future<http.Response> server(http.Request req) async {
+        switch (req.url.pathSegments.last) {
+          case 'google':
+            return ok(account());
+          case 'logout':
+            return ok({'ok': true});
+          case 'progress':
+            expect(req.headers['Authorization'], 'Bearer server-session');
+            final input = jsonDecode(req.body);
+            if (input['revision'] != revision) {
+              return ok({'revision': revision, 'snapshot': remote});
+            }
+            if (input['snapshot'] != null) {
+              revision++;
+              remote = input['snapshot'];
+            }
+            return ok({'revision': revision});
+          default:
+            throw StateError('Unexpected endpoint');
+        }
+      }
+
+      Future<
+        ({SerbiaAuth auth, SerbiaProgressStore store, SerbiaProgressSync sync})
+      >
+      install(String id) async {
+        SharedPreferences.setMockInitialValues({});
+        final store = SerbiaProgressStore(
+          await SharedPreferences.getInstance(),
+          writerId: id,
+        );
+        final auth = create(server, forget: () async {});
+        final sync = SerbiaProgressSync(store, auth, () async {});
+        addTearDown(sync.dispose);
+        return (auth: auth, store: store, sync: sync);
+      }
+
+      Future<void> loginAndSync(
+        SerbiaAuth auth,
+        SerbiaProgressSync sync,
+      ) async {
+        final done = Completer<void>();
+        sync.addListener(() {
+          if (!done.isCompleted && sync.status == ProgressSyncStatus.complete) {
+            done.complete();
+          }
+        });
+        expect(await auth.signIn(), SerbiaAuthResult.success);
+        await done.future.timeout(const Duration(seconds: 5));
+      }
+
+      final first = await install('a');
+      await first.store.toggleFavorite('rs-15');
+      await loginAndSync(first.auth, first.sync);
+      await first.store.recordAnswer(
+        'rs-15',
+        correct: false,
+        selectedAnswers: [1],
+      );
+      expect(await first.auth.signOut(), SerbiaAuthResult.success);
+      final second = await install('b');
+      await loginAndSync(second.auth, second.sync);
+      final progress = await second.store.load();
+      expect(progress.favorites, {'rs-15'});
+      expect(progress.mistakes, {'rs-15'});
+    },
+  );
 
   test(
     'saves only the verified account and restores with the app session token',

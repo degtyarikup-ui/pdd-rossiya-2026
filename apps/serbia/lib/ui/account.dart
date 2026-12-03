@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../auth.dart';
+import '../progress_sync.dart';
 import '../l10n/gen/serbia_strings.dart';
 import 'theme.dart';
 
 enum _AccountAction { signOut, delete }
 
 class SerbiaAccountPanel extends StatelessWidget {
-  const SerbiaAccountPanel({super.key, required this.auth});
+  const SerbiaAccountPanel({super.key, required this.auth, this.sync});
 
   final SerbiaAuth auth;
+  final SerbiaProgressSync? sync;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +119,27 @@ class SerbiaAccountPanel extends StatelessWidget {
                 s.authLocalProgress,
                 style: Theme.of(sheet).textTheme.bodySmall,
               ),
+              if (sync case final progressSync?)
+                ListenableBuilder(
+                  listenable: progressSync,
+                  builder: (context, _) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.cloud_sync_outlined),
+                    title: Text(switch (progressSync.status) {
+                      ProgressSyncStatus.working => s.syncWorking,
+                      ProgressSyncStatus.pending => s.syncPending,
+                      ProgressSyncStatus.complete => s.syncComplete,
+                    }),
+                    trailing: IconButton(
+                      tooltip: s.syncRetry,
+                      icon: const Icon(Icons.refresh),
+                      onPressed:
+                          progressSync.status == ProgressSyncStatus.working
+                          ? null
+                          : progressSync.syncNow,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
               ListTile(
                 leading: const Icon(Icons.logout),

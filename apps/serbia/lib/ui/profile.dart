@@ -99,7 +99,7 @@ class SerbiaProfile extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        SerbiaAccountPanel(auth: controller.auth),
+        SerbiaAccountPanel(auth: controller.auth, sync: controller.sync),
         const SizedBox(height: 12),
         SerbiaPremiumBanner(controller: controller),
         const SizedBox(height: 12),

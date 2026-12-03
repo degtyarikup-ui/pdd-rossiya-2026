@@ -6,6 +6,7 @@ import '../billing.dart';
 import '../catalog.dart';
 import '../exam.dart';
 import '../progress.dart';
+import '../progress_sync.dart';
 
 class SerbiaController extends ChangeNotifier {
   SerbiaController({
@@ -18,10 +19,13 @@ class SerbiaController extends ChangeNotifier {
   }) : now = now ?? DateTime.now,
        auth = auth ?? SerbiaAuth(),
        billing = billing ?? SerbiaBilling.unavailable() {
+    sync = SerbiaProgressSync(store, this.auth, refresh)
+      ..addListener(_syncChanged);
     this.auth.addListener(notifyListeners);
     this.billing.addListener(notifyListeners);
   }
 
+  late final SerbiaProgressSync sync;
   final SerbiaBilling billing;
   final SerbiaAuth auth;
 
@@ -30,6 +34,13 @@ class SerbiaController extends ChangeNotifier {
   final DateTime Function() now;
   SerbiaProgress progress;
   bool _disposed = false;
+  bool _switching = false;
+  void _syncChanged() {
+    if (_switching == sync.switching) return;
+    _switching = sync.switching;
+    notifyListeners();
+  }
+
   bool _quizOpen = false;
   int _refreshVersion = 0;
 
@@ -115,6 +126,7 @@ class SerbiaController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    sync.dispose();
     auth.removeListener(notifyListeners);
     auth.dispose();
     billing.removeListener(notifyListeners);

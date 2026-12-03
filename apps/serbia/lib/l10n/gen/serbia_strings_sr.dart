@@ -401,7 +401,7 @@ class SerbiaStringsSr extends SerbiaStrings {
 
   @override
   String get resetDetail =>
-      'Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja na ovom uređaju.';
+      'Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja. Ako si prijavljen, napredak se briše i na ostalim uređajima povezanim sa nalogom.';
 
   @override
   String get delete => 'Obriši';
@@ -722,7 +722,7 @@ class SerbiaStringsSr extends SerbiaStrings {
 
   @override
   String get authRegisterHint =>
-      'Pri prvom prijavljivanju kreira se nalog za Auto testovi Srbija.';
+      'Prijavi se da sačuvaš napredak i nastaviš učenje na drugom telefonu. Postojeći napredak sa ovog uređaja biće dodat tvom nalogu.';
 
   @override
   String get authAccount => 'Moj nalog';
@@ -741,10 +741,23 @@ class SerbiaStringsSr extends SerbiaStrings {
 
   @override
   String get authDeleteDetail =>
-      'Podaci naloga biće trajno obrisani. Napredak ostaje na ovom uređaju. Pretplatom možeš zasebno upravljati u Google Play-u.';
+      'Nalog i njegov sačuvani napredak biće trajno obrisani. Pretplatom možeš zasebno upravljati u Google Play-u.';
 
   @override
-  String get authLocalProgress => 'Napredak u učenju čuva se na ovom uređaju.';
+  String get authLocalProgress =>
+      'Napredak u učenju vezan je za ovaj Google nalog.';
+
+  @override
+  String get syncWorking => 'Sinhronizacija napretka…';
+
+  @override
+  String get syncPending => 'Promene čekaju sinhronizaciju';
+
+  @override
+  String get syncComplete => 'Napredak je sinhronizovan';
+
+  @override
+  String get syncRetry => 'Sinhronizuj sada';
 
   @override
   String get authFailed =>

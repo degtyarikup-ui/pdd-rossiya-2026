@@ -3,11 +3,13 @@ import { durableRequest } from './durable_request.js';
 import { verifyProviderJwt } from './provider_keys.js';
 import { abuseBudget, boundedJson, digest, HttpFailure } from './request_security.js';
 
+import { exchangeSerbiaProgress, deleteSerbiaAccount } from './serbia_progress.js';
+
 const prefix = '/api/serbia/auth/';
 const issuer = 'pdd-serbia-accounts';
 const audience = 'rs.pdd.pdd_app';
 const lifetime = 30 * 86400;
-const methods = { google: 'POST', me: 'GET', logout: 'POST', account: 'DELETE' };
+const methods = { google: 'POST', me: 'GET', logout: 'POST', account: 'DELETE', progress: 'POST' };
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const unauthorized = () => new HttpFailure(401, 'invalid credentials');
 const unavailable = () => new HttpFailure(503, 'authentication unavailable', { 'Retry-After': '5' });
@@ -78,12 +80,13 @@ export async function handleSerbiaAuth(request, env) {
     return json({ ...(await response.json()), token });
   }
   const session = await verifiedSession(request, key);
-  return callAccount(env, session.sub, { op, jti: session.jti });
+  const input = op === 'progress' ? await boundedJson(request, 8 * 1024 * 1024) : undefined;
+  return callAccount(env, session.sub, { op, jti: session.jti, input });
 }
 
 // AccountState serializes this private binding endpoint per Google subject.
 // A single bounded record lets deletion invalidate every device atomically.
-export async function serbiaAuthState(storage, { op, name, email, jti, expiry }) {
+export async function serbiaAuthState(storage, { op, name, email, jti, expiry, input }) {
   const recordKey = 'rs-auth';
   const record = await storage.get(recordKey);
   const now = Math.floor(Date.now() / 1000);
@@ -96,11 +99,12 @@ export async function serbiaAuthState(storage, { op, name, email, jti, expiry })
   }
   const current = record?.sessions.find(s => s.jti === jti && s.expiry > now);
   if (!current) return json({ error: 'invalid session' }, 401);
+  if (op === 'progress') return exchangeSerbiaProgress(storage, input);
   if (op === 'me') return json({ user: record.user, expiresAt: new Date(current.expiry * 1000).toISOString() });
   if (op === 'logout') {
     await storage.put(recordKey, { ...record, sessions: record.sessions.filter(s => s.jti !== jti && s.expiry > now) });
   } else if (op === 'account') {
-    await storage.delete(recordKey);
+    await deleteSerbiaAccount(storage, recordKey);
   } else return json({ error: 'not found' }, 404);
   return json({ ok: true });
 }
