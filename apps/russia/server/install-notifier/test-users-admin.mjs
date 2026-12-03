@@ -43,6 +43,22 @@ test('без пароля API пользователей закрыто', async 
   assert.equal((await call(env, '/api/admin/users/grant-premium', { userId: 'u1', days: 7 }, 'wrong')).status, 401);
 });
 
+test('код аккаунта одинаков в списке и карточке после смены имени', async () => {
+  const env = setup();
+  const list = await call(env, '/api/admin/users');
+  assert.equal(list.status, 200);
+  const code = list.data.users.find(user => user.id === 'u1').accountCode;
+  assert.equal(code, 'PDD-39431EBABC10');
+
+  const user = JSON.parse(env.INSTALLS.data.get('user:u1'));
+  await env.INSTALLS.put('user:u1', JSON.stringify({ ...user, name: 'Новое имя' }));
+  const detail = await call(env, '/api/admin/users/detail?id=u1');
+  assert.equal(detail.status, 200);
+  assert.equal(detail.data.user.name, 'Новое имя');
+  assert.equal(detail.data.user.accountCode, code);
+  assert.equal(detail.data.user.id, 'u1');
+});
+
 test('срок Premium: продление, отсчёт с сегодня, дата, навсегда', () => {
   const now = Date.parse('2026-09-24T00:00:00Z');
   const active = { isPremium: true, premiumExpiresAt: new Date(now + 10 * DAY).toISOString() };

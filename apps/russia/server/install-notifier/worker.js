@@ -58,7 +58,7 @@ import { setEntitlement, extendEntitlement } from './entitlements.js';
 import { accountTokenForUserId } from './store_account.js';
 import { deleteAccountDocuments, executeAppleRevocation } from './apple_account.js';
 import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, refreshPaymentOrder } from './payments.js';
-import { handleAuth, authorizeUserRequest, revokeUserSessions, readSession, sessionAccountId } from './user_auth.js';
+import { accountLookupCode, handleAuth, authorizeUserRequest, revokeUserSessions, readSession, sessionAccountId } from './user_auth.js';
 import { refreshProviderKeyCaches } from './provider_keys.js';
 import { readAiRequest, AiRequestError, AI_PROVIDER_TIMEOUT_MS, AI_FAILURE_REASONS, aiHttpFailure } from './ai_request.js';
 import { aiScopePrompt, aiScopeContents, AI_SCOPE_SCHEMA, aiScopeRefusal, isExplicitCodeRequest, parseScopedAiReply } from './ai_scope.js';
@@ -752,6 +752,7 @@ export function buildPremiumPurchaseMessage(p) {
     Number.isFinite(p.purchaseDate) ? `• <b>Дата оплаты:</b> ${premiumDate(p.purchaseDate)}` : null,
     `• <b>Тариф:</b> ${tierStr}`,
     `• <b>Пользователь:</b> ${name}`,
+    p.accountCode ? `• <b>Код аккаунта:</b> <code>${esc(p.accountCode)}</code>` : null,
     `• <b>Email:</b> ${email}`,
     `• <b>Оплата:</b> ${storeStr}`,
     `• <b>Автопродление:</b> ${p.autoRenewEnabled === true ? 'да' : p.autoRenewEnabled === false ? 'нет' : 'неизвестно'}`, '',
@@ -837,7 +838,7 @@ async function logStorePurchase(env, user, verified, details = {}) {
       : null;
     const msg = buildPremiumPurchaseMessage({ ...user, ...details, tier, store, platform, price, purchaseDate: verified.purchaseDate,
       expiresAt: verified.expiresAt, orderId: verified.orderId, renewal: verified.renewal, paymentNumber,
-      autoRenewEnabled: verified.autoRenewEnabled });
+      autoRenewEnabled: verified.autoRenewEnabled, accountCode: await accountLookupCode(user.id) });
     const notification = await sendTelegram(env, msg, key, { topic: 'purchases' });
     if (!notification.ok) throw new Error('purchase notification queue unavailable');
   }

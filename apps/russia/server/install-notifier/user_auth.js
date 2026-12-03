@@ -10,6 +10,14 @@ const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)),
 export async function tokenHash(token) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))), b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// Keep this format stable so codes in existing Telegram messages remain searchable.
+export async function accountLookupCode(id) {
+  if (typeof id !== 'string' || !id) return null;
+  const hash = await tokenHash('account-lookup:' + id);
+  return 'PDD-' + hash.slice(0, 12).toUpperCase();
+}
+
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 // Причина отказа для журнала: техническая метка (код ошибки библиотеки или
 // статус ответа провайдера), без текста ошибки, токенов и данных пользователя.

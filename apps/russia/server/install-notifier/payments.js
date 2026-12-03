@@ -1,4 +1,5 @@
 import { privatePushTopic } from './notification_identity.js';
+import { accountLookupCode } from './user_auth.js';
 import { boundedJson, abuseBudget } from './request_security.js';
 import { reportIncident, errorCode, markIncidentReported } from './diagnostics.js';
 // Оплата премиума на сайте: СБП через агрегатора Platega (docs.platega.io).
@@ -136,6 +137,7 @@ export function buildSbpPurchaseMessage(order, expiresAt, esc, renewal = false) 
     premiumBanner(order.tier, renewal), '<b>Покупка Premium</b> (СБП)', '',
     `• <b>Тариф:</b> ${esc(WEB_TARIFFS[order.tier]?.title || order.tier)} • <b>${esc(String(order.amount))} ₽</b>`,
     `• <b>Пользователь:</b> ${esc(order.name || 'Без имени')}`,
+    order.accountCode ? `• <b>Код аккаунта:</b> <code>${esc(order.accountCode)}</code>` : null,
     `• <b>Email:</b> ${esc(order.accountEmail || 'Не указан')}`,
     '• <b>Оплата:</b> СБП · Platega', '• <b>Автопродление:</b> нет', '',
     NOTICE_CAMPAIGN_RE.test(order.noticeCampaignId || '')
@@ -382,7 +384,9 @@ async function applyPaymentStatus(env, order, deps, tx) {
       await deps.trackStats?.(env, null, { id: `notice:${order.noticeCampaignId}:${identity}:buyer`,
         kind: 'notice', campaignId: order.noticeCampaignId, event: 'buyer' });
     }
-    await notify(env, deps, buildSbpPurchaseMessage(order, ledger.expiresAt, deps.esc, ledger.renewal), 'pay_paid:' + order.orderId);
+    const accountCode = await accountLookupCode(order.userId);
+    const message = buildSbpPurchaseMessage({ ...order, accountCode }, ledger.expiresAt, deps.esc, ledger.renewal);
+    await notify(env, deps, message, 'pay_paid:' + order.orderId);
     try {
       const ts = Date.parse(order.confirmedAt);
       const platform = (order.context ? order.context.platform : order.client) || 'unknown';

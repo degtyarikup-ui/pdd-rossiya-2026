@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.js';
-import { handleAuth } from './user_auth.js';
+import { accountLookupCode, handleAuth } from './user_auth.js';
 
 class KV {
   data = new Map();
@@ -339,6 +339,7 @@ test('СБП: контекст Android сохраняется в заказе, H
     await settleOrder(env, order, deps);
     await settleOrder(env, order, deps);
     assert.equal(messages.length, 1);
+    assert.ok(messages[0].includes('<b>Код аккаунта:</b> <code>' + await accountLookupCode(order.userId) + '</code>'));
     assert.ok(messages[0].includes('&lt;Pixel&gt;'));
     assert.ok(!messages[0].includes('iPhone'));
     assert.equal(events[0].event.platform, 'android');
