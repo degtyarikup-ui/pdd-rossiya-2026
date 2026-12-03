@@ -73,7 +73,8 @@ async function platega(env, path, body, operation = body ? 'create' : 'status') 
       ...(body ? { body: JSON.stringify(body) } : {}),
       // The Android checkout waits 30s for the whole request, including the account checkpoint.
       signal: AbortSignal.timeout(operation === 'create' ? 20000 : 7000),
-      redirect: 'error',
+      // workerd supports manual/follow. Never forward merchant credentials on a redirect.
+      redirect: 'manual',
     });
   } catch (error) {
     const code = ['AbortError', 'TimeoutError'].includes(error?.name) ? 'payment_provider_timeout' : 'payment_provider_unavailable';
@@ -505,6 +506,14 @@ export async function reconcilePayment(env, userId, body, deps) {
 export async function refreshPaymentOrder(env, order, deps) {
   if (order.txId || !['creating', 'creation_unknown'].includes(order.status)) {
     return settleOrder(env, order, deps);
+  }
+  // Operations lists only reservations verified to have failed before outbound I/O.
+  // Never infer that a request was unsent from its age or an empty provider export.
+  if (!order.url && String(env.PLATEGA_VERIFIED_UNSENT_ORDERS || '').split(',').includes(order.orderId)) {
+    order.status = 'failed';
+    order.failureReason = 'request_not_sent';
+    await env.INSTALLS.put('pay_order:' + order.orderId, JSON.stringify(order));
+    return order;
   }
   const age = Date.now() - Date.parse(order.createdAt);
   if (age >= 20 * 60000 && order.status === 'creating') {

@@ -24,6 +24,7 @@ function fakePlatega({ create, status } = {}) {
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
     if (!u.startsWith('https://app.platega.io/')) return original(url, init);
+    assert.equal(init.redirect, 'manual', 'workerd rejects error mode and follow could forward credentials');
     calls.push({ url: u, init });
     assert.equal(init.headers['X-MerchantId'], 'merchant-1');
     assert.equal(init.headers['X-Secret'], 'secret-1');
@@ -224,6 +225,7 @@ test('сбой создания СБП: один подробный инциде
     ['payment_provider_unavailable', null, () => { throw new Error('secret-1 https://pay.test/?token=private'); }],
     ['payment_provider_timeout', null, () => { throw new DOMException('private token', 'TimeoutError'); }],
     ['payment_provider_timeout', null, () => ({ ok: true, status: 200, json: async () => { throw new DOMException('body timeout', 'AbortError'); } })],
+    ['payment_provider_rejected', 307, () => new Response(null, { status: 307, headers: { location: 'https://other.invalid' } })],
     ['payment_provider_auth', 401, () => new Response('secret-1 raw provider response', { status: 401 })],
     ['payment_provider_rate_limited', 429, () => new Response('{}', { status: 429 })],
     ['payment_provider_rejected', 422, () => new Response('{}', { status: 422 })],
