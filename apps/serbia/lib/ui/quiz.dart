@@ -3,12 +3,19 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
 
+import 'package:pdd_ui/app_chrome_icon_button.dart';
+import 'package:pdd_ui/question_content_layout.dart';
+import 'package:pdd_ui/question_number_chip.dart';
+import 'package:pdd_ui/study_answer_option.dart';
+import 'package:pdd_ui/result_stage.dart';
+
 import '../catalog.dart';
 import '../exam.dart';
 import '../l10n/gen/serbia_strings.dart';
 import '../platform.dart';
 import '../progress.dart';
 import 'controller.dart';
+import 'question_image.dart';
 import 'theme.dart';
 
 Future<void> openStudy(
@@ -35,7 +42,7 @@ Future<void> openStudy(
       title: title,
       index: firstIndex,
       ticketNumber: ticketNumber,
-      savedAt: DateTime.now(),
+      savedAt: controller.now(),
     ),
   );
 }
@@ -94,7 +101,10 @@ Future<void> openExamIntro(
                             !context.mounted) {
                           return;
                         }
-                        final exam = SerbiaExam.practice(controller.catalog);
+                        final exam = SerbiaExam.practice(
+                          controller.catalog,
+                          startedAt: controller.now(),
+                        );
                         await _pushQuiz(
                           context,
                           _QuizPage(
@@ -169,7 +179,7 @@ Future<void> resumeStudy(
   SerbiaExam? exam;
   SerbiaSession? initial;
   if (isExam) {
-    final now = DateTime.now();
+    final now = controller.now();
     final total = Duration(
       seconds: saved.totalSeconds ?? SerbiaExam.standardDuration.inSeconds,
     );
@@ -328,13 +338,13 @@ class _QuizPageState extends State<_QuizPage> {
   late int _index = widget.firstIndex;
   final _number = TextEditingController();
   final _numbers = ScrollController();
-  final _questionScroll = ScrollController();
   final _selected = <int>{};
   Timer? _timer;
   bool _busy = false;
   bool _finishing = false;
   bool _persistedResult = false;
   bool _finishDialogOpen = false;
+  bool _imageOpen = false;
   bool _playingVoice = false;
   int _voiceRequest = 0;
   bool _timedOut = false;
@@ -378,7 +388,6 @@ class _QuizPageState extends State<_QuizPage> {
     _stopVoice();
     _number.dispose();
     _numbers.dispose();
-    _questionScroll.dispose();
     super.dispose();
   }
 
@@ -391,12 +400,16 @@ class _QuizPageState extends State<_QuizPage> {
         _autoFinishAttempted) {
       return;
     }
-    if (exam.isExpiredAt(DateTime.now())) {
+    if (exam.isExpiredAt(_controller.now())) {
       _timedOut = true;
-      if (_busy || _finishDialogOpen) {
-        setState(() {});
+      if (_imageOpen || _finishDialogOpen) {
+        final quizRoute = ModalRoute.of(context);
+        if (quizRoute != null && quizRoute.isActive && !quizRoute.isCurrent) {
+          Navigator.of(context).popUntil((route) => route == quizRoute);
+        }
         return;
       }
+      if (_busy) return;
       _autoFinishAttempted = true;
       unawaited(_finish());
     } else {
@@ -438,7 +451,7 @@ class _QuizPageState extends State<_QuizPage> {
   void _followActiveChip() {
     if (!_numbers.hasClients) return;
     final max = _numbers.position.maxScrollExtent;
-    final target = (_index * 43.0 - 92).clamp(0, max).toDouble();
+    final target = (_index * 36.0 - 92).clamp(0, max).toDouble();
     if ((_numbers.offset - target).abs() < 3) return;
     unawaited(
       _numbers.animateTo(
@@ -464,9 +477,8 @@ class _QuizPageState extends State<_QuizPage> {
       _restoreSelection();
     });
     _followActiveChip();
-    if (_questionScroll.hasClients) _questionScroll.jumpTo(0);
     try {
-      await _controller.store.saveSession(_session(DateTime.now()));
+      await _controller.store.saveSession(_session(_controller.now()));
     } catch (_) {
       if (mounted) _saveError(context);
     }
@@ -497,7 +509,7 @@ class _QuizPageState extends State<_QuizPage> {
     final selection = _selection;
     final question = _question;
     if (!question.accepts(selection)) return;
-    final at = DateTime.now();
+    final at = _controller.now();
     final correct = question.isCorrect(selection);
     setState(() {
       _busy = true;
@@ -529,7 +541,7 @@ class _QuizPageState extends State<_QuizPage> {
     final exam = _exam;
     if (exam == null || _finishing) return;
 
-    final at = DateTime.now();
+    final at = _controller.now();
     final question = _question;
     final draft = _selection;
     final selection = question.accepts(draft) ? draft : SerbiaAnswerSelection();
@@ -558,7 +570,7 @@ class _QuizPageState extends State<_QuizPage> {
 
   Future<void> _advanceExam() async {
     final exam = _exam!;
-    if (exam.isExpiredAt(DateTime.now())) {
+    if (exam.isExpiredAt(_controller.now())) {
       _timedOut = true;
       _autoFinishAttempted = true;
       await _finish();
@@ -602,7 +614,7 @@ class _QuizPageState extends State<_QuizPage> {
     if (_persistedResult || _finishing || _busy) return;
     setState(() => _finishing = true);
     final exam = _exam;
-    final score = exam?.finish();
+    final score = exam?.finish(now: _controller.now());
     final correct = widget.questions.where((question) {
       final selection = _attempts[question.id];
       return selection != null && question.isCorrect(selection);
@@ -651,7 +663,7 @@ class _QuizPageState extends State<_QuizPage> {
     }
     _persistedResult = true;
     _timer?.cancel();
-    if (!mounted) return;
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
     await Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute(
         builder: (_) => _ResultPage(
@@ -701,191 +713,183 @@ class _QuizPageState extends State<_QuizPage> {
     final strings = SerbiaStrings.of(context);
     final exam = _exam;
     final question = _question;
-    final remaining = exam?.remainingAt(DateTime.now());
+    final remaining = exam?.remainingAt(_controller.now());
     final active = !_busy && !_finishing && (exam == null || !exam.isFinished);
-    final content = _questionContent(context, question, strings);
     final (label, action) = _footerAction(strings, active);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          if (exam == null && _controller.progress.settings.voiceEnabled)
-            IconButton(
-              tooltip: strings.readQuestion,
-              onPressed: _readQuestion,
-              icon: const Icon(Icons.volume_up_outlined),
-            ),
-          ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) {
-              final saved = _controller.progress.favorites.contains(
-                question.id,
-              );
-              return IconButton(
-                tooltip: saved ? strings.removeFavorite : strings.saveQuestion,
-                onPressed: () async {
-                  try {
-                    await _controller.toggleFavorite(question.id);
-                  } catch (_) {
-                    if (context.mounted) _saveError(context);
-                  }
-                },
-                icon: Icon(
-                  saved ? Icons.star_rounded : Icons.star_border_rounded,
-                ),
-                color: saved ? context.colors.gold : null,
-              );
-            },
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 850),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(17, 5, 17, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          strings.questionOfTotal(
-                            _index + 1,
-                            widget.questions.length,
-                          ),
-                          style: TextStyle(
-                            color: context.scheme.onSurfaceVariant,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+    return PopScope(
+      canPop: !_finishing,
+      child: Scaffold(
+        backgroundColor: context.colors.background,
+        body: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1040),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Tooltip(
+                          message: strings.close,
+                          child: AppChromeIconButton(
+                            icon: Icons.close_rounded,
+                            onTap: () => Navigator.of(context).maybePop(),
                           ),
                         ),
-                      ),
-                      if (exam == null)
-                        Text(
-                          strings.points(question.points),
-                          style: TextStyle(
-                            color: context.scheme.onSurfaceVariant,
-                          ),
-                        )
-                      else
-                        _TimeBadge(remaining: remaining!),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
-                    child: LinearProgressIndicator(
-                      value: _attempts.length / widget.questions.length,
-                      backgroundColor: context.colors.gray,
-                      minHeight: 4,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 9),
-                SizedBox(
-                  height: 45,
-                  child: ListView.builder(
-                    controller: _numbers,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: widget.questions.length,
-                    itemExtent: 43,
-                    itemBuilder: (context, index) {
-                      final q = widget.questions[index];
-                      final selected = _attempts[q.id];
-                      final foreground = index == _index
-                          ? context.scheme.onPrimary
-                          : selected == null
-                          ? context.scheme.onSurfaceVariant
-                          : _inExam || q.isCorrect(selected)
-                          ? context.scheme.primary
-                          : context.scheme.error;
-                      final background = index == _index
-                          ? context.scheme.primary
-                          : selected == null
-                          ? context.colors.gray
-                          : _inExam || q.isCorrect(selected)
-                          ? context.colors.lightAccent
-                          : context.colors.redLight;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Material(
-                          color: background,
-                          borderRadius: BorderRadius.circular(11),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(11),
-                            onTap: active ? () => _goto(index) : null,
-                            child: Center(
-                              child: Text(
-                                '${index + 1}',
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: foreground,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: context.colors.primaryText,
                                 ),
                               ),
-                            ),
+                              Text(
+                                strings.questionOfTotal(
+                                  _index + 1,
+                                  widget.questions.length,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: context.colors.secondaryText,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-                Expanded(
-                  child: Scrollbar(
-                    controller: _questionScroll,
-                    child: ListView(
-                      controller: _questionScroll,
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(16, 13, 16, 18),
-                      children: content,
+                        if (exam != null) _TimeBadge(remaining: remaining!),
+                        if (exam == null &&
+                            _controller.progress.settings.voiceEnabled)
+                          IconButton(
+                            tooltip: strings.readQuestion,
+                            onPressed: _readQuestion,
+                            icon: const Icon(Icons.volume_up_outlined),
+                          ),
+                        ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) {
+                            final saved = _controller.progress.favorites
+                                .contains(question.id);
+                            return IconButton(
+                              tooltip: saved
+                                  ? strings.removeFavorite
+                                  : strings.saveQuestion,
+                              onPressed: () async {
+                                try {
+                                  await _controller.toggleFavorite(question.id);
+                                } catch (_) {
+                                  if (context.mounted) _saveError(context);
+                                }
+                              },
+                              icon: Icon(
+                                saved
+                                    ? Icons.star_rounded
+                                    : Icons.star_border_rounded,
+                              ),
+                              color: saved ? context.colors.gold : null,
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 850),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 7, 16, 10),
-              child: Row(
-                children: [
-                  IconButton.filledTonal(
-                    tooltip: strings.previousQuestion,
-                    onPressed: !active || _index == 0
-                        ? null
-                        : () => _goto(_index - 1),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                  ),
-                  const SizedBox(width: 8),
-                  if (exam != null && !_lastQuestion) ...[
-                    IconButton.outlined(
-                      tooltip: strings.finishExam,
-                      onPressed: active ? _askToFinishExam : null,
-                      icon: const Icon(Icons.flag_outlined),
+                  SizedBox(
+                    height: 32,
+                    child: ListView.builder(
+                      controller: _numbers,
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: widget.questions.length,
+                      itemExtent: 36,
+                      itemBuilder: (context, index) {
+                        final q = widget.questions[index];
+                        final answer = _attempts[q.id];
+                        final color = index == _index
+                            ? context.colors.accent
+                            : answer == null
+                            ? context.colors.gray
+                            : _inExam
+                            ? context.colors.accent
+                            : q.isCorrect(answer)
+                            ? context.colors.green
+                            : context.colors.red;
+                        return Semantics(
+                          selected: index == _index,
+                          child: QuestionNumberChip(
+                            number: index + 1,
+                            backgroundColor: color,
+                            muted: index != _index && answer == null,
+                            onTap: active ? () => _goto(index) : null,
+                          ),
+                        );
+                      },
                     ),
-                    const SizedBox(width: 6),
-                  ],
+                  ),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: action,
-                      child: Text(label, textAlign: TextAlign.center),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragEnd: active
+                          ? (details) {
+                              final velocity = details.primaryVelocity ?? 0;
+                              if (velocity.abs() >= 180) {
+                                _goto(_index + (velocity < 0 ? 1 : -1));
+                              }
+                            }
+                          : null,
+                      child: _questionContent(context, question, strings),
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 850),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 7, 16, 10),
+                child: Row(
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: strings.previousQuestion,
+                      onPressed: !active || _index == 0
+                          ? null
+                          : () => _goto(_index - 1),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+                    const SizedBox(width: 8),
+                    if (exam != null && !_lastQuestion) ...[
+                      IconButton.outlined(
+                        tooltip: strings.finishExam,
+                        onPressed: active ? _askToFinishExam : null,
+                        icon: const Icon(Icons.flag_outlined),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: action,
+                        child: Text(label, textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -920,70 +924,90 @@ class _QuizPageState extends State<_QuizPage> {
         : (strings.skip, active ? () => _goto(_index + 1) : null);
   }
 
-  List<Widget> _questionContent(
+  Widget _questionContent(
     BuildContext context,
     SerbiaQuestion question,
     SerbiaStrings strings,
   ) {
     final reviewed = _reviewingQuestion;
-    return [
-      if (question.imageAsset case final path?) ...[
-        _QuestionImage(path: path),
-        const SizedBox(height: 14),
-      ],
-      Text(
-        question.question,
-        style: const TextStyle(
-          fontSize: 20,
-          height: 1.28,
-          letterSpacing: -0.3,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      if (question.kind == SerbiaQuestionKind.multipleChoice) ...[
-        const SizedBox(height: 6),
-        Text(
-          strings.chooseSeveral,
-          style: TextStyle(
-            color: context.scheme.onSurfaceVariant,
-            fontSize: 13,
+    return QuestionContentLayout(
+      pageIndex: _index,
+      image: question.imageAsset == null
+          ? null
+          : SerbiaQuestionImage(
+              path: question.imageAsset!,
+              enabled: !_finishing,
+              onViewerChanged: (open) {
+                _imageOpen = open;
+              },
+            ),
+      question: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            question.question,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              height: 1.35,
+              color: context.colors.primaryText,
+            ),
           ),
-        ),
-      ],
-      const SizedBox(height: 14),
-      if (question.kind == SerbiaQuestionKind.numeric)
-        TextField(
-          key: ValueKey(question.id),
-          controller: _number,
-          readOnly: reviewed || _finishing,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
+          const SizedBox(height: 6),
+          Text(
+            strings.points(question.points),
+            style: TextStyle(color: context.colors.secondaryText, fontSize: 12),
           ),
-          textInputAction: TextInputAction.done,
-          onChanged: (_) {
-            setState(() {});
-            _rememberExamSelection();
-          },
-          decoration: InputDecoration(labelText: strings.inputNumber),
-        )
-      else
-        for (final (index, answer) in question.answers.indexed) ...[
-          _AnswerOption(
-            index: index,
-            label: answer.text,
-            selected: _selected.contains(index),
-            correctness: reviewed ? answer.correct : null,
-            multiple: question.kind == SerbiaQuestionKind.multipleChoice,
-            onTap: reviewed ? null : () => _toggleAnswer(index),
-          ),
-          const SizedBox(height: 8),
+          if (question.kind == SerbiaQuestionKind.multipleChoice)
+            Text(
+              strings.chooseSeveral,
+              style: TextStyle(
+                color: context.colors.secondaryText,
+                fontSize: 13,
+              ),
+            ),
         ],
-      if (reviewed) ...[
-        const SizedBox(height: 5),
-        _AnswerFeedback(question: question, selection: _attempts[question.id]),
+      ),
+      answers: [
+        if (question.kind == SerbiaQuestionKind.numeric)
+          TextField(
+            key: ValueKey(question.id),
+            controller: _number,
+            readOnly: reviewed || _finishing,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+              signed: true,
+            ),
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              setState(() {});
+              _rememberExamSelection();
+            },
+            decoration: InputDecoration(labelText: strings.inputNumber),
+          )
+        else
+          for (final (index, answer) in question.answers.indexed) ...[
+            _AnswerOption(
+              index: index,
+              label: answer.text,
+              selected: _selected.contains(index),
+              correctness: reviewed ? answer.correct : null,
+              multiple: question.kind == SerbiaQuestionKind.multipleChoice,
+              onTap: reviewed ? null : () => _toggleAnswer(index),
+            ),
+            const SizedBox(height: 12),
+          ],
       ],
-    ];
+      explanation: [
+        if (reviewed) ...[
+          const SizedBox(height: 5),
+          _AnswerFeedback(
+            question: question,
+            selection: _attempts[question.id],
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -1026,56 +1050,6 @@ class _TimeBadge extends StatelessWidget {
   }
 }
 
-class _QuestionImage extends StatelessWidget {
-  const _QuestionImage({required this.path});
-  final String path;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = SerbiaStrings.of(context);
-    return Semantics(
-      button: true,
-      label: strings.imageZoom,
-      child: Panel(
-        radius: 16,
-        padding: const EdgeInsets.all(6),
-        onTap: () => showDialog<void>(
-          context: context,
-          builder: (context) => Dialog.fullscreen(
-            child: Scaffold(
-              appBar: AppBar(
-                leading: IconButton(
-                  tooltip: strings.close,
-                  onPressed: Navigator.of(context).pop,
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ),
-              body: InteractiveViewer(
-                maxScale: 4,
-                child: Center(child: _asset(context)),
-              ),
-            ),
-          ),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 220),
-          child: Center(child: _asset(context)),
-        ),
-      ),
-    );
-  }
-
-  Widget _asset(BuildContext context) {
-    return Image.asset(
-      path,
-      fit: BoxFit.contain,
-      excludeFromSemantics: true,
-      errorBuilder: (context, _, _) =>
-          Center(child: Text(SerbiaStrings.of(context).imageUnavailable)),
-    );
-  }
-}
-
 class _AnswerOption extends StatelessWidget {
   const _AnswerOption({
     required this.index,
@@ -1095,73 +1069,16 @@ class _AnswerOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final correct = correctness == true;
-    final incorrect = correctness == false && selected;
-    final color = correct
-        ? (context.colors.isDark
-              ? const Color(0xFF62D9A5)
-              : const Color(0xFF087944))
-        : incorrect
-        ? context.scheme.error
-        : selected
-        ? context.scheme.primary
-        : context.scheme.onSurfaceVariant;
-    final background = correct
-        ? context.colors.greenLight
-        : incorrect
-        ? context.colors.redLight
-        : selected
-        ? context.colors.lightAccent
-        : context.colors.cardBackground;
-    final border = correct || incorrect || selected
-        ? color
-        : context.colors.divider;
-    final marker = String.fromCharCode(65 + index);
     return Semantics(
       selected: selected,
-      child: Panel(
-        radius: 15,
-        color: background,
-        outline: border,
+      child: StudyAnswerOption(
+        index: index,
+        text: label,
+        isSelected: selected,
+        isAnswered: correctness != null,
+        isCorrect: correctness == true,
+        multiple: multiple,
         onTap: onTap,
-        padding: const EdgeInsets.all(11),
-        child: Row(
-          children: [
-            Container(
-              width: 31,
-              height: 31,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: .10),
-                borderRadius: BorderRadius.circular(multiple ? 7 : 20),
-              ),
-              child: correct || incorrect
-                  ? Icon(
-                      correct ? Icons.check_rounded : Icons.close_rounded,
-                      size: 18,
-                      color: color,
-                    )
-                  : Text(
-                      marker,
-                      style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  height: 1.32,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1232,101 +1149,81 @@ class _ResultPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = SerbiaStrings.of(context);
     final score = this.score;
-    final passed = score?.passed ?? (wrong == 0);
-    final summary = score == null
+    final possiblePoints = questions.fold(
+      0,
+      (sum, question) => sum + question.points,
+    );
+    final earnedPoints = questions.fold(0, (sum, question) {
+      final selected = answers[question.id];
+      return selected != null && question.isCorrect(selected)
+          ? sum + question.points
+          : sum;
+    });
+    final passed =
+        score?.passed ??
+        (answers.length == questions.length &&
+            possiblePoints > 0 &&
+            earnedPoints * 100 >= possiblePoints * SerbiaExam.passPercent);
+    final background = passed ? ResultStage.success : ResultStage.failure;
+    final title = score == null
         ? strings.practiceResult
         : (passed ? strings.examPassed : strings.examFailed);
-    final fill = passed ? context.colors.greenLight : context.colors.redLight;
-    final color = passed
-        ? (context.colors.isDark
-              ? const Color(0xFF62D9A5)
-              : const Color(0xFF087944))
-        : context.scheme.error;
+    final points = score == null
+        ? null
+        : strings.scoreValue(score.earnedPoints, score.maxPoints);
+    final caption = score == null ? null : '$points · ${score.percentage}%';
+    void close() => Navigator.of(context).pop();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          score == null ? strings.practiceResult : strings.examResult,
+      backgroundColor: background,
+      body: ResultStage(
+        background: background,
+        rays: passed,
+        spinRays: false,
+        title: title,
+        emblem: ResultVerdictEmblem(passed: passed),
+        badge: ResultBadge(
+          value: score?.earnedPoints ?? correct,
+          suffix: '/${score?.maxPoints ?? questions.length}',
+          color: Colors.white,
+          foreground: background,
+          semanticsLabel:
+              points ?? strings.questionsDone(correct, questions.length),
         ),
-      ),
-      body: PageList(
-        maxWidth: 700,
-        children: [
-          Panel(
-            color: fill,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  passed
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.assignment_outlined,
-                  color: color,
-                  size: 34,
-                ),
-                const SizedBox(height: 8),
-                PageTitle(summary),
-                if (score != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '${strings.scoreValue(score.earnedPoints, score.maxPoints)} · ${score.percentage}%',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-                  ),
-                ],
-                if (timedOut) ...[
-                  const SizedBox(height: 5),
-                  Text(strings.timeExpired),
-                ],
-              ],
-            ),
+        caption: timedOut ? strings.timeExpired : caption,
+        stats: [
+          if (timedOut && score != null)
+            ResultStat(strings.score, '${score.percentage}%'),
+          ResultStat(strings.correct, '${score?.correctCount ?? correct}'),
+          ResultStat(strings.wrong, '${score?.wrongCount ?? wrong}'),
+          ResultStat(
+            strings.unanswered,
+            '${score?.unansweredCount ?? (questions.length - answers.length)}',
           ),
-          const SizedBox(height: 11),
-          Panel(
-            child: Column(
-              children: [
-                _SummaryLine(strings.correct, score?.correctCount ?? correct),
-                _SummaryLine(strings.wrong, score?.wrongCount ?? wrong),
-                _SummaryLine(
-                  strings.unanswered,
-                  score?.unansweredCount ?? (questions.length - answers.length),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
+        ],
+        closeTooltip: strings.close,
+        onClose: close,
+        actions: [
+          ResultButton(
+            label: strings.review,
+            icon: Icons.fact_check_outlined,
+            primary: false,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>
                     _ReviewPage(questions: questions, answers: answers),
               ),
             ),
-            child: Text(strings.review),
+          ),
+          ResultButton(
+            label: strings.close,
+            primary: true,
+            accent: background,
+            onPressed: close,
           ),
         ],
       ),
     );
   }
-}
-
-class _SummaryLine extends StatelessWidget {
-  const _SummaryLine(this.title, this.count);
-  final String title;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      children: [
-        Expanded(child: Text(title)),
-        Text('$count', style: const TextStyle(fontWeight: FontWeight.w800)),
-      ],
-    ),
-  );
 }
 
 class _ReviewPage extends StatefulWidget {
@@ -1361,7 +1258,7 @@ class _ReviewPageState extends State<_ReviewPage> {
           ),
           const SizedBox(height: 9),
           if (question.imageAsset case final path?) ...[
-            _QuestionImage(path: path),
+            SerbiaQuestionImage(path: path),
             const SizedBox(height: 12),
           ],
           Text(

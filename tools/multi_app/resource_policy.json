@@ -33,7 +33,9 @@
       "assets/countries/rs/questions/pdd_sections.json",
       "assets/countries/rs/images/questions_ab/",
       "assets/countries/rs/images/signs/",
-      "assets/images/"
+      "assets/images/",
+      "assets/images/games/",
+      "assets/images/achievements/"
     ]
   },
   "ownership": {

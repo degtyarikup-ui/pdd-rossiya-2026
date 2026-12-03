@@ -401,7 +401,7 @@ class SerbiaStringsSr extends SerbiaStrings {
 
   @override
   String get resetDetail =>
-      'Biće obrisani odgovori, omiljena pitanja, ispiti i niz dana na ovom uređaju.';
+      'Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja na ovom uređaju.';
 
   @override
   String get delete => 'Obriši';
@@ -423,4 +423,197 @@ class SerbiaStringsSr extends SerbiaStrings {
 
   @override
   String get nextQuestion => 'Sledeće pitanje';
+
+  @override
+  String get games => 'Igre';
+
+  @override
+  String get gameCards => 'Karte sa znakovima';
+
+  @override
+  String get gameRoadSigns => 'Kviz: znakovi';
+
+  @override
+  String get gameAllGroups => 'Sve grupe znakova';
+
+  @override
+  String get gameBest => 'Rekord';
+
+  @override
+  String get gameLives => 'Životi';
+
+  @override
+  String get gameTime => 'Vreme';
+
+  @override
+  String get gameCombo => 'Niz tačnih odgovora';
+
+  @override
+  String get gameSwipeHint => 'Prevuci levo za „Ne“, desno za „Da“.';
+
+  @override
+  String get gameYes => 'Da';
+
+  @override
+  String get gameNo => 'Ne';
+
+  @override
+  String gameCardPrompt(String title) {
+    return 'Da li je ovo znak „$title“?';
+  }
+
+  @override
+  String gameQuizPrompt(String title) {
+    return 'Pronađi znak „$title“.';
+  }
+
+  @override
+  String gameOption(int index) {
+    return 'Znak $index';
+  }
+
+  @override
+  String get gameQuestionQuiz => 'Brzi kviz';
+
+  @override
+  String get gamePause => 'Pauziraj';
+
+  @override
+  String get gamePaused => 'Igra je pauzirana';
+
+  @override
+  String get gameResult => 'Rezultat igre';
+
+  @override
+  String get gameReplay => 'Igraj ponovo';
+
+  @override
+  String get gameOutOfLives => 'Nema više života.';
+
+  @override
+  String get gameNewBest => 'Novi rekord';
+
+  @override
+  String get gameNoSigns => 'Nema dovoljno znakova u ovoj grupi za igru.';
+
+  @override
+  String get gameReviewMistakes => 'Pregledaj greške';
+
+  @override
+  String get feedTab => 'Pitanja';
+
+  @override
+  String get feedEmpty => 'Nema pitanja za prikaz.';
+
+  @override
+  String get feedSwipeHint => 'Prevuci nagore';
+
+  @override
+  String get feedShuffle => 'Promeni redosled';
+
+  @override
+  String feedSecondsLeft(int count) {
+    return '$count s';
+  }
+
+  @override
+  String get feedPause => 'Pauziraj tajmer';
+
+  @override
+  String get feedResume => 'Nastavi tajmer';
+
+  @override
+  String get feedStopReading => 'Zaustavi čitanje';
+
+  @override
+  String get profile => 'Profil';
+
+  @override
+  String get achievements => 'Dostignuća';
+
+  @override
+  String get categoryB => 'B';
+
+  @override
+  String get rateApp => 'Oceni aplikaciju';
+
+  @override
+  String get dismissSession => 'Ukloni sesiju';
+
+  @override
+  String continueSubtitle(String title, int position, int total) {
+    return '$title · $position/$total';
+  }
+
+  @override
+  String progressRemaining(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Preostalo je $count pitanja za vežbanje',
+      few: 'Preostala su $count pitanja za vežbanje',
+      one: 'Preostalo je $count pitanje za vežbanje',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get streakStartHint => 'Odgovori na pitanje i započni niz.';
+
+  @override
+  String get streakToday => 'Danas si već vežbao.';
+
+  @override
+  String get streakTodayPending => 'Vežbaj danas da nastaviš niz.';
+
+  @override
+  String streakDaysWord(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'dana',
+      one: 'dan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get awardCoverage => 'Poznavalac pitanja';
+
+  @override
+  String get awardCoverageMetric => 'Različita obrađena pitanja';
+
+  @override
+  String get awardStreak => 'Bez pauze';
+
+  @override
+  String get awardStreakMetric => 'Najduži niz dana vežbanja';
+
+  @override
+  String get awardAttempts => 'Uporni vozač';
+
+  @override
+  String get awardAttemptsMetric =>
+      'Ukupan broj odgovora u vežbama i na ispitima';
+
+  @override
+  String get awardExams => 'Spreman za ispit';
+
+  @override
+  String get awardExamsMetric => 'Položeni probni ispiti';
+
+  @override
+  String awardLevel(int level, int total) {
+    return 'Nivo $level od $total';
+  }
+
+  @override
+  String awardTarget(int target) {
+    return 'Cilj $target';
+  }
+
+  @override
+  String feedTicketQuestion(int ticket, int question) {
+    return 'Test $ticket · Pitanje $question';
+  }
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'sign_graphic.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../catalog.dart';
@@ -15,8 +15,6 @@ class ReferenceLanding extends StatelessWidget {
     final strings = SerbiaStrings.of(context);
     return PageList(
       children: [
-        PageTitle(strings.reference),
-        const SizedBox(height: 17),
         IconTile(
           icon: Icons.traffic_outlined,
           title: strings.signs,
@@ -140,7 +138,7 @@ class _SignsPageState extends State<_SignsPage> {
                             onTap: () => _showSign(context, sign),
                             child: Column(
                               children: [
-                                _SignGraphic(sign, size: 46),
+                                SerbiaSignGraphic(sign, size: 46),
                                 const SizedBox(height: 7),
                                 Text(
                                   sign.title,
@@ -177,7 +175,7 @@ class _SignsPageState extends State<_SignsPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _SignGraphic(sign, size: 92),
+              SerbiaSignGraphic(sign, size: 92),
               const SizedBox(height: 16),
               Text(
                 '${sign.number} · ${sign.title}',
@@ -193,42 +191,6 @@ class _SignsPageState extends State<_SignsPage> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _SignGraphic extends StatelessWidget {
-  const _SignGraphic(this.sign, {required this.size});
-  final SerbiaSign sign;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget unavailable() => SizedBox.square(
-      dimension: size,
-      child: Icon(
-        Icons.image_not_supported_outlined,
-        color: context.scheme.onSurfaceVariant,
-      ),
-    );
-    final path = sign.imageAsset;
-    if (path.endsWith('.png')) {
-      return Image.asset(
-        path,
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        excludeFromSemantics: true,
-        errorBuilder: (_, _, _) => unavailable(),
-      );
-    }
-    return SvgPicture.asset(
-      path,
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      excludeFromSemantics: true,
-      errorBuilder: (_, _, _) => unavailable(),
     );
   }
 }
