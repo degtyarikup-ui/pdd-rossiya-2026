@@ -5,6 +5,7 @@ environment:
 workspace:
   - apps/russia
   - apps/belarus
+  - apps/serbia
   - packages/pdd_ui
 dev_dependencies:
   yaml: ^3.1.3
