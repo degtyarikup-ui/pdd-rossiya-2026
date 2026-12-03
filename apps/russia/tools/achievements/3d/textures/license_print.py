@@ -7,7 +7,6 @@ python3 license_print.py [out.png]   (по умолчанию ~/Library/Caches/p
 """
 
 import math
-import os
 import sys
 from pathlib import Path
 
@@ -15,18 +14,25 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[4]  # apps/russia
 W, H = 2400, 1514
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/Library/Caches/pdd-achievements/license_print.png")
-
-
-def font(size, weight="Bold"):
-    return ImageFont.truetype(str(ROOT / f"assets/fonts/Onest-{weight}.ttf"), size)
 
 
 def lerp(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def main():
+def render(
+    output,
+    *,
+    fonts=ROOT / "assets/fonts",
+    country="RUS",
+    title="ВОДИТЕЛЬСКОЕ УДОСТОВЕРЕНИЕ",
+    subtitle="DRIVING LICENCE  ·  PERMIS DE CONDUIRE",
+    categories=("A", "B", "C", "M"),
+    active_categories=("B", "M"),
+):
+    def font(size, weight="Bold"):
+        return ImageFont.truetype(str(fonts / f"Onest-{weight}.ttf"), size)
+
     img = Image.new("RGB", (W, H))
     px = img.load()
     left, mid, right = (238, 190, 208), (226, 208, 232), (186, 212, 240)
@@ -56,9 +62,9 @@ def main():
     d = ImageDraw.Draw(img)
     # Шапка.
     d.rounded_rectangle([90, 70, 330, 190], radius=60, fill=(36, 88, 170))
-    d.text((210, 130), "RUS", font=font(78), fill=(255, 255, 255), anchor="mm")
-    d.text((380, 72), "ВОДИТЕЛЬСКОЕ УДОСТОВЕРЕНИЕ", font=font(92), fill=(156, 22, 42))
-    d.text((384, 182), "DRIVING LICENCE  ·  PERMIS DE CONDUIRE", font=font(42, "Medium"), fill=(92, 84, 104))
+    d.text((210, 130), country, font=font(78), fill=(255, 255, 255), anchor="mm")
+    d.text((380, 72), title, font=font(92), fill=(156, 22, 42))
+    d.text((384, 182), subtitle, font=font(42, "Medium"), fill=(92, 84, 104))
 
     # Фото: мягкий фон и силуэт.
     photo = Image.new("RGB", (560, 720), (214, 220, 232))
@@ -93,9 +99,9 @@ def main():
 
     # Категории.
     d.text((760, 1180), "9.", font=font(46), fill=(48, 44, 60))
-    for i, cat in enumerate(("A", "B", "C", "M")):
+    for i, cat in enumerate(categories):
         x0 = 870 + i * 150
-        on = cat in ("B", "M")
+        on = cat in active_categories
         d.rounded_rectangle([x0, 1160, x0 + 124, 1270], radius=22, fill=(36, 88, 170) if on else (255, 255, 255),
                             outline=(36, 88, 170), width=6)
         d.text((x0 + 62, 1215), cat, font=font(70), fill=(255, 255, 255) if on else (36, 88, 170), anchor="mm")
@@ -104,9 +110,12 @@ def main():
     hx, hy = int(W * 0.87), int(H * 0.785)
     d.ellipse([hx - 230, hy - 230, hx + 230, hy + 230], outline=(255, 255, 255), width=5)
 
-    Path(OUT).parent.mkdir(parents=True, exist_ok=True)
-    img.save(OUT)
-    print("ok", OUT)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    img.save(output)
+    print("ok", output)
 
 
-main()
+if __name__ == "__main__":
+    output = sys.argv[1] if len(sys.argv) > 1 else "~/Library/Caches/pdd-achievements/license_print.png"
+    render(Path(output).expanduser())

@@ -1,76 +1,265 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pdd_ui/pdd_ui.dart' show AppColors, AppThemeColors;
+import 'package:pdd_ui/pdd_ui.dart'
+    show AppColors, AppDimensions, AppThemeColors;
 
-ThemeData serbiaTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
-  final colors = dark ? AppThemeColors.dark : AppThemeColors.light;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: colors.accent,
-    brightness: brightness,
-    primary: dark ? const Color(0xFF72ABFF) : const Color(0xFF0062D5),
-    onPrimary: dark ? const Color(0xFF07224B) : Colors.white,
-    surface: colors.cardBackground,
-    onSurface: colors.primaryText,
-    onSurfaceVariant: dark ? const Color(0xFFACB2C2) : const Color(0xFF5D6577),
-    outlineVariant: colors.divider,
-    error: dark ? const Color(0xFFFFA091) : const Color(0xFFC5311B),
-  );
-  final theme = ThemeData(
-    useMaterial3: true,
-    fontFamily: 'Onest',
-    brightness: brightness,
-    scaffoldBackgroundColor: colors.homeScreenBackground,
-    colorScheme: scheme,
-    extensions: [colors],
-  );
-  return theme.copyWith(
-    appBarTheme: AppBarTheme(
-      centerTitle: true,
-      backgroundColor: colors.homeScreenBackground,
-      surfaceTintColor: Colors.transparent,
-      systemOverlayStyle: dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
-      titleTextStyle: TextStyle(
-        color: colors.primaryText,
-        fontSize: 18,
-        fontFamily: 'Onest',
-        fontWeight: FontWeight.w700,
+ThemeData serbiaTheme(Brightness brightness) => brightness == Brightness.dark
+    ? _SerbiaTheme.darkTheme
+    : _SerbiaTheme.lightTheme;
+
+class _SerbiaTheme {
+  static const String fontFamily = 'Onest';
+
+  static ThemeData get lightTheme => _buildTheme(AppThemeColors.light);
+
+  static ThemeData get darkTheme => _buildTheme(AppThemeColors.dark);
+
+  static ThemeData _buildTheme(AppThemeColors c) {
+    final isDark = c.isDark;
+    final brightness = isDark ? Brightness.dark : Brightness.light;
+    final overlayStyle = isDark
+        ? const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+          )
+        : const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+          );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      fontFamily: fontFamily,
+      scaffoldBackgroundColor: c.background,
+      primaryColor: c.accent,
+      extensions: [c],
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: c.accent,
+        onPrimary: c.white,
+        secondary: c.accent,
+        onSecondary: c.white,
+        error: c.red,
+        onError: c.white,
+        surface: c.cardBackground,
+        onSurface: c.primaryText,
+        outline: c.divider,
+        outlineVariant: c.divider,
+        onSurfaceVariant: c.secondaryText,
       ),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: colors.cardBackground,
-      indicatorColor: colors.lightAccent,
-      surfaceTintColor: Colors.transparent,
-      height: 68,
-      labelTextStyle: WidgetStatePropertyAll(
-        TextStyle(
-          fontFamily: 'Onest',
-          fontSize: 11,
-          color: scheme.onSurfaceVariant,
+      appBarTheme: AppBarTheme(
+        backgroundColor: c.background,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: true,
+        systemOverlayStyle: overlayStyle,
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: c.primaryText,
+          fontSize: 20,
           fontWeight: FontWeight.w600,
         ),
+        iconTheme: IconThemeData(color: c.accent),
       ),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(72, 52),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      textTheme: TextTheme(
+        displayLarge: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 28,
+          fontWeight: FontWeight.w600,
+          color: c.primaryText,
+        ),
+        headlineMedium: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 20,
+          fontWeight: FontWeight.w400,
+          color: c.primaryText,
+        ),
+        titleMedium: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: c.accent,
+        ),
+        bodyLarge: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+          color: c.primaryText,
+        ),
+        bodyMedium: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+          color: c.primaryText,
+        ),
+        bodySmall: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          color: c.secondaryText,
+        ),
+        labelLarge: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: c.accent,
+        ),
+        labelSmall: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: c.primaryText,
+        ),
       ),
-    ),
-    inputDecorationTheme: InputDecorationThemeData(
-      filled: true,
-      fillColor: colors.cardBackground,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: BorderSide(color: colors.divider),
+      cardTheme: CardThemeData(
+        color: c.cardBackground,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        ),
       ),
-    ),
-  );
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.accent,
+          foregroundColor: c.white,
+          elevation: 0,
+          minimumSize: const Size(72, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: c.accent,
+          foregroundColor: c.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c.accent,
+          side: BorderSide(color: c.accent),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: c.cardBackground,
+        selectedItemColor: c.accent,
+        unselectedItemColor: c.secondaryText,
+        type: BottomNavigationBarType.fixed,
+        elevation: 0,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: c.cardBackground,
+        indicatorColor: c.lightAccent,
+        elevation: 0,
+        height: 76,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          return TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: states.contains(WidgetState.selected)
+                ? c.accent
+                : c.secondaryText,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          return IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? c.accent
+                : c.secondaryText,
+          );
+        }),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: c.searchFieldFill,
+        hintStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 14,
+          color: c.secondaryText,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+          borderSide: BorderSide(color: c.accent, width: 1.2),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isDark ? c.cardBackground : c.primaryText,
+        contentTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 14,
+          color: isDark ? c.primaryText : c.white,
+        ),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: c.cardBackground,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.cardBackground,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: c.cardBackground,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: c.accent,
+        linearTrackColor: c.gray,
+      ),
+      dividerTheme: DividerThemeData(
+        color: c.divider,
+        thickness: AppDimensions.dividerHeight,
+      ),
+    );
+  }
 }
 
 extension SerbiaUiContext on BuildContext {
@@ -83,7 +272,12 @@ class PageList extends StatelessWidget {
     super.key,
     required this.children,
     this.maxWidth = 900,
-    this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    this.padding = const EdgeInsets.fromLTRB(
+      AppDimensions.screenPadding,
+      12,
+      AppDimensions.screenPadding,
+      24,
+    ),
   });
 
   final List<Widget> children;
@@ -112,7 +306,7 @@ class Panel extends StatelessWidget {
     this.color,
     this.onTap,
     this.padding = const EdgeInsets.all(16),
-    this.radius = 20,
+    this.radius = AppDimensions.cardRadius,
     this.outline,
   });
 

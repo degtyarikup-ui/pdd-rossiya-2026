@@ -68,7 +68,7 @@ void main() {
   ) async {
     final store = await openApp(tester);
     await tapText(tester, 'Testovi');
-    await tapText(tester, 'Test 1');
+    await tapText(tester, '№1');
     await tapText(tester, 'Prvi tačan odgovor');
     await tapText(tester, 'Drugi tačan odgovor');
     expect((await store.load()).questions, isEmpty);
@@ -135,7 +135,7 @@ void main() {
 
     await openApp(tester, voice: true);
     await tapText(tester, 'Testovi');
-    await tapText(tester, 'Test 1');
+    await tapText(tester, '№1');
     await tester.tap(find.byTooltip('Pročitaj pitanje'));
     await tester.pumpAndSettle();
     expect(commands, contains('speak'));

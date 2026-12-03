@@ -113,7 +113,7 @@
   "reminderUnavailable": "Dozvola za obaveštenja nije odobrena.",
   "reset": "Obriši napredak",
   "resetTitle": "Obrisati napredak?",
-  "resetDetail": "Biće obrisani odgovori, omiljena pitanja, ispiti i niz dana na ovom uređaju.",
+  "resetDetail": "Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja na ovom uređaju.",
   "delete": "Obriši",
   "statistics": "Statistika",
   "thisWeek": "Poslednjih 7 dana",
@@ -192,5 +192,140 @@
   },
   "saveError": "Napredak nije sačuvan. Pokušaj ponovo.",
   "previousQuestion": "Prethodno pitanje",
-  "nextQuestion": "Sledeće pitanje"
+  "nextQuestion": "Sledeće pitanje",
+  "games": "Igre",
+  "gameCards": "Karte sa znakovima",
+  "gameRoadSigns": "Kviz: znakovi",
+  "gameAllGroups": "Sve grupe znakova",
+  "gameBest": "Rekord",
+  "gameLives": "Životi",
+  "gameTime": "Vreme",
+  "gameCombo": "Niz tačnih odgovora",
+  "gameSwipeHint": "Prevuci levo za „Ne“, desno za „Da“.",
+  "gameYes": "Da",
+  "gameNo": "Ne",
+  "gameCardPrompt": "Da li je ovo znak „{title}“?",
+  "@gameCardPrompt": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "gameQuizPrompt": "Pronađi znak „{title}“.",
+  "@gameQuizPrompt": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "gameOption": "Znak {index}",
+  "@gameOption": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "gameQuestionQuiz": "Brzi kviz",
+  "gamePause": "Pauziraj",
+  "gamePaused": "Igra je pauzirana",
+  "gameResult": "Rezultat igre",
+  "gameReplay": "Igraj ponovo",
+  "gameOutOfLives": "Nema više života.",
+  "gameNewBest": "Novi rekord",
+  "gameNoSigns": "Nema dovoljno znakova u ovoj grupi za igru.",
+  "gameReviewMistakes": "Pregledaj greške",
+  "feedTab": "Pitanja",
+  "feedEmpty": "Nema pitanja za prikaz.",
+  "feedSwipeHint": "Prevuci nagore",
+  "feedShuffle": "Promeni redosled",
+  "feedSecondsLeft": "{count} s",
+  "feedPause": "Pauziraj tajmer",
+  "feedResume": "Nastavi tajmer",
+  "feedStopReading": "Zaustavi čitanje",
+  "profile": "Profil",
+  "achievements": "Dostignuća",
+  "categoryB": "B",
+  "rateApp": "Oceni aplikaciju",
+  "dismissSession": "Ukloni sesiju",
+  "continueSubtitle": "{title} · {position}/{total}",
+  "progressRemaining": "{count, plural, one{Preostalo je {count} pitanje za vežbanje} few{Preostala su {count} pitanja za vežbanje} other{Preostalo je {count} pitanja za vežbanje}}",
+  "streakStartHint": "Odgovori na pitanje i započni niz.",
+  "streakToday": "Danas si već vežbao.",
+  "streakTodayPending": "Vežbaj danas da nastaviš niz.",
+  "streakDaysWord": "{count, plural, one{dan} other{dana}}",
+  "awardCoverage": "Poznavalac pitanja",
+  "awardCoverageMetric": "Različita obrađena pitanja",
+  "awardStreak": "Bez pauze",
+  "awardStreakMetric": "Najduži niz dana vežbanja",
+  "awardAttempts": "Uporni vozač",
+  "awardAttemptsMetric": "Ukupan broj odgovora u vežbama i na ispitima",
+  "awardExams": "Spreman za ispit",
+  "awardExamsMetric": "Položeni probni ispiti",
+  "awardLevel": "Nivo {level} od {total}",
+  "awardTarget": "Cilj {target}",
+  "@feedSecondsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@continueSubtitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "position": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@progressRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@streakDaysWord": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@awardLevel": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@awardTarget": {
+    "placeholders": {
+      "target": {
+        "type": "int"
+      }
+    }
+  },
+  "feedTicketQuestion": "Test {ticket} · Pitanje {question}",
+  "@feedTicketQuestion": {
+    "placeholders": {
+      "ticket": {
+        "type": "int"
+      },
+      "question": {
+        "type": "int"
+      }
+    }
+  }
 }

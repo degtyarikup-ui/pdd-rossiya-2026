@@ -73,6 +73,8 @@ void main() {
     );
     await tester.pumpWidget(SerbiaApp(loadController: () async => controller));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Profil').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Priručnik').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Saobraćajni znakovi'));

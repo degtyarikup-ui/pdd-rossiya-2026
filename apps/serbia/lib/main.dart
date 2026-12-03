@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:pdd_ui/haptic_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'catalog.dart';
@@ -70,6 +71,9 @@ class _SerbiaAppState extends State<SerbiaApp> {
           return ListenableBuilder(
             listenable: controller,
             builder: (context, _) {
+              HapticFeedbackHelper.setEnabled(
+                controller.progress.settings.hapticsEnabled,
+              );
               final themeMode =
                   switch (controller.progress.settings.themeMode) {
                     'light' => ThemeMode.light,

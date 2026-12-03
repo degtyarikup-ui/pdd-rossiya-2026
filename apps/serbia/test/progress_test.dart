@@ -19,6 +19,24 @@ void main() {
   }
 
   test(
+    'profile week restores activity from a legacy streak without a day list',
+    () async {
+      final store = await makeStore(
+        oldPreferences: {
+          'streak_current': 3,
+          'streak_longest': 5,
+          'streak_last_active': '2026-12-01',
+        },
+      );
+      final streak = (await store.load()).streak;
+      expect(streak.hasActivityOn(DateTime(2026, 11, 28)), isFalse);
+      expect(streak.hasActivityOn(DateTime(2026, 11, 29)), isTrue);
+      expect(streak.hasActivityOn(firstDay), isTrue);
+      expect(streak.hasActivityOn(DateTime(2026, 12, 2)), isFalse);
+    },
+  );
+
+  test(
     'migrates a legacy installation without changing its existing keys',
     () async {
       final legacyQuestion = jsonEncode({

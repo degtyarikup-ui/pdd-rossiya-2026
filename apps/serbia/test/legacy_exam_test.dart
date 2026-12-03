@@ -23,6 +23,7 @@ void main() {
     String? trainingTitle,
     Map<String, Object> preferences = const {},
     bool tapTwice = false,
+    DateTime Function()? now,
   }) async {
     SharedPreferences.setMockInitialValues({
       ...preferences,
@@ -43,6 +44,7 @@ void main() {
     final store = SerbiaProgressStore(await SharedPreferences.getInstance());
     final controller = SerbiaController(
       catalog: catalog,
+      now: now,
       store: store,
       progress: await store.load(),
     );
@@ -122,6 +124,46 @@ void main() {
     expect(saved.exams.single.maxPoints, first.points + second.points);
     expect(saved.exams.single.correctAnswers, 1);
   });
+
+  for (final zoom in [true, false]) {
+    testWidgets(
+      'deadline closes the ${zoom ? "image" : "confirmation"} and records only one result',
+      (tester) async {
+        var now = DateTime(2026, 12, 3, 10);
+        final first = catalog.questions.firstWhere((q) => q.imageAsset != null);
+        final store = await openLegacySession(
+          tester,
+          questionIds: [first.id, catalog.questions[1].id],
+          answers: [first.correctIndexes.single, null],
+          remainingSeconds: 30,
+          now: () => now,
+        );
+        await tester.tap(
+          zoom
+              ? find.bySemanticsLabel('Uvećaj sliku')
+              : find.byTooltip('Završi ispit'),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          zoom ? find.byType(InteractiveViewer) : find.byType(AlertDialog),
+          findsOneWidget,
+        );
+        now = now.add(const Duration(seconds: 31));
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(find.text('Vreme je isteklo.'), findsOneWidget);
+        final saved = await store.load();
+        expect(saved.exams, hasLength(1));
+        expect(saved.exams.single.earnedPoints, first.points);
+        expect(saved.session, isNull);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Probni ispit'), findsOneWidget);
+      },
+    );
+  }
 
   for (final (label, duplicate) in [('missing', false), ('duplicate', true)]) {
     testWidgets('does not grade a legacy exam with a $label question', (

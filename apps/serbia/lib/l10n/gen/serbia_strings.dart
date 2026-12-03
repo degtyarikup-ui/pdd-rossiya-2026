@@ -775,7 +775,7 @@ abstract class SerbiaStrings {
   /// No description provided for @resetDetail.
   ///
   /// In sr, this message translates to:
-  /// **'Biće obrisani odgovori, omiljena pitanja, ispiti i niz dana na ovom uređaju.'**
+  /// **'Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja na ovom uređaju.'**
   String get resetDetail;
 
   /// No description provided for @delete.
@@ -819,6 +819,324 @@ abstract class SerbiaStrings {
   /// In sr, this message translates to:
   /// **'Sledeće pitanje'**
   String get nextQuestion;
+
+  /// No description provided for @games.
+  ///
+  /// In sr, this message translates to:
+  /// **'Igre'**
+  String get games;
+
+  /// No description provided for @gameCards.
+  ///
+  /// In sr, this message translates to:
+  /// **'Karte sa znakovima'**
+  String get gameCards;
+
+  /// No description provided for @gameRoadSigns.
+  ///
+  /// In sr, this message translates to:
+  /// **'Kviz: znakovi'**
+  String get gameRoadSigns;
+
+  /// No description provided for @gameAllGroups.
+  ///
+  /// In sr, this message translates to:
+  /// **'Sve grupe znakova'**
+  String get gameAllGroups;
+
+  /// No description provided for @gameBest.
+  ///
+  /// In sr, this message translates to:
+  /// **'Rekord'**
+  String get gameBest;
+
+  /// No description provided for @gameLives.
+  ///
+  /// In sr, this message translates to:
+  /// **'Životi'**
+  String get gameLives;
+
+  /// No description provided for @gameTime.
+  ///
+  /// In sr, this message translates to:
+  /// **'Vreme'**
+  String get gameTime;
+
+  /// No description provided for @gameCombo.
+  ///
+  /// In sr, this message translates to:
+  /// **'Niz tačnih odgovora'**
+  String get gameCombo;
+
+  /// No description provided for @gameSwipeHint.
+  ///
+  /// In sr, this message translates to:
+  /// **'Prevuci levo za „Ne“, desno za „Da“.'**
+  String get gameSwipeHint;
+
+  /// No description provided for @gameYes.
+  ///
+  /// In sr, this message translates to:
+  /// **'Da'**
+  String get gameYes;
+
+  /// No description provided for @gameNo.
+  ///
+  /// In sr, this message translates to:
+  /// **'Ne'**
+  String get gameNo;
+
+  /// No description provided for @gameCardPrompt.
+  ///
+  /// In sr, this message translates to:
+  /// **'Da li je ovo znak „{title}“?'**
+  String gameCardPrompt(String title);
+
+  /// No description provided for @gameQuizPrompt.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pronađi znak „{title}“.'**
+  String gameQuizPrompt(String title);
+
+  /// No description provided for @gameOption.
+  ///
+  /// In sr, this message translates to:
+  /// **'Znak {index}'**
+  String gameOption(int index);
+
+  /// No description provided for @gameQuestionQuiz.
+  ///
+  /// In sr, this message translates to:
+  /// **'Brzi kviz'**
+  String get gameQuestionQuiz;
+
+  /// No description provided for @gamePause.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pauziraj'**
+  String get gamePause;
+
+  /// No description provided for @gamePaused.
+  ///
+  /// In sr, this message translates to:
+  /// **'Igra je pauzirana'**
+  String get gamePaused;
+
+  /// No description provided for @gameResult.
+  ///
+  /// In sr, this message translates to:
+  /// **'Rezultat igre'**
+  String get gameResult;
+
+  /// No description provided for @gameReplay.
+  ///
+  /// In sr, this message translates to:
+  /// **'Igraj ponovo'**
+  String get gameReplay;
+
+  /// No description provided for @gameOutOfLives.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nema više života.'**
+  String get gameOutOfLives;
+
+  /// No description provided for @gameNewBest.
+  ///
+  /// In sr, this message translates to:
+  /// **'Novi rekord'**
+  String get gameNewBest;
+
+  /// No description provided for @gameNoSigns.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nema dovoljno znakova u ovoj grupi za igru.'**
+  String get gameNoSigns;
+
+  /// No description provided for @gameReviewMistakes.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pregledaj greške'**
+  String get gameReviewMistakes;
+
+  /// No description provided for @feedTab.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pitanja'**
+  String get feedTab;
+
+  /// No description provided for @feedEmpty.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nema pitanja za prikaz.'**
+  String get feedEmpty;
+
+  /// No description provided for @feedSwipeHint.
+  ///
+  /// In sr, this message translates to:
+  /// **'Prevuci nagore'**
+  String get feedSwipeHint;
+
+  /// No description provided for @feedShuffle.
+  ///
+  /// In sr, this message translates to:
+  /// **'Promeni redosled'**
+  String get feedShuffle;
+
+  /// No description provided for @feedSecondsLeft.
+  ///
+  /// In sr, this message translates to:
+  /// **'{count} s'**
+  String feedSecondsLeft(int count);
+
+  /// No description provided for @feedPause.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pauziraj tajmer'**
+  String get feedPause;
+
+  /// No description provided for @feedResume.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nastavi tajmer'**
+  String get feedResume;
+
+  /// No description provided for @feedStopReading.
+  ///
+  /// In sr, this message translates to:
+  /// **'Zaustavi čitanje'**
+  String get feedStopReading;
+
+  /// No description provided for @profile.
+  ///
+  /// In sr, this message translates to:
+  /// **'Profil'**
+  String get profile;
+
+  /// No description provided for @achievements.
+  ///
+  /// In sr, this message translates to:
+  /// **'Dostignuća'**
+  String get achievements;
+
+  /// No description provided for @categoryB.
+  ///
+  /// In sr, this message translates to:
+  /// **'B'**
+  String get categoryB;
+
+  /// No description provided for @rateApp.
+  ///
+  /// In sr, this message translates to:
+  /// **'Oceni aplikaciju'**
+  String get rateApp;
+
+  /// No description provided for @dismissSession.
+  ///
+  /// In sr, this message translates to:
+  /// **'Ukloni sesiju'**
+  String get dismissSession;
+
+  /// No description provided for @continueSubtitle.
+  ///
+  /// In sr, this message translates to:
+  /// **'{title} · {position}/{total}'**
+  String continueSubtitle(String title, int position, int total);
+
+  /// No description provided for @progressRemaining.
+  ///
+  /// In sr, this message translates to:
+  /// **'{count, plural, one{Preostalo je {count} pitanje za vežbanje} few{Preostala su {count} pitanja za vežbanje} other{Preostalo je {count} pitanja za vežbanje}}'**
+  String progressRemaining(int count);
+
+  /// No description provided for @streakStartHint.
+  ///
+  /// In sr, this message translates to:
+  /// **'Odgovori na pitanje i započni niz.'**
+  String get streakStartHint;
+
+  /// No description provided for @streakToday.
+  ///
+  /// In sr, this message translates to:
+  /// **'Danas si već vežbao.'**
+  String get streakToday;
+
+  /// No description provided for @streakTodayPending.
+  ///
+  /// In sr, this message translates to:
+  /// **'Vežbaj danas da nastaviš niz.'**
+  String get streakTodayPending;
+
+  /// No description provided for @streakDaysWord.
+  ///
+  /// In sr, this message translates to:
+  /// **'{count, plural, one{dan} other{dana}}'**
+  String streakDaysWord(int count);
+
+  /// No description provided for @awardCoverage.
+  ///
+  /// In sr, this message translates to:
+  /// **'Poznavalac pitanja'**
+  String get awardCoverage;
+
+  /// No description provided for @awardCoverageMetric.
+  ///
+  /// In sr, this message translates to:
+  /// **'Različita obrađena pitanja'**
+  String get awardCoverageMetric;
+
+  /// No description provided for @awardStreak.
+  ///
+  /// In sr, this message translates to:
+  /// **'Bez pauze'**
+  String get awardStreak;
+
+  /// No description provided for @awardStreakMetric.
+  ///
+  /// In sr, this message translates to:
+  /// **'Najduži niz dana vežbanja'**
+  String get awardStreakMetric;
+
+  /// No description provided for @awardAttempts.
+  ///
+  /// In sr, this message translates to:
+  /// **'Uporni vozač'**
+  String get awardAttempts;
+
+  /// No description provided for @awardAttemptsMetric.
+  ///
+  /// In sr, this message translates to:
+  /// **'Ukupan broj odgovora u vežbama i na ispitima'**
+  String get awardAttemptsMetric;
+
+  /// No description provided for @awardExams.
+  ///
+  /// In sr, this message translates to:
+  /// **'Spreman za ispit'**
+  String get awardExams;
+
+  /// No description provided for @awardExamsMetric.
+  ///
+  /// In sr, this message translates to:
+  /// **'Položeni probni ispiti'**
+  String get awardExamsMetric;
+
+  /// No description provided for @awardLevel.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nivo {level} od {total}'**
+  String awardLevel(int level, int total);
+
+  /// No description provided for @awardTarget.
+  ///
+  /// In sr, this message translates to:
+  /// **'Cilj {target}'**
+  String awardTarget(int target);
+
+  /// No description provided for @feedTicketQuestion.
+  ///
+  /// In sr, this message translates to:
+  /// **'Test {ticket} · Pitanje {question}'**
+  String feedTicketQuestion(int ticket, int question);
 }
 
 class _SerbiaStringsDelegate extends LocalizationsDelegate<SerbiaStrings> {

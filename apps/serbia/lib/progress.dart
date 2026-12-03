@@ -11,6 +11,9 @@ class SerbiaProgressStore {
   final SharedPreferences _preferences;
   final DateTime Function() _now;
   Future<void> _pendingWrite = Future<void>.value();
+  int _resetRevision = 0;
+
+  int get resetRevision => _resetRevision;
 
   Future<SerbiaProgress> load() => _enqueue(_read);
 
@@ -101,12 +104,42 @@ class SerbiaProgressStore {
   Future<void> saveSettings(SerbiaSettings settings) =>
       _update((state) => state._copyWith(settings: settings));
 
-  Future<void> resetProgress() => _update(
-    (state) => SerbiaProgress._(
-      settings: state.settings,
-      streak: SerbiaStreak._(observedAt: _now()),
-    ),
-  );
+  Future<void> recordGameScore(
+    String game, {
+    required int score,
+    required int combo,
+  }) => _update((state) {
+    final previous = state.games[game] ?? const SerbiaGameProgress();
+    if (score <= previous.bestScore && combo <= previous.bestCombo) {
+      return state;
+    }
+    return state._copyWith(
+      games: {
+        ...state.games,
+        game: SerbiaGameProgress(
+          bestScore: score > previous.bestScore ? score : previous.bestScore,
+          bestCombo: combo > previous.bestCombo ? combo : previous.bestCombo,
+        ),
+      },
+    );
+  });
+
+  Future<void> saveFeed(String feedState, {required int resetRevision}) =>
+      _update(
+        (state) => resetRevision == _resetRevision
+            ? state._copyWith(feedState: feedState)
+            : state,
+      );
+
+  Future<void> resetProgress() {
+    _resetRevision++;
+    return _update(
+      (state) => SerbiaProgress._(
+        settings: state.settings,
+        streak: SerbiaStreak._(observedAt: _now()),
+      ),
+    );
+  }
 
   Future<T> _enqueue<T>(Future<T> Function() work) {
     final next = _pendingWrite.then((_) => work());
@@ -207,18 +240,23 @@ class SerbiaProgress {
     Map<int, SerbiaTicketProgress> ticketProgress = const {},
     Set<String> favorites = const {},
     List<SerbiaExamResult> exams = const [],
+    Map<String, SerbiaGameProgress> games = const {},
+    this.feedState,
     this.session,
     this.settings = const SerbiaSettings(),
     required this.streak,
   }) : questions = Map.unmodifiable(questions),
        ticketProgress = Map.unmodifiable(ticketProgress),
        favorites = Set.unmodifiable(favorites),
-       exams = List.unmodifiable(exams);
+       exams = List.unmodifiable(exams),
+       games = Map.unmodifiable(games);
 
   final Map<String, SerbiaQuestionProgress> questions;
   final Map<int, SerbiaTicketProgress> ticketProgress;
   final Set<String> favorites;
   final List<SerbiaExamResult> exams;
+  final Map<String, SerbiaGameProgress> games;
+  final String? feedState;
   final SerbiaSession? session;
   final SerbiaSettings settings;
   final SerbiaStreak streak;
@@ -257,6 +295,11 @@ class SerbiaProgress {
           .map(SerbiaExamResult._fromJson)
           .whereType<SerbiaExamResult>()
           .toList(),
+      games: _object(json['games']).map(
+        (id, value) =>
+            MapEntry(id, SerbiaGameProgress._fromJson(_object(value))),
+      ),
+      feedState: _string(json['feed']),
       session: SerbiaSession._fromJson(_object(json['session'])),
       settings: SerbiaSettings._fromJson(_object(json['settings'])),
       streak: SerbiaStreak._fromJson(_object(json['streak']), now),
@@ -268,6 +311,8 @@ class SerbiaProgress {
     Map<int, SerbiaTicketProgress>? ticketProgress,
     Set<String>? favorites,
     List<SerbiaExamResult>? exams,
+    Map<String, SerbiaGameProgress>? games,
+    String? feedState,
     SerbiaSession? session,
     bool clearSession = false,
     SerbiaSettings? settings,
@@ -277,6 +322,8 @@ class SerbiaProgress {
     ticketProgress: ticketProgress ?? this.ticketProgress,
     favorites: favorites ?? this.favorites,
     exams: exams ?? this.exams,
+    games: games ?? this.games,
+    feedState: feedState ?? this.feedState,
     session: clearSession ? null : session ?? this.session,
     settings: settings ?? this.settings,
     streak: streak ?? this.streak,
@@ -292,9 +339,29 @@ class SerbiaProgress {
     },
     'favorites': favorites.toList(),
     'exams': [for (final exam in exams) exam._toJson()],
+    'games': {for (final game in games.entries) game.key: game.value._toJson()},
+    if (feedState != null) 'feed': feedState,
     'session': session?._toJson(),
     'settings': settings._toJson(),
     'streak': streak._toJson(),
+  };
+}
+
+class SerbiaGameProgress {
+  const SerbiaGameProgress({this.bestScore = 0, this.bestCombo = 0});
+
+  final int bestScore;
+  final int bestCombo;
+
+  factory SerbiaGameProgress._fromJson(Map<String, Object?> json) =>
+      SerbiaGameProgress(
+        bestScore: _count(json['bestScore']),
+        bestCombo: _count(json['bestCombo']),
+      );
+
+  Map<String, Object?> _toJson() => {
+    'bestScore': bestScore,
+    'bestCombo': bestCombo,
   };
 }
 
@@ -599,6 +666,19 @@ class SerbiaStreak {
             last.isBefore(_previousDay(_calendarDay(_observedAt)))
         ? 0
         : _current;
+  }
+
+  bool hasActivityOn(DateTime date) {
+    final day = _calendarDay(date);
+    if (activeDays.contains(day)) return true;
+    final last = lastActiveDate?.toLocal();
+    if (last == null || _current == 0) return false;
+    final distance = DateTime.utc(
+      last.year,
+      last.month,
+      last.day,
+    ).difference(DateTime.utc(day.year, day.month, day.day)).inDays;
+    return distance >= 0 && distance < _current;
   }
 
   DateTime? get startDate => current == 0 ? null : _startDate;

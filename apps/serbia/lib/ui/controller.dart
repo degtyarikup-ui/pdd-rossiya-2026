@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../catalog.dart';
+import '../exam.dart';
 import '../progress.dart';
 
 class SerbiaController extends ChangeNotifier {
@@ -9,14 +10,53 @@ class SerbiaController extends ChangeNotifier {
     required this.catalog,
     required this.store,
     required this.progress,
-  });
+    DateTime Function()? now,
+  }) : now = now ?? DateTime.now;
 
   final SerbiaCatalog catalog;
   final SerbiaProgressStore store;
+  final DateTime Function() now;
   SerbiaProgress progress;
   bool _disposed = false;
   bool _quizOpen = false;
   int _refreshVersion = 0;
+
+  ({int answered, int correct, bool passed}) ticketStudyStats(
+    SerbiaTicket ticket,
+  ) {
+    final answers = progress.questions;
+    final total = ticket.questions.length;
+    final tracked = ticket.questions
+        .where((q) => answers.containsKey(q.id))
+        .toList();
+    final correct = tracked.where((q) => answers[q.id]!.isCorrect).toList();
+    if (tracked.length < total) {
+      final migrated = progress.ticketProgress[ticket.number];
+      if (migrated == null || migrated.totalAnswered <= tracked.length) {
+        return (
+          answered: tracked.length,
+          correct: correct.length,
+          passed: false,
+        );
+      }
+      final oldAnswered = migrated.totalAnswered.clamp(0, total);
+      final oldCorrect = migrated.correctAnswers.clamp(0, oldAnswered);
+      return (
+        answered: oldAnswered,
+        correct: oldCorrect,
+        passed:
+            oldAnswered == total &&
+            oldCorrect * 100 >= total * SerbiaExam.passPercent,
+      );
+    }
+    final available = tracked.fold(0, (sum, question) => sum + question.points);
+    final earned = correct.fold(0, (sum, question) => sum + question.points);
+    return (
+      answered: tracked.length,
+      correct: correct.length,
+      passed: earned * 100 >= available * SerbiaExam.passPercent,
+    );
+  }
 
   Future<void> openQuiz(Future<void> Function() open) async {
     if (_quizOpen) return;

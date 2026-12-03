@@ -34,6 +34,8 @@ flutter:
     - assets/countries/rs/images/questions_ab/
     - assets/countries/rs/images/signs/
     - assets/images/
+    - assets/images/games/
+    - assets/images/achievements/
   fonts:
     - family: Onest
       fonts:
