@@ -93,7 +93,7 @@
   "sourceExamRules": "Pravilnik o polaganju vozačkog ispita",
   "sourceSignRules": "Pravilnik o saobraćajnoj signalizaciji",
   "sourcePrivacy": "Politika privatnosti",
-  "sourceTerms": "Uslovi korišćenja",
+  "sourceTerms": "Uslovi korišćenja Google Play-a",
   "sourceError": "Veza nije otvorena.",
   "independentApp": "Nezavisna aplikacija za pripremu vozačkog ispita, bez veze sa MUP-om Republike Srbije.",
   "settings": "Podešavanja",
@@ -327,5 +327,61 @@
         "type": "int"
       }
     }
-  }
+  },
+  "premiumTitle": "Premium",
+  "premiumPlans": "Izaberi pretplatu",
+  "premiumActive": "Premium je aktivan",
+  "premiumUntil": "Pristup važi do {date}.",
+  "premiumFeedBenefit": "Neograničeno listanje pitanja",
+  "premiumVoiceBenefit": "Slušaj pitanja i odgovore u odeljku Pitanja",
+  "premiumWeek": "Nedelju dana",
+  "premiumQuarter": "Tri meseca",
+  "premiumBest": "Najpovoljnije",
+  "premiumWeeklyPeriod": "svake nedelje",
+  "premiumQuarterlyPeriod": "svaka tri meseca",
+  "premiumTrial": "3 dana besplatno",
+  "premiumStartTrial": "Započni besplatni probni period",
+  "premiumBuy": "Pretplati se",
+  "premiumRenew": "Google Play naplaćuje {price} {period} dok ne otkažeš pretplatu.",
+  "premiumTrialRenew": "Prva 3 dana su besplatna. Zatim Google Play naplaćuje {price} {period} dok ne otkažeš pretplatu.",
+  "premiumRestore": "Vrati kupovine",
+  "premiumManage": "Upravljaj pretplatom u Google Play-u",
+  "premiumStoreUnavailable": "Cene trenutno nisu dostupne. Proveri vezu sa Google Play-om i pokušaj ponovo.",
+  "premiumPending": "Čeka se potvrda kupovine u Google Play-u.",
+  "premiumEmpty": "Na ovom Google Play nalogu nema aktivne pretplate.",
+  "premiumError": "Kupovina nije potvrđena. Pokušaj ponovo ili vrati kupovine.",
+  "premiumCancel": "Kupovina je otkazana.",
+  "premiumFeedLimit": "Iskoristio si današnjih 5 besplatnih kartica.",
+  "premiumFeedTomorrow": "Nove kartice stižu sutra. Uz Premium možeš da nastaviš odmah.",
+  "premiumOffer": "Pogledaj Premium",
+  "premiumLinkError": "Link trenutno nije dostupan.",
+  "premiumVoiceControl": "Čitanje naglas uz Premium",
+  "@premiumUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@premiumRenew": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "@premiumTrialRenew": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumData": "Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play."
 }

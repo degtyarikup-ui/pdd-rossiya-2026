@@ -338,7 +338,7 @@ class SerbiaStringsSr extends SerbiaStrings {
   String get sourcePrivacy => 'Politika privatnosti';
 
   @override
-  String get sourceTerms => 'Uslovi korišćenja';
+  String get sourceTerms => 'Uslovi korišćenja Google Play-a';
 
   @override
   String get sourceError => 'Veza nije otvorena.';
@@ -616,4 +616,104 @@ class SerbiaStringsSr extends SerbiaStrings {
   String feedTicketQuestion(int ticket, int question) {
     return 'Test $ticket · Pitanje $question';
   }
+
+  @override
+  String get premiumTitle => 'Premium';
+
+  @override
+  String get premiumPlans => 'Izaberi pretplatu';
+
+  @override
+  String get premiumActive => 'Premium je aktivan';
+
+  @override
+  String premiumUntil(String date) {
+    return 'Pristup važi do $date.';
+  }
+
+  @override
+  String get premiumFeedBenefit => 'Neograničeno listanje pitanja';
+
+  @override
+  String get premiumVoiceBenefit =>
+      'Slušaj pitanja i odgovore u odeljku Pitanja';
+
+  @override
+  String get premiumWeek => 'Nedelju dana';
+
+  @override
+  String get premiumQuarter => 'Tri meseca';
+
+  @override
+  String get premiumBest => 'Najpovoljnije';
+
+  @override
+  String get premiumWeeklyPeriod => 'svake nedelje';
+
+  @override
+  String get premiumQuarterlyPeriod => 'svaka tri meseca';
+
+  @override
+  String get premiumTrial => '3 dana besplatno';
+
+  @override
+  String get premiumStartTrial => 'Započni besplatni probni period';
+
+  @override
+  String get premiumBuy => 'Pretplati se';
+
+  @override
+  String premiumRenew(String price, String period) {
+    return 'Google Play naplaćuje $price $period dok ne otkažeš pretplatu.';
+  }
+
+  @override
+  String premiumTrialRenew(String price, String period) {
+    return 'Prva 3 dana su besplatna. Zatim Google Play naplaćuje $price $period dok ne otkažeš pretplatu.';
+  }
+
+  @override
+  String get premiumRestore => 'Vrati kupovine';
+
+  @override
+  String get premiumManage => 'Upravljaj pretplatom u Google Play-u';
+
+  @override
+  String get premiumStoreUnavailable =>
+      'Cene trenutno nisu dostupne. Proveri vezu sa Google Play-om i pokušaj ponovo.';
+
+  @override
+  String get premiumPending => 'Čeka se potvrda kupovine u Google Play-u.';
+
+  @override
+  String get premiumEmpty =>
+      'Na ovom Google Play nalogu nema aktivne pretplate.';
+
+  @override
+  String get premiumError =>
+      'Kupovina nije potvrđena. Pokušaj ponovo ili vrati kupovine.';
+
+  @override
+  String get premiumCancel => 'Kupovina je otkazana.';
+
+  @override
+  String get premiumFeedLimit =>
+      'Iskoristio si današnjih 5 besplatnih kartica.';
+
+  @override
+  String get premiumFeedTomorrow =>
+      'Nove kartice stižu sutra. Uz Premium možeš da nastaviš odmah.';
+
+  @override
+  String get premiumOffer => 'Pogledaj Premium';
+
+  @override
+  String get premiumLinkError => 'Link trenutno nije dostupan.';
+
+  @override
+  String get premiumVoiceControl => 'Čitanje naglas uz Premium';
+
+  @override
+  String get premiumData =>
+      'Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play.';
 }

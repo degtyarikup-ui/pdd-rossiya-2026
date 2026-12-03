@@ -4,6 +4,7 @@ import 'package:pdd_ui/app_chrome_icon_button.dart';
 import '../l10n/gen/serbia_strings.dart';
 import 'achievement_badge.dart';
 import 'controller.dart';
+import 'premium.dart';
 import 'progress_page.dart';
 import 'reference.dart';
 import 'settings.dart';
@@ -97,6 +98,8 @@ class SerbiaProfile extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        SerbiaPremiumBanner(controller: controller),
+        const SizedBox(height: 12),
         for (final (label, icon, action) in [
           (strings.statistics, Icons.bar_chart_rounded, openProgress),
           (

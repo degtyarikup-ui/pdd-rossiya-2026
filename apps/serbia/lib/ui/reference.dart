@@ -284,6 +284,10 @@ class _Search extends StatelessWidget {
   }
 }
 
+const serbiaPrivacyUrl = 'https://rs.pdd-drive.online/privacy.html';
+const googlePlayTermsUrl =
+    'https://play.google.com/intl/sr_rs/about/play-terms/';
+
 Future<void> showSerbiaSources(BuildContext context) {
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
@@ -298,14 +302,16 @@ Future<void> showSerbiaSources(BuildContext context) {
               'https://pravno-informacioni-sistem.rs/eli/rep/sgrs/ministarstva/pravilnik/2017/63/5',
           strings.sourceSignRules:
               'https://www.mgsi.gov.rs/lat/dokumenti/bezbednost-saobracaja',
-          strings.sourcePrivacy: 'https://rs.pdd-drive.online/privacy.html',
-          strings.sourceTerms: 'https://rs.pdd-drive.online/terms.html',
+          strings.sourcePrivacy: serbiaPrivacyUrl,
+          strings.sourceTerms: googlePlayTermsUrl,
         };
         return Scaffold(
           appBar: AppBar(title: Text(strings.sources)),
           body: PageList(
             children: [
               Panel(child: Text(strings.independentApp)),
+              const SizedBox(height: 8),
+              Panel(child: Text(strings.premiumData)),
               const SizedBox(height: 12),
               for (final link in links.entries) ...[
                 IconTile(
