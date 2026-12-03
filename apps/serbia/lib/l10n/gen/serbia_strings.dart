@@ -1311,6 +1311,84 @@ abstract class SerbiaStrings {
   /// In sr, this message translates to:
   /// **'Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play.'**
   String get premiumData;
+
+  /// No description provided for @authContinueGoogle.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nastavi preko Google-a'**
+  String get authContinueGoogle;
+
+  /// No description provided for @authRegisterHint.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pri prvom prijavljivanju kreira se nalog za Auto testovi Srbija.'**
+  String get authRegisterHint;
+
+  /// No description provided for @authAccount.
+  ///
+  /// In sr, this message translates to:
+  /// **'Moj nalog'**
+  String get authAccount;
+
+  /// No description provided for @authManage.
+  ///
+  /// In sr, this message translates to:
+  /// **'Podešavanja naloga'**
+  String get authManage;
+
+  /// No description provided for @authSignOut.
+  ///
+  /// In sr, this message translates to:
+  /// **'Odjavi se'**
+  String get authSignOut;
+
+  /// No description provided for @authDelete.
+  ///
+  /// In sr, this message translates to:
+  /// **'Obriši nalog'**
+  String get authDelete;
+
+  /// No description provided for @authDeleteConfirm.
+  ///
+  /// In sr, this message translates to:
+  /// **'Obrisati nalog za Auto testovi Srbija?'**
+  String get authDeleteConfirm;
+
+  /// No description provided for @authDeleteDetail.
+  ///
+  /// In sr, this message translates to:
+  /// **'Podaci naloga biće trajno obrisani. Napredak ostaje na ovom uređaju. Pretplatom možeš zasebno upravljati u Google Play-u.'**
+  String get authDeleteDetail;
+
+  /// No description provided for @authLocalProgress.
+  ///
+  /// In sr, this message translates to:
+  /// **'Napredak u učenju čuva se na ovom uređaju.'**
+  String get authLocalProgress;
+
+  /// No description provided for @authFailed.
+  ///
+  /// In sr, this message translates to:
+  /// **'Prijavljivanje nije uspelo. Proveri vezu i pokušaj ponovo.'**
+  String get authFailed;
+
+  /// No description provided for @authUnavailable.
+  ///
+  /// In sr, this message translates to:
+  /// **'Google prijava trenutno nije dostupna. Možeš da nastaviš sa učenjem bez naloga.'**
+  String get authUnavailable;
+
+  /// No description provided for @authActionFailed.
+  ///
+  /// In sr, this message translates to:
+  /// **'Promena nije potvrđena. Proveri vezu i pokušaj ponovo.'**
+  String get authActionFailed;
+
+  /// No description provided for @authDeleted.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nalog je obrisan.'**
+  String get authDeleted;
 }
 
 class _SerbiaStringsDelegate extends LocalizationsDelegate<SerbiaStrings> {

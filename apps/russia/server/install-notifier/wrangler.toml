@@ -13,6 +13,9 @@ enabled = true
 invocation_logs = false
 
 [vars]
+# Public OAuth clients for the independent Serbian app (Play, upload and preview).
+SERBIA_GOOGLE_CLIENT_IDS = "445302381532-7b34sppjqiv9smal3onipmt1svd4bt5u.apps.googleusercontent.com"
+SERBIA_GOOGLE_ANDROID_CLIENT_IDS = "445302381532-4igsvghdtedp2objrt93n8nv932ff9pi.apps.googleusercontent.com,445302381532-s55e0u31q4u7kirfd5fj7colq8i881hr.apps.googleusercontent.com,445302381532-fidkplotl11cpp5diu78qq7o52ams01p.apps.googleusercontent.com"
 CLOUDFLARE_BILLING_ACCOUNT_ID = "a4eee3dae596a9dd9ea14dc123874f9d"
 ACCOUNT_STATE_REQUIRED = "true"
 SOCIAL_PUBLISHER_REQUIRED = "true"

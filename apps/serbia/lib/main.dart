@@ -47,6 +47,7 @@ class _SerbiaAppState extends State<SerbiaApp> with WidgetsBindingObserver {
     }
     _controller = controller;
     unawaited(controller.billing.start());
+    unawaited(controller.auth.restore());
     return controller;
   }
 
@@ -66,6 +67,7 @@ class _SerbiaAppState extends State<SerbiaApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_controller?.billing.refresh());
+      unawaited(_controller?.auth.restore());
     }
   }
 

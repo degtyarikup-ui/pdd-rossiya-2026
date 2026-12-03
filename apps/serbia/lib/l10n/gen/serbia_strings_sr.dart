@@ -716,4 +716,48 @@ class SerbiaStringsSr extends SerbiaStrings {
   @override
   String get premiumData =>
       'Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play.';
+
+  @override
+  String get authContinueGoogle => 'Nastavi preko Google-a';
+
+  @override
+  String get authRegisterHint =>
+      'Pri prvom prijavljivanju kreira se nalog za Auto testovi Srbija.';
+
+  @override
+  String get authAccount => 'Moj nalog';
+
+  @override
+  String get authManage => 'Podešavanja naloga';
+
+  @override
+  String get authSignOut => 'Odjavi se';
+
+  @override
+  String get authDelete => 'Obriši nalog';
+
+  @override
+  String get authDeleteConfirm => 'Obrisati nalog za Auto testovi Srbija?';
+
+  @override
+  String get authDeleteDetail =>
+      'Podaci naloga biće trajno obrisani. Napredak ostaje na ovom uređaju. Pretplatom možeš zasebno upravljati u Google Play-u.';
+
+  @override
+  String get authLocalProgress => 'Napredak u učenju čuva se na ovom uređaju.';
+
+  @override
+  String get authFailed =>
+      'Prijavljivanje nije uspelo. Proveri vezu i pokušaj ponovo.';
+
+  @override
+  String get authUnavailable =>
+      'Google prijava trenutno nije dostupna. Možeš da nastaviš sa učenjem bez naloga.';
+
+  @override
+  String get authActionFailed =>
+      'Promena nije potvrđena. Proveri vezu i pokušaj ponovo.';
+
+  @override
+  String get authDeleted => 'Nalog je obrisan.';
 }

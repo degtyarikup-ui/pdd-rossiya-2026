@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../auth.dart';
 import '../billing.dart';
 import '../catalog.dart';
 import '../exam.dart';
@@ -13,12 +14,16 @@ class SerbiaController extends ChangeNotifier {
     required this.progress,
     DateTime Function()? now,
     SerbiaBilling? billing,
+    SerbiaAuth? auth,
   }) : now = now ?? DateTime.now,
+       auth = auth ?? SerbiaAuth(),
        billing = billing ?? SerbiaBilling.unavailable() {
+    this.auth.addListener(notifyListeners);
     this.billing.addListener(notifyListeners);
   }
 
   final SerbiaBilling billing;
+  final SerbiaAuth auth;
 
   final SerbiaCatalog catalog;
   final SerbiaProgressStore store;
@@ -110,6 +115,8 @@ class SerbiaController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    auth.removeListener(notifyListeners);
+    auth.dispose();
     billing.removeListener(notifyListeners);
     billing.dispose();
     super.dispose();
