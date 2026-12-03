@@ -383,5 +383,18 @@
       }
     }
   },
-  "premiumData": "Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play."
+  "premiumData": "Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play.",
+  "authContinueGoogle": "Nastavi preko Google-a",
+  "authRegisterHint": "Pri prvom prijavljivanju kreira se nalog za Auto testovi Srbija.",
+  "authAccount": "Moj nalog",
+  "authManage": "Podešavanja naloga",
+  "authSignOut": "Odjavi se",
+  "authDelete": "Obriši nalog",
+  "authDeleteConfirm": "Obrisati nalog za Auto testovi Srbija?",
+  "authDeleteDetail": "Podaci naloga biće trajno obrisani. Napredak ostaje na ovom uređaju. Pretplatom možeš zasebno upravljati u Google Play-u.",
+  "authLocalProgress": "Napredak u učenju čuva se na ovom uređaju.",
+  "authFailed": "Prijavljivanje nije uspelo. Proveri vezu i pokušaj ponovo.",
+  "authUnavailable": "Google prijava trenutno nije dostupna. Možeš da nastaviš sa učenjem bez naloga.",
+  "authActionFailed": "Promena nije potvrđena. Proveri vezu i pokušaj ponovo.",
+  "authDeleted": "Nalog je obrisan."
 }

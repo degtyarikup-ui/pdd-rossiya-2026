@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pdd_ui/app_chrome_icon_button.dart';
 
 import '../l10n/gen/serbia_strings.dart';
+import 'account.dart';
 import 'achievement_badge.dart';
 import 'controller.dart';
 import 'premium.dart';
@@ -98,6 +99,8 @@ class SerbiaProfile extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        SerbiaAccountPanel(auth: controller.auth),
+        const SizedBox(height: 12),
         SerbiaPremiumBanner(controller: controller),
         const SizedBox(height: 12),
         for (final (label, icon, action) in [
