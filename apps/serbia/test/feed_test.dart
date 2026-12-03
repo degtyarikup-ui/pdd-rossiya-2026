@@ -132,6 +132,55 @@ void main() {
     },
   );
 
+  test(
+    'the allowance counts distinct cards and renews on the next local date',
+    () async {
+      var now = DateTime(2026, 12, 3, 23, 55);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = SerbiaProgressStore(prefs, now: () => now);
+      for (var index = 0; index < SerbiaProgressStore.freeFeedCards; index++) {
+        expect(store.canViewFeedCard('q$index'), isTrue);
+        await store.markFeedCardViewed('q$index');
+        await store.markFeedCardViewed('q$index');
+      }
+      await store.resetProgress();
+      final reopened = SerbiaProgressStore(prefs, now: () => now);
+      expect(reopened.canViewFeedCard('q0'), isTrue);
+      expect(reopened.canViewFeedCard('q5'), isFalse);
+      now = DateTime(2026, 12, 4);
+      expect(reopened.canViewFeedCard('q5'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'the sixth free card opens Premium without revealing or answering the question',
+    (tester) async {
+      final controller = await controllerWithStoredOrder();
+      addTearDown(controller.dispose);
+      for (var index = 0; index < 4; index++) {
+        await controller.store.markFeedCardViewed('earlier$index');
+      }
+      _phoneSize(tester);
+      await tester.pumpWidget(_app(controller, accessible: true));
+      await tester.pumpAndSettle();
+      expect(find.text(catalog.questions.first.question), findsOneWidget);
+      await tester.drag(find.byType(PageView), const Offset(0, -580));
+      await tester.pumpAndSettle();
+      expect(find.text(catalog.questions[1].question), findsNothing);
+      final open = find.text('Pogledaj Premium').hitTestable();
+      expect(open, findsOneWidget);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(find.text('Izaberi pretplatu'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(PageView), const Offset(0, 580));
+      await tester.pumpAndSettle();
+      expect(find.text(catalog.questions.first.question), findsOneWidget);
+    },
+  );
+
   testWidgets('fits large text on a compact phone and constrains wide cards', (
     tester,
   ) async {

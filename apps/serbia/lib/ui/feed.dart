@@ -10,6 +10,7 @@ import '../l10n/gen/serbia_strings.dart';
 import '../platform.dart';
 import 'controller.dart';
 import 'feed_card.dart';
+import 'premium.dart';
 import 'theme.dart';
 
 class SerbiaFeed extends StatefulWidget {
@@ -41,11 +42,65 @@ class _SerbiaFeedState extends State<SerbiaFeed>
   int _speechGeneration = 0;
   String? _narratedId;
   Timer? _advance;
+  Timer? _midnight;
+  bool _premiumOpen = false;
+  late bool _lastPremium;
+
+  bool _canRead(String id) =>
+      _controller.billing.isPremium || _controller.store.canViewFeedCard(id);
+
+  void _trackCurrent() {
+    if (!_hasCards ||
+        !widget.active ||
+        !_appActive ||
+        _controller.billing.isPremium) {
+      return;
+    }
+    unawaited(
+      _controller.store.markFeedCardViewed(_deck.current.id).catchError((
+        Object error,
+      ) {
+        if (mounted && widget.active) _showSaveError();
+      }),
+    );
+  }
+
+  void _scheduleMidnight() {
+    _midnight?.cancel();
+    if (!_appActive || !widget.active) return;
+    final now = _controller.now().toLocal();
+    final nextDay = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(nextDay.difference(now), () {
+      if (!mounted) return;
+      setState(_trackCurrent);
+      _resetClock();
+      _maybeReadQuestion();
+      _scheduleMidnight();
+    });
+  }
+
+  Future<void> _openPremium() async {
+    if (_premiumOpen) return;
+    setState(() => _premiumOpen = true);
+    _stopReading();
+    _syncClock();
+    try {
+      await showSerbiaPremium(context, _controller);
+    } finally {
+      if (mounted) {
+        setState(() => _premiumOpen = false);
+        _syncClock();
+        _maybeReadQuestion();
+      }
+    }
+  }
 
   SerbiaController get _controller => widget.controller;
   bool get _hasCards => _deck.cards.isNotEmpty;
   bool get _clockAllowed =>
       _hasCards &&
+      _canRead(_deck.current.id) &&
+      !_premiumOpen &&
       widget.active &&
       _appActive &&
       !_quiet &&
@@ -72,6 +127,9 @@ class _SerbiaFeedState extends State<SerbiaFeed>
     if (_hasCards) _clock.duration = serbiaFeedReadingTime(_deck.current);
     WidgetsBinding.instance.addObserver(this);
     _controller.addListener(_onProgressChanged);
+    _lastPremium = _controller.billing.isPremium;
+    _trackCurrent();
+    _scheduleMidnight();
   }
 
   SerbiaFeedDeck _restoreDeck() => SerbiaFeedDeck.restore(
@@ -96,6 +154,8 @@ class _SerbiaFeedState extends State<SerbiaFeed>
     super.didUpdateWidget(oldWidget);
     if (widget.active != oldWidget.active) {
       if (!widget.active) _stopReading();
+      _trackCurrent();
+      _scheduleMidnight();
       _syncClock();
       _maybeReadQuestion();
     }
@@ -107,6 +167,8 @@ class _SerbiaFeedState extends State<SerbiaFeed>
       _appActive = state == AppLifecycleState.resumed;
       if (!_appActive) _stopReading();
     });
+    _trackCurrent();
+    _scheduleMidnight();
     _syncClock();
     _maybeReadQuestion();
   }
@@ -115,6 +177,7 @@ class _SerbiaFeedState extends State<SerbiaFeed>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onProgressChanged);
+    _midnight?.cancel();
     _advance?.cancel();
     _stopReading();
     _clock.dispose();
@@ -123,6 +186,14 @@ class _SerbiaFeedState extends State<SerbiaFeed>
   }
 
   void _onProgressChanged() {
+    final premium = _controller.billing.isPremium;
+    if (_lastPremium != premium) {
+      _lastPremium = premium;
+      if (!premium) _stopReading();
+      _trackCurrent();
+      _syncClock();
+      _maybeReadQuestion();
+    }
     final revision = _controller.store.resetRevision;
     if (revision != _resetRevision) {
       _resetRevision = revision;
@@ -130,6 +201,7 @@ class _SerbiaFeedState extends State<SerbiaFeed>
       _advance?.cancel();
       _narratedId = null;
       _deck = _restoreDeck();
+      _trackCurrent();
       final previous = _pages;
       _pages = PageController(initialPage: _deck.index);
       WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
@@ -164,6 +236,7 @@ class _SerbiaFeedState extends State<SerbiaFeed>
     _narratedId = null;
     _controller.feedback();
     setState(() => _deck.index = index);
+    _trackCurrent();
     _resetClock();
     _persist();
     _maybeReadQuestion();
@@ -197,6 +270,7 @@ class _SerbiaFeedState extends State<SerbiaFeed>
     if (!widget.active ||
         !_appActive ||
         !_hasCards ||
+        !_canRead(_deck.current.id) ||
         (expectedId != null && _deck.current.id != expectedId) ||
         !_deck.record(selection, at: DateTime.now())) {
       return;
@@ -233,6 +307,7 @@ class _SerbiaFeedState extends State<SerbiaFeed>
 
   Future<void> _move(int step) async {
     if (!_hasCards || !_pages.hasClients || _turning || !widget.active) return;
+    if (step > 0 && !_canRead(_deck.current.id)) return;
     final target = _deck.index + step;
     if (target < 0 || target >= _deck.cards.length) {
       _shuffle();
@@ -258,6 +333,7 @@ class _SerbiaFeedState extends State<SerbiaFeed>
     _stopReading();
     _narratedId = null;
     setState(() => _deck.reshuffle(_controller.progress.questions, _random));
+    _trackCurrent();
     if (_pages.hasClients) _pages.jumpToPage(0);
     _resetClock();
     _persist();
@@ -271,6 +347,7 @@ class _SerbiaFeedState extends State<SerbiaFeed>
 
   void _maybeReadQuestion() {
     if (!_clockAllowed ||
+        !_controller.billing.isPremium ||
         !_controller.progress.settings.voiceEnabled ||
         _narratedId == _deck.current.id ||
         _deck.responseFor(_deck.current.id) != null) {
@@ -288,6 +365,10 @@ class _SerbiaFeedState extends State<SerbiaFeed>
   }
 
   Future<void> _readQuestion({bool manual = true}) async {
+    if (!_controller.billing.isPremium) {
+      if (manual) await _openPremium();
+      return;
+    }
     if (_voice) {
       setState(_stopReading);
       _syncClock();
@@ -394,10 +475,52 @@ class _SerbiaFeedState extends State<SerbiaFeed>
                         parent: AlwaysScrollableScrollPhysics(),
                       ),
                       onPageChanged: _pageChanged,
-                      itemCount: _deck.cards.length,
+                      itemCount: _canRead(current.id)
+                          ? _deck.cards.length
+                          : _deck.index + 1,
                       itemBuilder: (context, index) {
                         final question = _deck.cards[index];
                         final isCurrent = index == _deck.index && widget.active;
+                        if (!_canRead(question.id)) {
+                          return Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(
+                                28,
+                                12,
+                                28,
+                                78,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.style_outlined,
+                                    size: 40,
+                                    color: context.colors.accent,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    strings.premiumFeedLimit,
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleLarge,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    strings.premiumFeedTomorrow,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 18),
+                                  FilledButton(
+                                    onPressed: _openPremium,
+                                    child: Text(strings.premiumOffer),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
                         return ExcludeSemantics(
                           excluding: !isCurrent,
                           child: SerbiaFeedCard(
@@ -426,7 +549,9 @@ class _SerbiaFeedState extends State<SerbiaFeed>
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: _timingBar(current, response),
+                  child: _canRead(current.id)
+                      ? _timingBar(current, response)
+                      : const SizedBox.shrink(),
                 ),
                 Positioned(
                   left: 16,
@@ -444,21 +569,25 @@ class _SerbiaFeedState extends State<SerbiaFeed>
                             : Icons.arrow_downward_rounded,
                         onTap: () => _move(-1),
                       ),
-                      _action(
-                        tooltip: _quiet ? strings.next : strings.feedSwipeHint,
-                        icon: Icons.arrow_upward_rounded,
-                        onTap: () => _move(1),
-                      ),
-                      _action(
-                        tooltip: saved
-                            ? strings.removeFavorite
-                            : strings.saveQuestion,
-                        icon: saved
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        selected: saved,
-                        onTap: () => _favorite(current.id),
-                      ),
+                      if (_canRead(current.id))
+                        _action(
+                          tooltip: _quiet
+                              ? strings.next
+                              : strings.feedSwipeHint,
+                          icon: Icons.arrow_upward_rounded,
+                          onTap: () => _move(1),
+                        ),
+                      if (_canRead(current.id))
+                        _action(
+                          tooltip: saved
+                              ? strings.removeFavorite
+                              : strings.saveQuestion,
+                          icon: saved
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          selected: saved,
+                          onTap: () => _favorite(current.id),
+                        ),
                     ],
                   ),
                 ),
@@ -474,7 +603,9 @@ class _SerbiaFeedState extends State<SerbiaFeed>
     mainAxisSize: MainAxisSize.min,
     children: [
       IconButton(
-        tooltip: _voice ? strings.feedStopReading : strings.readQuestion,
+        tooltip: !_controller.billing.isPremium
+            ? strings.premiumVoiceControl
+            : (_voice ? strings.feedStopReading : strings.readQuestion),
         onPressed: _readQuestion,
         icon: Icon(
           _voice ? Icons.volume_off_outlined : Icons.volume_up_outlined,

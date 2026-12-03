@@ -15,6 +15,31 @@ class SerbiaProgressStore {
 
   int get resetRevision => _resetRevision;
 
+  // Keep the daily allowance independent of resetting learning progress.
+  static const freeFeedCards = 5;
+  static const _feedAllowanceKey = 'serbia_feed_daily_cards';
+
+  List<String> get _feedAllowance {
+    final today = _calendarDay(_now()).toIso8601String();
+    final saved = _preferences.getStringList(_feedAllowanceKey);
+    return saved != null && saved.isNotEmpty && saved.first == today
+        ? saved
+        : [today];
+  }
+
+  bool canViewFeedCard(String id) {
+    final saved = _feedAllowance;
+    return saved.skip(1).contains(id) || saved.length <= freeFeedCards;
+  }
+
+  Future<void> markFeedCardViewed(String id) async {
+    final saved = _feedAllowance;
+    if (saved.skip(1).contains(id) || saved.length > freeFeedCards) return;
+    if (!await _preferences.setStringList(_feedAllowanceKey, [...saved, id])) {
+      throw StateError('Could not save the daily feed allowance.');
+    }
+  }
+
   Future<SerbiaProgress> load() => _enqueue(_read);
 
   Future<void> recordAnswer(

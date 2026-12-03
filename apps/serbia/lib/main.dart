@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:pdd_ui/haptic_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'billing.dart';
 import 'catalog.dart';
+import 'play_store.dart';
 import 'l10n/gen/serbia_strings.dart';
 import 'progress.dart';
 import 'ui/controller.dart';
@@ -24,13 +28,14 @@ class SerbiaApp extends StatefulWidget {
   State<SerbiaApp> createState() => _SerbiaAppState();
 }
 
-class _SerbiaAppState extends State<SerbiaApp> {
+class _SerbiaAppState extends State<SerbiaApp> with WidgetsBindingObserver {
   late Future<SerbiaController> _loading;
   SerbiaController? _controller;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loading = _load();
   }
 
@@ -41,6 +46,7 @@ class _SerbiaAppState extends State<SerbiaApp> {
       return controller;
     }
     _controller = controller;
+    unawaited(controller.billing.start());
     return controller;
   }
 
@@ -52,11 +58,20 @@ class _SerbiaAppState extends State<SerbiaApp> {
       catalog: await catalogFuture,
       store: store,
       progress: await store.load(),
+      billing: SerbiaBilling(store: GoogleSerbiaStore(), prefs: prefs),
     );
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_controller?.billing.refresh());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
   }

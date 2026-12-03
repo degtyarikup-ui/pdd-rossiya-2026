@@ -6,7 +6,7 @@ import { SignJWT, importPKCS8, decodeJwt } from 'jose';
 import { tokenHash } from './user_auth.js';
 
 const packages = { ru: 'ru.pdd.pdd_app', by: 'by.pdd.pdd_app', rs: 'rs.pdd.pdd_app' };
-const activeStates = new Set(['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED']);
+export const activeGoogleSubscriptionStates = new Set(['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED']);
 export class StoreError extends Error {
   constructor(code, status = 503) { super(code); this.status = status; }
 }
@@ -28,7 +28,7 @@ async function fetchJson(url, options = {}) {
   return response.json();
 }
 let googleAccess;
-async function googleAccessToken(env) {
+export async function googleAccessToken(env) {
   if (!env.GOOGLE_PLAY_SERVICE_ACCOUNT) throw new StoreError('store verification not configured');
   const account = JSON.parse(env.GOOGLE_PLAY_SERVICE_ACCOUNT);
   if (googleAccess?.email === account.client_email && googleAccess.expires > Date.now()) return googleAccess.token;
@@ -86,7 +86,7 @@ export function googleEntitlement(data, productId, now = Date.now()) {
   const item = data.lineItems?.filter(i => i.productId === productId)
     .sort((a, b) => Date.parse(b.expiryTime) - Date.parse(a.expiryTime))[0];
   if (!item || !Number.isFinite(Date.parse(item.expiryTime))) throw new StoreError('wrong product', 422);
-  const active = activeStates.has(data.subscriptionState) && Date.parse(item.expiryTime) > now;
+  const active = activeGoogleSubscriptionStates.has(data.subscriptionState) && Date.parse(item.expiryTime) > now;
   const orderId = item.latestSuccessfulOrderId || data.latestOrderId || null;
   return { active, expiresAt: new Date(item.expiryTime).toISOString(), orderId,
     renewal: /\.\.\d+$/.test(orderId || ''),
@@ -210,7 +210,7 @@ export async function verifyStorePurchase(body, env, userId, { refresh = false }
         orderId: line?.latestSuccessfulOrderId || data.latestOrderId || null,
         // Expiry alone cannot distinguish a normal lapse from revocation.
         // Leave that evidence incomplete instead of claiming no refund.
-        refunded: activeStates.has(data.subscriptionState) ? false : null } };
+        refunded: activeGoogleSubscriptionStates.has(data.subscriptionState) ? false : null } };
   }
   if (!env.APPLE_IAP_PRIVATE_KEY || !env.APPLE_IAP_KEY_ID || !env.APPLE_IAP_ISSUER_ID) throw new StoreError('store verification not configured');
   const transactionId = body.transactionId;

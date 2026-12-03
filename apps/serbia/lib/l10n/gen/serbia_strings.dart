@@ -655,7 +655,7 @@ abstract class SerbiaStrings {
   /// No description provided for @sourceTerms.
   ///
   /// In sr, this message translates to:
-  /// **'Uslovi korišćenja'**
+  /// **'Uslovi korišćenja Google Play-a'**
   String get sourceTerms;
 
   /// No description provided for @sourceError.
@@ -1137,6 +1137,180 @@ abstract class SerbiaStrings {
   /// In sr, this message translates to:
   /// **'Test {ticket} · Pitanje {question}'**
   String feedTicketQuestion(int ticket, int question);
+
+  /// No description provided for @premiumTitle.
+  ///
+  /// In sr, this message translates to:
+  /// **'Premium'**
+  String get premiumTitle;
+
+  /// No description provided for @premiumPlans.
+  ///
+  /// In sr, this message translates to:
+  /// **'Izaberi pretplatu'**
+  String get premiumPlans;
+
+  /// No description provided for @premiumActive.
+  ///
+  /// In sr, this message translates to:
+  /// **'Premium je aktivan'**
+  String get premiumActive;
+
+  /// No description provided for @premiumUntil.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pristup važi do {date}.'**
+  String premiumUntil(String date);
+
+  /// No description provided for @premiumFeedBenefit.
+  ///
+  /// In sr, this message translates to:
+  /// **'Neograničeno listanje pitanja'**
+  String get premiumFeedBenefit;
+
+  /// No description provided for @premiumVoiceBenefit.
+  ///
+  /// In sr, this message translates to:
+  /// **'Slušaj pitanja i odgovore u odeljku Pitanja'**
+  String get premiumVoiceBenefit;
+
+  /// No description provided for @premiumWeek.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nedelju dana'**
+  String get premiumWeek;
+
+  /// No description provided for @premiumQuarter.
+  ///
+  /// In sr, this message translates to:
+  /// **'Tri meseca'**
+  String get premiumQuarter;
+
+  /// No description provided for @premiumBest.
+  ///
+  /// In sr, this message translates to:
+  /// **'Najpovoljnije'**
+  String get premiumBest;
+
+  /// No description provided for @premiumWeeklyPeriod.
+  ///
+  /// In sr, this message translates to:
+  /// **'svake nedelje'**
+  String get premiumWeeklyPeriod;
+
+  /// No description provided for @premiumQuarterlyPeriod.
+  ///
+  /// In sr, this message translates to:
+  /// **'svaka tri meseca'**
+  String get premiumQuarterlyPeriod;
+
+  /// No description provided for @premiumTrial.
+  ///
+  /// In sr, this message translates to:
+  /// **'3 dana besplatno'**
+  String get premiumTrial;
+
+  /// No description provided for @premiumStartTrial.
+  ///
+  /// In sr, this message translates to:
+  /// **'Započni besplatni probni period'**
+  String get premiumStartTrial;
+
+  /// No description provided for @premiumBuy.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pretplati se'**
+  String get premiumBuy;
+
+  /// No description provided for @premiumRenew.
+  ///
+  /// In sr, this message translates to:
+  /// **'Google Play naplaćuje {price} {period} dok ne otkažeš pretplatu.'**
+  String premiumRenew(String price, String period);
+
+  /// No description provided for @premiumTrialRenew.
+  ///
+  /// In sr, this message translates to:
+  /// **'Prva 3 dana su besplatna. Zatim Google Play naplaćuje {price} {period} dok ne otkažeš pretplatu.'**
+  String premiumTrialRenew(String price, String period);
+
+  /// No description provided for @premiumRestore.
+  ///
+  /// In sr, this message translates to:
+  /// **'Vrati kupovine'**
+  String get premiumRestore;
+
+  /// No description provided for @premiumManage.
+  ///
+  /// In sr, this message translates to:
+  /// **'Upravljaj pretplatom u Google Play-u'**
+  String get premiumManage;
+
+  /// No description provided for @premiumStoreUnavailable.
+  ///
+  /// In sr, this message translates to:
+  /// **'Cene trenutno nisu dostupne. Proveri vezu sa Google Play-om i pokušaj ponovo.'**
+  String get premiumStoreUnavailable;
+
+  /// No description provided for @premiumPending.
+  ///
+  /// In sr, this message translates to:
+  /// **'Čeka se potvrda kupovine u Google Play-u.'**
+  String get premiumPending;
+
+  /// No description provided for @premiumEmpty.
+  ///
+  /// In sr, this message translates to:
+  /// **'Na ovom Google Play nalogu nema aktivne pretplate.'**
+  String get premiumEmpty;
+
+  /// No description provided for @premiumError.
+  ///
+  /// In sr, this message translates to:
+  /// **'Kupovina nije potvrđena. Pokušaj ponovo ili vrati kupovine.'**
+  String get premiumError;
+
+  /// No description provided for @premiumCancel.
+  ///
+  /// In sr, this message translates to:
+  /// **'Kupovina je otkazana.'**
+  String get premiumCancel;
+
+  /// No description provided for @premiumFeedLimit.
+  ///
+  /// In sr, this message translates to:
+  /// **'Iskoristio si današnjih 5 besplatnih kartica.'**
+  String get premiumFeedLimit;
+
+  /// No description provided for @premiumFeedTomorrow.
+  ///
+  /// In sr, this message translates to:
+  /// **'Nove kartice stižu sutra. Uz Premium možeš da nastaviš odmah.'**
+  String get premiumFeedTomorrow;
+
+  /// No description provided for @premiumOffer.
+  ///
+  /// In sr, this message translates to:
+  /// **'Pogledaj Premium'**
+  String get premiumOffer;
+
+  /// No description provided for @premiumLinkError.
+  ///
+  /// In sr, this message translates to:
+  /// **'Link trenutno nije dostupan.'**
+  String get premiumLinkError;
+
+  /// No description provided for @premiumVoiceControl.
+  ///
+  /// In sr, this message translates to:
+  /// **'Čitanje naglas uz Premium'**
+  String get premiumVoiceControl;
+
+  /// No description provided for @premiumData.
+  ///
+  /// In sr, this message translates to:
+  /// **'Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play.'**
+  String get premiumData;
 }
 
 class _SerbiaStringsDelegate extends LocalizationsDelegate<SerbiaStrings> {
