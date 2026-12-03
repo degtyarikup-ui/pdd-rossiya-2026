@@ -1,0 +1,426 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'serbia_strings.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Serbian (`sr`).
+class SerbiaStringsSr extends SerbiaStrings {
+  SerbiaStringsSr([String locale = 'sr']) : super(locale);
+
+  @override
+  String get appTitle => 'Auto testovi Srbija';
+
+  @override
+  String get study => 'Učenje';
+
+  @override
+  String get reference => 'Priručnik';
+
+  @override
+  String get progress => 'Napredak';
+
+  @override
+  String get category => 'Srbija';
+
+  @override
+  String get practiceExam => 'Probni ispit';
+
+  @override
+  String get examIntro => 'Proveri znanje na testu sa vremenskim ograničenjem.';
+
+  @override
+  String minutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String questionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pitanja',
+      few: '$count pitanja',
+      one: '$count pitanje',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get topics => 'Oblasti';
+
+  @override
+  String get tests => 'Testovi';
+
+  @override
+  String get mistakes => 'Greške';
+
+  @override
+  String get favorites => 'Omiljeno';
+
+  @override
+  String get marathon => 'Maraton';
+
+  @override
+  String get marathonDetail => 'Vežbaj pitanja koja još nisi tačno rešio.';
+
+  @override
+  String get resume => 'Nastavi';
+
+  @override
+  String get resumeSession => 'Nastavi učenje';
+
+  @override
+  String questionOfTotal(int index, int total) {
+    return 'Pitanje $index od $total';
+  }
+
+  @override
+  String get solved => 'Rešeno';
+
+  @override
+  String get correct => 'Tačno';
+
+  @override
+  String get incorrect => 'Netačno';
+
+  @override
+  String get wrong => 'Netačno';
+
+  @override
+  String get remaining => 'Preostalo';
+
+  @override
+  String get answered => 'Odgovoreno';
+
+  @override
+  String get streak => 'Niz dana';
+
+  @override
+  String get longestStreak => 'Najduži niz';
+
+  @override
+  String days(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dana',
+      few: '$count dana',
+      one: '$count dan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String questionsDone(int done, int total) {
+    return '$done / $total';
+  }
+
+  @override
+  String get realExamFormat => '45 minuta • najmanje 85% poena za prolaz';
+
+  @override
+  String get startExam => 'Započni ispit';
+
+  @override
+  String get startPractice => 'Započni vežbu';
+
+  @override
+  String get startNew => 'Započni novo';
+
+  @override
+  String get replaceSessionTitle => 'Započeti novu sesiju?';
+
+  @override
+  String get replaceSessionBody =>
+      'Nezavršena sesija će biti zamenjena. Sačuvani napredak ostaje.';
+
+  @override
+  String get cancel => 'Otkaži';
+
+  @override
+  String testNumber(int number) {
+    return 'Test $number';
+  }
+
+  @override
+  String get search => 'Pretraži';
+
+  @override
+  String get noSearchResults => 'Nema rezultata.';
+
+  @override
+  String get emptyMistakes => 'Za sada nema grešaka.';
+
+  @override
+  String get emptyMistakesDetail =>
+      'Pitanja sa netačnim odgovorima pojaviće se ovde.';
+
+  @override
+  String get emptyFavorites => 'Nema sačuvanih pitanja.';
+
+  @override
+  String get emptyFavoritesDetail =>
+      'Dodirni zvezdicu na pitanju da ga sačuvaš.';
+
+  @override
+  String get allPracticed => 'Sva pitanja su rešena.';
+
+  @override
+  String get review => 'Pregled odgovora';
+
+  @override
+  String get practiceResult => 'Rezultat vežbe';
+
+  @override
+  String get examResult => 'Rezultat ispita';
+
+  @override
+  String get examPassed => 'Ispit položen';
+
+  @override
+  String get examFailed => 'Ispit nije položen';
+
+  @override
+  String get noExamHistory => 'Još nema završenih ispita.';
+
+  @override
+  String get examHistory => 'Istorija ispita';
+
+  @override
+  String get passedExams => 'Položeni ispiti';
+
+  @override
+  String get score => 'Poeni';
+
+  @override
+  String scoreValue(int earned, int total) {
+    return '$earned / $total';
+  }
+
+  @override
+  String get answerNotProvided => 'Bez odgovora';
+
+  @override
+  String get unanswered => 'Bez odgovora';
+
+  @override
+  String get correctAnswer => 'Tačan odgovor';
+
+  @override
+  String get yourAnswer => 'Tvoj odgovor';
+
+  @override
+  String get explanation => 'Objašnjenje';
+
+  @override
+  String points(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count poena',
+      few: '$count poena',
+      one: '$count poen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chooseSeveral => 'Označi sve tačne odgovore.';
+
+  @override
+  String get inputNumber => 'Upiši broj';
+
+  @override
+  String get confirm => 'Potvrdi odgovor';
+
+  @override
+  String get previous => 'Prethodno';
+
+  @override
+  String get next => 'Dalje';
+
+  @override
+  String get skip => 'Preskoči';
+
+  @override
+  String get finish => 'Završi';
+
+  @override
+  String get finishExam => 'Završi ispit';
+
+  @override
+  String get finishExamQuestion => 'Završiti ispit?';
+
+  @override
+  String finishExamIncomplete(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Preostalo je $count pitanja bez odgovora.',
+      few: 'Preostala su $count pitanja bez odgovora.',
+      one: 'Preostalo je $count pitanje bez odgovora.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timeExpired => 'Vreme je isteklo.';
+
+  @override
+  String get imageZoom => 'Uvećaj sliku';
+
+  @override
+  String get imageUnavailable => 'Slika nije dostupna.';
+
+  @override
+  String get close => 'Zatvori';
+
+  @override
+  String get saveQuestion => 'Sačuvaj pitanje';
+
+  @override
+  String get removeFavorite => 'Ukloni iz omiljenog';
+
+  @override
+  String get readQuestion => 'Pročitaj pitanje';
+
+  @override
+  String get voiceUnavailable => 'Srpski glas nije dostupan na ovom uređaju.';
+
+  @override
+  String get loading => 'Učitavanje';
+
+  @override
+  String get loadError => 'Podaci nisu učitani.';
+
+  @override
+  String get retry => 'Pokušaj ponovo';
+
+  @override
+  String get sessionUnavailable => 'Ovu sesiju više nije moguće nastaviti.';
+
+  @override
+  String get signs => 'Saobraćajni znakovi';
+
+  @override
+  String get signsDetail => 'Znakovi prema grupama';
+
+  @override
+  String get markings => 'Oznake na putu';
+
+  @override
+  String get markingsDetail => 'Linije, strelice i prelazi';
+
+  @override
+  String get law => 'Propisi';
+
+  @override
+  String get lawDetail => 'Zakon o bezbednosti saobraćaja';
+
+  @override
+  String get sources => 'Izvori';
+
+  @override
+  String get sourceQuestions =>
+      'Ispitna pitanja Ministarstva unutrašnjih poslova';
+
+  @override
+  String get sourceLaw => 'Zakon o bezbednosti saobraćaja na putevima';
+
+  @override
+  String get sourceExamRules => 'Pravilnik o polaganju vozačkog ispita';
+
+  @override
+  String get sourceSignRules => 'Pravilnik o saobraćajnoj signalizaciji';
+
+  @override
+  String get sourcePrivacy => 'Politika privatnosti';
+
+  @override
+  String get sourceTerms => 'Uslovi korišćenja';
+
+  @override
+  String get sourceError => 'Veza nije otvorena.';
+
+  @override
+  String get independentApp =>
+      'Nezavisna aplikacija za pripremu vozačkog ispita, bez veze sa MUP-om Republike Srbije.';
+
+  @override
+  String get settings => 'Podešavanja';
+
+  @override
+  String get appearance => 'Izgled';
+
+  @override
+  String get systemTheme => 'Kao na uređaju';
+
+  @override
+  String get lightTheme => 'Svetla tema';
+
+  @override
+  String get darkTheme => 'Tamna tema';
+
+  @override
+  String get practice => 'Vežbanje';
+
+  @override
+  String get confirmInPractice => 'Potvrđivanje odgovora';
+
+  @override
+  String get confirmInPracticeDetail =>
+      'Potvrdi izbor pre prikaza rezultata vežbe.';
+
+  @override
+  String get readAloud => 'Čitanje pitanja';
+
+  @override
+  String get readAloudDetail => 'Koristi srpski glas sa uređaja.';
+
+  @override
+  String get haptics => 'Vibracije';
+
+  @override
+  String get sound => 'Zvuk pri odgovoru';
+
+  @override
+  String get reminders => 'Podsetnik za učenje';
+
+  @override
+  String get remindersDetail => 'Svaki dan u 20:00.';
+
+  @override
+  String get reminderUnavailable => 'Dozvola za obaveštenja nije odobrena.';
+
+  @override
+  String get reset => 'Obriši napredak';
+
+  @override
+  String get resetTitle => 'Obrisati napredak?';
+
+  @override
+  String get resetDetail =>
+      'Biće obrisani odgovori, omiljena pitanja, ispiti i niz dana na ovom uređaju.';
+
+  @override
+  String get delete => 'Obriši';
+
+  @override
+  String get statistics => 'Statistika';
+
+  @override
+  String get thisWeek => 'Poslednjih 7 dana';
+
+  @override
+  String get back => 'Nazad';
+
+  @override
+  String get saveError => 'Napredak nije sačuvan. Pokušaj ponovo.';
+
+  @override
+  String get previousQuestion => 'Prethodno pitanje';
+
+  @override
+  String get nextQuestion => 'Sledeće pitanje';
+}

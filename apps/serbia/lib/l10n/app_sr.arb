@@ -1,0 +1,196 @@
+{
+  "@@locale": "sr",
+  "appTitle": "Auto testovi Srbija",
+  "study": "Učenje",
+  "reference": "Priručnik",
+  "progress": "Napredak",
+  "category": "Srbija",
+  "practiceExam": "Probni ispit",
+  "examIntro": "Proveri znanje na testu sa vremenskim ograničenjem.",
+  "minutes": "{count} min",
+  "questionCount": "{count, plural, one{{count} pitanje} few{{count} pitanja} other{{count} pitanja}}",
+  "topics": "Oblasti",
+  "tests": "Testovi",
+  "mistakes": "Greške",
+  "favorites": "Omiljeno",
+  "marathon": "Maraton",
+  "marathonDetail": "Vežbaj pitanja koja još nisi tačno rešio.",
+  "resume": "Nastavi",
+  "resumeSession": "Nastavi učenje",
+  "questionOfTotal": "Pitanje {index} od {total}",
+  "solved": "Rešeno",
+  "correct": "Tačno",
+  "incorrect": "Netačno",
+  "wrong": "Netačno",
+  "remaining": "Preostalo",
+  "answered": "Odgovoreno",
+  "streak": "Niz dana",
+  "longestStreak": "Najduži niz",
+  "days": "{count, plural, one{{count} dan} few{{count} dana} other{{count} dana}}",
+  "questionsDone": "{done} / {total}",
+  "realExamFormat": "45 minuta • najmanje 85% poena za prolaz",
+  "startExam": "Započni ispit",
+  "startPractice": "Započni vežbu",
+  "startNew": "Započni novo",
+  "replaceSessionTitle": "Započeti novu sesiju?",
+  "replaceSessionBody": "Nezavršena sesija će biti zamenjena. Sačuvani napredak ostaje.",
+  "cancel": "Otkaži",
+  "testNumber": "Test {number}",
+  "search": "Pretraži",
+  "noSearchResults": "Nema rezultata.",
+  "emptyMistakes": "Za sada nema grešaka.",
+  "emptyMistakesDetail": "Pitanja sa netačnim odgovorima pojaviće se ovde.",
+  "emptyFavorites": "Nema sačuvanih pitanja.",
+  "emptyFavoritesDetail": "Dodirni zvezdicu na pitanju da ga sačuvaš.",
+  "allPracticed": "Sva pitanja su rešena.",
+  "review": "Pregled odgovora",
+  "practiceResult": "Rezultat vežbe",
+  "examResult": "Rezultat ispita",
+  "examPassed": "Ispit položen",
+  "examFailed": "Ispit nije položen",
+  "noExamHistory": "Još nema završenih ispita.",
+  "examHistory": "Istorija ispita",
+  "passedExams": "Položeni ispiti",
+  "score": "Poeni",
+  "scoreValue": "{earned} / {total}",
+  "answerNotProvided": "Bez odgovora",
+  "unanswered": "Bez odgovora",
+  "correctAnswer": "Tačan odgovor",
+  "yourAnswer": "Tvoj odgovor",
+  "explanation": "Objašnjenje",
+  "points": "{count, plural, one{{count} poen} few{{count} poena} other{{count} poena}}",
+  "chooseSeveral": "Označi sve tačne odgovore.",
+  "inputNumber": "Upiši broj",
+  "confirm": "Potvrdi odgovor",
+  "previous": "Prethodno",
+  "next": "Dalje",
+  "skip": "Preskoči",
+  "finish": "Završi",
+  "finishExam": "Završi ispit",
+  "finishExamQuestion": "Završiti ispit?",
+  "finishExamIncomplete": "{count, plural, one{Preostalo je {count} pitanje bez odgovora.} few{Preostala su {count} pitanja bez odgovora.} other{Preostalo je {count} pitanja bez odgovora.}}",
+  "timeExpired": "Vreme je isteklo.",
+  "imageZoom": "Uvećaj sliku",
+  "imageUnavailable": "Slika nije dostupna.",
+  "close": "Zatvori",
+  "saveQuestion": "Sačuvaj pitanje",
+  "removeFavorite": "Ukloni iz omiljenog",
+  "readQuestion": "Pročitaj pitanje",
+  "voiceUnavailable": "Srpski glas nije dostupan na ovom uređaju.",
+  "loading": "Učitavanje",
+  "loadError": "Podaci nisu učitani.",
+  "retry": "Pokušaj ponovo",
+  "sessionUnavailable": "Ovu sesiju više nije moguće nastaviti.",
+  "signs": "Saobraćajni znakovi",
+  "signsDetail": "Znakovi prema grupama",
+  "markings": "Oznake na putu",
+  "markingsDetail": "Linije, strelice i prelazi",
+  "law": "Propisi",
+  "lawDetail": "Zakon o bezbednosti saobraćaja",
+  "sources": "Izvori",
+  "sourceQuestions": "Ispitna pitanja Ministarstva unutrašnjih poslova",
+  "sourceLaw": "Zakon o bezbednosti saobraćaja na putevima",
+  "sourceExamRules": "Pravilnik o polaganju vozačkog ispita",
+  "sourceSignRules": "Pravilnik o saobraćajnoj signalizaciji",
+  "sourcePrivacy": "Politika privatnosti",
+  "sourceTerms": "Uslovi korišćenja",
+  "sourceError": "Veza nije otvorena.",
+  "independentApp": "Nezavisna aplikacija za pripremu vozačkog ispita, bez veze sa MUP-om Republike Srbije.",
+  "settings": "Podešavanja",
+  "appearance": "Izgled",
+  "systemTheme": "Kao na uređaju",
+  "lightTheme": "Svetla tema",
+  "darkTheme": "Tamna tema",
+  "practice": "Vežbanje",
+  "confirmInPractice": "Potvrđivanje odgovora",
+  "confirmInPracticeDetail": "Potvrdi izbor pre prikaza rezultata vežbe.",
+  "readAloud": "Čitanje pitanja",
+  "readAloudDetail": "Koristi srpski glas sa uređaja.",
+  "haptics": "Vibracije",
+  "sound": "Zvuk pri odgovoru",
+  "reminders": "Podsetnik za učenje",
+  "remindersDetail": "Svaki dan u 20:00.",
+  "reminderUnavailable": "Dozvola za obaveštenja nije odobrena.",
+  "reset": "Obriši napredak",
+  "resetTitle": "Obrisati napredak?",
+  "resetDetail": "Biće obrisani odgovori, omiljena pitanja, ispiti i niz dana na ovom uređaju.",
+  "delete": "Obriši",
+  "statistics": "Statistika",
+  "thisWeek": "Poslednjih 7 dana",
+  "back": "Nazad",
+  "@minutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@questionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@questionOfTotal": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@days": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@questionsDone": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@testNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "@scoreValue": {
+    "placeholders": {
+      "earned": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@points": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@finishExamIncomplete": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "saveError": "Napredak nije sačuvan. Pokušaj ponovo.",
+  "previousQuestion": "Prethodno pitanje",
+  "nextQuestion": "Sledeće pitanje"
+}
