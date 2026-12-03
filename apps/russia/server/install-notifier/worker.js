@@ -53,6 +53,8 @@ import { trafficRequest } from './traffic_state.js';
 import { closeFinishedGameWeeks, bestGameRank, deleteGameBest } from './game_weeks.js';
 export { PurchaseClaims } from './purchase_claims.js';
 export { SupportThread } from './support_thread.js';
+import { handleSerbiaAuth } from './serbia_auth.js';
+import { verifySerbiaSubscription } from './serbia_play.js';
 import { verifyStorePurchase, claimPurchase, refreshStoreEntitlement, storeEntitlementExpiry, googleOrderMoney, googleOrderDetails, StoreError, withStoreDeadline, PURCHASE_VERIFY_DEADLINE_MS } from './store_verification.js';
 import { setEntitlement, extendEntitlement } from './entitlements.js';
 import { accountTokenForUserId } from './store_account.js';
@@ -3215,6 +3217,8 @@ const workerHandlers = {
     }
     const url = new URL(request.url);
 
+    if (url.pathname.startsWith('/api/serbia/auth/')) return handleSerbiaAuth(request, env);
+    if (url.pathname === '/api/serbia/google-play/verify') return verifySerbiaSubscription(request, env);
     if (url.pathname === '/api/store/apple/notifications') return handleStoreNotification(request, env, 'appstore');
     if (url.pathname === '/api/store/google/notifications') return handleStoreNotification(request, env, 'googleplay');
     if (url.pathname === '/api/admin/store-webhooks' && request.method === 'GET') {

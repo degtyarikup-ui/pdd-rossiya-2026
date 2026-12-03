@@ -1,3 +1,4 @@
+import 'package:pdd_ui/study_answer_option.dart';
 import 'package:pdd_app/presentation/widgets/question_keyboard_shortcuts.dart';
 import 'package:pdd_app/presentation/widgets/question_content_layout.dart';
 import 'package:pdd_app/core/layout/app_content_frame.dart';
@@ -744,120 +745,17 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     required bool isCorrect,
     required bool showHint,
   }) {
-    final colors = AppColors.of(context);
     final saved = _savedChoices[questionIndex];
-    final isAnswered = saved != null;
-    final isHinted = showHint && isCorrect && !isAnswered;
-    final isSelected = saved == index;
-
-    Color backgroundColor;
-    Color textColor;
-
-    if (isAnswered) {
-      if (isCorrect) {
-        backgroundColor = colors.green;
-        textColor = AppColors.white;
-      } else if (isSelected) {
-        backgroundColor = colors.red;
-        textColor = AppColors.white;
-      } else {
-        backgroundColor = colors.gray;
-        textColor = colors.secondaryText;
-      }
-    } else {
-      backgroundColor = colors.cardBackground;
-      textColor = colors.primaryText;
-    }
-
-    final canTap = !isAnswered && questionIndex == _currentIndex;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: canTap ? () => _submitAnswer(index) : null,
-        borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-          padding: const EdgeInsets.all(AppDimensions.spacingL),
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-          ),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-            border: Border.all(
-              color: isHinted ? colors.green : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          child: Row(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: isAnswered
-                      ? (isCorrect || isSelected
-                            ? AppColors.white.withValues(alpha: 0.28)
-                            : colors.gray)
-                      : isHinted
-                      ? colors.green
-                      : colors.gray,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    transitionBuilder: (child, anim) => ScaleTransition(
-                      scale: anim,
-                      child: FadeTransition(opacity: anim, child: child),
-                    ),
-                    child: isAnswered && isCorrect
-                        ? const Icon(
-                            Icons.check_rounded,
-                            key: ValueKey('training_answer_check'),
-                            color: AppColors.white,
-                            size: 16,
-                          )
-                        : isSelected
-                        ? const Icon(
-                            Icons.close_rounded,
-                            key: ValueKey('training_answer_close'),
-                            color: AppColors.white,
-                            size: 16,
-                          )
-                        : Text(
-                            '${index + 1}',
-                            key: ValueKey('training_answer_num_${index + 1}'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isHinted
-                                  ? AppColors.white
-                                  : colors.secondaryText,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppDimensions.spacingM),
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: textColor,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return StudyAnswerOption(
+      index: index,
+      text: text,
+      isSelected: saved == index,
+      isAnswered: saved != null,
+      isCorrect: isCorrect,
+      isHinted: showHint && isCorrect && saved == null,
+      onTap: saved == null && questionIndex == _currentIndex
+          ? () => _submitAnswer(index)
+          : null,
     );
   }
 

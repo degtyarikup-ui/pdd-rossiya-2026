@@ -1,6 +1,6 @@
 # PDD workspace
 
-Приложения самостоятельны: Россия — `apps/russia`, новая Беларусь — `apps/belarus`.
+Приложения самостоятельны: Россия — `apps/russia`, новая Беларусь — `apps/belarus`, Сербия — `apps/serbia`.
 Общие UI-токены — `packages/pdd_ui`; проверки изоляции — `tools/multi_app`.
 Сначала читать AGENTS.md выбранного приложения. Старые BY/RS не трогать.
 План — `docs/architecture/multi-app-migration.md`.

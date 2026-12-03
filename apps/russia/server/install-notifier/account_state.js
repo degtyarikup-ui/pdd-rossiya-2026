@@ -265,6 +265,10 @@ export class AccountState {
   }
   async handle(request) {
     const path = new URL(request.url).pathname;
+    if (path === '/_serbia/auth') {
+      const { serbiaAuthState } = await import('./serbia_auth.js');
+      return serbiaAuthState(this.state.storage, await request.json());
+    }
     if (path === '/_offers/catalog') {
       const { offersState } = await import('./premium_offers.js');
       return offersState(this.state.storage, await request.json());
