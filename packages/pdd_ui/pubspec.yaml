@@ -1,5 +1,5 @@
 name: pdd_ui
-description: Shared PDD design tokens. No country content or services.
+description: Shared PDD design tokens and study widgets for country applications.
 publish_to: none
 resolution: workspace
 version: 0.1.0

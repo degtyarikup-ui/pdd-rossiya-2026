@@ -1,0 +1,6 @@
+arb-dir: lib/l10n
+template-arb-file: app_sr.arb
+output-dir: lib/l10n/gen
+output-localization-file: serbia_strings.dart
+output-class: SerbiaStrings
+nullable-getter: false

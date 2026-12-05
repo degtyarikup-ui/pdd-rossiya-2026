@@ -1,0 +1,404 @@
+{
+  "@@locale": "sr",
+  "appTitle": "Auto testovi Srbija",
+  "study": "Učenje",
+  "reference": "Priručnik",
+  "progress": "Napredak",
+  "category": "Srbija",
+  "practiceExam": "Probni ispit",
+  "examIntro": "Proveri znanje na testu sa vremenskim ograničenjem.",
+  "minutes": "{count} min",
+  "questionCount": "{count, plural, one{{count} pitanje} few{{count} pitanja} other{{count} pitanja}}",
+  "topics": "Oblasti",
+  "tests": "Testovi",
+  "mistakes": "Greške",
+  "favorites": "Omiljeno",
+  "marathon": "Maraton",
+  "marathonDetail": "Vežbaj pitanja koja još nisi tačno rešio.",
+  "resume": "Nastavi",
+  "resumeSession": "Nastavi učenje",
+  "questionOfTotal": "Pitanje {index} od {total}",
+  "solved": "Rešeno",
+  "correct": "Tačno",
+  "incorrect": "Netačno",
+  "wrong": "Netačno",
+  "remaining": "Preostalo",
+  "answered": "Odgovoreno",
+  "streak": "Niz dana",
+  "longestStreak": "Najduži niz",
+  "days": "{count, plural, one{{count} dan} few{{count} dana} other{{count} dana}}",
+  "questionsDone": "{done} / {total}",
+  "realExamFormat": "45 minuta • najmanje 85% poena za prolaz",
+  "startExam": "Započni ispit",
+  "startPractice": "Započni vežbu",
+  "startNew": "Započni novo",
+  "replaceSessionTitle": "Započeti novu sesiju?",
+  "replaceSessionBody": "Nezavršena sesija će biti zamenjena. Sačuvani napredak ostaje.",
+  "cancel": "Otkaži",
+  "testNumber": "Test {number}",
+  "search": "Pretraži",
+  "noSearchResults": "Nema rezultata.",
+  "emptyMistakes": "Za sada nema grešaka.",
+  "emptyMistakesDetail": "Pitanja sa netačnim odgovorima pojaviće se ovde.",
+  "emptyFavorites": "Nema sačuvanih pitanja.",
+  "emptyFavoritesDetail": "Dodirni zvezdicu na pitanju da ga sačuvaš.",
+  "allPracticed": "Sva pitanja su rešena.",
+  "review": "Pregled odgovora",
+  "practiceResult": "Rezultat vežbe",
+  "examResult": "Rezultat ispita",
+  "examPassed": "Ispit položen",
+  "examFailed": "Ispit nije položen",
+  "noExamHistory": "Još nema završenih ispita.",
+  "examHistory": "Istorija ispita",
+  "passedExams": "Položeni ispiti",
+  "score": "Poeni",
+  "scoreValue": "{earned} / {total}",
+  "answerNotProvided": "Bez odgovora",
+  "unanswered": "Bez odgovora",
+  "correctAnswer": "Tačan odgovor",
+  "yourAnswer": "Tvoj odgovor",
+  "explanation": "Objašnjenje",
+  "points": "{count, plural, one{{count} poen} few{{count} poena} other{{count} poena}}",
+  "chooseSeveral": "Označi sve tačne odgovore.",
+  "inputNumber": "Upiši broj",
+  "confirm": "Potvrdi odgovor",
+  "previous": "Prethodno",
+  "next": "Dalje",
+  "skip": "Preskoči",
+  "finish": "Završi",
+  "finishExam": "Završi ispit",
+  "finishExamQuestion": "Završiti ispit?",
+  "finishExamIncomplete": "{count, plural, one{Preostalo je {count} pitanje bez odgovora.} few{Preostala su {count} pitanja bez odgovora.} other{Preostalo je {count} pitanja bez odgovora.}}",
+  "timeExpired": "Vreme je isteklo.",
+  "imageZoom": "Uvećaj sliku",
+  "imageUnavailable": "Slika nije dostupna.",
+  "close": "Zatvori",
+  "saveQuestion": "Sačuvaj pitanje",
+  "removeFavorite": "Ukloni iz omiljenog",
+  "readQuestion": "Pročitaj pitanje",
+  "voiceUnavailable": "Srpski glas nije dostupan na ovom uređaju.",
+  "loading": "Učitavanje",
+  "loadError": "Podaci nisu učitani.",
+  "retry": "Pokušaj ponovo",
+  "sessionUnavailable": "Ovu sesiju više nije moguće nastaviti.",
+  "signs": "Saobraćajni znakovi",
+  "signsDetail": "Znakovi prema grupama",
+  "markings": "Oznake na putu",
+  "markingsDetail": "Linije, strelice i prelazi",
+  "law": "Propisi",
+  "lawDetail": "Zakon o bezbednosti saobraćaja",
+  "sources": "Izvori",
+  "sourceQuestions": "Ispitna pitanja Ministarstva unutrašnjih poslova",
+  "sourceLaw": "Zakon o bezbednosti saobraćaja na putevima",
+  "sourceExamRules": "Pravilnik o polaganju vozačkog ispita",
+  "sourceSignRules": "Pravilnik o saobraćajnoj signalizaciji",
+  "sourcePrivacy": "Politika privatnosti",
+  "sourceTerms": "Uslovi korišćenja Google Play-a",
+  "sourceError": "Veza nije otvorena.",
+  "independentApp": "Nezavisna aplikacija za pripremu vozačkog ispita, bez veze sa MUP-om Republike Srbije.",
+  "settings": "Podešavanja",
+  "appearance": "Izgled",
+  "systemTheme": "Kao na uređaju",
+  "lightTheme": "Svetla tema",
+  "darkTheme": "Tamna tema",
+  "practice": "Vežbanje",
+  "confirmInPractice": "Potvrđivanje odgovora",
+  "confirmInPracticeDetail": "Potvrdi izbor pre prikaza rezultata vežbe.",
+  "readAloud": "Čitanje pitanja",
+  "readAloudDetail": "Koristi srpski glas sa uređaja.",
+  "haptics": "Vibracije",
+  "sound": "Zvuk pri odgovoru",
+  "reminders": "Podsetnik za učenje",
+  "remindersDetail": "Svaki dan u 20:00.",
+  "reminderUnavailable": "Dozvola za obaveštenja nije odobrena.",
+  "reset": "Obriši napredak",
+  "resetTitle": "Obrisati napredak?",
+  "resetDetail": "Biće obrisani odgovori, omiljena pitanja, ispiti, niz dana, rezultati igara i napredak u toku pitanja. Ako si prijavljen, napredak se briše i na ostalim uređajima povezanim sa nalogom.",
+  "delete": "Obriši",
+  "statistics": "Statistika",
+  "thisWeek": "Poslednjih 7 dana",
+  "back": "Nazad",
+  "@minutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@questionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@questionOfTotal": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@days": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@questionsDone": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@testNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "@scoreValue": {
+    "placeholders": {
+      "earned": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@points": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@finishExamIncomplete": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "saveError": "Napredak nije sačuvan. Pokušaj ponovo.",
+  "previousQuestion": "Prethodno pitanje",
+  "nextQuestion": "Sledeće pitanje",
+  "games": "Igre",
+  "gameCards": "Karte sa znakovima",
+  "gameRoadSigns": "Kviz: znakovi",
+  "gameAllGroups": "Sve grupe znakova",
+  "gameBest": "Rekord",
+  "gameLives": "Životi",
+  "gameTime": "Vreme",
+  "gameCombo": "Niz tačnih odgovora",
+  "gameSwipeHint": "Prevuci levo za „Ne“, desno za „Da“.",
+  "gameYes": "Da",
+  "gameNo": "Ne",
+  "gameCardPrompt": "Da li je ovo znak „{title}“?",
+  "@gameCardPrompt": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "gameQuizPrompt": "Pronađi znak „{title}“.",
+  "@gameQuizPrompt": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "gameOption": "Znak {index}",
+  "@gameOption": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "gameQuestionQuiz": "Brzi kviz",
+  "gamePause": "Pauziraj",
+  "gamePaused": "Igra je pauzirana",
+  "gameResult": "Rezultat igre",
+  "gameReplay": "Igraj ponovo",
+  "gameOutOfLives": "Nema više života.",
+  "gameNewBest": "Novi rekord",
+  "gameNoSigns": "Nema dovoljno znakova u ovoj grupi za igru.",
+  "gameReviewMistakes": "Pregledaj greške",
+  "feedTab": "Pitanja",
+  "feedEmpty": "Nema pitanja za prikaz.",
+  "feedSwipeHint": "Prevuci nagore",
+  "feedShuffle": "Promeni redosled",
+  "feedSecondsLeft": "{count} s",
+  "feedPause": "Pauziraj tajmer",
+  "feedResume": "Nastavi tajmer",
+  "feedStopReading": "Zaustavi čitanje",
+  "profile": "Profil",
+  "achievements": "Dostignuća",
+  "categoryB": "B",
+  "rateApp": "Oceni aplikaciju",
+  "dismissSession": "Ukloni sesiju",
+  "continueSubtitle": "{title} · {position}/{total}",
+  "progressRemaining": "{count, plural, one{Preostalo je {count} pitanje za vežbanje} few{Preostala su {count} pitanja za vežbanje} other{Preostalo je {count} pitanja za vežbanje}}",
+  "streakStartHint": "Odgovori na pitanje i započni niz.",
+  "streakToday": "Danas si već vežbao.",
+  "streakTodayPending": "Vežbaj danas da nastaviš niz.",
+  "streakDaysWord": "{count, plural, one{dan} other{dana}}",
+  "awardCoverage": "Poznavalac pitanja",
+  "awardCoverageMetric": "Različita obrađena pitanja",
+  "awardStreak": "Bez pauze",
+  "awardStreakMetric": "Najduži niz dana vežbanja",
+  "awardAttempts": "Uporni vozač",
+  "awardAttemptsMetric": "Ukupan broj odgovora u vežbama i na ispitima",
+  "awardExams": "Spreman za ispit",
+  "awardExamsMetric": "Položeni probni ispiti",
+  "awardLevel": "Nivo {level} od {total}",
+  "awardTarget": "Cilj {target}",
+  "@feedSecondsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@continueSubtitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "position": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@progressRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@streakDaysWord": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@awardLevel": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@awardTarget": {
+    "placeholders": {
+      "target": {
+        "type": "int"
+      }
+    }
+  },
+  "feedTicketQuestion": "Test {ticket} · Pitanje {question}",
+  "@feedTicketQuestion": {
+    "placeholders": {
+      "ticket": {
+        "type": "int"
+      },
+      "question": {
+        "type": "int"
+      }
+    }
+  },
+  "premiumTitle": "Premium",
+  "premiumPlans": "Izaberi pretplatu",
+  "premiumActive": "Premium je aktivan",
+  "premiumUntil": "Pristup važi do {date}.",
+  "premiumFeedBenefit": "Neograničeno listanje pitanja",
+  "premiumVoiceBenefit": "Slušaj pitanja i odgovore u odeljku Pitanja",
+  "premiumWeek": "Nedelju dana",
+  "premiumQuarter": "Tri meseca",
+  "premiumBest": "Najpovoljnije",
+  "premiumWeeklyPeriod": "svake nedelje",
+  "premiumQuarterlyPeriod": "svaka tri meseca",
+  "premiumTrial": "3 dana besplatno",
+  "premiumStartTrial": "Započni besplatni probni period",
+  "premiumBuy": "Pretplati se",
+  "premiumRenew": "Google Play naplaćuje {price} {period} dok ne otkažeš pretplatu.",
+  "premiumTrialRenew": "Prva 3 dana su besplatna. Zatim Google Play naplaćuje {price} {period} dok ne otkažeš pretplatu.",
+  "premiumRestore": "Vrati kupovine",
+  "premiumManage": "Upravljaj pretplatom u Google Play-u",
+  "premiumStoreUnavailable": "Cene trenutno nisu dostupne. Proveri vezu sa Google Play-om i pokušaj ponovo.",
+  "premiumPending": "Čeka se potvrda kupovine u Google Play-u.",
+  "premiumEmpty": "Na ovom Google Play nalogu nema aktivne pretplate.",
+  "premiumError": "Kupovina nije potvrđena. Pokušaj ponovo ili vrati kupovine.",
+  "premiumCancel": "Kupovina je otkazana.",
+  "premiumFeedLimit": "Iskoristio si današnjih 5 besplatnih kartica.",
+  "premiumFeedTomorrow": "Nove kartice stižu sutra. Uz Premium možeš da nastaviš odmah.",
+  "premiumOffer": "Pogledaj Premium",
+  "premiumLinkError": "Link trenutno nije dostupan.",
+  "premiumVoiceControl": "Čitanje naglas uz Premium",
+  "@premiumUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@premiumRenew": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "@premiumTrialRenew": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumData": "Za proveru pretplate aplikacija šalje našem serveru oznaku proizvoda i token kupovine. Plaćanje obrađuje Google Play.",
+  "authContinueGoogle": "Nastavi preko Google-a",
+  "authRegisterHint": "Prijavi se da sačuvaš napredak i nastaviš učenje na drugom telefonu. Postojeći napredak sa ovog uređaja biće dodat tvom nalogu.",
+  "authAccount": "Moj nalog",
+  "authManage": "Podešavanja naloga",
+  "authSignOut": "Odjavi se",
+  "authDelete": "Obriši nalog",
+  "authDeleteConfirm": "Obrisati nalog za Auto testovi Srbija?",
+  "authDeleteDetail": "Nalog i njegov sačuvani napredak biće trajno obrisani. Pretplatom možeš zasebno upravljati u Google Play-u.",
+  "authLocalProgress": "Napredak u učenju vezan je za ovaj Google nalog.",
+  "syncWorking": "Sinhronizacija napretka…",
+  "syncPending": "Promene čekaju sinhronizaciju",
+  "syncComplete": "Napredak je sinhronizovan",
+  "syncRetry": "Sinhronizuj sada",
+  "authFailed": "Prijavljivanje nije uspelo. Proveri vezu i pokušaj ponovo.",
+  "authUnavailable": "Google prijava trenutno nije dostupna. Možeš da nastaviš sa učenjem bez naloga.",
+  "authActionFailed": "Promena nije potvrđena. Proveri vezu i pokušaj ponovo.",
+  "authDeleted": "Nalog je obrisan."
+}

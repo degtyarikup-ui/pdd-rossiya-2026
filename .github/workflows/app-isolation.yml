@@ -34,3 +34,8 @@ jobs:
           flutter analyze
           flutter test
           dart tools/validate_content.dart assets/countries/by/catalog.json
+      - name: Test Serbian Android application and offline catalog
+        working-directory: apps/serbia
+        run: |
+          flutter analyze
+          flutter test
