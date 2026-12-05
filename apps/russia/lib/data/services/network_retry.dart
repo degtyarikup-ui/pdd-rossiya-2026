@@ -39,7 +39,7 @@ Future<http.Response> sendWithRetry(
   required List<String> hosts,
   List<Duration> attempts = const [
     Duration(seconds: 8),
-    Duration(seconds: 8),
+    Duration(seconds: 10),
     Duration(seconds: 10),
   ],
   Duration pause = const Duration(seconds: 1),

@@ -280,4 +280,101 @@ void main() {
       );
     },
   );
+
+  test(
+    'pending Play receipt with obfuscatedAccountId retries when its owner signs in',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      InAppPurchase.instance;
+      final store = PlayStore();
+      InAppPurchasePlatform.instance = store;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final iap = IapService.forTesting();
+      addTearDown(() async {
+        iap.dispose();
+        await store.updates.close();
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      final expiry = DateTime.now().toUtc().add(const Duration(days: 7));
+      UserProfile profile(String id) => UserProfile(
+        id: id,
+        name: id,
+        email: '',
+        provider: AuthProviderType.google,
+        createdAt: DateTime(2026),
+      );
+      final userA = profile('google_A');
+      final userB = profile('google_B');
+
+      SharedPreferences.setMockInitialValues({
+        'auth_user_profile': userB.toJson(),
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'pdd_server_session': jsonEncode({
+          'userId': userB.id,
+          'token': 'session-${userB.id}',
+          'expiresAt': expiry.toIso8601String(),
+        }),
+      });
+
+      final verifiedOwners = <String>[];
+      await http.runWithClient(
+        () async {
+          await PremiumService.instance.init();
+          await AuthService.instance.init();
+          await iap.init();
+
+          store.updates.add([
+            payment(
+              IapService.productIdWeek,
+              'google_A',
+              PurchaseStateWrapper.purchased,
+            ),
+          ]);
+          for (var i = 0; i < 20; i++) {
+            await Future<void>.delayed(Duration.zero);
+          }
+          expect(verifiedOwners, isEmpty);
+          expect(store.completed, isEmpty);
+
+          expect(
+            await AuthService.instance.completeSignInForTesting(userA, 'tok'),
+            isTrue,
+          );
+          for (var i = 0; i < 20; i++) {
+            await Future<void>.delayed(Duration.zero);
+          }
+          expect(verifiedOwners, ['google_A']);
+          expect(store.completed, [IapService.productIdWeek]);
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/api/auth/session') {
+            return http.Response(
+              jsonEncode({
+                'user': userA.toMap(),
+                'token': 'session-${userA.id}',
+                'expiresAt': expiry.toIso8601String(),
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/user/purchase') {
+            verifiedOwners.add(
+              (jsonDecode(request.body) as Map)['userId'] as String,
+            );
+            return http.Response(
+              jsonEncode({
+                'ok': true,
+                'isPremium': true,
+                'premiumExpiresAt': expiry.toIso8601String(),
+              }),
+              200,
+            );
+          }
+          return http.Response('{"ok":true,"isPremium":false}', 200);
+        }),
+      );
+    },
+  );
 }

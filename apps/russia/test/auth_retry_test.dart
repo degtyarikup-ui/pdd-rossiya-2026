@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -236,6 +237,42 @@ void main() {
       expect(retry, findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 7));
+    },
+  );
+
+  test(
+    'provider network_error and ApiException 7 map to network failure while keeping provider diagnostic code',
+    () async {
+      final events = <Map<String, dynamic>>[];
+      final reports = reporter(events);
+      final auth = AuthService.forTesting(
+        writeSession: (_) async {},
+        errorReporter: reports,
+      );
+      expect(
+        await auth.signInWithGoogleWeb(
+          () => throw PlatformException(code: 'network_error'),
+        ),
+        false,
+      );
+      expect(auth.lastFailure, AuthFailure.network);
+
+      expect(
+        await auth.signInWithGoogleWeb(
+          () => throw PlatformException(
+            code: 'sign_in_failed',
+            message: 'com.google.android.gms.common.api.ApiException: 7: ',
+          ),
+        ),
+        false,
+      );
+      expect(auth.lastFailure, AuthFailure.network);
+      await reports.flush();
+      expect(events.map((e) => e['code']).toList(), [
+        'network_error',
+        'sign_in_failed:7',
+      ]);
+      expect(events.map((e) => e['operation']).toSet(), {'auth.provider'});
     },
   );
 }

@@ -61,7 +61,7 @@ export async function verifyIdentity(body, env) {
     if (!tok.sub || !Number.isFinite(Number(tok.expires_in)) || Number(tok.expires_in) <= 0) throw authFailure('invalid credential', 'google_tokeninfo_claims');
     let profile = {};
     try {
-      const user = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + credential }, signal: AbortSignal.timeout(4000) });
+      const user = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + credential }, signal: AbortSignal.timeout(2500) });
       if (user.ok) profile = await user.json();
     } catch (_) {}
     if (profile.sub && profile.sub !== tok.sub) throw authFailure('invalid credential', 'google_userinfo_subject');

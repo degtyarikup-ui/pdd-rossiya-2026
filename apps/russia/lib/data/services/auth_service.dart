@@ -359,18 +359,21 @@ class AuthService extends ChangeNotifier {
       lastFailure = AuthFailure.cancelled;
       return;
     }
+    final tries = attempt.stats.attempts;
+    final errorCode = ErrorReporter.codeFor(error);
+    final providerNetwork =
+        errorCode == 'network_error' || errorCode == 'sign_in_failed:7';
     lastFailure = error is SignInWithAppleAuthorizationException
         ? AuthFailure.appleProvider
         : error is TimeoutException
         ? AuthFailure.timeout
-        : isRetryableNetworkError(error)
+        : isRetryableNetworkError(error) || providerNetwork
         ? AuthFailure.network
         : error is FormatException || error is TypeError
         ? AuthFailure.response
         : AuthFailure.provider;
     // Для сбоев связи в код добавляется число попыток (timeout:3x): так в
     // уведомлении видно, что повторы и запасной адрес не помогли.
-    final tries = attempt.stats.attempts;
     final networkLike = isRetryableNetworkError(error);
     _reportAuth(
       attempt,

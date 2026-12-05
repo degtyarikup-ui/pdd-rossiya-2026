@@ -1,5 +1,7 @@
 import 'package:pdd_app/data/services/diagnostic_context.dart';
 import 'package:pdd_app/data/services/iap_offer.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart'
+    show AppStorePurchaseDetails, SK2PurchaseDetails;
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart'
     show SK2Product;
 
@@ -8,7 +10,6 @@ export 'package:pdd_app/data/services/iap_offer.dart';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/core/config/store_config.dart';
 import 'package:crypto/crypto.dart';
@@ -22,7 +23,6 @@ import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
-import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -168,22 +168,47 @@ class IapService extends ChangeNotifier {
     await _saveOwners();
   }
 
+  final Map<String, String> _appleAccountTokens = {};
+
   Future<String?> _appleAccountToken() async {
-    final response = await sendWithRetry(
-      (host) => http.get(
-        Uri.parse('$host/api/user/store/account-token'),
-        headers: AuthService.instance.serverHeaders,
-      ),
-      hosts: BackendConfig.notifierHosts,
+    final userId = AuthService.instance.currentUser?.id;
+    final revision = AuthService.instance.accountRevision;
+    final cached = userId == null ? null : _appleAccountTokens[userId];
+    if (cached != null) return cached;
+    final response = await NotifierApi.get(
+      '/api/user/store/account-token',
+      headers: AuthService.instance.serverHeaders,
     );
     if (response.statusCode != 200) return null;
     final value = jsonDecode(response.body)['accountToken'];
-    return value is String &&
+    final valid =
+        value is String &&
             RegExp(
               r'^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-5[a-fA-F0-9]{3}-[89abAB][a-fA-F0-9]{3}-[a-fA-F0-9]{12}$',
             ).hasMatch(value)
-        ? value
+        ? value.toLowerCase()
         : null;
+    if (valid != null &&
+        userId != null &&
+        AuthService.instance.accountRevision == revision &&
+        AuthService.instance.currentUser?.id == userId) {
+      _appleAccountTokens[userId] = valid;
+    }
+    return valid;
+  }
+
+  Future<String?> _ensureAppleAccountToken(String userId) async {
+    final cached = _appleAccountTokens[userId];
+    if (cached != null) return cached;
+    if (AuthService.instance.currentUser?.id != userId ||
+        !AuthService.instance.hasServerSession) {
+      return null;
+    }
+    try {
+      return await _appleAccountToken();
+    } catch (_) {
+      return null;
+    }
   }
 
   Timer? _retryTimer;
@@ -314,6 +339,7 @@ class IapService extends ChangeNotifier {
     final ownedPurchases = purchases.map((purchase) {
       final owner =
           _playPurchaseOwner(purchase) ??
+          _applePurchaseOwner(purchase) ??
           _pendingStoreOwners[purchase.productID] ??
           (purchase.productID == _currentPurchaseProductId
               ? _currentPurchaseOwner
@@ -345,15 +371,39 @@ class IapService extends ChangeNotifier {
     return account == null || account.isEmpty ? null : 'googleplay:$account';
   }
 
-  bool _ownerMatches(String? owner, String? userId) =>
-      owner == userId ||
-      (userId != null &&
-          owner == 'googleplay:${sha256.convert(utf8.encode(userId))}');
+  static final _uuidPattern = RegExp(
+    r'^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$',
+  );
+  static const _zeroUuid = '00000000-0000-0000-0000-000000000000';
 
-  PurchaseResult _accountMismatch() {
+  // StoreKit 2 and StoreKit 1 can attach the initiating account's token to a
+  // delivered or restored transaction; ignore empty or zero placeholders.
+  String? _applePurchaseOwner(PurchaseDetails purchase) {
+    final token = switch (purchase) {
+      SK2PurchaseDetails(:final appAccountToken) => appAccountToken,
+      AppStorePurchaseDetails(:final skPaymentTransaction) =>
+        skPaymentTransaction.payment.applicationUsername,
+      _ => null,
+    };
+    if (token == null || !_uuidPattern.hasMatch(token)) return null;
+    final normalized = token.toLowerCase();
+    return normalized == _zeroUuid ? null : 'appstore:$normalized';
+  }
+
+  bool _ownerMatches(String? owner, String? userId) {
+    if (owner == userId) return true;
+    if (userId == null || owner == null) return false;
+    if (owner == 'googleplay:${sha256.convert(utf8.encode(userId))}') {
+      return true;
+    }
+    final appleToken = _appleAccountTokens[userId];
+    return appleToken != null && owner == 'appstore:$appleToken';
+  }
+
+  PurchaseResult _accountMismatch({bool report = true}) {
     _lastFailure = PurchaseFailure.accountMismatch;
     _lastErrorMessage = appL10n.purchaseAccountMismatch;
-    _report('iap.buy', code: 'purchase_account_mismatch');
+    if (report) _report('iap.buy', code: 'purchase_account_mismatch');
     debugPrint('IapService: purchase blocked by another account owner');
     return PurchaseResult.error;
   }
@@ -461,9 +511,24 @@ class IapService extends ChangeNotifier {
       // Re-read both pending receipts and the current owner at execution time.
       final auth = AuthService.instance;
       if (!auth.hasServerSession) return;
+      final currentUserId = auth.currentUser?.id;
+      if (currentUserId != null &&
+          _pendingVerification.values.any(
+            (entry) => entry.$2?.startsWith('appstore:') == true,
+          ) &&
+          _appleAccountTokens[currentUserId] == null) {
+        await _ensureAppleAccountToken(currentUserId);
+      }
+      if (!auth.hasServerSession || auth.currentUser?.id != currentUserId) {
+        return;
+      }
       final purchases = _pendingVerification.values
           .where(
-            (entry) => entry.$2 == null || entry.$2 == auth.currentUser?.id,
+            (entry) =>
+                entry.$2 == null ||
+                _ownerMatches(entry.$2, currentUserId) ||
+                (entry.$2!.startsWith('appstore:') &&
+                    _appleAccountTokens[currentUserId] == null),
           )
           .toList();
       if (purchases.isNotEmpty) await _onPurchaseUpdated(purchases);
@@ -881,8 +946,14 @@ class IapService extends ChangeNotifier {
     final purchase = _pendingVerification.values.firstWhere(
       (entry) => _isProductForTier(entry.$1.productID, tier),
     );
+    final currentUserId = AuthService.instance.currentUser?.id;
+    final unknownAppleOwner =
+        purchase.$2 != null &&
+        purchase.$2!.startsWith('appstore:') &&
+        (currentUserId == null || _appleAccountTokens[currentUserId] == null);
     if (purchase.$2 != null &&
-        !_ownerMatches(purchase.$2, AuthService.instance.currentUser?.id)) {
+        !unknownAppleOwner &&
+        !_ownerMatches(purchase.$2, currentUserId)) {
       _accountMismatch();
       return true;
     }
@@ -1050,6 +1121,7 @@ class IapService extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('IapService: buyNonConsumable exception: $e');
+      await _clearOwner(product.id);
       _report('iap.buy', error: e);
       _lastErrorMessage = e.toString();
       _safeCompletePurchase(PurchaseResult.error);
@@ -1177,9 +1249,7 @@ class IapService extends ChangeNotifier {
             continue;
           }
           _report('iap.payment', code: paymentErrorCode(purchaseDetails.error));
-          if (purchaseDetails.productID.isNotEmpty) {
-            await _clearFailedPurchaseOwner(purchaseDetails);
-          }
+          await _clearFailedPurchaseOwner(purchaseDetails);
           debugPrint('IapService: purchase error: ${purchaseDetails.error}');
           _lastErrorMessage =
               purchaseDetails.error?.message ?? appL10n.payErrorGeneric;
@@ -1195,9 +1265,36 @@ class IapService extends ChangeNotifier {
             key,
             () => (purchaseDetails, owner),
           );
-          if (pending.$2 != null &&
-              !_ownerMatches(pending.$2, auth.currentUser?.id)) {
-            _accountMismatch();
+          final currentUserId = auth.currentUser?.id;
+          var foreignOwner = false;
+          if (pending.$2 != null) {
+            if (pending.$2!.startsWith('appstore:')) {
+              if (auth.hasServerSession && currentUserId != null) {
+                final token = await _ensureAppleAccountToken(currentUserId);
+                if (token != null &&
+                    !_ownerMatches(pending.$2, currentUserId)) {
+                  foreignOwner = true;
+                }
+              }
+            } else if (!_ownerMatches(pending.$2, currentUserId)) {
+              foreignOwner = true;
+            }
+          }
+          if (foreignOwner) {
+            if (purchaseDetails.productID.isNotEmpty &&
+                _ownerMatches(
+                  _pendingStoreOwners[purchaseDetails.productID],
+                  currentUserId,
+                )) {
+              await _clearOwner(purchaseDetails.productID);
+            }
+            if (purchaseDetails.status == PurchaseStatus.restored &&
+                !purchaseDetails.pendingCompletePurchase) {
+              _pendingVerification.remove(key);
+            }
+            final userInitiated =
+                _currentPurchaseCompleter != null || _restoreCompleter != null;
+            _accountMismatch(report: userInitiated);
             _safeCompletePurchase(PurchaseResult.error);
             failedRestore = PurchaseFailure.accountMismatch;
             continue;
@@ -1233,7 +1330,6 @@ class IapService extends ChangeNotifier {
             _lastErrorMessage = _lastFailure == PurchaseFailure.other
                 ? appL10n.payErrorGeneric
                 : restoreFailureMessage;
-            _safeCompletePurchase(PurchaseResult.error);
             if (failedRestore == null ||
                 _lastFailure == PurchaseFailure.accountMismatch ||
                 (failedRestore == PurchaseFailure.other ||
@@ -1249,7 +1345,15 @@ class IapService extends ChangeNotifier {
               // A rejected or expired subscription is not a network retry.
               // Leave it unfinished in the store for an explicit restore.
               _pendingVerification.remove(key);
+              if (purchaseDetails.productID.isNotEmpty &&
+                  _ownerMatches(
+                    _pendingStoreOwners[purchaseDetails.productID],
+                    currentUserId,
+                  )) {
+                await _clearOwner(purchaseDetails.productID);
+              }
             }
+            _safeCompletePurchase(PurchaseResult.error);
             continue;
           }
           _retryRound = 0;
@@ -1308,6 +1412,7 @@ class IapService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _storeProductQuery = null;
+    _appleAccountTokens.clear();
     _retryTimer?.cancel();
     if (_observingAuth) AuthService.instance.removeListener(_onAuthChanged);
     _subscription?.cancel();

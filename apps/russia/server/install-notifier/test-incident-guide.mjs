@@ -44,6 +44,12 @@ test('покупки: у критичных сбоев есть путь «вы�
   assert.match(store.steps.join(' '), /App Store/);
   const another = guide({ category: 'purchase', operation: 'api.user.purchase', code: 'purchase_belongs_to_another_account' });
   assert.match(another.steps.join(' '), /тем аккаунтом/);
+  const mismatch = incidentCopy({ ...base, category: 'purchase', operation: 'iap.buy', code: 'purchase_account_mismatch' });
+  assert.doesNotMatch(mismatch.reason, /не определена/);
+  assert.match(guide({ category: 'purchase', operation: 'iap.buy', code: 'purchase_account_mismatch' }).steps.join(' '), /тем аккаунтом/);
+  const legacy = incidentCopy({ ...base, category: 'purchase', operation: 'api.user.purchase', code: 'legacy_purchase_owner_required' });
+  assert.doesNotMatch(legacy.reason, /не определена/);
+  assert.match(guide({ category: 'purchase', operation: 'api.user.purchase', code: 'legacy_purchase_owner_required' }).steps.join(' '), /чек Apple/);
 });
 
 test('неизвестные операции и коды не ломают сообщение и не дают выдуманных советов', () => {

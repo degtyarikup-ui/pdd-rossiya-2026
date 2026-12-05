@@ -8,6 +8,7 @@ import { reportIncident, handleClientIncident, errorCode, buildIncidentMessage }
 import { incidentCopy } from './incident_copy.js';
 import { TelegramQueue } from './telegram_queue.js';
 import { handleAuth, signSession } from './user_auth.js';
+import { exportPKCS8, generateKeyPair, SignJWT } from 'jose';
 
 class Storage {
   data = new Map(); alarm = null;
@@ -245,6 +246,45 @@ test('rejected authenticated purchase is reported but unauthorized traffic is qu
   assert.match((await messages(state))[0], /unknown_product/);
   assert.match((await messages(state))[0], /google_real/);
   assert.doesNotMatch((await messages(state))[0], /TOP_SECRET/);
+  const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+  const appleEnv = {
+    ...env,
+    APPLE_IAP_PRIVATE_KEY: await exportPKCS8(privateKey),
+    APPLE_IAP_KEY_ID: 'test-key',
+    APPLE_IAP_ISSUER_ID: 'test-issuer',
+    PURCHASE_CLAIMS: { idFromName: key => key, get: () => ({ fetch: async () => Response.json({ userId: null }) }) },
+  };
+  const invalidTx = await worker.fetch(new Request('https://test/api/user/purchase', {
+    method: 'POST',
+    headers: { 'x-install-secret': 'test', authorization: 'Bearer ' + token },
+    body: JSON.stringify({ store: 'appstore', country: 'ru', productId: 'u.pdd.pddApp.premium.week', transactionId: 'bad!' }),
+  }), appleEnv);
+  assert.equal(invalidTx.status, 400);
+  assert.match((await messages(state)).at(-1), /invalid_transaction/);
+  const signedTx = await new SignJWT({
+    bundleId: 'ru.pdd.pddApp',
+    productId: 'u.pdd.pddApp.premium.week',
+    transactionId: '123',
+    originalTransactionId: '100',
+    environment: 'Production',
+    expiresDate: Date.now() + 86400000,
+  }).setProtectedHeader({ alg: 'ES256' }).sign(privateKey);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.equal(String(url), 'https://api.storekit.apple.com/inApps/v1/transactions/123');
+    return Response.json({ signedTransactionInfo: signedTx });
+  };
+  try {
+    const legacyOwner = await worker.fetch(new Request('https://test/api/user/purchase', {
+      method: 'POST',
+      headers: { 'x-install-secret': 'test', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ store: 'appstore', country: 'ru', productId: 'u.pdd.pddApp.premium.week', transactionId: '123' }),
+    }), appleEnv);
+    assert.equal(legacyOwner.status, 409);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.match((await messages(state)).at(-1), /legacy_purchase_owner_required/);
 });
 
 test('progress failures show real profile identity, plain explanation and technical details last', async () => {
