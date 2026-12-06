@@ -271,6 +271,22 @@ def pedestrian(mesh, variant):
         mesh.box((0,top-.02*s*1.15,-.03*s*1.15),(.245*s*1.15,.05*s*1.15,.19*s*1.15),HAIR[3])
 
 
+def peaked_cap_visor(mesh, y, color):
+    """Curved, forward-sloping peaked-cap visor so side orientation reads at a glance."""
+    base_z = .130
+    back_top = [(-.145,y+.010,base_z),(-.072,y+.016,base_z),(.072,y+.016,base_z),(.145,y+.010,base_z)]
+    back_bot = [(-.145,y-.018,base_z),(-.072,y-.014,base_z),(.072,y-.014,base_z),(.145,y-.018,base_z)]
+    front_top = [(-.125,y-.030,.275),(-.062,y-.042,.330),(.062,y-.042,.330),(.125,y-.030,.275)]
+    front_bot = [(-.125,y-.052,.275),(-.062,y-.064,.330),(.062,y-.064,.330),(.125,y-.052,.275)]
+    for i in range(3):
+        mesh.face([front_top[i],front_top[i+1],back_top[i+1],back_top[i]],color)
+        mesh.face([back_bot[i],back_bot[i+1],front_bot[i+1],front_bot[i]],color)
+        mesh.face([front_bot[i],front_bot[i+1],front_top[i+1],front_top[i]],color)
+        mesh.face([back_top[i],back_top[i+1],back_bot[i+1],back_bot[i]],color)
+    mesh.face([back_bot[0],front_bot[0],front_top[0],back_top[0]],color)
+    mesh.face([front_bot[3],back_bot[3],back_top[3],front_top[3]],color)
+
+
 def officer_body(mesh):
     s = 1.04
     hip = .97
@@ -289,11 +305,11 @@ def officer_body(mesh):
     for x in [-.26,.26]:
         mesh.box((x,top-.02,0),(.09,.03,.17),OFFICER_SILVER)
     head_top = block_head(mesh,s*1.12,top-.02,SKINS[1],None,None)
-    # Peaked cap: navy crown, black visor, gold badge.
+    # Peaked cap: navy crown, flared top, prominent sloped black visor, gold badge.
     mesh.box((0,head_top+.04,0),(.29,.08,.28),OFFICER_NAVY,bottom=True)
-    mesh.box((0,head_top+.095,-.01),(.31,.035,.30),OFFICER_NAVY)
-    mesh.box((0,head_top+.005,.17),(.26,.022,.11),OFFICER_BLACK,bottom=True)
-    mesh.panel(0,head_top+.05,.141,.045,.05,(.85,.68,.30,0))
+    frustum(mesh,head_top+.075,head_top+.130,.29,.28,.34,.33,OFFICER_NAVY,cz=-.015)
+    peaked_cap_visor(mesh,head_top,OFFICER_BLACK)
+    mesh.panel(0,head_top+.052,.141,.045,.046,(.85,.68,.30,0))
 
 
 def officer_arm(mesh, right=False):

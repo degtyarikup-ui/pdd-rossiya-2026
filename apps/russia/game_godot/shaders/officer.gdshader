@@ -5,8 +5,10 @@ render_mode diffuse_lambert, specular_disabled;
 
 void fragment() {
 	vec3 base = COLOR.rgb;
-	// Minimum luminance floor so dark trousers/cap never blend into dark asphalt:
-	ALBEDO = max(base, vec3(0.12, 0.16, 0.22));
+	// Minimum luminance floor so dark trousers/cap never blend into dark asphalt,
+	// while keeping the black visor, boots, and baton stripes visibly distinct from navy:
+	bool is_black = base.r < 0.06 && base.g < 0.06 && base.b < 0.06;
+	ALBEDO = is_black ? vec3(0.04, 0.045, 0.06) : max(base, vec3(0.12, 0.17, 0.26));
 
 	// High-visibility fluorescent neon yellow vest
 	bool is_vest = base.g > 0.75 && base.r > 0.55 && base.b < 0.35;

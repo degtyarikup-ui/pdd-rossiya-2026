@@ -339,7 +339,7 @@
  "people/officer_body": {
   "after": {
    "meshes": 1,
-   "tris": 230
+   "tris": 248
   },
   "source": "tools/godot_export/build_people.py"
  },
