@@ -1,94 +1,80 @@
-// Раздел «Threads» в админке: компактная полоса настроек, сканируемая очередь,
-// быстрое редактирование поста с картинкой и всплывающая панель массовых действий.
+// Раздел «Threads» в админке: одна чистая карточка без лишней шапки,
+// пакетное планирование по периодичности, картинки и быстрое редактирование.
 export const THREADS_VIEW_HTML = String.raw`
 <div id="threads-view" style="display:none;">
   <style>
     #threads-view{color:#17191e}
-    #threads-view .th-strip{background:#fff;border-radius:16px;padding:11px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-    #threads-view .th-grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    #threads-view .th-div{width:1px;height:20px;background:#edf0f4;flex-shrink:0}
-    #threads-view .th-conn-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:0;border-radius:9px;background:#f4f5f7;font-size:12.5px;font-weight:590;color:#17191e;cursor:pointer}
-    #threads-view #th-status{display:inline-flex;align-items:center;gap:7px}
-    #threads-view .th-conn-pill:hover{background:#e9ecf1}
-    #threads-view .th-dot{width:6.5px;height:6.5px;border-radius:50%;background:#15966b;flex-shrink:0}
-    #threads-view .th-dot.bad{background:#dc3e26}
-    #threads-view .th-inline{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#555e6e;font-weight:530}
-    #threads-view .th-inline input,#threads-view .th-inline select{height:30px;min-height:30px;padding:0 9px;border:0;border-radius:8px;background:#eff1f5;font-size:12px;font-weight:600;color:#17191e}
     #threads-view .th-panel{background:#fff;border-radius:20px;overflow:hidden}
+    #threads-view .th-alert-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;background:#fdece8;color:#c9351e;font-size:12.5px;font-weight:580;border-bottom:1px solid #f9d5cc}
+    #threads-view .th-alert-bar button{border:0;border-radius:8px;padding:4px 10px;background:#fff;color:inherit;font-size:12px;font-weight:620;cursor:pointer}
     #threads-view .th-bar{padding:13px 18px;border-bottom:1px solid #edf0f4;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     #threads-view .th-bar-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     #threads-view .th-seg{display:inline-flex;gap:2px;background:#eff1f5;padding:3px;border-radius:10px}
     #threads-view .th-seg button{border:0;border-radius:8px;padding:5.5px 12px;background:none;color:#555e6e;font-size:12px;font-weight:590;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+    #threads-view .th-seg button:hover{color:#17191e}
     #threads-view .th-seg button.active{background:#fff;color:#17191e;font-weight:640}
-    #threads-view .th-seg button span{opacity:.6;font-size:11px;font-variant-numeric:tabular-nums}
-    #threads-view .th-search{height:34px;min-height:34px;width:190px;max-width:100%;padding:0 12px;border:0;border-radius:10px;background:#eff1f5;font-size:12.5px}
-    #threads-view .th-row{display:grid;grid-template-columns:20px minmax(0,1fr) 136px 120px;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid #edf0f4;cursor:pointer;transition:background .1s}
+    #threads-view .th-seg button span{opacity:.58;font-size:11px;font-variant-numeric:tabular-nums}
+    #threads-view .th-seg button[data-th-filter="failed"] span.has-err{opacity:1;color:#dc3e26;font-weight:700}
+    #threads-view .th-search{height:34px;min-height:34px;width:184px;max-width:100%;padding:0 11px;border:0;border-radius:10px;background:#eff1f5;font-size:12.5px;transition:width .16s ease}
+    #threads-view .th-search:focus{width:224px;background:#e9eff8;outline:none}
+    #threads-view .th-gear-btn{position:relative;width:34px;height:34px;min-height:34px;padding:0;border:0;border-radius:10px;background:#eff1f5;color:#555e6e;display:grid;place-items:center;cursor:pointer;flex-shrink:0}
+    #threads-view .th-gear-btn:hover{background:#e6e9f0;color:#17191e}
+    #threads-view .th-gear-dot{position:absolute;top:6px;right:6px;width:6.5px;height:6.5px;border-radius:50%;background:#dc3e26;display:none}
+    #threads-view .th-gear-btn.bad .th-gear-dot{display:block}
+    #threads-view .th-subbar{padding:8px 18px;border-bottom:1px solid #edf0f4;background:#fafbfd;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    #threads-view .th-sel-all{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:580;color:#555e6e;cursor:pointer;user-select:none}
+    #threads-view .th-sel-all:hover{color:#17191e}
+    #threads-view .th-sel-all input{width:15px;height:15px;margin:0;cursor:pointer}
+    #threads-view .th-plan-btn{border:0;border-radius:9px;padding:5.5px 12px;min-height:30px;background:#ebf3ff;color:#0574f8;font-size:12px;font-weight:620;cursor:pointer;white-space:nowrap}
+    #threads-view .th-plan-btn:hover:not(:disabled){background:#dceaff}
+    #threads-view .th-plan-btn:disabled{opacity:.42;cursor:default}
+
+    #threads-view .th-row{display:grid;grid-template-columns:20px minmax(0,1fr) 128px 34px;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid #edf0f4;cursor:pointer;transition:background .1s}
     #threads-view .th-row:last-child{border-bottom:0}
     #threads-view .th-row:hover{background:#f8fafd}
     #threads-view .th-row.sel{background:#ebf3ff}
-    #threads-view .th-row.pub{opacity:.66}
+    #threads-view .th-row.pub{opacity:.68}
     #threads-view .th-row.pub:hover{opacity:1}
     #threads-view .th-main{display:flex;align-items:center;gap:10px;min-width:0}
     #threads-view .th-thumb{width:34px;height:34px;border-radius:8px;object-fit:cover;background:#eff1f5;flex-shrink:0;display:block}
-    #threads-view .th-preview{font-size:13.3px;font-weight:520;color:#17191e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #threads-view .th-sub{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:11.5px;color:#828a99}
+    #threads-view .th-preview{font-size:13.5px;font-weight:540;color:#17191e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #threads-view .th-sub{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:11.5px;color:#828a99}
     #threads-view .th-sub .err{color:#dc3e26;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #threads-view .th-pill{display:inline-flex;align-items:center;padding:4px 9px;border-radius:99px;font-size:11.5px;font-weight:600;background:#eff1f5;color:#555e6e;white-space:nowrap;font-variant-numeric:tabular-nums}
+    #threads-view .th-date-col{display:flex;justify-content:flex-end}
+    #threads-view .th-pill{display:inline-flex;align-items:center;padding:5px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#eff1f5;color:#6e7787;white-space:nowrap;font-variant-numeric:tabular-nums}
     #threads-view .th-pill.sched{background:#ebf3ff;color:#0574f8}
+    #threads-view .th-row.sel .th-pill.sched{background:#fff}
     #threads-view .th-pill.ok{background:#eff1f5;color:#828a99}
     #threads-view .th-pill.bad{background:#fdece8;color:#dc3e26}
     #threads-view .th-pill.proc{background:#fff5e2;color:#c47608}
-    #threads-view .th-acts{display:flex;align-items:center;justify-content:flex-end;gap:4px;opacity:.45;transition:opacity .12s}
-    #threads-view .th-row:hover .th-acts,#threads-view .th-row.sel .th-acts,#threads-view .th-acts.always{opacity:1}
-    #threads-view .th-del{width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none;color:#828a99;display:grid;place-items:center;cursor:pointer}
+    #threads-view .th-del{width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none;color:#828a99;display:grid;place-items:center;cursor:pointer;opacity:.35;transition:opacity .12s,background .12s,color .12s}
+    #threads-view .th-row:hover .th-del,#threads-view .th-row.sel .th-del{opacity:1}
     #threads-view .th-del:hover{background:#fdece8;color:#dc3e26}
     #threads-view .th-empty{padding:52px 20px;text-align:center;color:#828a99;font-size:13px}
-    .th-img-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+    .th-img-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
     .th-img-prev{display:block;max-width:140px;max-height:84px;border-radius:9px;object-fit:cover;background:#eff1f5}
-    .th-bulk-float{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#17191e;color:#fff;padding:8px 10px 8px 16px;border-radius:15px;display:none;align-items:center;gap:7px;box-shadow:0 16px 42px rgba(23,25,30,.28);z-index:10005;max-width:calc(100vw - 28px);flex-wrap:wrap}
+
+    .th-bulk-float{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#17191e;color:#fff;padding:8px 10px 8px 16px;border-radius:15px;display:none;align-items:center;gap:7px;box-shadow:0 16px 42px rgba(23,25,30,.28);z-index:10005;max-width:calc(100vw - 24px);flex-wrap:wrap}
     .th-bulk-float.open{display:flex}
     .th-bulk-float .th-bcount{font-size:12.5px;font-weight:650;margin-right:4px;white-space:nowrap}
-    .th-bulk-float .btn-action{background:rgba(255,255,255,.14);color:#fff;min-height:30px;padding:5px 10px;font-size:12px}
-    .th-bulk-float .btn-action:hover{background:rgba(255,255,255,.24);color:#fff}
-    .th-bulk-float .btn-action.btn-primary{background:#0574f8}
-    .th-bulk-float .btn-action.sc-danger{background:rgba(220,62,38,.32);color:#ffb5a6}
+    .th-bulk-float .btn-action{background:rgba(255,255,255,.13);color:#fff;min-height:32px;padding:5px 11px;font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+    .th-bulk-float .btn-action:hover{background:rgba(255,255,255,.22);color:#fff}
+    .th-bulk-float .btn-action.btn-primary{background:#0574f8;font-weight:630}
+    .th-bulk-float .btn-action.btn-primary:hover{background:#0063db}
+    .th-bulk-float .btn-action.sc-danger{background:rgba(220,62,38,.28);color:#ffb5a6}
     @media(max-width:760px){
-      #threads-view .th-strip{padding:11px 12px;gap:8px}
-      #threads-view .th-div{display:none}
-      #threads-view .th-bar{padding:11px 14px}
+      #threads-view .th-bar{padding:11px 14px;gap:8px}
       #threads-view .th-bar-right{width:100%}
-      #threads-view .th-search{flex:1;width:auto}
-      #threads-view .th-row{grid-template-columns:20px minmax(0,1fr);gap:6px 10px;padding:12px 14px}
-      #threads-view .th-acts{grid-column:2;justify-content:flex-start;opacity:1}
+      #threads-view .th-search,#threads-view .th-search:focus{flex:1;width:auto}
+      #threads-view .th-subbar{padding:8px 14px}
+      #threads-view .th-row{grid-template-columns:20px minmax(0,1fr) 30px;gap:6px 10px;padding:12px 14px}
+      #threads-view .th-date-col{grid-column:2;justify-content:flex-start}
+      #threads-view .th-del{grid-column:3;grid-row:1;opacity:1}
     }
   </style>
 
-  <div class="th-strip">
-    <div class="th-grp">
-      <button type="button" class="th-conn-pill" id="th-toggle-conn" title="Настройки подключения Threads">
-        <span id="th-status"></span>
-      </button>
-    </div>
-    <div class="th-div"></div>
-    <div class="th-grp">
-      <label class="th-inline"><span>Время</span><input type="time" id="th-time" value="18:30" style="width:94px;"></label>
-      <label class="th-inline">
-        <select id="th-every" aria-label="Частота">
-          <option value="1">Каждый день</option>
-          <option value="2">Раз в 2 дня</option>
-          <option value="3">Раз в 3 дня</option>
-        </select>
-      </label>
-      <button type="button" class="btn-action" id="th-plan" style="min-height:30px;padding:5px 11px;">Расставить даты</button>
-    </div>
-    <div class="th-grp" style="margin-left:auto;">
-      <button type="button" class="btn-action" id="th-log-btn" style="min-height:30px;padding:5px 11px;">Журнал</button>
-      <button type="button" class="btn-action" id="th-settings-btn" style="min-height:30px;padding:5px 10px;" title="Подключение и проверка" aria-label="Подключение и проверка">⚙</button>
-      <button type="button" class="btn-action btn-primary" id="th-add">+ Добавить посты</button>
-    </div>
-  </div>
-
   <div class="th-panel">
+    <div id="th-alert-bar" class="th-alert-bar" hidden></div>
     <div class="th-bar">
       <div class="th-seg" role="tablist">
         <button type="button" class="active" data-th-filter="queued">В очереди <span id="th-n-q">0</span></button>
@@ -97,11 +83,20 @@ export const THREADS_VIEW_HTML = String.raw`
       </div>
       <div class="th-bar-right">
         <input type="search" class="th-search" id="th-search" placeholder="Найти пост…" aria-label="Поиск постов Threads">
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#828a99;cursor:pointer;">
-          <input type="checkbox" id="th-select-all"> Все
-        </label>
-        <button type="button" class="btn-action" id="th-refresh" style="min-height:32px;padding:5px 10px;">Обновить</button>
+        <button type="button" class="th-gear-btn" id="th-settings-btn" title="Настройки Threads и журнал" aria-label="Настройки Threads">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <i class="th-gear-dot"></i>
+        </button>
+        <button type="button" class="btn-action btn-primary" id="th-add">+ Добавить посты</button>
       </div>
+    </div>
+
+    <div class="th-subbar" id="th-subbar">
+      <label class="th-sel-all">
+        <input type="checkbox" id="th-select-all">
+        <span id="th-select-all-label">Выбрать все</span>
+      </label>
+      <button type="button" class="th-plan-btn" id="th-plan">Запланировать…</button>
     </div>
     <div id="th-list"></div>
   </div>
@@ -113,7 +108,7 @@ export const THREADS_VIEW_HTML = String.raw`
 export const THREADS_CLIENT_JS = String.raw`
 // ────────────────────── Threads ──────────────────────
 var thState = { posts: [], settings: {}, log: [] };
-var thFilter = 'queued', thSearch = '', thSelected = {}, thBusy = {}, thImageBusy = {}, thLoadId = 0, thScheduleDirty = false;
+var thFilter = 'queued', thSearch = '', thSelected = {}, thBusy = {}, thImageBusy = {}, thLoadId = 0, thLastPickIdx = -1;
 
 async function thApi(path, body) {
   var opts = body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {};
@@ -175,7 +170,8 @@ async function loadThreads(force) {
   function accept(data) {
     if (id !== thLoadId) return;
     thState = data;
-    thRenderStatus(); thRenderList();
+    thRenderHealth();
+    thRenderList();
   }
   try {
     if (window.AdminData) await AdminData.load('/api/admin/threads/state', { view: 'threads-view', force: force === true, onData: accept });
@@ -183,14 +179,18 @@ async function loadThreads(force) {
   } catch (e) { if (id === thLoadId) scToast('Не загрузилось: ' + e.message, true); }
 }
 
-function thRenderStatus() {
+function thRenderHealth() {
   var s = thState.settings || {};
-  var ico = (typeof BRAND_SVGS !== 'undefined' && BRAND_SVGS.threads) ? BRAND_SVGS.threads : '@';
-  document.getElementById('th-status').innerHTML =
-    ico + '<span>' + (s.hasToken ? (s.username ? '@' + scEsc(s.username) : 'Threads') : 'Не подключён') + '</span>'
-    + '<i class="th-dot' + (s.hasToken ? '' : ' bad') + '"></i>';
-  var t = document.getElementById('th-time');
-  if (!thScheduleDirty && document.activeElement !== t) t.value = s.postTime || '18:30';
+  var gear = document.getElementById('th-settings-btn');
+  var bar = document.getElementById('th-alert-bar');
+  gear.classList.toggle('bad', !s.hasToken);
+  if (!s.hasToken) {
+    bar.innerHTML = '<span>Токен Threads не задан</span><button type="button" id="th-alert-open">Настроить</button>';
+    bar.hidden = false;
+    bar.querySelector('#th-alert-open').onclick = function () { thOpenSettingsModal('conn'); };
+  } else {
+    bar.hidden = true;
+  }
 }
 
 function thPosts() {
@@ -216,55 +216,86 @@ function thSafeImg(url) {
   return typeof url === 'string' && url.toLowerCase().startsWith('https://') ? scEsc(url) : '';
 }
 
+function thDateLabel(iso, dateOnly) {
+  if (!iso) return '';
+  if (typeof scDateLabel === 'function') return scDateLabel(iso, dateOnly);
+  return scMskShort(iso);
+}
+
 function thRenderList() {
   var all = thState.posts || [];
+  var failCnt = all.filter(function (p) { return p.status === 'failed'; }).length;
+  var queuedAll = all.filter(function (p) { return p.status === 'queued'; });
   document.getElementById('th-n-q').textContent = all.filter(function (p) { return p.status === 'queued' || p.status === 'processing'; }).length;
   document.getElementById('th-n-p').textContent = all.filter(function (p) { return p.status === 'published'; }).length;
-  document.getElementById('th-n-f').textContent = all.filter(function (p) { return p.status === 'failed'; }).length;
+  var fEl = document.getElementById('th-n-f');
+  fEl.textContent = failCnt;
+  fEl.classList.toggle('has-err', failCnt > 0);
+
+  var planBtn = document.getElementById('th-plan');
+  planBtn.disabled = !queuedAll.length;
+  planBtn.textContent = queuedAll.length ? ('Запланировать · ' + queuedAll.length) : 'Запланировать';
+  planBtn.hidden = thFilter !== 'queued';
 
   var list = thPosts();
   var box = document.getElementById('th-list');
+  var sub = document.getElementById('th-subbar');
   var selAll = document.getElementById('th-select-all');
-  if (selAll) selAll.checked = list.length > 0 && list.every(function (p) { return !!thSelected[p.id]; });
+  var selLbl = document.getElementById('th-select-all-label');
+
+  sub.style.display = list.length ? 'flex' : 'none';
+  selAll.checked = list.length > 0 && list.every(function (p) { return !!thSelected[p.id]; });
+  selLbl.textContent = 'Выбрать все · ' + list.length;
 
   if (!list.length) {
-    box.innerHTML = '<div class="th-empty">' + (thFilter === 'queued' ? 'Постов пока нет — нажмите «+ Добавить посты»' : 'Постов с этим статусом нет') + '</div>';
+    box.innerHTML = '<div class="th-empty">' + (thFilter === 'queued' ? 'Постов пока нет — нажмите «+ Добавить посты»' : 'Пока пусто') + '</div>';
     thRenderBulk();
     return;
   }
 
-  box.innerHTML = list.map(function (p) {
+  box.innerHTML = list.map(function (p, idx) {
     var pillCls = p.status === 'published' ? 'ok' : p.status === 'failed' ? 'bad' : p.status === 'processing' ? 'proc' : p.scheduledAt ? 'sched' : '';
-    var pillTxt = p.status === 'published' ? (p.publishedAt ? scMskShort(p.publishedAt) : 'Опубликовано')
+    var pillTxt = p.status === 'published' ? (p.publishedAt ? thDateLabel(p.publishedAt, true) : 'Опубликовано')
       : p.status === 'failed' ? 'Ошибка'
       : p.status === 'processing' ? 'Публикуется…'
-      : p.scheduledAt ? scMskShort(p.scheduledAt) : 'Без даты';
+      : p.scheduledAt ? thDateLabel(p.scheduledAt, false) : 'Без даты';
     var firstLine = String(p.text || '').replace(/\s+/g, ' ').trim() || 'Пост без текста';
     var imgSrc = thSafeImg(p.imageUrl);
+    var subParts = [];
+    if (imgSrc) subParts.push('фото');
+    if (p.permalink) subParts.push('<a href="' + scEsc(p.permalink) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#0574f8;text-decoration:none;">открыть ↗</a>');
+    if (p.error) subParts.push('<span class="err">' + scEsc(p.error) + '</span>');
+
     return '<div class="th-row' + (thSelected[p.id] ? ' sel' : '') + (p.status === 'published' ? ' pub' : '') + '" data-th-open="' + scEsc(p.id) + '">'
-      + '<input type="checkbox" data-th-pick="' + scEsc(p.id) + '"' + (thSelected[p.id] ? ' checked' : '') + ' onclick="event.stopPropagation()">'
+      + '<input type="checkbox" data-th-pick="' + scEsc(p.id) + '" data-idx="' + idx + '"' + (thSelected[p.id] ? ' checked' : '') + ' onclick="event.stopPropagation()">'
       + '<div class="th-main">'
       + (imgSrc ? '<img class="th-thumb" src="' + imgSrc + '" alt="" loading="lazy">' : '')
       + '<div style="min-width:0;flex:1;"><div class="th-preview">' + scEsc(firstLine) + '</div>'
-      + '<div class="th-sub"><span>' + (p.text || '').length + ' зн.</span>'
-      + (imgSrc ? '<span>· фото</span>' : '')
-      + (p.permalink ? '<a href="' + scEsc(p.permalink) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#0574f8;text-decoration:none;">открыть ↗</a>' : '')
-      + (p.error ? '<span class="err">· ' + scEsc(p.error) + '</span>' : '') + '</div></div></div>'
-      + '<div><span class="th-pill ' + pillCls + '">' + scEsc(pillTxt) + '</span></div>'
-      + '<div class="th-acts' + (p.status === 'failed' ? ' always' : '') + '" onclick="event.stopPropagation()">'
-      + (p.status === 'published' || p.status === 'processing' ? '' : '<button type="button" class="btn-action" style="min-height:28px;padding:4px 9px;font-size:11.5px;" onclick="thPublishOne(\'' + scEsc(p.id) + '\')">' + (p.status === 'failed' ? 'Повтор' : 'Выложить') + '</button>')
-      + '<button type="button" class="th-del" title="Удалить" onclick="thDeleteOne(\'' + scEsc(p.id) + '\')">×</button>'
-      + '</div></div>';
+      + (subParts.length ? '<div class="th-sub">' + subParts.join(' · ') + '</div>' : '')
+      + '</div></div>'
+      + '<div class="th-date-col"><span class="th-pill ' + pillCls + '">' + scEsc(pillTxt) + '</span></div>'
+      + '<button type="button" class="th-del" title="Удалить" aria-label="Удалить" onclick="event.stopPropagation();thDeleteOne(\'' + scEsc(p.id) + '\')">×</button>'
+      + '</div>';
   }).join('');
 
   box.querySelectorAll('[data-th-open]').forEach(function (row) {
     row.onclick = function () { thEditPost(row.dataset.thOpen); };
   });
   box.querySelectorAll('[data-th-pick]').forEach(function (cb) {
-    cb.onchange = function () {
-      thSelected[cb.dataset.thPick] = cb.checked;
-      cb.closest('.th-row').classList.toggle('sel', cb.checked);
-      thRenderBulk();
+    cb.onclick = function (e) {
+      e.stopPropagation();
+      var idx = Number(cb.dataset.idx);
+      if (e.shiftKey && thLastPickIdx >= 0 && thLastPickIdx !== idx) {
+        var lo = Math.min(thLastPickIdx, idx), hi = Math.max(thLastPickIdx, idx);
+        for (var i = lo; i <= hi; i++) if (list[i]) thSelected[list[i].id] = cb.checked;
+        thRenderList();
+      } else {
+        thSelected[cb.dataset.thPick] = cb.checked;
+        cb.closest('.th-row').classList.toggle('sel', cb.checked);
+        thRenderBulk();
+        selAll.checked = list.length > 0 && list.every(function (p) { return !!thSelected[p.id]; });
+      }
+      thLastPickIdx = idx;
     };
   });
   thRenderBulk();
@@ -294,8 +325,8 @@ function thEditPost(id) {
     + '<textarea id="th-ed-text" class="sc-input" style="width:100%;min-height:140px;"' + (editable ? '' : ' disabled') + '>' + scEsc(p.text || '') + '</textarea></div>'
     + '<div class="form-group" style="margin-top:12px;"><label class="form-label">Картинка</label><div class="th-img-box" id="th-ed-imgbox">' + imgMarkup(curImg, !!thImageBusy[p.id]) + '</div></div>'
     + '<div class="form-group" style="margin-top:12px;"><label class="form-label">Дата и время · МСК</label>'
-    + '<input type="datetime-local" id="th-ed-date" class="sc-input" value="' + scEsc(dtVal) + '"' + (editable ? '' : ' disabled') + '></div>'
-    + (editable ? '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;"><button type="button" class="btn-action" id="th-ed-pub">Опубликовать сейчас</button>' + (p.scheduledAt ? '<button type="button" class="btn-action" id="th-ed-clear">Снять дату</button>' : '') + '</div>' : ''),
+    + '<div style="display:flex;gap:8px;align-items:center;"><input type="datetime-local" id="th-ed-date" class="sc-input" style="flex:1;" value="' + scEsc(dtVal) + '"' + (editable ? '' : ' disabled') + '>'
+    + (editable && p.scheduledAt ? '<button type="button" class="btn-action" id="th-ed-clear">Снять</button>' : '') + '</div></div>',
     async function (box) {
       if (!editable) return true;
       var v = box.querySelector('#th-ed-date').value;
@@ -303,40 +334,33 @@ function thEditPost(id) {
       await thApi('update', { id: p.id, text: box.querySelector('#th-ed-text').value, scheduledAt: iso });
       scToast('Сохранено');
       await loadThreads(true);
-    }
+    },
+    { extraFoot: editable ? '<button type="button" class="btn-action" id="th-ed-pub" style="margin-right:auto;">' + (p.status === 'failed' ? 'Повторить сейчас' : 'Выложить сейчас') + '</button>' : '' }
   );
 
   function bindImg() {
     var box = bg.querySelector('#th-ed-imgbox');
     if (!box || !editable) return;
-    var ch = box.querySelector('#th-ed-choose');
-    var fi = box.querySelector('#th-ed-file');
-    var rm = box.querySelector('#th-ed-rmimg');
+    var ch = box.querySelector('#th-ed-choose'), fi = box.querySelector('#th-ed-file'), rm = box.querySelector('#th-ed-rmimg');
     if (ch && fi) ch.onclick = function () { fi.click(); };
     if (fi) fi.onchange = async function () {
       if (!fi.files[0]) return;
       box.innerHTML = imgMarkup(curImg, true);
       try {
         var nextUrl = await window.thUploadImage(p.id, fi.files[0]);
-        curImg = thSafeImg(nextUrl);
-        p.imageUrl = nextUrl;
-        scToast('Картинка прикреплена');
-        loadThreads(true);
+        curImg = thSafeImg(nextUrl); p.imageUrl = nextUrl;
+        scToast('Картинка прикреплена'); loadThreads(true);
       } catch (e) { scToast('Не удалось сохранить картинку: ' + e.message, true); }
-      box.innerHTML = imgMarkup(curImg, false);
-      bindImg();
+      box.innerHTML = imgMarkup(curImg, false); bindImg();
     };
     if (rm) rm.onclick = async function () {
       box.innerHTML = imgMarkup(curImg, true);
       try {
         await window.thUploadImage(p.id, null);
-        curImg = '';
-        p.imageUrl = '';
-        scToast('Картинка убрана');
-        loadThreads(true);
+        curImg = ''; p.imageUrl = '';
+        scToast('Картинка убрана'); loadThreads(true);
       } catch (e) { scToast('Не удалось убрать картинку: ' + e.message, true); }
-      box.innerHTML = imgMarkup(curImg, false);
-      bindImg();
+      box.innerHTML = imgMarkup(curImg, false); bindImg();
     };
   }
   bindImg();
@@ -356,17 +380,18 @@ function thRenderBulk() {
   if (!ids.length) { bar.classList.remove('open'); return; }
   var published = thFilter === 'published';
   bar.innerHTML = '<span class="th-bcount">Выбрано: ' + ids.length + '</span>'
-    + (published ? '' : '<button type="button" class="btn-action btn-primary" onclick="thPublishSelected()">Опубликовать</button>')
-    + '<button type="button" class="btn-action" onclick="thBulkDate()">Даты</button>'
-    + (published ? '<button type="button" class="btn-action" onclick="thBulk(\'requeue\')">В очередь</button>'
-      : '<button type="button" class="btn-action" onclick="thBulk(\'mark\')">Опубликован</button><button type="button" class="btn-action" onclick="thBulk(\'unschedule\')">Снять даты</button>')
+    + (published ? '<button type="button" class="btn-action btn-primary" onclick="thBulk(\'requeue\')">Вернуть в очередь</button>'
+      : '<button type="button" class="btn-action btn-primary" onclick="thBulkDate()">' + SC_ICONS.cal + 'Запланировать</button>'
+        + '<button type="button" class="btn-action" onclick="thBulk(\'unschedule\')">Снять даты</button>'
+        + '<button type="button" class="btn-action" onclick="thPublishSelected()">Выложить сейчас</button>')
     + '<button type="button" class="btn-action sc-danger" onclick="thBulk(\'delete\')">Удалить</button>'
     + '<button type="button" class="btn-action" onclick="thSelectAll(false)" aria-label="Снять выбор">×</button>';
   bar.classList.add('open');
 }
 
 window.thSelectAll = function (on) {
-  thPosts().forEach(function (p) { thSelected[p.id] = on; });
+  thPosts().forEach(function (p) { if (on) thSelected[p.id] = true; else delete thSelected[p.id]; });
+  thLastPickIdx = -1;
   thRenderList();
 };
 window.thBulk = async function (action) {
@@ -375,21 +400,21 @@ window.thBulk = async function (action) {
   await thApi('bulk', { ids: ids, action: action });
   thSelected = {}; scToast('Готово'); await loadThreads(true);
 };
-window.thBulkDate = function () {
-  var ids = thPicked();
-  var tomorrow = new Date(Date.now() + 3 * 3600000 + 86400000).toISOString().slice(0, 10);
+window.thBulkDate = function (customIds) {
+  var ids = Array.isArray(customIds) ? customIds : thPicked();
+  if (!ids.length) return;
   var time = (thState.settings || {}).postTime || '18:30';
-  scModal(
-    '<h3 class="sc-dialog-title">Расставить ' + ids.length + ' постов</h3>'
-    + '<div style="display:flex;gap:10px;flex-wrap:wrap;">'
-    + '<div class="form-group"><label class="form-label">С даты</label><input type="date" id="th-m-date" class="sc-input" value="' + tomorrow + '"></div>'
-    + '<div class="form-group"><label class="form-label">Время (МСК)</label><input type="time" id="th-m-time" class="sc-input" value="' + time + '"></div>'
-    + '<div class="form-group"><label class="form-label">Шаг (дн.)</label><input type="number" id="th-m-every" class="sc-input" min="1" max="30" value="1" style="width:80px;"></div></div>',
-    async function (box) {
-      var res = await thApi('bulk', { ids: ids, action: 'schedule', startAt: box.querySelector('#th-m-date').value + 'T' + box.querySelector('#th-m-time').value, everyDays: box.querySelector('#th-m-every').value });
-      thSelected = {}; scToast('Расставлено: ' + (res.changed || 0)); await loadThreads(true);
+  window.scOpenPlanWizard({
+    count: ids.length,
+    title: 'Запланировать ' + ids.length + ' постов',
+    time: time,
+    onApply: async function (plan) {
+      var res = await thApi('bulk', { ids: ids, action: 'schedule', startAt: plan.startAt, everyDays: plan.everyDays });
+      thSelected = {};
+      scToast('Запланировано постов: ' + (res.changed || ids.length));
+      await loadThreads(true);
     }
-  );
+  });
 };
 window.thDeleteOne = async function (id) {
   if (!confirm('Удалить пост?')) return;
@@ -398,7 +423,7 @@ window.thDeleteOne = async function (id) {
 };
 window.thPublishOne = async function (id) {
   if (thImageBusy[id]) { scToast('Дождитесь загрузки картинки', true); return; }
-  if (!confirm('Опубликовать в Threads прямо сейчас?')) return;
+  if (!confirm('Выложить пост в Threads прямо сейчас?')) return;
   if (thBusy[id]) return; thBusy[id] = true;
   try {
     var res = await thApi('publish-now', { ids: [id] });
@@ -411,7 +436,7 @@ window.thPublishOne = async function (id) {
 window.thPublishSelected = async function () {
   var ids = thPicked(); if (!ids.length) return;
   if (ids.some(function (id) { return thImageBusy[id]; })) { scToast('Дождитесь загрузки картинок', true); return; }
-  if (!confirm('Опубликовать ' + ids.length + ' постов? Уйдут по очереди, не больше трёх за раз.')) return;
+  if (!confirm('Выложить ' + ids.length + ' постов в Threads прямо сейчас, без расписания? (Не больше 3 за раз.)')) return;
   if (thBusy.selected) return; thBusy.selected = true;
   try {
     var res = await thApi('publish-now', { ids: ids });
@@ -427,49 +452,56 @@ function thWatch() {
   loadThreads();
 }
 
-function thOpenSettingsModal() {
-  var s = thState.settings || {};
+function thOpenSettingsModal(initialTab) {
+  var s = thState.settings || {}, log = (thState.log || []).slice(0, 15);
+  var tab = initialTab === 'log' ? 'log' : 'conn';
+  var ico = (typeof BRAND_SVGS !== 'undefined' && BRAND_SVGS.threads) ? BRAND_SVGS.threads : '@';
   var bg = scModal(
-    '<h3 class="sc-dialog-title">Подключение Threads</h3>'
-    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:' + (s.hasToken ? '#e8f7ef;color:#15966b' : '#fdece8;color:#dc3e26') + ';font-size:12.5px;font-weight:600;margin-bottom:14px;">'
-    + '<span>' + (s.hasToken ? ('● Подключён ' + (s.username ? '@' + scEsc(s.username) : '')) : '● Токен не задан') + '</span>'
-    + '<button type="button" class="btn-action" id="th-m-check" style="background:#fff;min-height:28px;padding:4px 10px;">Проверить</button></div>'
+    '<h3 class="sc-dialog-title">Настройки Threads</h3>'
+    + '<div class="sc-set-tabs" role="tablist">'
+    + '<button type="button" class="' + (tab === 'conn' ? 'active' : '') + '" data-th-tab="conn">Подключение</button>'
+    + '<button type="button" class="' + (tab === 'log' ? 'active' : '') + '" data-th-tab="log">Журнал (' + log.length + ')</button>'
+    + '</div>'
+    + '<div id="th-st-conn"' + (tab === 'conn' ? '' : ' hidden') + '>'
+    + '<div class="sc-conn-row" style="margin-bottom:12px;"><span class="sc-conn-left">' + ico + (s.hasToken ? (s.username ? '@' + scEsc(s.username) : 'Threads') : 'Threads') + '</span><span class="sc-conn-st ' + (s.hasToken ? 'ok' : 'bad') + '">' + (s.hasToken ? 'Подключён' : 'Не настроен') + '</span></div>'
+    + '<div style="margin-bottom:12px;"><button type="button" class="btn-action" id="th-m-check">Проверить подключение</button></div>'
     + '<div id="th-m-check-out" style="margin-bottom:12px;"></div>'
-    + '<div class="form-group"><label class="form-label">Токен Threads</label><input type="password" id="th-m-token" class="sc-input" placeholder="' + scEsc(s.hasToken ? (s.tokenMask + ' — пусто = не менять') : 'вставьте токен') + '"></div>',
+    + '<div class="form-group"><label class="form-label">Время по умолчанию · МСК</label><input type="time" id="th-m-time" class="sc-input" value="' + scEsc(s.postTime || '18:30') + '" style="width:130px;"></div>'
+    + '<div class="form-group" style="margin-top:12px;"><label class="form-label">Токен Threads</label><input type="password" id="th-m-token" class="sc-input" placeholder="' + scEsc(s.hasToken ? (s.tokenMask + ' — пусто не меняет') : 'вставьте токен') + '"></div>'
+    + '</div>'
+    + '<div id="th-st-log"' + (tab === 'log' ? '' : ' hidden') + '>'
+    + '<div style="display:grid;gap:5px;font-size:12px;max-height:240px;overflow:auto;">'
+    + (log.length ? log.map(function (e) {
+      var col = e.level === 'error' ? '#dc3e26' : e.level === 'ok' ? '#15966b' : '#555e6e';
+      return '<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #edf0f4;"><span style="color:#828a99;white-space:nowrap;">' + scMskShort(e.ts) + '</span><span style="color:' + col + ';">' + scEsc(e.message) + '</span></div>';
+    }).join('') : '<div style="color:#828a99;">Пока пусто</div>')
+    + '</div></div>',
     async function (box) {
-      var res = await thApi('settings', { token: box.querySelector('#th-m-token').value, postTime: document.getElementById('th-time').value });
-      thScheduleDirty = false; scToast(res.note || 'Сохранено'); await loadThreads(true);
+      var res = await thApi('settings', { token: box.querySelector('#th-m-token').value, postTime: box.querySelector('#th-m-time').value });
+      scToast(res.note || 'Сохранено'); await loadThreads(true);
     }
   );
+  bg.querySelectorAll('[data-th-tab]').forEach(function (btn) {
+    btn.onclick = function () {
+      bg.querySelectorAll('[data-th-tab]').forEach(function (b) { b.classList.toggle('active', b === btn); });
+      bg.querySelector('#th-st-conn').hidden = btn.dataset.thTab !== 'conn';
+      bg.querySelector('#th-st-log').hidden = btn.dataset.thTab !== 'log';
+      var ok = bg.querySelector('[data-ok]');
+      if (ok) ok.style.display = btn.dataset.thTab === 'log' ? 'none' : '';
+    };
+  });
   bg.querySelector('#th-m-check').onclick = async function () {
-    var out = bg.querySelector('#th-m-check-out'); out.innerHTML = '<span class="sc-hint">Проверяю…</span>';
+    var out = bg.querySelector('#th-m-check-out'); out.innerHTML = '<span style="font-size:12px;color:#828a99;">Проверяю…</span>';
     try {
       var res = await thApi('check', {});
       out.innerHTML = (res.checks || []).map(function (c) {
-        return '<div style="font-size:12px;padding:4px 0;color:' + (c.ok ? '#15966b' : '#dc3e26') + ';">' + (c.ok ? '✓ ' : '✕ ') + scEsc(c.name) + ' — <span style="color:#17191e;">' + scEsc(c.message) + '</span></div>';
+        return '<div style="font-size:12px;padding:3px 0;color:' + (c.ok ? '#15966b' : '#dc3e26') + ';">' + (c.ok ? '✓ ' : '✕ ') + scEsc(c.name) + ' — <span style="color:#17191e;">' + scEsc(c.message) + '</span></div>';
       }).join('');
     } catch (e) { out.innerHTML = '<span style="color:#dc3e26;font-size:12px;">' + scEsc(e.message) + '</span>'; }
   };
 }
 
-function thOpenLogModal() {
-  var log = (thState.log || []).slice(0, 20);
-  var bg = scModal(
-    '<h3 class="sc-dialog-title">Журнал Threads · ' + scEsc(thState.serverTimeMsk || 'МСК') + '</h3>'
-    + '<div style="display:grid;gap:6px;font-size:12.5px;">'
-    + (log.length ? log.map(function (e) {
-      var col = e.level === 'error' ? '#dc3e26' : e.level === 'ok' ? '#15966b' : '#555e6e';
-      return '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #edf0f4;"><span class="sc-hint" style="white-space:nowrap;">' + scMskShort(e.ts) + '</span><span style="color:' + col + ';">' + scEsc(e.message) + '</span></div>';
-    }).join('') : '<div class="sc-hint">Пока пусто</div>')
-    + '</div>',
-    async function () { return true; }
-  );
-  var ok = bg.querySelector('[data-ok]'); if (ok) ok.style.display = 'none';
-}
-
-document.getElementById('th-toggle-conn').onclick = thOpenSettingsModal;
-document.getElementById('th-settings-btn').onclick = thOpenSettingsModal;
-document.getElementById('th-log-btn').onclick = thOpenLogModal;
+document.getElementById('th-settings-btn').onclick = function () { thOpenSettingsModal('conn'); };
 document.getElementById('th-add').onclick = function () {
   scModal(
     '<h3 class="sc-dialog-title">Добавить посты</h3>'
@@ -479,23 +511,15 @@ document.getElementById('th-add').onclick = function () {
       var res = await thApi('add', { text: box.querySelector('#th-m-text').value });
       scToast(res.ok ? ('Добавлено постов: ' + res.added) : (res.message || 'Пусто'), !res.ok);
       await loadThreads(true);
-    }
+    },
+    { okLabel: 'Добавить' }
   );
 };
-document.getElementById('th-plan').onclick = async function () {
+document.getElementById('th-plan').onclick = function () {
   var ids = (thState.posts || []).filter(function (p) { return p.status === 'queued'; }).map(function (p) { return p.id; });
-  if (!ids.length) { scToast('Нечего расставлять'); return; }
-  await thApi('settings', { postTime: document.getElementById('th-time').value });
-  var tomorrow = new Date(Date.now() + 3 * 3600000 + 86400000).toISOString().slice(0, 10);
-  var res = await thApi('bulk', { ids: ids, action: 'schedule', startAt: tomorrow + 'T' + document.getElementById('th-time').value, everyDays: document.getElementById('th-every').value });
-  scToast('Расставлено постов: ' + (res.changed || 0));
-  await loadThreads(true);
+  if (!ids.length) { scToast('Очередь пуста'); return; }
+  thBulkDate(ids);
 };
-document.getElementById('th-refresh').onclick = function () { loadThreads(true); };
-document.getElementById('th-time').addEventListener('change', async function () {
-  thScheduleDirty = false;
-  try { await thApi('settings', { postTime: this.value }); scToast('Время сохранено'); } catch (e) { scToast(e.message, true); }
-});
 document.getElementById('th-search').oninput = function () { thSearch = this.value; thRenderList(); };
 document.getElementById('th-select-all').onchange = function () { thSelectAll(this.checked); };
 document.querySelectorAll('#threads-view [data-th-filter]').forEach(function (tab) {
@@ -503,7 +527,7 @@ document.querySelectorAll('#threads-view [data-th-filter]').forEach(function (ta
     document.querySelectorAll('#threads-view [data-th-filter]').forEach(function (t) { t.classList.remove('active'); });
     tab.classList.add('active');
     thFilter = tab.dataset.thFilter;
-    thSelected = {};
+    thSelected = {}; thLastPickIdx = -1;
     thRenderList();
   };
 });

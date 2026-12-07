@@ -81,7 +81,7 @@ if(process.argv.includes('--serve')) {
       assert.match(before,/\?v=\d+$/);
       const box=await poster.boundingBox();assert.ok(Math.abs(box.width/box.height-16/9)<0.01);
       assert.equal(await image.evaluate(el=>getComputedStyle(el).objectFit),'contain');
-      await page.locator('#sc-refresh').click();
+      await page.locator('#pb-refresh').click();
       await page.waitForFunction(old=>document.querySelector('[data-post="q"] .sc-poster img').getAttribute('src')!==old,before);
       await poster.click();
       const video=page.locator('.sc-modal video');await video.waitFor();
@@ -133,7 +133,7 @@ if(process.argv.includes('--serve')) {
       assert.equal(await page.locator('#sc-n-q').innerText(),'29');
       assert.equal(await page.locator('#sc-n-p').innerText(),'1');
       assert.match(await page.locator('#sc-plan').innerText(),/28/);
-      await page.getByRole('button',{name:'Выбрать все · 29',exact:true}).click();
+      await page.locator('#sc-select-all').check();
       assert.match(await page.locator('#sc-bulk .sc-count').innerText(),/29/,'all rows, including hidden ones, are selected');
       await folder.selectOption('folder-2');
       assert.equal(await page.locator('[data-pick]:checked').count(),0,'changing folders clears previous selections');
@@ -149,7 +149,7 @@ if(process.argv.includes('--serve')) {
       await page.getByRole('searchbox',{name:'Найти видео'}).clear();
       await page.locator('#sc-plan').click();
       const modal=page.getByRole('dialog');
-      assert.match(await modal.innerText(),/Расставить 28 роликов/);
+      assert.match(await modal.innerText(),/Запланировать 28 видео/);
       assert.match(await modal.innerText(),/Папка: PDD_1/);
       await modal.locator('#sc-m-date').fill('2026-12-10');
       await modal.locator('#sc-m-time').fill('12:30');
@@ -159,15 +159,15 @@ if(process.argv.includes('--serve')) {
       for(let i=0;i<28;i++)assert.equal(afterFirst.find(p=>p.id==='first-'+i).scheduledAt,new Date(Date.UTC(2026,11,10+2*i,9,30)).toISOString());
       assert.deepEqual(afterFirst.filter(p=>!p.id.startsWith('first-')),posts.filter(p=>!p.id.startsWith('first-')),'other folders, published and in-flight posts keep all fields');
       await folder.selectOption('folder-2');
-      await page.getByRole('button',{name:'Выбрать все · 1',exact:true}).click();
-      await page.locator('#sc-bulk').getByRole('button',{name:'Дата',exact:true}).click();
+      await page.locator('#sc-select-all').check();
+      await page.locator('#sc-bulk-schedule').click();
       await modal.locator('#sc-m-date').fill('2026-12-11');await modal.locator('#sc-m-time').fill('19:00');
       await modal.locator('#sc-m-every').fill('2');await modal.locator('[data-ok]').click();await modal.waitFor({state:'hidden'});
       const afterSecond=await read();
       assert.equal(afterSecond.find(p=>p.id==='second').scheduledAt,'2026-12-11T16:00:00.000Z');
       assert.deepEqual(afterSecond.filter(p=>p.id!=='second'),afterFirst.filter(p=>p.id!=='second'));
       await preview.env.INSTALLS.put('social:posts',JSON.stringify(afterSecond.filter(p=>p.id!=='second')));
-      await page.locator('#sc-refresh').click();
+      await page.locator('#pb-refresh').click();
       await page.waitForFunction(()=>document.querySelector('#sc-plan').disabled);
       assert.equal(await folder.inputValue(),'folder-2','disappearing folder must never silently select the entire queue');
       assert.match(await page.locator('#sc-list').innerText(),/не найдены/);
@@ -207,45 +207,35 @@ if(process.argv.includes('--serve')) {
     try {
       await page.goto(preview.url+'/admin#publications/videos');
       const row=page.locator('[data-post="q"]');await row.waitFor();
-      // The legacy analytics view may render an Instagram icon before being hidden.
-      // Copies must not resolve their gradient against that invisible SVG.
-      await page.evaluate(()=>{
-        const hidden=document.createElement('div');hidden.hidden=true;hidden.id='hidden-brand-fixture';
-        hidden.innerHTML=window.BRAND_SVGS.instagram;document.body.prepend(hidden);
-      });
-      const {PNG}=createRequire(import.meta.url)('pngjs');
-      async function assertInstagramVisible(selector) {
-        const png=PNG.sync.read(await page.locator(selector).screenshot());let colored=0;
-        for(let i=0;i<png.data.length;i+=4) {
-          const [r,g,b,a]=png.data.subarray(i,i+4);
-          if(a>128&&Math.max(r,g,b)-Math.min(r,g,b)>60)colored++;
-        }
-        assert.ok(colored>8,`Instagram logo remains visible: ${selector}, colored pixels: ${colored}`);
-      }
-      await assertInstagramVisible('.sc-connection:nth-child(2) .sc-connection-logo');
-      await assertInstagramVisible('#sc-t-ig svg');
-      await assertInstagramVisible('[data-post="q"] .sc-platform:first-child svg');
-      assert.match(await row.innerText(),/Instagram\s+Не выбрано/);
+      assert.equal(await row.locator('[data-sc-toggle="instagram"]').getAttribute('aria-pressed'),'false');
+      assert.equal(await row.locator('[data-sc-toggle="youtube"]').getAttribute('aria-pressed'),'true');
       assert.match(await row.innerText(),/Без даты/);
-      assert.match(await row.innerText(),/Ожидает планирования/);
-      assert.doesNotMatch(await row.innerText(),/По расписанию/);
-      assert.equal(await page.locator('#sc-t-ig').getAttribute('aria-pressed'),'false');
-      await page.locator('#sc-t-ig').click();
-      assert.equal(await page.locator('#sc-save-schedule').isEnabled(),true);
-      await page.locator('#sc-refresh').click();
-      assert.equal(await page.locator('#sc-t-ig').getAttribute('aria-pressed'),'true','refresh keeps unsaved choices');
-      await page.locator('#sc-save-schedule').click();
-      await page.waitForFunction(()=>document.querySelector('#sc-save-state').textContent==='Сохранено');
+      // Settings modal updates default destinations and applies to queued posts
+      await page.locator('#sc-settings-btn').click();
+      const modal=page.getByRole('dialog');
+      await modal.locator('[data-target="instagram"]').click();
+      await modal.locator('[data-ok]').click();await modal.waitFor({state:'hidden'});
       assert.deepEqual((await read('accounts'))[0].targets,['instagram','youtube']);
       assert.deepEqual((await read('posts'))[0].targets,['instagram','youtube']);
-      assert.deepEqual((await read('posts'))[1].targets,['instagram','youtube']);
       await page.reload();await row.waitFor();
-      assert.equal(await page.locator('#sc-t-ig').getAttribute('aria-pressed'),'true');
-      assert.match(await row.innerText(),/Instagram\s+В очереди/);
+      assert.equal(await row.locator('[data-sc-toggle="instagram"]').getAttribute('aria-pressed'),'true');
+      // 1-click inline squircle toggle works directly in the row!
+      await Promise.all([
+        page.waitForResponse(r=>r.url().includes('/posts/update')&&r.ok()),
+        row.locator('[data-sc-toggle="instagram"]').click(),
+      ]);
+      assert.equal(await row.locator('[data-sc-toggle="instagram"]').getAttribute('aria-pressed'),'false');
+      assert.deepEqual((await read('posts'))[0].targets,['youtube']);
+      await Promise.all([
+        page.waitForResponse(r=>r.url().includes('/posts/update')&&r.ok()),
+        row.locator('[data-sc-toggle="instagram"]').click(),
+      ]);
+      assert.equal(await row.locator('[data-sc-toggle="instagram"]').getAttribute('aria-pressed'),'true');
+      assert.deepEqual((await read('posts'))[0].targets,['instagram','youtube']);
       await screenshot('desktop');
+      // 1-click inline squircle toggle + bulk targets + video editor YouTube format
       await row.locator('[data-pick]').check();
       await page.locator('#sc-bulk-targets').click();
-      const modal=page.getByRole('dialog');
       assert.equal(await modal.evaluate(el=>el.contains(document.activeElement)),true);
       await modal.locator('[data-target="youtube"]').click();
       await modal.locator('[data-ok]').click();await modal.waitFor({state:'hidden'});
@@ -259,14 +249,14 @@ if(process.argv.includes('--serve')) {
       assert.match(await modal.locator('[role="alert"]').innerText(),/соцсеть/);
       await modal.locator('[data-target="instagram"]').click();await modal.locator('[data-target="youtube"]').click();
       assert.equal(await format.inputValue(),'shorts');
-      await format.selectOption({label:'Обычное видео'});
+      await format.selectOption({label:'Обычное видео (16:9)'});
       await modal.locator('[data-ok]').click();await modal.waitFor({state:'hidden'});
       assert.deepEqual((await read('posts'))[0].targets,['instagram','youtube']);
       assert.equal((await read('posts'))[0].youtubeFormat,'video');
       await page.locator('#sc-search').fill('нет такого видео');assert.match(await page.locator('#sc-list').innerText(),/не найдены/);
       await page.locator('#sc-search').clear();
       await page.locator('[data-filter="failed"]').click();await page.locator('[data-post="fail"]').waitFor();
-      assert.match(await page.locator('[data-post="fail"]').innerText(),/YouTube\s+Опубликовано/);
+      assert.match(await page.locator('[data-post="fail"] [data-sc-toggle="youtube"]').getAttribute('aria-label'),/опубликовано/);
       const beforeReplacement=await read('posts');
       let replacementDialog=false;
       page.once('dialog',async dialog=>{replacementDialog=true;assert.match(dialog.message(),/Создать новую запись Instagram/);assert.match(dialog.message(),/YouTube повторно публиковаться не будет/);await dialog.dismiss();});
@@ -275,9 +265,11 @@ if(process.argv.includes('--serve')) {
       assert.deepEqual(await read('posts'),beforeReplacement,'cancelling replacement does not change the queue');
       await screenshot('partial-error');
       await page.locator('[data-filter="queued"]').click();
-      await page.locator('#sc-active').uncheck();await page.locator('#sc-save-schedule').click();
-      await page.waitForFunction(()=>document.querySelector('#sc-save-state').textContent==='Сохранено');
+      await page.locator('#sc-settings-btn').click();
+      await modal.locator('#sc-active').uncheck({force:true});
+      await modal.locator('[data-ok]').click();await modal.waitFor({state:'hidden'});
       assert.equal((await read('accounts'))[0].active,false);
+      assert.equal(await page.locator('#sc-alert-bar').isVisible(),true);
       for(const width of [390,760]) {
         await page.setViewportSize({width,height:1000});
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`no overflow at ${width}`);

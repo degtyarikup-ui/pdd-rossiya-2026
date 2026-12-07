@@ -78,7 +78,6 @@ export const BLOG_VIEW_HTML = String.raw`
       </div>
       <div class="bl-toolbar-right">
         <label class="bl-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="blog-search" placeholder="Найти статью…" aria-label="Поиск статей" autocomplete="off"></label>
-        <button type="button" class="btn-action" id="refresh-blog-btn">Обновить</button>
         <details class="bl-menu"><summary class="bl-icon" aria-label="Действия" title="Действия">⋯</summary><div class="bl-menu-content"><a href="https://pdd-drive.ru/blog/" target="_blank" rel="noopener">Открыть блог ↗</a><button type="button" class="bl-danger" id="reset-blog-btn">Вернуть исходный план</button></div></details>
       </div>
     </div>
@@ -127,9 +126,9 @@ function blRenderArticles() {
     btn.classList.toggle('active', active); btn.setAttribute('aria-pressed', String(active));
   });
   var refresh = document.getElementById('refresh-blog-btn');
-  refresh.disabled = blState.loading || blState.busy;
-  refresh.textContent = blState.loading ? 'Обновление…' : 'Обновить';
-  document.getElementById('reset-blog-btn').disabled = blState.busy || blState.loading;
+  if (refresh) { refresh.disabled = blState.loading || blState.busy; refresh.textContent = blState.loading ? 'Обновление…' : 'Обновить'; }
+  var resetBtn = document.getElementById('reset-blog-btn');
+  if (resetBtn) resetBtn.disabled = blState.busy || blState.loading;
   if (!blState.loaded) return;
   if (!blState.busy && document.activeElement && container.contains && container.contains(document.activeElement) && document.activeElement.matches('[data-blog-date]')) return;
   var articles = blVisibleArticles();
@@ -149,13 +148,12 @@ function blRenderArticles() {
     var next = index >= 0 && index < planned.length - 1 ? planned[index + 1] : null;
     var value = Object.prototype.hasOwnProperty.call(blState.drafts, article.slug) ? blState.drafts[article.slug] : date;
     var dirty = value !== date;
-    var status = date === today ? 'Сегодня' : date > today ? 'В плане' : 'Дата прошла';
-    var statusClass = date === today ? ' today' : isPast ? ' past' : '';
+    var statusPill = date === today ? '<span class="bl-status today">Сегодня</span>' : (isPast && blState.filter === 'all' ? '<span class="bl-status past">Прошло</span>' : '');
     return '<article class="bl-row' + (isPast ? ' past-row' : '') + '"' + (!isPast ? ' draggable="true"' : '') + ' data-blog-slug="' + slug + '">'
       + '<span class="bl-grip" aria-hidden="true" title="' + (isPast ? '' : 'Перетянуть для обмена датами') + '">⋮⋮</span>'
       + '<a class="bl-cover" href="' + adminEsc(blArticleUrl(article)) + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="' + adminEsc(blCoverUrl(article)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'https://pdd-drive.app/assets/og-image.png\';"></a>'
       + '<div class="bl-copy"><a class="bl-title" href="' + adminEsc(blArticleUrl(article)) + '" target="_blank" rel="noopener" title="' + adminEsc(article.title || article.slug) + '">' + adminEsc(article.title || article.slug) + '</a>'
-      + '<div class="bl-meta"><span class="bl-status' + statusClass + '">' + status + '</span><span>' + adminEsc(article.readingMinutes || 5) + ' мин</span>' + (!isPast ? '<span>· 18:00 МСК</span>' : '') + '</div></div>'
+      + '<div class="bl-meta">' + statusPill + '<span>' + adminEsc(article.readingMinutes || 5) + ' мин</span>' + (!isPast ? '<span>· 18:00 МСК</span>' : '') + '</div></div>'
       + '<div class="bl-date"><input type="date" id="date-' + slug + '" aria-label="Дата выхода" data-blog-date="' + slug + '" value="' + adminEsc(value) + '"' + disabled + '>'
       + '<div class="bl-date-actions"' + (dirty ? '' : ' hidden') + '><button type="button" class="btn-action btn-primary" data-blog-action="save"' + disabled + '>Сохранить</button><button type="button" class="btn-action" data-blog-action="cancel"' + disabled + '>Отмена</button></div></div>'
       + '<div class="bl-row-actions"><button type="button" class="bl-icon" data-blog-action="previous" title="Обменять дату с предыдущей" aria-label="Обменять дату с предыдущей"' + (!previous || previous.datePublished === date || blState.busy ? ' disabled' : '') + '>↑</button>'
@@ -253,7 +251,8 @@ window.deleteBlogArticle = async function(slug) {
   view.querySelectorAll('[data-blog-filter]').forEach(function(button) {
     button.addEventListener('click', function() { blState.filter = this.dataset.blogFilter; blRenderArticles(); });
   });
-  document.getElementById('refresh-blog-btn').addEventListener('click', function(){loadBlogArticles(true);});
+  var refBtn = document.getElementById('refresh-blog-btn');
+  if (refBtn) refBtn.addEventListener('click', function(){loadBlogArticles(true);});
   document.getElementById('reset-blog-btn').addEventListener('click', async function() {
     if (blState.busy || !confirm('Сбросить список статей к исходному состоянию?')) return;
     await blMutate('reset', {method:'POST'}, 'Исходный план восстановлен', function() { blState.drafts = {}; });

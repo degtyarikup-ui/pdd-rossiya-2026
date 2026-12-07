@@ -297,7 +297,7 @@ export const PUBLICATIONS_VIEW_HTML = String.raw`
     <button type="button" class="pb-icon-btn" id="pb-refresh" title="Обновить" aria-label="Обновить">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
     </button>
-    <div class="pb-dd-wrap">
+    <div class="pb-dd-wrap" id="pb-create-wrap">
       <button type="button" class="btn-action btn-primary" id="pb-create-btn">+ Создать</button>
       <div class="pb-dd-menu" id="pb-create-menu">
         <button type="button" class="pb-dd-item" data-pb-create="threads-one"><span id="pb-dd-th1"></span>Пост в Threads <small>текст</small></button>
@@ -444,6 +444,7 @@ window.pubOpen=function(workspace,updateHistory){
   document.getElementById('current-view-title').textContent='Публикации';
   document.getElementById('pb-plan-workspace').hidden=pbWorkspace!=='plan';
   document.getElementById('pb-workspace-mount').hidden=pbWorkspace==='plan';
+  var cw=document.getElementById('pb-create-wrap');if(cw)cw.hidden=pbWorkspace!=='plan';
   ['blog','threads','social'].forEach(function(k){var el=document.getElementById(k+'-view');if(el)el.style.display=(pbWorkspace===(k==='social'?'videos':k))?'block':'none';});
   document.querySelectorAll('[data-pb-workspace]').forEach(function(btn){var active=btn.dataset.pbWorkspace===pbWorkspace;btn.classList.toggle('active',active);btn.setAttribute('aria-selected',String(active));btn.tabIndex=active?0:-1;});
   pbSyncViewport();
