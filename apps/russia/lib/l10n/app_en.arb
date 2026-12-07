@@ -1878,10 +1878,10 @@
   "gamePaintGoldMetallic": "gold metallic",
   "gamePaintCarbon": "carbon",
   "gamePaintRuby": "ruby",
-  "gameGaragePaintLeagueHint": "Unlocks at \"{league}\" league",
-  "@gameGaragePaintLeagueHint": {
+  "gameGaragePaintSeasonHint": "Unlocks for Season Top {rank}",
+  "@gameGaragePaintSeasonHint": {
     "placeholders": {
-      "league": { "type": "String" }
+      "rank": { "type": "int" }
     }
   },
   "ratingLeagueCadet": "Cadet",
@@ -1924,7 +1924,15 @@
   "ratingSignInAction": "Sign in to start",
   "ratingHowItWorks": "How points are earned",
   "ratingRulesTitle": "Rating rules",
-  "ratingRulesBody": "• Study: new questions (+15), first ticket (+120 / +250 flawless), mistake fixes (+30, up to 10/day), passed exam (+250 / +400 flawless, top 2/day at 100%).\n• Games: runs 1–4 give 100%, 5–8 give 50%, 9–12 give 20% (up to 2,500 pts/day — equal ceiling for Free and Premium).\n• Bonuses: +150 Daily Combo (study + game) and up to ×1.30 streak multiplier.\n• Leagues: 6 tiers in 30-player groups; skipping a week keeps your league. Monthly soft reset only trims the top two tiers.",
+  "ratingRulesBody": "• Study: new questions (+15), tickets (+120 / +250), mistake fixes (+30), and exams (+250 / +400).\n• Games: points per run (up to 2,500/day).\n• Bonuses: +150 Daily Combo (study + game) and streak bonus up to ×1.30.\n• Leagues & season: 6 weekly league tiers; seasons run monthly.",
+  "ratingSeasonRewardsTitle": "Season Top 5 rewards",
+  "ratingSeasonRewardsSubtitle": "Awarded at month end; weekly leagues give no prizes",
+  "ratingSeasonRewardsTop3Places": "1st–3rd",
+  "ratingSeasonRewardsTop3Desc": "3d Premium, Top 3 badge & 3 Garage paints: gold, carbon & ruby",
+  "ratingSeasonRewardsTop5Places": "4th–5th",
+  "ratingSeasonRewardsTop5Desc": "1d Premium, Top 5 badge & 2 Garage paints: gold & carbon",
+  "ratingResultSeasonBadgeTop3": "Hall of Fame \"Top 3\" badge",
+  "ratingResultSeasonBadgeTop5": "Hall of Fame \"Top 5\" badge",
   "ratingResultWeekTitle": "Weekly results",
   "ratingResultSeasonTitle": "Season results",
   "ratingResultPromoted": "Promoted to \"{league}\"!",

@@ -94,7 +94,7 @@ test('lazy cohort join splits 31 active players across 2 cohorts and preserves s
   const ov32w1 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tok32), env)).json();
   assert.equal(ov32w1.cohort.total, 0);
 
-  // Advance to next week: cohort 1 finalizes, user 1 gets promoted to Водитель (tier 2) + 24h fuel boost!
+  // Advance to next week: cohort 1 finalizes, user 1 gets promoted to Водитель (tier 2) with NO weekly prizes.
   const w1 = ratingWeekKey(now);
   now = ratingWeekBounds(w1).endMs + 60000;
   const tok1W2 = await session(env, tokens[0].id);
@@ -102,7 +102,11 @@ test('lazy cohort join splits 31 active players across 2 cohorts and preserves s
   assert.equal(ov1Next.league.tier, 2);
   assert.equal(ov1Next.pendingResults.length, 1);
   assert.equal(ov1Next.pendingResults[0].outcome, 'promoted');
-  assert.ok(ov1Next.fuelBoostUntil);
+  assert.equal(ov1Next.pendingResults[0].medal, null);
+  assert.equal(ov1Next.pendingResults[0].fuelBoostHours, 0);
+  assert.equal(ov1Next.pendingResults[0].premiumDays, 0);
+  assert.deepEqual(ov1Next.unlockedPaints, []);
+  assert.equal(ov1Next.fuelBoostUntil, null);
 
   // Acknowledge pending results.
   const ack = await (await worker.fetch(request('/api/user/rating/ack', { ids: [ov1Next.pendingResults[0].id] }, tok1W2), env)).json();
@@ -126,14 +130,17 @@ test('monthly season archive, soft reset, and Premium reward extension preserve 
 
   // Give the user 5 players in week so rewards activate, with Legend tier seeded directly in AccountState.
   await worker.fetch(request('/api/user/progress/sync', { userId: id, progress: {} }, tok), env);
-  // Seed 4 more active players and play a game run for id.
-  for (let i = 1; i <= 4; i++) {
+  // Seed 5 more active players (ranks 2..5 at 250pts + rank 6 at 15pts) and play a game run for id.
+  for (let i = 1; i <= 5; i++) {
     const pid = 'google_p' + i;
     await env.INSTALLS.put('user:' + pid, JSON.stringify(identity(pid)));
     const ptok = await session(env, pid);
+    now += 1000;
     await worker.fetch(request('/api/user/progress/sync', {
       userId: pid,
-      progress: { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } },
+      progress: i <= 4
+        ? { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } }
+        : { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } },
     }, ptok), env);
   }
   await worker.fetch(request('/api/game/run', { runId: 'legend-city' }, tok), env);
@@ -153,14 +160,35 @@ test('monthly season archive, soft reset, and Premium reward extension preserve 
   assert.equal(hof[0].season, dec);
   assert.equal(hof[0].podium[0].name, 'Fixture user');
 
-  // Claiming season triggers 7-day Premium top-3 reward extending AFTER storeExpiry.
+  // Claiming season triggers 3-day Premium top-3 reward extending AFTER storeExpiry + unlocks all 3 paints.
   const tokJan = await session(env, id);
   const ovJan = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan), env)).json();
-  assert.ok(ovJan.pendingResults.some(r => r.kind === 'season' && r.rank === 1 && r.premiumDays === 7));
+  const seasonResult = ovJan.pendingResults.find(r => r.kind === 'season' && r.rank === 1);
+  assert.ok(seasonResult);
+  assert.equal(seasonResult.premiumDays, 3);
+  assert.deepEqual(seasonResult.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
+  assert.deepEqual(ovJan.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
   const userAfter = JSON.parse(await accountRead(env, id, 'user:' + id));
   assert.ok(userAfter.entitlements.rating_reward);
   assert.ok(Date.parse(userAfter.entitlements.rating_reward.expiresAt) > Date.parse(storeExpiry));
   assert.equal(userAfter.premiumSource, 'rating_reward');
+
+  // Rank 5 receives +1d Premium + 2 paints (gold_metallic, carbon); rank 6 receives NO rewards.
+  const tokJan5 = await session(env, 'google_p4');
+  const ovJan5 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan5), env)).json();
+  const res5 = ovJan5.pendingResults.find(r => r.kind === 'season');
+  assert.ok(res5 && res5.rank === 5);
+  assert.equal(res5.premiumDays, 1);
+  assert.equal(res5.badge, 'top5');
+  assert.deepEqual(ovJan5.unlockedPaints, ['gold_metallic', 'carbon']);
+
+  const tokJan6 = await session(env, 'google_p5');
+  const ovJan6 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan6), env)).json();
+  const res6 = ovJan6.pendingResults.find(r => r.kind === 'season');
+  assert.ok(res6 && res6.rank === 6);
+  assert.equal(res6.premiumDays, 0);
+  assert.equal(res6.badge, null);
+  assert.deepEqual(ovJan6.unlockedPaints, []);
 });
 
 test('school group rating reflects classmates and user deletion removes rating traces', async t => {
@@ -416,11 +444,13 @@ test('transient RATING outage during claim preserves settlement rewards and admi
   const stalled = await (await worker.fetch(request('/api/user/rating/overview', undefined, tok0), env)).json();
   assert.equal(stalled.pendingResults.length, 0);
 
-  // Once RATING recovers, next overview claims the full promotion & medal once.
+  // Once RATING recovers, next overview claims the full promotion once (no weekly medals).
   failClaim = false;
   const recovered = await (await worker.fetch(request('/api/user/rating/overview', undefined, tok0), env)).json();
   assert.equal(recovered.league.tier, 2);
-  assert.equal(recovered.medals.gold, 1);
+  assert.equal(recovered.medals.gold, 0);
+  assert.equal(recovered.pendingResults[0].medal, null);
+  assert.equal(recovered.pendingResults[0].premiumDays, 0);
 
   // Earn points in W2, then delete user via admin API: season leaderboard drops user cleanly.
   await worker.fetch(request('/api/user/progress/sync', {

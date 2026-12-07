@@ -83,10 +83,10 @@ class GameGarageService {
     'ruby': 0xFFC91E42,
   };
   static const catalogPaints = [...allPaints, ...ratingPaints];
-  static const ratingPaintLeagueTier = {
-    'gold_metallic': 3,
-    'carbon': 4,
-    'ruby': 6,
+  static const ratingPaintSeasonRank = {
+    'gold_metallic': 5,
+    'carbon': 5,
+    'ruby': 3,
   };
   static const legacyPaints = {
     'sand': 'yellow',

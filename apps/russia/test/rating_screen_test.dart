@@ -169,6 +169,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await tester.pumpAndSettle();
     expect(find.text(appL10n.ratingRulesTitle), findsOneWidget);
+    expect(find.text(appL10n.ratingRulesBody), findsOneWidget);
+    for (final locale in const [Locale('ru'), Locale('en'), Locale('kk')]) {
+      updateAppLocale(locale);
+      expect(appL10n.ratingRulesBody, isNot(contains('Free')));
+      expect(appL10n.ratingRulesBody, isNot(contains('Premium')));
+    }
+    updateAppLocale(const Locale('ru'));
   });
 
   testWidgets('Signed-in RatingScreen renders League zones, Season and School tab', (
@@ -195,10 +202,18 @@ void main() {
     expect(find.text(appL10n.ratingZonePromote), findsOneWidget);
     expect(find.text('Участник 1'), findsOneWidget);
 
-    // Switch to Season tab and verify Hall of Fame and pinned user row.
+    // Switch to Season tab and verify Top-5 rewards, Hall of Fame and pinned user row.
     await tester.tap(find.text(appL10n.ratingTabSeason));
     await tester.pumpAndSettle();
+    expect(find.text(appL10n.ratingSeasonRewardsTitle), findsOneWidget);
+    expect(find.text(appL10n.ratingSeasonRewardsTop3Places), findsOneWidget);
+    expect(find.text(appL10n.ratingSeasonRewardsTop5Places), findsOneWidget);
     expect(find.text(appL10n.ratingHallOfFame), findsOneWidget);
+    await tester.drag(
+      find.text(appL10n.ratingSeasonRewardsTitle),
+      const Offset(0, -250),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Лидер сезона'), findsOneWidget);
     expect(find.text('105'), findsOneWidget);
 
@@ -283,30 +298,48 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text(appL10n.ratingSeasonRewardsTitle), findsOneWidget);
+    await tester.drag(
+      find.text(appL10n.ratingSeasonRewardsTitle),
+      const Offset(0, -350),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('2026-11'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('RatingResultsSheet shows weekly rewards and acknowledges on dismiss', (
+  testWidgets('RatingResultsSheet shows Season Top-5 rewards and omits prizes on weekly promotion', (
     tester,
   ) async {
     updateAppLocale(const Locale('ru'));
     var acked = <String>[];
-    final result = const RatingPendingResult(
-      id: 'week:2026-W49',
-      kind: 'week',
-      week: '2026-W49',
-      oldLeague: 2,
-      newLeague: 3,
-      outcome: 'promoted',
-      rank: 2,
-      total: 30,
-      score: 1540,
-      medal: 'silver',
-      fuelBoostHours: 24,
-      premiumDays: 2,
-      unlockedPaints: ['gold_metallic'],
-    );
+    final items = const [
+      RatingPendingResult(
+        id: 'week:2026-W49',
+        kind: 'week',
+        week: '2026-W49',
+        oldLeague: 2,
+        newLeague: 3,
+        outcome: 'promoted',
+        rank: 1,
+        total: 30,
+        score: 1540,
+        unlockedPaints: ['gold_metallic'],
+      ),
+      RatingPendingResult(
+        id: 'season:2026-12',
+        kind: 'season',
+        season: '2026-12',
+        oldLeague: 4,
+        newLeague: 4,
+        rank: 2,
+        total: 120,
+        score: 9500,
+        badge: 'top3',
+        premiumDays: 3,
+        unlockedPaints: ['gold_metallic', 'carbon', 'ruby'],
+      ),
+    ];
 
     await tester.pumpWidget(
       MaterialApp(
@@ -315,7 +348,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: RatingResultsSheet(
-            results: [result],
+            results: items,
             onAck: (ids) async {
               acked = ids;
               return true;
@@ -326,24 +359,44 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Slide 0: weekly promotion has no medals/fuel/Premium/paint prizes.
     expect(find.text(appL10n.ratingResultWeekTitle), findsOneWidget);
     expect(
       find.text(appL10n.ratingResultPromoted(appL10n.ratingLeagueConfident)),
       findsOneWidget,
     );
-    expect(find.text(appL10n.ratingResultMedalSilver), findsOneWidget);
-    expect(find.text(appL10n.ratingResultFuelBoost(24)), findsOneWidget);
-    expect(find.text(appL10n.ratingResultPremiumDays(2)), findsOneWidget);
+    expect(
+      find.text(
+        appL10n.ratingResultPaintUnlocked(appL10n.gamePaintGoldMetallic),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.text(appL10n.ratingResultContinue));
+    await tester.pumpAndSettle();
+
+    // Slide 1: Season Top-3 displays 3d Premium, Top-3 badge and all 3 paints.
+    expect(find.text(appL10n.ratingResultSeasonTitle), findsOneWidget);
+    expect(find.text(appL10n.ratingResultPremiumDays(3)), findsOneWidget);
+    expect(find.text(appL10n.ratingResultSeasonBadgeTop3), findsOneWidget);
     expect(
       find.text(
         appL10n.ratingResultPaintUnlocked(appL10n.gamePaintGoldMetallic),
       ),
       findsOneWidget,
     );
+    expect(
+      find.text(appL10n.ratingResultPaintUnlocked(appL10n.gamePaintCarbon)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(appL10n.ratingResultPaintUnlocked(appL10n.gamePaintRuby)),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text(appL10n.ratingResultContinue));
     await tester.pumpAndSettle();
-    expect(acked, ['week:2026-W49']);
+    expect(acked, ['week:2026-W49', 'season:2026-12']);
   });
 
   testWidgets('RatingResultsSheet.show acknowledges only viewed slides if dismissed early', (

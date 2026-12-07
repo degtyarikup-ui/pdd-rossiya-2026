@@ -6,7 +6,6 @@ export const MSK_OFFSET_MS = 3 * 3600 * 1000;
 export const COHORT_SIZE = 30;
 export const MIN_COHORT_DEMOTE = 10;
 export const MIN_COHORT_PROMOTE = 3;
-export const MIN_COHORT_REWARDS = 5;
 
 export const GAME_DAILY_CAP = 2500;
 export const STUDY_DAILY_CAP = 2500;
@@ -47,19 +46,6 @@ const EXAM_SLOT_MULTIPLIERS = [
   { upTo: 2, factor: 1.0 },
   { upTo: 3, factor: 0.25 },
 ];
-
-const FUEL_REWARDS = Object.freeze({
-  1: { first: 24, podium: 12 },
-  2: { first: 24, podium: 12 },
-  3: { first: 48, podium: 24 },
-  4: { first: 0, podium: 48 },
-});
-
-const PREMIUM_WEEK_REWARDS = Object.freeze({
-  4: { first: 1, podium: 0 },
-  5: { first: 2, podium: 1 },
-  6: { first: 3, podium: 2 },
-});
 
 export function leagueByTier(tier) {
   const index = Math.max(1, Math.min(LEAGUES.length, Math.trunc(Number(tier) || 1))) - 1;
@@ -214,18 +200,7 @@ export function weeklyOutcomeRewards(leagueTier, rank, totalPlayers, score = 0) 
     newLeague = cfg.tier - 1;
   }
 
-  let medal = null;
-  let fuelBoostHours = 0;
-  let premiumDays = 0;
-  if (count >= MIN_COHORT_REWARDS && place <= 3) {
-    medal = place === 1 ? 'gold' : place === 2 ? 'silver' : 'bronze';
-    const fuel = FUEL_REWARDS[cfg.tier];
-    if (fuel) fuelBoostHours = place === 1 ? fuel.first : fuel.podium;
-    const prem = PREMIUM_WEEK_REWARDS[cfg.tier];
-    if (prem) premiumDays = place === 1 ? prem.first : prem.podium;
-  }
-
-  return { outcome, newLeague, medal, fuelBoostHours, premiumDays };
+  return { outcome, newLeague, medal: null, fuelBoostHours: 0, premiumDays: 0 };
 }
 
 export function softResetLeague(leagueTier) {
@@ -236,20 +211,16 @@ export function softResetLeague(leagueTier) {
 
 export function seasonalRewards(rank) {
   const place = whole(rank);
-  if (place < 1 || place > 100) return { badge: null, premiumDays: 0 };
-  if (place <= 3) return { badge: 'top3', premiumDays: 7 };
-  if (place <= 10) return { badge: 'top10', premiumDays: 5 };
-  return { badge: 'top100', premiumDays: 0 };
+  if (place < 1 || place > 5) return { badge: null, premiumDays: 0 };
+  if (place <= 3) return { badge: 'top3', premiumDays: 3 };
+  return { badge: 'top5', premiumDays: 1 };
 }
 
-export function unlockedGaragePaints(peakLeague, bestSeasonRank = null) {
-  const peak = whole(peakLeague);
+export function unlockedGaragePaints(_peakLeague, bestSeasonRank = null) {
   const bestSeason = bestSeasonRank ? whole(bestSeasonRank) : 0;
-  const paints = [];
-  if (peak >= 3) paints.push('gold_metallic');
-  if (peak >= 4) paints.push('carbon');
-  if (peak >= 6 || (bestSeason > 0 && bestSeason <= 100)) paints.push('ruby');
-  return paints;
+  if (bestSeason < 1 || bestSeason > 5) return [];
+  if (bestSeason <= 3) return ['gold_metallic', 'carbon', 'ruby'];
+  return ['gold_metallic', 'carbon'];
 }
 
 function countPassedTickets(progress) {

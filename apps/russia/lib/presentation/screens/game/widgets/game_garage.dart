@@ -1136,12 +1136,6 @@ class _GarageUnlockHint extends StatelessWidget {
   }
 }
 
-String _ratingPaintLeagueLabel(int tier) => switch (tier) {
-  3 => appL10n.ratingLeagueConfident,
-  4 => appL10n.ratingLeaguePro,
-  _ => appL10n.ratingLeagueLegend,
-};
-
 /// Keep the swatch geometry, colours and check mark in sync with ride_pause.gd.
 class _GaragePaintPicker extends StatelessWidget {
   const _GaragePaintPicker({
@@ -1182,14 +1176,12 @@ class _GaragePaintPicker extends StatelessWidget {
                       paint,
                     ),
                     onLockedRatingTap: () {
-                      final tier =
-                          GameGarageService.ratingPaintLeagueTier[paint] ?? 6;
+                      final maxRank =
+                          GameGarageService.ratingPaintSeasonRank[paint] ?? 3;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            appL10n.gameGaragePaintLeagueHint(
-                              _ratingPaintLeagueLabel(tier),
-                            ),
+                            appL10n.gameGaragePaintSeasonHint(maxRank),
                           ),
                         ),
                       );

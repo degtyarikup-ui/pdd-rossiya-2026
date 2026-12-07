@@ -7,6 +7,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
+import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
@@ -896,6 +897,8 @@ class _SeasonTab extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppDimensions.spacingM),
+                const _SeasonRewardsCard(),
+                const SizedBox(height: AppDimensions.spacingM),
                 _HallOfFameCard(entries: board!.hallOfFame, fmt: fmt),
                 const SizedBox(height: AppDimensions.spacingM),
                 if (board!.top.isEmpty)
@@ -932,6 +935,147 @@ class _SeasonTab extends StatelessWidget {
             child: _RatingEntryTile(entry: pinnedMe, showLeagueEmblem: true),
           ),
       ],
+    );
+  }
+}
+
+class _SeasonRewardsCard extends StatelessWidget {
+  const _SeasonRewardsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.card_giftcard_rounded, color: colors.gold, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  appL10n.ratingSeasonRewardsTitle,
+                  style: TextStyle(
+                    fontFamily: 'Onest',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: colors.primaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            appL10n.ratingSeasonRewardsSubtitle,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.3,
+              color: colors.secondaryText,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _SeasonRewardTierTile(
+            places: appL10n.ratingSeasonRewardsTop3Places,
+            description: appL10n.ratingSeasonRewardsTop3Desc,
+            paints: const ['gold_metallic', 'carbon', 'ruby'],
+            accent: colors.gold,
+          ),
+          const SizedBox(height: 6),
+          _SeasonRewardTierTile(
+            places: appL10n.ratingSeasonRewardsTop5Places,
+            description: appL10n.ratingSeasonRewardsTop5Desc,
+            paints: const ['gold_metallic', 'carbon'],
+            accent: colors.accent,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SeasonRewardTierTile extends StatelessWidget {
+  const _SeasonRewardTierTile({
+    required this.places,
+    required this.description,
+    required this.paints,
+    required this.accent,
+  });
+
+  final String places;
+  final String description;
+  final List<String> paints;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  places,
+                  style: TextStyle(
+                    fontFamily: 'Onest',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
+                ),
+              ),
+              for (final paint in paints)
+                Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(
+                      GameGarageService.ratingPaintHex[paint] ??
+                          accent.toARGB32(),
+                    ),
+                    border: Border.all(
+                      color: colors.divider,
+                      width: 1,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            description,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.3,
+              color: colors.primaryText,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

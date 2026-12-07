@@ -191,6 +191,15 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                 color: colors.accent,
                 label: appL10n.ratingResultPremiumDays(result.premiumDays),
               ),
+            if (result.isSeason &&
+                (result.badge == 'top3' || result.badge == 'top5'))
+              _RewardRow(
+                icon: Icons.workspace_premium_rounded,
+                color: colors.gold,
+                label: result.badge == 'top3'
+                    ? appL10n.ratingResultSeasonBadgeTop3
+                    : appL10n.ratingResultSeasonBadgeTop5,
+              ),
             for (final paint in newPaints)
               _RewardRow(
                 icon: Icons.palette_rounded,
@@ -247,26 +256,15 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
   }
 
   List<String> _newlyUnlockedPaints(RatingPendingResult result) {
-    final out = <String>[];
-    for (final paint in result.unlockedPaints) {
-      if (result.isSeason &&
-          paint == 'ruby' &&
-          result.rank != null &&
-          result.rank! > 0 &&
-          result.rank! <= 100 &&
-          result.oldLeague < 6) {
-        out.add(paint);
-        continue;
-      }
-      final reqTier = GameGarageService.ratingPaintLeagueTier[paint];
-      if (reqTier != null &&
-          result.newLeague > result.oldLeague &&
-          reqTier > result.oldLeague &&
-          reqTier <= result.newLeague) {
-        out.add(paint);
-      }
-    }
-    return out;
+    if (!result.isSeason) return const [];
+    final rank = result.rank;
+    if (rank == null || rank < 1 || rank > 5) return const [];
+    return [
+      for (final paint in result.unlockedPaints)
+        if (GameGarageService.ratingPaintSeasonRank[paint] case final maxRank?
+            when rank <= maxRank)
+          paint,
+    ];
   }
 }
 

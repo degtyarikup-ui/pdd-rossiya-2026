@@ -356,6 +356,7 @@ class DevMockEndpoint {
             },
           ]
         : const <Map<String, dynamic>>[];
+    final bestSeasonRank = (saved['bestSeasonRank'] as num?)?.toInt();
     return {
       'ok': true,
       'week': cal.week,
@@ -370,14 +371,16 @@ class DevMockEndpoint {
         'safe': cfg.safe,
       },
       'peakLeague': tier,
-      'bestSeasonRank': null,
+      'bestSeasonRank': bestSeasonRank,
       'weekScore': weekScore,
       'seasonScore': seasonScore,
       'medals': {'gold': 0, 'silver': 0, 'bronze': 0},
       'unlockedPaints': [
-        if (tier >= 3) 'gold_metallic',
-        if (tier >= 4) 'carbon',
-        if (tier >= 6) 'ruby',
+        if (bestSeasonRank != null && bestSeasonRank >= 1 && bestSeasonRank <= 5) ...[
+          'gold_metallic',
+          'carbon',
+          if (bestSeasonRank <= 3) 'ruby',
+        ],
       ],
       'fuelBoostUntil': saved['fuelBoostUntil'],
       'daily': {

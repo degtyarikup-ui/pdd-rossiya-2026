@@ -5547,8 +5547,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get gamePaintRuby => 'рубиновый';
 
   @override
-  String gameGaragePaintLeagueHint(String league) {
-    return 'Откроется при достижении лиги «$league»';
+  String gameGaragePaintSeasonHint(int rank) {
+    return 'Откроется за Топ-$rank сезона';
   }
 
   @override
@@ -5645,7 +5645,34 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ratingRulesBody =>
-      '• Учёба: новые вопросы (+15), первый билет (+120 / +250 без ошибок), работа над ошибками (+30, до 10/день), сданный экзамен (+250 / +400 без ошибок, 2 первых в день на 100%).\n• Игры: 1–4 заезда дня дают 100%, 5–8 — 50%, 9–12 — 20% (до 2 500 очков/день — одинаковый потолок для Free и Premium).\n• Бонусы: +150 за «Комбо дня» (учёба + игра) и бонус серии дней до ×1.30.\n• Лиги: 6 ступеней с группами по 30 человек; при пропуске недели лига сохраняется. В начале месяца мягкий откат касается только двух высших лиг.';
+      '• Учёба: новые вопросы (+15), билеты (+120 / +250), ошибки (+30) и экзамен (+250 / +400).\n• Игры: очки за заезды (до 2 500/день).\n• Бонусы: +150 за «Комбо дня» (учёба + игра) и серия дней до ×1.30.\n• Лиги и сезон: 6 лиг с еженедельными группами; сезон длится месяц.';
+
+  @override
+  String get ratingSeasonRewardsTitle => 'Награды за Топ-5 сезона';
+
+  @override
+  String get ratingSeasonRewardsSubtitle =>
+      'Призы начисляются в конце месяца; за лиги и недели наград нет';
+
+  @override
+  String get ratingSeasonRewardsTop3Places => '1–3 место';
+
+  @override
+  String get ratingSeasonRewardsTop3Desc =>
+      '3 дн. Premium, значок Топ-3 и 3 покраски Гаража: золото, карбон и рубин';
+
+  @override
+  String get ratingSeasonRewardsTop5Places => '4–5 место';
+
+  @override
+  String get ratingSeasonRewardsTop5Desc =>
+      '1 дн. Premium, значок Топ-5 и 2 покраски Гаража: золото и карбон';
+
+  @override
+  String get ratingResultSeasonBadgeTop3 => 'Значок Зала славы «Топ-3»';
+
+  @override
+  String get ratingResultSeasonBadgeTop5 => 'Значок Зала славы «Топ-5»';
 
   @override
   String get ratingResultWeekTitle => 'Итоги недели';

@@ -352,6 +352,7 @@ void main() {
       final mockBody = jsonDecode(mockResp.body) as Map<String, dynamic>;
       expect(mockBody['ok'], isTrue);
       expect((mockBody['league'] as Map)['tier'], 1);
+      expect(mockBody['unlockedPaints'], isEmpty);
 
       await AuthService.instance.signOut();
       await Future<void>.delayed(Duration.zero);

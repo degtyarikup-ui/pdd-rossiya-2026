@@ -5488,8 +5488,8 @@ class AppLocalizationsKk extends AppLocalizations {
   String get gamePaintRuby => 'рубин';
 
   @override
-  String gameGaragePaintLeagueHint(String league) {
-    return '«$league» лигасында ашылады';
+  String gameGaragePaintSeasonHint(int rank) {
+    return 'Маусымның үздік $rank-тігінде ашылады';
   }
 
   @override
@@ -5586,7 +5586,34 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get ratingRulesBody =>
-      '• Оқу: жаңа сұрақтар (+15), алғашқы билет (+120 / +250 қатесіз), қатемен жұмыс (+30, күніне 10-ға дейін), тапсырылған емтихан (+250 / +400 қатесіз, күніне алғашқы 2 рет 100%).\n• Ойындар: күнгі 1–4 раунд 100%, 5–8 — 50%, 9–12 — 20% береді (тәуліктік шегі 2 500 ұпай — Free мен Premium үшін бірдей).\n• Бонустар: «Күн комбосы» (+150) және серия көбейткіші ×1.30-ға дейін.\n• Лигалар: 30 ойыншыдан тұратын 6 деңгей; апта өткізіп алсаңыз лига сақталады. Ай басында тек жоғарғы екі лига жұмсақ төмендейді.';
+      '• Оқу: жаңа сұрақтар (+15), билеттер (+120 / +250), қатемен жұмыс (+30) және емтихан (+250 / +400).\n• Ойындар: раундтар үшін ұпай (тәулігіне 2 500-ге дейін).\n• Бонустар: +150 «Күн комбосы» (оқу + ойын) және ×1.30 дейінгі серия.\n• Лигалар мен маусым: апта сайынғы 6 лига; маусым ай сайын өтеді.';
+
+  @override
+  String get ratingSeasonRewardsTitle => 'Маусымның үздік 5-тігіне сыйлықтар';
+
+  @override
+  String get ratingSeasonRewardsSubtitle =>
+      'Сыйлықтар ай соңында беріледі; апталық лигаларда жүлде жоқ';
+
+  @override
+  String get ratingSeasonRewardsTop3Places => '1–3 орын';
+
+  @override
+  String get ratingSeasonRewardsTop3Desc =>
+      '3 күн Premium, Үздік-3 белгісі және 3 Гараж түсі: алтын, карбон, рубин';
+
+  @override
+  String get ratingSeasonRewardsTop5Places => '4–5 орын';
+
+  @override
+  String get ratingSeasonRewardsTop5Desc =>
+      '1 күн Premium, Үздік-5 белгісі және 2 Гараж түсі: алтын мен карбон';
+
+  @override
+  String get ratingResultSeasonBadgeTop3 => 'Даңқ залының «Үздік-3» белгісі';
+
+  @override
+  String get ratingResultSeasonBadgeTop5 => 'Даңқ залының «Үздік-5» белгісі';
 
   @override
   String get ratingResultWeekTitle => 'Апта қорытындысы';

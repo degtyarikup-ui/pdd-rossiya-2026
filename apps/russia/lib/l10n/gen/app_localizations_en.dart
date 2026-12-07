@@ -5500,8 +5500,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gamePaintRuby => 'ruby';
 
   @override
-  String gameGaragePaintLeagueHint(String league) {
-    return 'Unlocks at \"$league\" league';
+  String gameGaragePaintSeasonHint(int rank) {
+    return 'Unlocks for Season Top $rank';
   }
 
   @override
@@ -5598,7 +5598,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ratingRulesBody =>
-      '• Study: new questions (+15), first ticket (+120 / +250 flawless), mistake fixes (+30, up to 10/day), passed exam (+250 / +400 flawless, top 2/day at 100%).\n• Games: runs 1–4 give 100%, 5–8 give 50%, 9–12 give 20% (up to 2,500 pts/day — equal ceiling for Free and Premium).\n• Bonuses: +150 Daily Combo (study + game) and up to ×1.30 streak multiplier.\n• Leagues: 6 tiers in 30-player groups; skipping a week keeps your league. Monthly soft reset only trims the top two tiers.';
+      '• Study: new questions (+15), tickets (+120 / +250), mistake fixes (+30), and exams (+250 / +400).\n• Games: points per run (up to 2,500/day).\n• Bonuses: +150 Daily Combo (study + game) and streak bonus up to ×1.30.\n• Leagues & season: 6 weekly league tiers; seasons run monthly.';
+
+  @override
+  String get ratingSeasonRewardsTitle => 'Season Top 5 rewards';
+
+  @override
+  String get ratingSeasonRewardsSubtitle =>
+      'Awarded at month end; weekly leagues give no prizes';
+
+  @override
+  String get ratingSeasonRewardsTop3Places => '1st–3rd';
+
+  @override
+  String get ratingSeasonRewardsTop3Desc =>
+      '3d Premium, Top 3 badge & 3 Garage paints: gold, carbon & ruby';
+
+  @override
+  String get ratingSeasonRewardsTop5Places => '4th–5th';
+
+  @override
+  String get ratingSeasonRewardsTop5Desc =>
+      '1d Premium, Top 5 badge & 2 Garage paints: gold & carbon';
+
+  @override
+  String get ratingResultSeasonBadgeTop3 => 'Hall of Fame \"Top 3\" badge';
+
+  @override
+  String get ratingResultSeasonBadgeTop5 => 'Hall of Fame \"Top 5\" badge';
 
   @override
   String get ratingResultWeekTitle => 'Weekly results';

@@ -53,16 +53,18 @@ test('cohort zones and weekly outcomes enforce safe leagues and anti-abuse thres
 
   // Below 10 players: no demotion even in upper leagues.
   assert.equal(cohortZones(5, 9).demoteCount, 0);
-  // Below 5 players: no podium medals or Premium days.
+  // Weekly cohorts move players between leagues with no weekly prizes (all prizes are Season Top-5 only).
   assert.equal(weeklyOutcomeRewards(6, 1, 4, 500).premiumDays, 0);
   assert.equal(weeklyOutcomeRewards(6, 1, 4, 500).medal, null);
+  assert.equal(weeklyOutcomeRewards(6, 1, 4, 500).fuelBoostHours, 0);
 
-  // Full 30-person cohort outcomes.
+  // Full 30-person cohort outcomes: promotion works, no medals/fuel/Premium are awarded.
   const firstPro = weeklyOutcomeRewards(4, 1, 30, 2000);
   assert.equal(firstPro.outcome, 'promoted');
   assert.equal(firstPro.newLeague, 5);
-  assert.equal(firstPro.medal, 'gold');
-  assert.equal(firstPro.premiumDays, 1);
+  assert.equal(firstPro.medal, null);
+  assert.equal(firstPro.fuelBoostHours, 0);
+  assert.equal(firstPro.premiumDays, 0);
 
   const bottomConfident = weeklyOutcomeRewards(3, 30, 30, 10);
   assert.equal(bottomConfident.outcome, 'demoted');
@@ -74,11 +76,16 @@ test('cohort zones and weekly outcomes enforce safe leagues and anti-abuse thres
 
   // Monthly soft reset only trims leagues 5 and 6 down to 4.
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(softResetLeague), [1, 2, 3, 4, 4, 4]);
-  assert.deepEqual(seasonalRewards(1), { badge: 'top3', premiumDays: 7 });
-  assert.deepEqual(seasonalRewards(10), { badge: 'top10', premiumDays: 5 });
-  assert.deepEqual(seasonalRewards(100), { badge: 'top100', premiumDays: 0 });
-  assert.deepEqual(unlockedGaragePaints(6, null), ['gold_metallic', 'carbon', 'ruby']);
-  assert.deepEqual(unlockedGaragePaints(3, 80), ['gold_metallic', 'ruby']);
+  assert.deepEqual(seasonalRewards(1), { badge: 'top3', premiumDays: 3 });
+  assert.deepEqual(seasonalRewards(3), { badge: 'top3', premiumDays: 3 });
+  assert.deepEqual(seasonalRewards(4), { badge: 'top5', premiumDays: 1 });
+  assert.deepEqual(seasonalRewards(5), { badge: 'top5', premiumDays: 1 });
+  assert.deepEqual(seasonalRewards(6), { badge: null, premiumDays: 0 });
+  assert.deepEqual(seasonalRewards(100), { badge: null, premiumDays: 0 });
+  assert.deepEqual(unlockedGaragePaints(6, null), []);
+  assert.deepEqual(unlockedGaragePaints(3, 6), []);
+  assert.deepEqual(unlockedGaragePaints(1, 5), ['gold_metallic', 'carbon']);
+  assert.deepEqual(unlockedGaragePaints(1, 3), ['gold_metallic', 'carbon', 'ruby']);
 });
 
 test('seeding preserves old history without retroactive score dumps', () => {

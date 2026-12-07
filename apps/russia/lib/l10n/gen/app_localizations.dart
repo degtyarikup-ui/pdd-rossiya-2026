@@ -9148,11 +9148,11 @@ abstract class AppLocalizations {
   /// **'рубиновый'**
   String get gamePaintRuby;
 
-  /// No description provided for @gameGaragePaintLeagueHint.
+  /// No description provided for @gameGaragePaintSeasonHint.
   ///
   /// In ru, this message translates to:
-  /// **'Откроется при достижении лиги «{league}»'**
-  String gameGaragePaintLeagueHint(String league);
+  /// **'Откроется за Топ-{rank} сезона'**
+  String gameGaragePaintSeasonHint(int rank);
 
   /// No description provided for @ratingLeagueCadet.
   ///
@@ -9325,8 +9325,56 @@ abstract class AppLocalizations {
   /// No description provided for @ratingRulesBody.
   ///
   /// In ru, this message translates to:
-  /// **'• Учёба: новые вопросы (+15), первый билет (+120 / +250 без ошибок), работа над ошибками (+30, до 10/день), сданный экзамен (+250 / +400 без ошибок, 2 первых в день на 100%).\n• Игры: 1–4 заезда дня дают 100%, 5–8 — 50%, 9–12 — 20% (до 2 500 очков/день — одинаковый потолок для Free и Premium).\n• Бонусы: +150 за «Комбо дня» (учёба + игра) и бонус серии дней до ×1.30.\n• Лиги: 6 ступеней с группами по 30 человек; при пропуске недели лига сохраняется. В начале месяца мягкий откат касается только двух высших лиг.'**
+  /// **'• Учёба: новые вопросы (+15), билеты (+120 / +250), ошибки (+30) и экзамен (+250 / +400).\n• Игры: очки за заезды (до 2 500/день).\n• Бонусы: +150 за «Комбо дня» (учёба + игра) и серия дней до ×1.30.\n• Лиги и сезон: 6 лиг с еженедельными группами; сезон длится месяц.'**
   String get ratingRulesBody;
+
+  /// No description provided for @ratingSeasonRewardsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Награды за Топ-5 сезона'**
+  String get ratingSeasonRewardsTitle;
+
+  /// No description provided for @ratingSeasonRewardsSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Призы начисляются в конце месяца; за лиги и недели наград нет'**
+  String get ratingSeasonRewardsSubtitle;
+
+  /// No description provided for @ratingSeasonRewardsTop3Places.
+  ///
+  /// In ru, this message translates to:
+  /// **'1–3 место'**
+  String get ratingSeasonRewardsTop3Places;
+
+  /// No description provided for @ratingSeasonRewardsTop3Desc.
+  ///
+  /// In ru, this message translates to:
+  /// **'3 дн. Premium, значок Топ-3 и 3 покраски Гаража: золото, карбон и рубин'**
+  String get ratingSeasonRewardsTop3Desc;
+
+  /// No description provided for @ratingSeasonRewardsTop5Places.
+  ///
+  /// In ru, this message translates to:
+  /// **'4–5 место'**
+  String get ratingSeasonRewardsTop5Places;
+
+  /// No description provided for @ratingSeasonRewardsTop5Desc.
+  ///
+  /// In ru, this message translates to:
+  /// **'1 дн. Premium, значок Топ-5 и 2 покраски Гаража: золото и карбон'**
+  String get ratingSeasonRewardsTop5Desc;
+
+  /// No description provided for @ratingResultSeasonBadgeTop3.
+  ///
+  /// In ru, this message translates to:
+  /// **'Значок Зала славы «Топ-3»'**
+  String get ratingResultSeasonBadgeTop3;
+
+  /// No description provided for @ratingResultSeasonBadgeTop5.
+  ///
+  /// In ru, this message translates to:
+  /// **'Значок Зала славы «Топ-5»'**
+  String get ratingResultSeasonBadgeTop5;
 
   /// No description provided for @ratingResultWeekTitle.
   ///

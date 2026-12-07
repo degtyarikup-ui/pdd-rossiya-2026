@@ -1878,10 +1878,10 @@
   "gamePaintGoldMetallic": "алтын металлик",
   "gamePaintCarbon": "карбон",
   "gamePaintRuby": "рубин",
-  "gameGaragePaintLeagueHint": "«{league}» лигасында ашылады",
-  "@gameGaragePaintLeagueHint": {
+  "gameGaragePaintSeasonHint": "Маусымның үздік {rank}-тігінде ашылады",
+  "@gameGaragePaintSeasonHint": {
     "placeholders": {
-      "league": { "type": "String" }
+      "rank": { "type": "int" }
     }
   },
   "ratingLeagueCadet": "Курсант",
@@ -1924,7 +1924,15 @@
   "ratingSignInAction": "Кіру және бастау",
   "ratingHowItWorks": "Ұпай қалай есептеледі",
   "ratingRulesTitle": "Рейтинг ережелері",
-  "ratingRulesBody": "• Оқу: жаңа сұрақтар (+15), алғашқы билет (+120 / +250 қатесіз), қатемен жұмыс (+30, күніне 10-ға дейін), тапсырылған емтихан (+250 / +400 қатесіз, күніне алғашқы 2 рет 100%).\n• Ойындар: күнгі 1–4 раунд 100%, 5–8 — 50%, 9–12 — 20% береді (тәуліктік шегі 2 500 ұпай — Free мен Premium үшін бірдей).\n• Бонустар: «Күн комбосы» (+150) және серия көбейткіші ×1.30-ға дейін.\n• Лигалар: 30 ойыншыдан тұратын 6 деңгей; апта өткізіп алсаңыз лига сақталады. Ай басында тек жоғарғы екі лига жұмсақ төмендейді.",
+  "ratingRulesBody": "• Оқу: жаңа сұрақтар (+15), билеттер (+120 / +250), қатемен жұмыс (+30) және емтихан (+250 / +400).\n• Ойындар: раундтар үшін ұпай (тәулігіне 2 500-ге дейін).\n• Бонустар: +150 «Күн комбосы» (оқу + ойын) және ×1.30 дейінгі серия.\n• Лигалар мен маусым: апта сайынғы 6 лига; маусым ай сайын өтеді.",
+  "ratingSeasonRewardsTitle": "Маусымның үздік 5-тігіне сыйлықтар",
+  "ratingSeasonRewardsSubtitle": "Сыйлықтар ай соңында беріледі; апталық лигаларда жүлде жоқ",
+  "ratingSeasonRewardsTop3Places": "1–3 орын",
+  "ratingSeasonRewardsTop3Desc": "3 күн Premium, Үздік-3 белгісі және 3 Гараж түсі: алтын, карбон, рубин",
+  "ratingSeasonRewardsTop5Places": "4–5 орын",
+  "ratingSeasonRewardsTop5Desc": "1 күн Premium, Үздік-5 белгісі және 2 Гараж түсі: алтын мен карбон",
+  "ratingResultSeasonBadgeTop3": "Даңқ залының «Үздік-3» белгісі",
+  "ratingResultSeasonBadgeTop5": "Даңқ залының «Үздік-5» белгісі",
   "ratingResultWeekTitle": "Апта қорытындысы",
   "ratingResultSeasonTitle": "Маусым қорытындысы",
   "ratingResultPromoted": "Жоғарылау! Жаңа лига — «{league}»",
