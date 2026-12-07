@@ -115,10 +115,10 @@ input[type="checkbox"],input[type="radio"]{accent-color:#0574F8;box-shadow:none}
 @media(max-width:760px){
  .view-title,.page-title{font-size:clamp(23px,4.4vw,27px);font-weight:580;letter-spacing:-.8px}
  .card,.nt-card,.uv-card{padding:18px!important;border-radius:17px!important}.card-head{margin-bottom:16px;gap:10px}.card-title{font-size:14px}.btn-action{font-size:11px;padding:8px 11px;min-height:32px}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi-card{padding:17px}.kpi-value{font-size:28px}.uv-kpi{padding:16px;border-radius:16px}.uv-kpi-value{font-size:26px}.uv-kpis{gap:10px}.uv-toolbar{gap:8px}.uv-grid,.uv-col{gap:12px}.uv-hero-name{font-size:21px}.nt-grid{grid-template-columns:minmax(0,1fr)}.nt-sticky{position:static!important}.nt-row{grid-template-columns:minmax(0,1fr)}.nt-field,.nt-image{min-width:0}.nt-image{flex-wrap:wrap}.tasks-toolbar{padding:12px}.tasks-toolbar-left,.tasks-toolbar-right{min-width:0;width:100%;flex-wrap:wrap}.tasks-toolbar-right{justify-content:space-between}.tasks-kpi-card{padding:16px}.tasks-kpi-value{font-size:26px}
- #publications-view .card{padding:18px!important;border-radius:17px}.sc-row{padding:12px}.sc-modal{padding:20px;border-radius:20px}.pb-drawer{padding:22px}.pb-panel{border-radius:17px!important}
+ #publications-view .card{padding:18px!important;border-radius:17px}.sc-row{padding:12px}.sc-modal{padding:20px;border-radius:20px}.pb-panel{border-radius:17px!important}
  #links-view .an-card{padding:18px}#links-view .an-title{gap:10px;margin-bottom:17px}.ln-chip{font-size:11px}.ln-chips{gap:5px}.ln-url{flex-basis:100%;padding:4px 0 8px}.ln-btn{font-size:11px}.ln-who{gap:7px}.ln-name{font-size:11.5px}.ln-sub{font-size:10px}#links-view .ln-table td{font-size:12px}#links-view .ln-table th{font-size:9px}.ln-icon{width:27px;height:30px}
  .admin-disclosure>summary{padding:16px 18px}.admin-disclosure-body{padding:0 18px 18px}.tasks-search-wrap{max-width:none;flex-basis:100%}.tasks-board{grid-auto-columns:minmax(235px,1fr)}.tasks-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.task-form-row{grid-template-columns:minmax(0,1fr)}.task-modal{padding:20px;width:calc(100vw - 24px)}.nt-image{display:grid;grid-template-columns:54px minmax(0,1fr) auto}.nt-image input[type=url]{grid-column:2/4}.nt-image #nt-upload{grid-column:2;justify-content:center}.nt-image #nt-image-clear{grid-column:3}.nt-thumb{grid-row:1/3}.nt-control{padding:16px}.nt-row3{grid-template-columns:65px minmax(0,1fr)}
- .pb-month-nav{flex-wrap:wrap;min-width:0}.pb-channel{min-height:34px}.bl-icon,.pb-icon-btn{min-width:34px;min-height:34px}.ai-access>summary{flex-wrap:wrap}.ai-access>summary>span{margin-left:16px}
+ .pb-month-nav{flex-wrap:wrap;min-width:0}.bl-icon,.pb-icon-btn{min-width:34px;min-height:34px}.ai-access>summary{flex-wrap:wrap}.ai-access>summary>span{margin-left:16px}
  .uv-row{grid-template-columns:minmax(0,1fr) 16px;gap:8px 10px;padding:16px 0}.uv-row>.uv-user{grid-column:1;grid-row:1}.uv-row>div:nth-child(3){grid-column:1;grid-row:2;padding-left:47px;min-width:0}.uv-row>.uv-chev{grid-column:2;grid-row:1/3}.uv-head{display:none}.uv-row .uv-chip{max-width:100%;white-space:normal}.uv-row .uv-sub{font-size:11px}
 
 }
@@ -178,6 +178,12 @@ input[type="checkbox"],input[type="radio"]{accent-color:#0574F8;box-shadow:none}
 .uv-meta,.uv-row .uv-sub,.uv-note-state,.tasks-kpi-sub,.task-card-desc,.ai-kpi-footer,.ln-sub,#links-view .ln-sub-row td,
 .pb-row-meta,.pb-drawer-note,#blog-view .bl-caption,#blog-view .bl-meta,.sc-hint,.nf-note,.nf-msg small,.pc-field small{
  font-size:var(--admin-type-caption);line-height:var(--admin-leading-body)
+}
+@media(min-width:901px) and (min-height:540px){
+ .main-area.pb-cal-viewport{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:clamp(14px,1.4vw,22px) clamp(14px,1.8vw,28px) clamp(14px,1.4vw,20px)}
+ .main-area.pb-cal-viewport .top-bar{flex:0 0 auto;margin-bottom:clamp(10px,1.1vh,16px)}
+ .main-area.pb-cal-viewport #publications-view{display:flex!important;flex-direction:column;flex:1;min-height:0}
+ .main-area.pb-cal-viewport #pb-plan-workspace{display:flex;flex-direction:column;flex:1;min-height:0}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>`;

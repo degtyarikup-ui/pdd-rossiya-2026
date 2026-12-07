@@ -1,97 +1,97 @@
-// Планирование статей внутри общего раздела «Публикации».
-// Модуль работает с существующей очередью воркера; тело статьи редактируется
-// в локальной админке блога. После изменения плана обновляется общий календарь.
+// Планирование статей блога внутри раздела «Публикации».
+// Поддерживает прямое изменение даты и перетягивание строк для обмена датами.
 export const BLOG_VIEW_HTML = String.raw`
 <div id="blog-view" style="display:none;">
   <style>
-    #blog-view .bl-panel { background:#fff; border:0; border-radius:22px; overflow:visible; color:#17191e; }
-    #blog-view .bl-head { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:26px 28px 22px; }
-    #blog-view .bl-heading { font-size:20px; font-weight:650; letter-spacing:-.5px; margin:0 0 6px; }
-    #blog-view .bl-caption { color:#747b88; font-size:12px; line-height:1.5; margin:0; }
-    #blog-view .bl-toolbar { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:0 28px 18px; flex-wrap:wrap; }
-    #blog-view .bl-search { display:flex; align-items:center; gap:10px; background:#f4f5f7; border:0; border-radius:12px; padding:0 14px; flex:1 1 240px; max-width:420px; color:#747b88; }
-    #blog-view .bl-search input { min-width:0; width:100%; background:transparent; border:0; padding:12px 0; font-size:13px; box-shadow:none; }
-    #blog-view .bl-search:focus-within { outline:2px solid #0574f8; outline-offset:3px; }
+    #blog-view .bl-panel { background:#fff; border:0; border-radius:20px; overflow:visible; color:#17191e; }
+    #blog-view .bl-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 18px; border-bottom:1px solid #edf0f4; flex-wrap:wrap; }
+    #blog-view .bl-toolbar-right { display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap; }
+    #blog-view .bl-filters { display:inline-flex; padding:3px; border-radius:10px; gap:2px; background:#eff1f5; }
+    #blog-view .bl-filter { display:inline-flex; align-items:center; gap:5px; padding:5.5px 12px; color:#555e6e; background:transparent; border:0; border-radius:8px; font-size:12px; font-weight:590; cursor:pointer; white-space:nowrap; }
+    #blog-view .bl-filter:hover { color:#17191e; }
+    #blog-view .bl-filter.active { background:#fff; color:#17191e; font-weight:640; }
+    #blog-view .bl-filter span { font-size:11px; font-weight:600; color:inherit; opacity:.6; font-variant-numeric:tabular-nums; }
+    #blog-view .bl-search { display:inline-flex; align-items:center; gap:8px; background:#eff1f5; border:0; border-radius:10px; padding:0 11px; height:34px; width:210px; max-width:100%; color:#828a99; }
+    #blog-view .bl-search input { min-width:0; width:100%; background:transparent; border:0; padding:0; min-height:0; font-size:12.5px; color:#17191e; box-shadow:none; }
+    #blog-view .bl-search:focus-within { background:#e9eff8; }
     #blog-view .bl-search input:focus { background:transparent; outline:0; }
-    #blog-view .bl-filters { display:flex; padding:4px; border-radius:24px; gap:3px; background:#f4f5f7; }
-    #blog-view .bl-filter { display:flex; align-items:center; gap:7px; padding:8px 13px; color:#747b88; background:transparent; border:0; border-radius:20px; font-size:12px; font-weight:550; cursor:pointer; white-space:nowrap; }
-    #blog-view .bl-filter.active { background:#17191e; color:#fff; }
-    #blog-view .bl-filter span { font-size:10px; font-weight:600; color:inherit; opacity:.65; font-variant-numeric:tabular-nums; }
-    #blog-view .bl-summary { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:0 28px 16px; font-size:11px; color:#747b88; }
-    #blog-view .bl-error { margin:0 28px 16px; padding:14px 16px; background:#fff0ec; color:#c34527; border:0; border-radius:14px; font-size:12px; line-height:1.5; }
-    #blog-view .bl-row { display:grid; grid-template-columns:104px minmax(0,1fr) 146px 100px; gap:22px; align-items:center; padding:22px 28px; border-top:1px solid #f0f2f5; }
-    #blog-view .bl-cover { display:block; width:104px; height:72px; border-radius:12px; background:#f4f5f7; overflow:hidden; }
-    #blog-view .bl-cover img { width:100%; height:100%; object-fit:cover; }
-    #blog-view .bl-title { font-size:14px; font-weight:600; color:#17191e; line-height:1.5; text-decoration:none; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    #blog-view .bl-summary { display:none; }
+    #blog-view .bl-error { margin:12px 18px; padding:12px 14px; background:#fdece8; color:#dc3e26; border:0; border-radius:12px; font-size:12.5px; line-height:1.45; }
+    #blog-view .bl-row { display:grid; grid-template-columns:18px 66px minmax(0,1fr) 152px 92px; gap:14px; align-items:center; padding:11px 18px; border-bottom:1px solid #edf0f4; transition:background .1s; }
+    #blog-view .bl-row:last-child { border-bottom:0; }
+    #blog-view .bl-row:hover { background:#f8fafd; }
+    #blog-view .bl-row.past-row { opacity:.66; }
+    #blog-view .bl-row.past-row:hover { opacity:1; }
+    #blog-view .bl-row.drag-over { background:#ebf3ff; box-shadow:inset 0 2px 0 #0574f8; }
+    #blog-view .bl-grip { color:#c4cad6; cursor:grab; font-size:14px; letter-spacing:-2px; user-select:none; text-align:center; }
+    #blog-view .bl-row:hover .bl-grip { color:#828a99; }
+    #blog-view .bl-row.past-row .bl-grip { opacity:.22; cursor:default; }
+    #blog-view .bl-cover { display:block; width:66px; height:44px; border-radius:9px; background:#eff1f5; overflow:hidden; flex-shrink:0; }
+    #blog-view .bl-cover img { width:100%; height:100%; object-fit:cover; display:block; }
+    #blog-view .bl-copy { min-width:0; }
+    #blog-view .bl-title { font-size:13.5px; font-weight:600; color:#17191e; line-height:1.35; text-decoration:none; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     #blog-view .bl-title:hover { color:#0574f8; }
-    #blog-view .bl-meta { display:flex; align-items:center; flex-wrap:wrap; gap:12px; color:#747b88; font-size:11px; margin-top:8px; }
-    #blog-view .bl-status { display:inline-flex; align-items:center; gap:5px; background:#e8f2ff; color:#0574f8; padding:4px 8px; border-radius:14px; font-size:10.5px; font-weight:550; }
-    #blog-view .bl-status.today { color:#9b6900; background:#fff6da; }
-    #blog-view .bl-status.past { background:#f4f5f7; color:#747b88; }
-    #blog-view .bl-date { display:flex; flex-direction:column; gap:7px; min-width:146px; }
-    #blog-view .bl-date label { font-size:10.5px; color:#747b88; font-weight:550; }
-    #blog-view .bl-date input { width:146px; min-height:40px; padding:9px 12px; border:0; border-radius:11px; background:#f4f5f7; font-size:12px; font-weight:550; color:#17191e; font-variant-numeric:tabular-nums; }
-    #blog-view .bl-date-actions { display:flex; gap:5px; }
+    #blog-view .bl-meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#828a99; font-size:11.5px; margin-top:4px; }
+    #blog-view .bl-status { display:inline-flex; align-items:center; background:#ebf3ff; color:#0574f8; padding:2.5px 8px; border-radius:99px; font-size:11px; font-weight:600; }
+    #blog-view .bl-status.today { color:#c47608; background:#fff5e2; }
+    #blog-view .bl-status.past { background:#eff1f5; color:#828a99; }
+    #blog-view .bl-date { display:flex; flex-direction:column; gap:5px; min-width:146px; }
+    #blog-view .bl-date input { width:146px; min-height:32px; height:32px; padding:0 9px; border:0; border-radius:8px; background:#eff1f5; font-size:12px; font-weight:590; color:#17191e; font-variant-numeric:tabular-nums; cursor:pointer; }
+    #blog-view .bl-date input:hover { background:#e6e9f0; }
+    #blog-view .bl-date-actions { display:flex; gap:4px; }
     #blog-view .bl-date-actions[hidden] { display:none; }
-    #blog-view .bl-date-actions button { font-size:11px; padding:7px 9px; border-radius:8px; }
-    #blog-view .bl-row-actions { display:flex; align-items:center; justify-content:flex-end; gap:3px; }
-    #blog-view .bl-icon { width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; background:transparent; border:0; border-radius:50%; color:#747b88; cursor:pointer; font-size:17px; text-decoration:none; }
-    #blog-view .bl-icon:hover { background:#f0f2f5; color:#17191e; }
-    #blog-view .bl-icon:disabled { opacity:.25; cursor:default; }
+    #blog-view .bl-date-actions button { font-size:11px; padding:4px 8px; min-height:26px; border-radius:7px; }
+    #blog-view .bl-row-actions { display:flex; align-items:center; justify-content:flex-end; gap:2px; opacity:.45; transition:opacity .12s; }
+    #blog-view .bl-row:hover .bl-row-actions, #blog-view .bl-row-actions:focus-within { opacity:1; }
+    #blog-view .bl-icon { width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; background:transparent; border:0; border-radius:8px; color:#555e6e; cursor:pointer; font-size:15px; text-decoration:none; }
+    #blog-view .bl-icon:hover:not(:disabled) { background:#eff1f5; color:#17191e; }
+    #blog-view .bl-icon:disabled { opacity:.22; cursor:default; }
     #blog-view .bl-menu { position:relative; }
     #blog-view .bl-menu summary { list-style:none; }
     #blog-view .bl-menu summary::-webkit-details-marker { display:none; }
-    #blog-view .bl-menu[open] summary { background:#f0f2f5; color:#17191e; }
-    #blog-view .bl-menu-content { position:absolute; right:0; top:38px; z-index:20; width:226px; padding:8px; border:0; border-radius:16px; background:#fff; box-shadow:0 10px 35px rgba(23,25,30,.12); }
-    #blog-view .bl-menu-content button, #blog-view .bl-menu-content a { display:flex; width:100%; text-align:left; padding:11px 12px; background:none; border:0; border-radius:10px; text-decoration:none; font-size:12px; color:#17191e; font-weight:550; cursor:pointer; }
+    #blog-view .bl-menu[open] summary { background:#eff1f5; color:#17191e; }
+    #blog-view .bl-menu-content { position:absolute; right:0; top:36px; z-index:30; width:212px; padding:6px; border:0; border-radius:14px; background:#fff; box-shadow:0 14px 40px rgba(23,25,30,.15); }
+    #blog-view .bl-menu-content button, #blog-view .bl-menu-content a { display:flex; width:100%; text-align:left; padding:9px 11px; background:none; border:0; border-radius:9px; text-decoration:none; font-size:12.5px; color:#17191e; font-weight:550; cursor:pointer; }
     #blog-view .bl-menu-content button:hover, #blog-view .bl-menu-content a:hover { background:#f4f5f7; }
-    #blog-view .bl-menu-content .bl-danger { color:#c34527; }
-    #blog-view .bl-empty { text-align:center; padding:64px 24px; font-size:13px; color:#747b88; line-height:1.8; }
-    #blog-view .bl-empty strong { display:block; color:#17191e; font-size:16px; font-weight:600; margin-bottom:6px; }
-    #blog-view .bl-help { font-size:12px; color:#747b88; padding:18px 28px 22px; line-height:1.65; }
-    #blog-view .bl-help summary { cursor:pointer; list-style:none; display:inline-flex; gap:7px; align-items:center; font-size:11px; }
-    #blog-view .bl-help summary::before { content:'i'; width:16px; height:16px; border-radius:50%; background:#f0f2f5; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:650; }
-    #blog-view .bl-help summary::-webkit-details-marker { display:none; }
-    #blog-view .bl-help p { margin:12px 0 0; max-width:720px; }
-    #blog-view button:focus-visible, #blog-view a:focus-visible, #blog-view summary:focus-visible, #blog-view input:focus-visible { outline:2px solid #0574f8; outline-offset:3px; }
-    #blog-view .bl-head-actions { display:flex; align-items:center; gap:8px; }
-    #blog-view .bl-detail { margin-top:9px; font-size:12px; color:#747b88; line-height:1.65; overflow-wrap:anywhere; }
-    #blog-view .bl-detail summary { display:inline-flex; gap:5px; align-items:center; cursor:pointer; font-size:11px; list-style:none; }
-    #blog-view .bl-detail summary::after { content:'⌄'; font-size:11px; }
-    #blog-view .bl-detail[open] summary::after { content:'⌃'; }
-    #blog-view .bl-detail summary::-webkit-details-marker { display:none; }
-    #blog-view .bl-detail p { margin:10px 0 0; }
-    @media (max-width:1050px) { #blog-view .bl-row { grid-template-columns:88px minmax(0,1fr) 142px 32px; gap:16px; } #blog-view .bl-cover { width:88px; height:64px; } #blog-view .bl-row-actions { flex-direction:column; } }
-    @media (max-width:760px) { #blog-view .bl-head { padding:22px 20px 18px; } #blog-view .bl-toolbar { padding:0 20px 16px; } #blog-view .bl-summary { padding:0 20px 14px; } #blog-view .bl-row { grid-template-columns:72px minmax(0,1fr) 32px; gap:10px 14px; padding:20px; } #blog-view .bl-cover { width:72px; height:54px; align-self:start; } #blog-view .bl-date { grid-column:2; grid-row:2; align-items:flex-start; } #blog-view .bl-row-actions { grid-column:3; grid-row:1 / span 2; align-self:start; } #blog-view .bl-head-actions .btn-action { font-size:11px; padding:8px 11px; } #blog-view .bl-help { padding:18px 20px; } #blog-view .bl-heading { font-size:18px; } }
-    @media (max-width:560px) { #blog-view .bl-head { align-items:flex-start; gap:10px; } #blog-view .bl-search { max-width:none; flex-basis:100%; } #blog-view .bl-filters { width:100%; flex-wrap:wrap; border-radius:14px; } #blog-view .bl-filter { flex:1 1 auto; justify-content:center; gap:4px; padding:8px 6px; } #blog-view .bl-row { grid-template-columns:60px minmax(0,1fr) 28px; gap:10px; } #blog-view .bl-cover { width:60px; height:46px; } #blog-view .bl-title { font-size:13px; } #blog-view .bl-caption { font-size:11px; } #blog-view .bl-icon { width:28px; height:30px; } #blog-view .bl-date { margin-top:3px; } }
+    #blog-view .bl-menu-content .bl-danger { color:#dc3e26; }
+    #blog-view .bl-menu-content .bl-danger:hover { background:#fdece8; }
+    #blog-view .bl-empty { text-align:center; padding:54px 24px; font-size:13px; color:#828a99; line-height:1.7; }
+    #blog-view .bl-empty strong { display:block; color:#17191e; font-size:15px; font-weight:600; margin-bottom:4px; }
+    @media (max-width:760px) {
+      #blog-view .bl-toolbar { padding:12px 14px; }
+      #blog-view .bl-toolbar-right { width:100%; }
+      #blog-view .bl-search { flex:1; width:auto; }
+      #blog-view .bl-row { grid-template-columns:56px minmax(0,1fr) 30px; gap:8px 12px; padding:12px 14px; }
+      #blog-view .bl-grip { display:none; }
+      #blog-view .bl-cover { width:56px; height:40px; align-self:start; }
+      #blog-view .bl-title { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+      #blog-view .bl-date { grid-column:2; grid-row:2; min-width:0; }
+      #blog-view .bl-row-actions { grid-column:3; grid-row:1 / span 2; flex-direction:column; align-self:start; opacity:1; }
+    }
   </style>
-  <section class="bl-panel" aria-labelledby="blog-workspace-title">
-    <div class="bl-head">
-      <div><h2 class="bl-heading" id="blog-workspace-title">Статьи блога</h2><p class="bl-caption">pdd-drive.ru</p></div>
-      <div class="bl-head-actions">
-        <button type="button" class="btn-action" id="refresh-blog-btn">Обновить</button>
-        <details class="bl-menu"><summary class="bl-icon" aria-label="Настройки плана статей" title="Настройки">⋯</summary><div class="bl-menu-content"><button type="button" class="bl-danger" id="reset-blog-btn">Вернуть исходный план</button></div></details>
-      </div>
-    </div>
+  <section class="bl-panel" aria-label="Статьи блога">
     <div class="bl-toolbar">
-      <label class="bl-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" id="blog-search" placeholder="Найти статью" aria-label="Поиск статей" autocomplete="off"></label>
       <div class="bl-filters" role="group" aria-label="Период статей">
         <button type="button" class="bl-filter active" data-blog-filter="upcoming" aria-pressed="true">В плане <span id="blog-upcoming-count">0</span></button>
         <button type="button" class="bl-filter" data-blog-filter="past" aria-pressed="false">Прошедшие <span id="blog-past-count">0</span></button>
         <button type="button" class="bl-filter" data-blog-filter="all" aria-pressed="false">Все <span id="blog-count">0</span></button>
       </div>
+      <div class="bl-toolbar-right">
+        <label class="bl-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="blog-search" placeholder="Найти статью…" aria-label="Поиск статей" autocomplete="off"></label>
+        <button type="button" class="btn-action" id="refresh-blog-btn">Обновить</button>
+        <details class="bl-menu"><summary class="bl-icon" aria-label="Действия" title="Действия">⋯</summary><div class="bl-menu-content"><a href="https://pdd-drive.ru/blog/" target="_blank" rel="noopener">Открыть блог ↗</a><button type="button" class="bl-danger" id="reset-blog-btn">Вернуть исходный план</button></div></details>
+      </div>
     </div>
-    <div class="bl-summary"><span id="blog-results" aria-live="polite">Загрузка плана…</span><span>Ежедневно в 18:00 МСК</span></div>
+    <div class="bl-summary"><span id="blog-results" aria-live="polite"></span></div>
     <div id="blog-load-error" class="bl-error" role="alert" hidden></div>
     <div id="blog-articles-container"><div class="bl-empty">Загрузка статей…</div></div>
-    <details class="bl-help"><summary>Как работает план</summary><p>Дата сохраняется кнопкой «Сохранить». Подготовленная статья откроется на pdd-drive.app в 18:00 МСК. Стрелки меняют местами даты двух соседних статей. «Прошедшие» показывает статьи с датой до сегодняшнего дня. Это не подтверждение публикации на сайте.</p></details>
   </section>
 </div>
 `;
 
 export const BLOG_CLIENT_JS = String.raw`
 // ────────────────────── Blog workspace ──────────────────────
-var blState = { articles: [], loaded: false, loading: false, busy: false, filter: 'upcoming', search: '', drafts: {}, requestId: 0 };
+var blState = { articles: [], loaded: false, loading: false, busy: false, filter: 'upcoming', search: '', drafts: {}, requestId: 0, dragSlug: null };
 
 function blToday() {
   var parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(new Date());
@@ -131,8 +131,7 @@ function blRenderArticles() {
   refresh.textContent = blState.loading ? 'Обновление…' : 'Обновить';
   document.getElementById('reset-blog-btn').disabled = blState.busy || blState.loading;
   if (!blState.loaded) return;
-  // A background response must not interrupt editing a native date input.
-  if (!blState.busy && document.activeElement && container.contains?.(document.activeElement) && document.activeElement.matches('[data-blog-date]')) return;
+  if (!blState.busy && document.activeElement && container.contains && container.contains(document.activeElement) && document.activeElement.matches('[data-blog-date]')) return;
   var articles = blVisibleArticles();
   document.getElementById('blog-results').textContent = 'Показано ' + articles.length + ' из ' + blState.articles.length;
   if (!articles.length) {
@@ -144,24 +143,40 @@ function blRenderArticles() {
   var planned = blState.articles.filter(function(a) { return (a.datePublished || '') >= today; });
   container.innerHTML = articles.map(function(article) {
     var slug = adminEsc(article.slug), date = article.datePublished || '';
+    var isPast = date < today;
     var index = planned.findIndex(function(a) { return a.slug === article.slug; });
     var previous = index > 0 ? planned[index - 1] : null;
     var next = index >= 0 && index < planned.length - 1 ? planned[index + 1] : null;
     var value = Object.prototype.hasOwnProperty.call(blState.drafts, article.slug) ? blState.drafts[article.slug] : date;
     var dirty = value !== date;
-    var status = date === today ? 'Сегодня' : date > today ? 'Запланирована' : 'Дата прошла';
-    var statusClass = date === today ? ' today' : date < today ? ' past' : '';
-    return '<article class="bl-row" data-blog-slug="' + slug + '">'
+    var status = date === today ? 'Сегодня' : date > today ? 'В плане' : 'Дата прошла';
+    var statusClass = date === today ? ' today' : isPast ? ' past' : '';
+    return '<article class="bl-row' + (isPast ? ' past-row' : '') + '"' + (!isPast ? ' draggable="true"' : '') + ' data-blog-slug="' + slug + '">'
+      + '<span class="bl-grip" aria-hidden="true" title="' + (isPast ? '' : 'Перетянуть для обмена датами') + '">⋮⋮</span>'
       + '<a class="bl-cover" href="' + adminEsc(blArticleUrl(article)) + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="' + adminEsc(blCoverUrl(article)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'https://pdd-drive.app/assets/og-image.png\';"></a>'
-      + '<div class="bl-copy"><a class="bl-title" href="' + adminEsc(blArticleUrl(article)) + '" target="_blank" rel="noopener">' + adminEsc(article.title || article.slug) + '</a>'
-      + '<div class="bl-meta"><span class="bl-status' + statusClass + '">' + status + '</span><span>' + adminEsc(article.readingMinutes || 5) + ' мин. чтения</span></div>'
-      + '<details class="bl-detail"><summary>Описание</summary><p>' + adminEsc(article.description || 'Описание не добавлено.') + '</p></details></div>'
-      + '<div class="bl-date"><label for="date-' + slug + '">Дата выхода</label><input type="date" id="date-' + slug + '" data-blog-date="' + slug + '" value="' + adminEsc(value) + '"' + disabled + '>'
+      + '<div class="bl-copy"><a class="bl-title" href="' + adminEsc(blArticleUrl(article)) + '" target="_blank" rel="noopener" title="' + adminEsc(article.title || article.slug) + '">' + adminEsc(article.title || article.slug) + '</a>'
+      + '<div class="bl-meta"><span class="bl-status' + statusClass + '">' + status + '</span><span>' + adminEsc(article.readingMinutes || 5) + ' мин</span>' + (!isPast ? '<span>· 18:00 МСК</span>' : '') + '</div></div>'
+      + '<div class="bl-date"><input type="date" id="date-' + slug + '" aria-label="Дата выхода" data-blog-date="' + slug + '" value="' + adminEsc(value) + '"' + disabled + '>'
       + '<div class="bl-date-actions"' + (dirty ? '' : ' hidden') + '><button type="button" class="btn-action btn-primary" data-blog-action="save"' + disabled + '>Сохранить</button><button type="button" class="btn-action" data-blog-action="cancel"' + disabled + '>Отмена</button></div></div>'
-      + '<div class="bl-row-actions"><button type="button" class="bl-icon" data-blog-action="previous" title="Обменять дату с предыдущей статьёй" aria-label="Обменять дату с предыдущей статьёй"' + (!previous || previous.datePublished === date || blState.busy ? ' disabled' : '') + '>↑</button>'
-      + '<button type="button" class="bl-icon" data-blog-action="next" title="Обменять дату со следующей статьёй" aria-label="Обменять дату со следующей статьёй"' + (!next || next.datePublished === date || blState.busy ? ' disabled' : '') + '>↓</button>'
+      + '<div class="bl-row-actions"><button type="button" class="bl-icon" data-blog-action="previous" title="Обменять дату с предыдущей" aria-label="Обменять дату с предыдущей"' + (!previous || previous.datePublished === date || blState.busy ? ' disabled' : '') + '>↑</button>'
+      + '<button type="button" class="bl-icon" data-blog-action="next" title="Обменять дату со следующей" aria-label="Обменять дату со следующей"' + (!next || next.datePublished === date || blState.busy ? ' disabled' : '') + '>↓</button>'
       + '<details class="bl-menu"><summary class="bl-icon" aria-label="Действия со статьёй" title="Действия">⋯</summary><div class="bl-menu-content"><a href="' + adminEsc(blArticleUrl(article)) + '" target="_blank" rel="noopener">Открыть страницу ↗</a><button type="button" class="bl-danger" data-blog-action="delete"' + disabled + '>Убрать из плана</button></div></details></div></article>';
   }).join('');
+  if (typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('.bl-row[draggable="true"]').forEach(function(row) {
+      row.addEventListener('dragstart', function() { blState.dragSlug = row.dataset.blogSlug; row.style.opacity = '.4'; });
+      row.addEventListener('dragend', function() { blState.dragSlug = null; row.style.opacity = ''; container.querySelectorAll('.bl-row.drag-over').forEach(function(n) { n.classList.remove('drag-over'); }); });
+      row.addEventListener('dragover', function(e) { if (blState.dragSlug && blState.dragSlug !== row.dataset.blogSlug) { e.preventDefault(); row.classList.add('drag-over'); } });
+      row.addEventListener('dragleave', function() { row.classList.remove('drag-over'); });
+      row.addEventListener('drop', function(e) {
+        e.preventDefault(); row.classList.remove('drag-over');
+        if (!blState.dragSlug || blState.dragSlug === row.dataset.blogSlug) return;
+        var idx1 = blState.articles.findIndex(function(a) { return a.slug === blState.dragSlug; });
+        var idx2 = blState.articles.findIndex(function(a) { return a.slug === row.dataset.blogSlug; });
+        if (idx1 >= 0 && idx2 >= 0) swapArticle(idx1, idx2);
+      });
+    });
+  }
 }
 
 window.loadBlogArticles = async function(force) {
@@ -183,7 +198,7 @@ window.loadBlogArticles = async function(force) {
     blRenderArticles();
   }
   try {
-    if(window.AdminData)await AdminData.load('/api/admin/blog',{view:'blog-view',force:force===true,onData:accept});
+    if (window.AdminData) await AdminData.load('/api/admin/blog', {view:'blog-view', force:force===true, onData:accept});
     else accept(await adminFetchJson('/api/admin/blog'));
   } catch(err) {
     if (requestId !== blState.requestId) return;

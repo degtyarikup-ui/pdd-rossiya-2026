@@ -175,3 +175,20 @@ test('Threads date editing preserves published status when a planner snapshot is
   assert.equal((await worker.fetch(request,env)).status,200);
   assert.equal(JSON.parse(data.get('threads_queue'))[0].status,'published');
 });
+
+test('Threads quick-add accepts scheduledAt for single post and ignores it for batches', async () => {
+  const {handleThreadsAdmin}=await import('./threads.js');
+  const data=new Map([['threads_queue','[]']]);
+  const env={INSTALLS:{get:async key=>data.get(key)||null,put:async(key,value)=>data.set(key,value)}};
+  const post=body=>{
+    const url=new URL('https://w.test/api/admin/threads/add');
+    return handleThreadsAdmin(new Request(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),env,{},url,{jsonResponse:(d,s=200)=>Response.json(d,{status:s})});
+  };
+  assert.equal((await post({text:'Одиночный пост',scheduledAt:'2026-12-20T15:30:00.000Z'})).status,200);
+  assert.equal((await post({text:'Первый\n\nВторой',scheduledAt:'2026-12-21T15:30:00.000Z'})).status,200);
+  const saved=JSON.parse(data.get('threads_queue'));
+  assert.equal(saved.length,3);
+  assert.equal(saved[0].scheduledAt,'2026-12-20T15:30:00.000Z');
+  assert.equal(saved[1].scheduledAt,null);
+  assert.equal(saved[2].scheduledAt,null);
+});

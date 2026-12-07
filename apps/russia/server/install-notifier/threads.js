@@ -438,12 +438,18 @@ export async function handleThreadsAdmin(request, env, ctx, url, helpers) {
       .filter(Boolean);
     if (!chunks.length) return jsonResponse({ ok: false, message: 'Пусто' });
 
+    const scheduledAt = chunks.length === 1 && typeof body.scheduledAt === 'string' && !Number.isNaN(Date.parse(body.scheduledAt))
+      ? new Date(body.scheduledAt).toISOString()
+      : null;
     const queue = await getQueue(env);
+    const addedIds = [];
     chunks.forEach((text) => {
-      queue.push(normalize({ id: newId(), text, status: 'queued', createdAt: new Date().toISOString() }));
+      const id = newId();
+      addedIds.push(id);
+      queue.push(normalize({ id, text, status: 'queued', scheduledAt, createdAt: new Date().toISOString() }));
     });
     await kvPut(env, KV_QUEUE, queue);
-    return jsonResponse({ ok: true, added: chunks.length });
+    return jsonResponse({ ok: true, added: chunks.length, ids: addedIds });
   }
 
   if (path === '/api/admin/threads/update' && request.method === 'POST') {
