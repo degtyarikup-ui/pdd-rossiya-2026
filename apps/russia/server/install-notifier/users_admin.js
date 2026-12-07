@@ -12,6 +12,7 @@ import { accountLookupCode } from './user_auth.js';
 import { refreshStoreEntitlement } from './store_verification.js';
 import { setEntitlement, clearEntitlements } from './entitlements.js';
 import { deleteGameBest } from './game_weeks.js';
+import { deleteUserFromRating } from './rating_state.js';
 
 const DAY_MS = 86400000;
 const MAX_DAYS = 3650;
@@ -184,8 +185,15 @@ export async function handleUsersAdmin(request, env, url, deps) {
   }
 
   if (path === '/api/admin/users/delete') {
+    const existingRating = await readJson(env, 'user_rating:' + userId);
     await revokeUserSessions(env, userId);
     const deletionResult = await deleteAccountDocuments(env, userId);
+    if (existingRating && env.RATING) {
+      try { await deleteUserFromRating(env, userId, existingRating); }
+      catch (_) {
+        if (env.__DURABLE_EFFECTS) env.__DURABLE_EFFECTS.push({ kind: 'rating-delete', userId, rating: existingRating });
+      }
+    }
     try {
       const week = gameWeekKey();
       await deleteGamePlayer(env, week, userId);

@@ -165,7 +165,22 @@ export class RatingState {
     if (op === 'award') {
       const userId = body.userId;
       if (!validUserId(userId)) return Response.json({ error: 'invalid userId' }, { status: 400 });
-      if (cohort.endMs && now >= cohort.endMs) return Response.json({ expired: true });
+      if (cohort.finalized || (cohort.endMs && now >= cohort.endMs)) return Response.json({ expired: true });
+      const opId = typeof body.opId === 'string' && body.opId ? body.opId : null;
+      const opKey = 'ops:' + userId;
+      const ops = opId ? ((await this.state.storage.get(opKey)) || []) : null;
+      if (opId && Array.isArray(ops) && ops.includes(opId)) {
+        const ranked = sortMembers(cohort.members);
+        const rank = ranked.findIndex(r => r.userId === userId) + 1;
+        return Response.json({
+          expired: false,
+          deduped: true,
+          rank,
+          total: ranked.length,
+          score: cohort.members[userId]?.score || 0,
+          zones: cohortZones(meta.league, ranked.length),
+        });
+      }
       const profile = sanitizeProfile(body.profile);
       const prev = cohort.members[userId] || { score: 0, updatedAt: '' };
       const delta = Math.max(0, Math.trunc(Number(body.delta) || 0));
@@ -176,7 +191,14 @@ export class RatingState {
         score,
         updatedAt: delta > 0 || !prev.updatedAt ? new Date(now).toISOString() : prev.updatedAt,
       };
-      await this.state.storage.put('cohort', cohort);
+      if (opId) {
+        await this.state.storage.put({
+          cohort,
+          [opKey]: [...(Array.isArray(ops) ? ops : []), opId].slice(-32),
+        });
+      } else {
+        await this.state.storage.put('cohort', cohort);
+      }
       const ranked = sortMembers(cohort.members);
       const rank = ranked.findIndex(r => r.userId === userId) + 1;
       return Response.json({
@@ -234,11 +256,14 @@ export class RatingState {
     }
     if (op === 'delete') {
       const userId = body.userId;
-      if (validUserId(userId) && Object.hasOwn(cohort.members, userId)) {
-        delete cohort.members[userId];
-        delete cohort.results[userId];
-        delete cohort.claimed[userId];
-        await this.state.storage.put('cohort', cohort);
+      if (validUserId(userId)) {
+        if (Object.hasOwn(cohort.members, userId)) {
+          delete cohort.members[userId];
+          delete cohort.results[userId];
+          delete cohort.claimed[userId];
+          await this.state.storage.put('cohort', cohort);
+        }
+        await this.state.storage.delete('ops:' + userId);
       }
       return Response.json({ ok: true });
     }
@@ -324,7 +349,13 @@ export class RatingState {
     if (op === 'award') {
       const userId = body.userId;
       if (!validUserId(userId)) return Response.json({ error: 'invalid userId' }, { status: 400 });
-      if (seasonDoc.endMs && now >= seasonDoc.endMs) return Response.json({ expired: true });
+      if (seasonDoc.finalized || (seasonDoc.endMs && now >= seasonDoc.endMs)) return Response.json({ expired: true });
+      const opId = typeof body.opId === 'string' && body.opId ? body.opId : null;
+      const opKey = 'ops:' + userId;
+      const ops = opId ? ((await this.state.storage.get(opKey)) || []) : null;
+      if (opId && Array.isArray(ops) && ops.includes(opId)) {
+        return Response.json({ expired: false, deduped: true, score: seasonDoc.members[userId]?.score || 0 });
+      }
       const profile = sanitizeProfile(body.profile);
       const prev = seasonDoc.members[userId] || { score: 0, updatedAt: '' };
       const delta = Math.max(0, Math.trunc(Number(body.delta) || 0));
@@ -338,7 +369,14 @@ export class RatingState {
       if (!(await this.state.storage.getAlarm?.())) {
         await this.state.storage.setAlarm?.(now + SEASON_KV_THROTTLE_MS);
       }
-      await this.state.storage.put('season', seasonDoc);
+      if (opId) {
+        await this.state.storage.put({
+          season: seasonDoc,
+          [opKey]: [...(Array.isArray(ops) ? ops : []), opId].slice(-32),
+        });
+      } else {
+        await this.state.storage.put('season', seasonDoc);
+      }
       return Response.json({ expired: false, score });
     }
     if (op === 'refresh-profile') {
@@ -398,11 +436,14 @@ export class RatingState {
     }
     if (op === 'delete') {
       const userId = body.userId;
-      if (validUserId(userId) && Object.hasOwn(seasonDoc.members, userId)) {
-        delete seasonDoc.members[userId];
-        delete seasonDoc.ranks[userId];
-        delete seasonDoc.claimed[userId];
-        await this.state.storage.put('season', seasonDoc);
+      if (validUserId(userId)) {
+        if (Object.hasOwn(seasonDoc.members, userId)) {
+          delete seasonDoc.members[userId];
+          delete seasonDoc.ranks[userId];
+          delete seasonDoc.claimed[userId];
+          await this.state.storage.put('season', seasonDoc);
+        }
+        await this.state.storage.delete('ops:' + userId);
       }
       return Response.json({ ok: true });
     }
@@ -526,17 +567,26 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
   let userChanged = false;
   const currentWeek = ratingWeekKey(now);
   const currentSeason = ratingSeasonKey(now);
+  if (!Array.isArray(rating.settledWeeks)) rating.settledWeeks = [];
+  if (!Array.isArray(rating.settledSeasons)) rating.settledSeasons = [];
 
   // 1. Settle unfinished past week cohort before season reset.
   if (rating.activeWeek && rating.activeWeek !== currentWeek) {
     const bounds = ratingWeekBounds(rating.activeWeek);
     if (!bounds || now >= bounds.endMs) {
       let claimed = null;
+      let claimFailed = false;
       if (env.RATING && rating.activeCohort) {
-        claimed = await ratingRpc(env, 'cohort:' + rating.activeCohort, 'claim', { userId, now }).catch(() => null);
+        try {
+          claimed = await ratingRpc(env, 'cohort:' + rating.activeCohort, 'claim', { userId, now });
+        } catch (_) {
+          claimFailed = true;
+        }
       }
-      if (!claimed || claimed.ready !== false) {
-        if (claimed?.found && !claimed.alreadyClaimed) {
+      if (!claimFailed && (!claimed || claimed.ready !== false)) {
+        const weekKey = rating.activeWeek;
+        const alreadySettled = rating.settledWeeks.includes(weekKey);
+        if (claimed?.found && !alreadySettled) {
           const oldLeague = rating.league;
           const nextLeague = claimed.newLeague || oldLeague;
           rating.league = nextLeague;
@@ -549,22 +599,26 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
             extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
             userChanged = true;
           }
-          rating.pendingResults.push({
-            id: `week:${rating.activeWeek}`,
-            kind: 'week',
-            week: rating.activeWeek,
-            oldLeague,
-            newLeague: nextLeague,
-            outcome: claimed.outcome || 'stayed',
-            rank: claimed.rank,
-            total: claimed.total,
-            score: claimed.score,
-            medal: claimed.medal || null,
-            fuelBoostHours: claimed.fuelBoostHours || 0,
-            premiumDays: claimed.premiumDays || 0,
-            unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
-          });
+          const resultId = `week:${weekKey}`;
+          if (!rating.pendingResults.some(item => item?.id === resultId)) {
+            rating.pendingResults.push({
+              id: resultId,
+              kind: 'week',
+              week: weekKey,
+              oldLeague,
+              newLeague: nextLeague,
+              outcome: claimed.outcome || 'stayed',
+              rank: claimed.rank,
+              total: claimed.total,
+              score: claimed.score,
+              medal: claimed.medal || null,
+              fuelBoostHours: claimed.fuelBoostHours || 0,
+              premiumDays: claimed.premiumDays || 0,
+              unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
+            });
+          }
         }
+        if (!alreadySettled) rating.settledWeeks = [...rating.settledWeeks, weekKey].slice(-12);
         rating.activeWeek = null;
         rating.activeCohort = null;
         rating.weekScore = 0;
@@ -578,58 +632,110 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
     const sBounds = ratingSeasonBounds(rating.activeSeason);
     if (!sBounds || now >= sBounds.endMs) {
       let claimed = null;
+      let claimFailed = false;
       if (env.RATING) {
-        claimed = await ratingRpc(env, 'season:' + rating.activeSeason, 'claim', { userId, now }).catch(() => null);
-      }
-      if (!claimed || claimed.ready !== false) {
-        const oldLeague = rating.league;
-        const resetLeague = softResetLeague(oldLeague);
-        rating.league = resetLeague;
-        if (claimed?.found && !claimed.alreadyClaimed) {
-          if (claimed.rank > 0 && (!rating.bestSeasonRank || claimed.rank < rating.bestSeasonRank)) {
-            rating.bestSeasonRank = claimed.rank;
-          }
-          if (claimed.premiumDays > 0 && userRecord) {
-            extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
-            userChanged = true;
-          }
-          rating.seasonHistory.push({
-            season: rating.activeSeason,
-            rank: claimed.rank,
-            total: claimed.total,
-            score: claimed.score,
-            badge: claimed.badge || null,
-          });
-          if (rating.seasonHistory.length > 24) rating.seasonHistory = rating.seasonHistory.slice(-24);
-          rating.pendingResults.push({
-            id: `season:${rating.activeSeason}`,
-            kind: 'season',
-            season: rating.activeSeason,
-            rank: claimed.rank,
-            total: claimed.total,
-            score: claimed.score,
-            badge: claimed.badge || null,
-            premiumDays: claimed.premiumDays || 0,
-            oldLeague,
-            newLeague: resetLeague,
-            unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
-          });
-        } else if (oldLeague !== resetLeague) {
-          rating.pendingResults.push({
-            id: `season:${rating.activeSeason}`,
-            kind: 'season',
-            season: rating.activeSeason,
-            rank: null,
-            total: 0,
-            score: 0,
-            badge: null,
-            premiumDays: 0,
-            oldLeague,
-            newLeague: resetLeague,
-            unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
-          });
+        try {
+          claimed = await ratingRpc(env, 'season:' + rating.activeSeason, 'claim', { userId, now });
+        } catch (_) {
+          claimFailed = true;
         }
-        if (rating.pendingResults.length > 10) rating.pendingResults = rating.pendingResults.slice(-10);
+      }
+      if (!claimFailed && (!claimed || claimed.ready !== false)) {
+        const seasonKey = rating.activeSeason;
+        const alreadySettled = rating.settledSeasons.includes(seasonKey);
+        if (!alreadySettled) {
+          const oldLeague = rating.league;
+          const resetLeague = softResetLeague(oldLeague);
+          if (resetLeague !== oldLeague && rating.activeWeek === currentWeek && rating.activeCohort) {
+            const cohortMeta = parseMeta('cohort:' + rating.activeCohort);
+            if (cohortMeta && cohortMeta.league !== resetLeague) {
+              const oldCohort = rating.activeCohort;
+              if (rating.weekScore > 0 && env.RATING) {
+                let migrated = false;
+                try {
+                  const alloc = await ratingRpc(env, `dir:${currentWeek}:${resetLeague}`, 'allocate', { userId, now });
+                  const migrateProfile = {
+                    name: userRecord?.name || 'Игрок',
+                    ...gameProfile(userRecord, now),
+                  };
+                  const moveRes = await ratingRpc(env, 'cohort:' + alloc.cohortId, 'award', {
+                    userId,
+                    profile: migrateProfile,
+                    delta: rating.weekScore,
+                    opId: `softreset:${seasonKey}:${oldCohort}`,
+                    now,
+                  });
+                  if (moveRes && !moveRes.expired) {
+                    rating.activeCohort = alloc.cohortId;
+                    migrated = true;
+                  }
+                } catch (_) {
+                  return { ratingChanged, userChanged };
+                }
+                if (migrated) {
+                  await ratingRpc(env, 'cohort:' + oldCohort, 'delete', { userId, now }).catch(() => {});
+                }
+              } else {
+                rating.activeCohort = null;
+                if (env.RATING) {
+                  await ratingRpc(env, 'cohort:' + oldCohort, 'delete', { userId, now }).catch(() => {});
+                }
+              }
+            }
+          }
+          rating.league = resetLeague;
+          const resultId = `season:${seasonKey}`;
+          if (claimed?.found) {
+            if (claimed.rank > 0 && (!rating.bestSeasonRank || claimed.rank < rating.bestSeasonRank)) {
+              rating.bestSeasonRank = claimed.rank;
+            }
+            if (claimed.premiumDays > 0 && userRecord) {
+              extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
+              userChanged = true;
+            }
+            if (!rating.seasonHistory.some(item => item?.season === seasonKey)) {
+              rating.seasonHistory.push({
+                season: seasonKey,
+                rank: claimed.rank,
+                total: claimed.total,
+                score: claimed.score,
+                badge: claimed.badge || null,
+              });
+              if (rating.seasonHistory.length > 24) rating.seasonHistory = rating.seasonHistory.slice(-24);
+            }
+            if (!rating.pendingResults.some(item => item?.id === resultId)) {
+              rating.pendingResults.push({
+                id: resultId,
+                kind: 'season',
+                season: seasonKey,
+                rank: claimed.rank,
+                total: claimed.total,
+                score: claimed.score,
+                badge: claimed.badge || null,
+                premiumDays: claimed.premiumDays || 0,
+                oldLeague,
+                newLeague: resetLeague,
+                unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
+              });
+            }
+          } else if (oldLeague !== resetLeague && !rating.pendingResults.some(item => item?.id === resultId)) {
+            rating.pendingResults.push({
+              id: resultId,
+              kind: 'season',
+              season: seasonKey,
+              rank: null,
+              total: 0,
+              score: 0,
+              badge: null,
+              premiumDays: 0,
+              oldLeague,
+              newLeague: resetLeague,
+              unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
+            });
+          }
+          if (rating.pendingResults.length > 10) rating.pendingResults = rating.pendingResults.slice(-10);
+          rating.settledSeasons = [...rating.settledSeasons, seasonKey].slice(-24);
+        }
         rating.activeSeason = null;
         rating.seasonScore = 0;
         ratingChanged = true;
@@ -640,8 +746,9 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
   return { ratingChanged, userChanged };
 }
 
-export async function dispatchRatingAward(env, userId, userRecord, rating, awarded, now = Date.now()) {
+export async function dispatchRatingAward(env, userId, userRecord, rating, awarded, now = Date.now(), { opId } = {}) {
   if (!env?.RATING || awarded <= 0) return null;
+  const awardOpId = opId || crypto.randomUUID();
   const currentWeek = ratingWeekKey(now);
   const currentSeason = ratingSeasonKey(now);
   const profile = {
@@ -649,7 +756,8 @@ export async function dispatchRatingAward(env, userId, userRecord, rating, award
     ...gameProfile(userRecord, now),
   };
 
-  if (!rating.activeCohort || rating.activeWeek !== currentWeek) {
+  const cohortMeta = rating.activeCohort ? parseMeta('cohort:' + rating.activeCohort) : null;
+  if (!cohortMeta || cohortMeta.week !== currentWeek || cohortMeta.league !== rating.league || rating.activeWeek !== currentWeek) {
     const alloc = await ratingRpc(env, `dir:${currentWeek}:${rating.league}`, 'allocate', { userId, now });
     rating.activeWeek = currentWeek;
     rating.activeCohort = alloc.cohortId;
@@ -657,13 +765,13 @@ export async function dispatchRatingAward(env, userId, userRecord, rating, award
   rating.activeSeason = currentSeason;
 
   const cohortRes = await ratingRpc(env, 'cohort:' + rating.activeCohort, 'award', {
-    userId, profile, delta: awarded, now,
+    userId, profile, delta: awarded, opId: awardOpId, now,
   });
   if (cohortRes?.expired) return null;
   if (Number.isFinite(cohortRes?.score)) rating.weekScore = cohortRes.score;
 
   const seasonRes = await ratingRpc(env, 'season:' + currentSeason, 'award', {
-    userId, profile, league: rating.league, delta: awarded, now,
+    userId, profile, league: rating.league, delta: awarded, opId: awardOpId, now,
   });
   if (seasonRes && !seasonRes.expired && Number.isFinite(seasonRes.score)) {
     rating.seasonScore = seasonRes.score;

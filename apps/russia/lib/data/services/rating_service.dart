@@ -88,6 +88,7 @@ class RatingService extends ChangeNotifier {
   RatingSeasonBoard? _seasonBoard;
   RatingSchoolBoard? _schoolBoard;
   bool _initialized = false;
+  int _authGeneration = 0;
   String? _lastUserId;
   DateTime? _lastOverviewFetch;
   Future<RatingOverview?>? _inFlightOverview;
@@ -126,6 +127,7 @@ class RatingService extends ChangeNotifier {
   void _onAuthChanged() {
     final nextUserId = _auth.currentUser?.id;
     if (nextUserId == _lastUserId) return;
+    _authGeneration++;
     _lastUserId = nextUserId;
     _overview = null;
     _seasonBoard = null;
@@ -145,8 +147,15 @@ class RatingService extends ChangeNotifier {
   Future<RatingOverview?> loadCached({String? userId}) async {
     final uid = userId ?? _auth.currentUser?.id;
     if (uid == null) return null;
+    final generation = _authGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_authGeneration != generation || _auth.currentUser?.id != uid) {
+        return null;
+      }
+      if (_overview != null && !_overview!.stale) {
+        return _overview;
+      }
       final raw = prefs.getString('$_cacheKey:$uid');
       if (raw == null || raw.isEmpty) return null;
       final saved = jsonDecode(raw);
@@ -165,7 +174,11 @@ class RatingService extends ChangeNotifier {
         // Week rolled over offline: keep lifetime league/paints, clear stale week rows.
         parsed = parsed.copyWith(weekScore: 0, cohort: const RatingCohort());
       }
-      if (_auth.currentUser?.id != uid) return null;
+      if (_authGeneration != generation ||
+          _auth.currentUser?.id != uid ||
+          (_overview != null && !_overview!.stale)) {
+        return _overview;
+      }
       await _applyOverview(uid, parsed, persist: false);
       return parsed;
     } catch (_) {
@@ -186,14 +199,18 @@ class RatingService extends ChangeNotifier {
       return Future.value(_overview);
     }
     final userId = user.id;
+    final generation = _authGeneration;
     final headers = _auth.serverHeaders;
-    final future = () async {
+    late final Future<RatingOverview?> future;
+    future = () async {
       try {
         final resp = await _getFn(
           '/api/user/rating/overview',
           headers: headers,
         );
-        if (_auth.currentUser?.id != userId) return null;
+        if (_authGeneration != generation || _auth.currentUser?.id != userId) {
+          return null;
+        }
         if (resp.statusCode == 200) {
           final data = jsonDecode(resp.body);
           if (data is Map && data['ok'] == true) {
@@ -202,13 +219,18 @@ class RatingService extends ChangeNotifier {
               fetchedAt: _now(),
             );
             await _applyOverview(userId, next);
+            if (next.pendingResults.any((r) => r.premiumDays > 0)) {
+              unawaited(_premium.syncWithServer());
+            }
             return _overview;
           }
         }
       } catch (e) {
         debugPrint('RatingService.fetchOverview: $e');
       } finally {
-        _inFlightOverview = null;
+        if (identical(_inFlightOverview, future)) {
+          _inFlightOverview = null;
+        }
       }
       return _overview ?? await loadCached(userId: userId);
     }();
@@ -359,6 +381,9 @@ class RatingService extends ChangeNotifier {
     ];
     if (paints.isNotEmpty) {
       await _garage.syncRatingPaints(paints);
+      if (_overview != null && !listEquals(_overview!.unlockedPaints, paints)) {
+        await _applyOverview(userId, _overview!.copyWith(unlockedPaints: paints));
+      }
     }
     final awarded = (data['ratingAwarded'] as num?)?.toInt() ?? 0;
     if (awarded > 0) {
@@ -366,9 +391,10 @@ class RatingService extends ChangeNotifier {
         points: awarded,
         seq: (recentAward.value?.seq ?? 0) + 1,
       );
-      if (_overview != null && paints.isNotEmpty) {
-        await _applyOverview(userId, _overview!.copyWith(unlockedPaints: paints));
-      }
+    }
+    if (awarded > 0 ||
+        data['hasPendingResults'] == true ||
+        (_overview != null && !_overview!.isCurrentAt(_now()))) {
       unawaited(fetchOverview(force: true));
     }
   }
@@ -385,12 +411,19 @@ class RatingService extends ChangeNotifier {
     }
     final rawRating = data['rating'];
     if (rawRating is Map) {
+      final rawCohort = rawRating['cohort'];
+      final hasFreshCohort = rawCohort is Map &&
+          ((rawCohort['top'] as List?)?.isNotEmpty == true ||
+              rawCohort['me'] is Map);
       final parsed = RatingOverview.fromJson(
         Map<String, dynamic>.from(rawRating),
         fetchedAt: _now(),
       ).preserveCohortIfEmpty(_overview);
       await _applyOverview(userId, parsed);
-      if (parsed.cohort.isEmpty && parsed.weekScore > 0) {
+      if (!hasFreshCohort &&
+          (parsed.weekScore > 0 ||
+              awarded > 0 ||
+              parsed.pendingResults.isNotEmpty)) {
         unawaited(fetchOverview(force: true));
       }
     } else if (awarded > 0) {

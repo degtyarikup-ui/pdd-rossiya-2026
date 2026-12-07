@@ -305,6 +305,68 @@ void main() {
     expect(acked, ['week:2026-W49']);
   });
 
+  testWidgets('RatingResultsSheet.show acknowledges only viewed slides if dismissed early', (
+    tester,
+  ) async {
+    updateAppLocale(const Locale('ru'));
+    var acked = <String>[];
+    final items = const [
+      RatingPendingResult(
+        id: 'week:2026-W49',
+        kind: 'week',
+        week: '2026-W49',
+        oldLeague: 4,
+        newLeague: 5,
+        outcome: 'promoted',
+        rank: 1,
+        total: 30,
+        score: 1800,
+      ),
+      RatingPendingResult(
+        id: 'season:2026-11',
+        kind: 'season',
+        season: '2026-11',
+        oldLeague: 5,
+        newLeague: 4,
+        rank: 12,
+        total: 100,
+        score: 4200,
+      ),
+    ];
+
+    late BuildContext rootContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (ctx) {
+            rootContext = ctx;
+            return const Scaffold(body: SizedBox.shrink());
+          },
+        ),
+      ),
+    );
+
+    final showFuture = RatingResultsSheet.show(
+      rootContext,
+      items,
+      onAck: (ids) async {
+        acked = ids;
+        return true;
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(appL10n.ratingResultWeekTitle), findsOneWidget);
+
+    // Close on slide 0 before seeing slide 1: only week result should be acked.
+    Navigator.of(rootContext).pop();
+    await showFuture;
+    await tester.pumpAndSettle();
+    expect(acked, ['week:2026-W49']);
+  });
+
   testWidgets('GamesHubView unlocks City with fuelBoostUntil and displays rank in rating button', (
     tester,
   ) async {

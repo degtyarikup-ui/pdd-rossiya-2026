@@ -327,6 +327,7 @@ function extractCreditedFromProgress(progress) {
     exams,
     marathonBlocks: Math.floor(whole(progress?.achievementStats?.marathonBest) / 20),
     mistakes: {},
+    gameOps: [],
   };
 }
 
@@ -346,6 +347,8 @@ export function initUserRating({ existingRating = null, existingProgress = null,
       activeSeason: typeof existingRating.activeSeason === 'string' ? existingRating.activeSeason : null,
       weekScore: whole(existingRating.weekScore),
       seasonScore: whole(existingRating.seasonScore),
+      settledWeeks: Array.isArray(existingRating.settledWeeks) ? existingRating.settledWeeks.slice(-12) : [],
+      settledSeasons: Array.isArray(existingRating.settledSeasons) ? existingRating.settledSeasons.slice(-24) : [],
       medals: {
         gold: whole(medals.gold),
         silver: whole(medals.silver),
@@ -362,6 +365,7 @@ export function initUserRating({ existingRating = null, existingProgress = null,
         exams: { ...(credited.exams || {}) },
         mistakes: { ...(credited.mistakes || {}) },
         marathonBlocks: whole(credited.marathonBlocks),
+        gameOps: Array.isArray(credited.gameOps) ? credited.gameOps.slice(-64) : [],
       },
     };
   }
@@ -376,6 +380,8 @@ export function initUserRating({ existingRating = null, existingProgress = null,
     activeSeason: null,
     weekScore: 0,
     seasonScore: 0,
+    settledWeeks: [],
+    settledSeasons: [],
     medals: { gold: 0, silver: 0, bronze: 0 },
     seasonHistory: [],
     fuelBoostUntil: null,
@@ -388,6 +394,7 @@ export function initUserRating({ existingRating = null, existingProgress = null,
       exams: {},
       mistakes: {},
       marathonBlocks: 0,
+      gameOps: [],
     },
     initializedAtWeek: currentWeek,
     initializedAtSeason: currentSeason,
@@ -402,6 +409,8 @@ export function normalizeDaily(daily, dayKey) {
       runSlots: {},
       gamePoints: 0,
       studyPoints: 0,
+      studyQuestions: 0,
+      studyQualified: false,
       examsCount: 0,
       mistakeFixes: 0,
       marathonPoints: 0,
@@ -416,6 +425,8 @@ export function normalizeDaily(daily, dayKey) {
     runSlots: daily.runSlots && typeof daily.runSlots === 'object' ? { ...daily.runSlots } : {},
     gamePoints: whole(daily.gamePoints),
     studyPoints: whole(daily.studyPoints),
+    studyQuestions: whole(daily.studyQuestions),
+    studyQualified: daily.studyQualified === true,
     examsCount: whole(daily.examsCount),
     mistakeFixes: whole(daily.mistakeFixes),
     marathonPoints: whole(daily.marathonPoints),
@@ -438,6 +449,9 @@ function trimCredited(state, now) {
   if (slotKeys.length > 64) {
     for (const k of slotKeys.slice(0, slotKeys.length - 64)) delete state.daily.runSlots[k];
   }
+  if (Array.isArray(state.credited.gameOps) && state.credited.gameOps.length > 64) {
+    state.credited.gameOps = state.credited.gameOps.slice(-64);
+  }
 }
 
 function applyDailyHabitBonuses(state, streakDays) {
@@ -451,7 +465,8 @@ function applyDailyHabitBonuses(state, streakDays) {
     daily.streakBonusDone = true;
     bonus += streakAwarded;
   }
-  if (!daily.comboDone && daily.studyPoints > 0 && daily.gamePoints > 0) {
+  const studyGoalMet = daily.studyQualified === true || daily.studyQuestions >= 10;
+  if (!daily.comboDone && studyGoalMet && daily.gamePoints > 0) {
     comboAwarded = COMBO_DAY_BONUS;
     daily.comboDone = true;
     bonus += comboAwarded;
@@ -482,6 +497,7 @@ export function awardLearningProgress(state, previousProgress, mergedProgress, n
       const wasCorrect = prevQ[qid]?.isCorrect === true;
       if (!state.credited.questions[key]) {
         state.credited.questions[key] = 1;
+        state.daily.studyQuestions += 1;
         rawStudy += 15;
         breakdown.questions += 15;
       }
@@ -508,6 +524,7 @@ export function awardLearningProgress(state, previousProgress, mergedProgress, n
       if (target > already) {
         const diff = target - already;
         state.credited.tickets[key] = target;
+        state.daily.studyQualified = true;
         rawStudy += diff;
         breakdown.tickets += diff;
       }
@@ -525,6 +542,7 @@ export function awardLearningProgress(state, previousProgress, mergedProgress, n
       if (slotFactor <= 0) continue;
       const baseExam = whole(ex.wrongAnswers) === 0 ? 400 : 250;
       const pts = Math.round(baseExam * slotFactor);
+      state.daily.studyQualified = true;
       rawStudy += pts;
       breakdown.exams += pts;
     }
@@ -538,6 +556,7 @@ export function awardLearningProgress(state, previousProgress, mergedProgress, n
     const pts = Math.min(room, newBlocks * 100);
     if (pts > 0) {
       state.daily.marathonPoints += pts;
+      state.daily.studyQualified = true;
       rawStudy += pts;
       breakdown.marathon += pts;
     }
@@ -563,9 +582,23 @@ export function awardLearningProgress(state, previousProgress, mergedProgress, n
   };
 }
 
-export function awardGameRatingPoints(state, { runId, rawDelta, mode, streakDays = 0, now = Date.now() } = {}) {
+export function awardGameRatingPoints(state, { runId, rawDelta, mode, streakDays = 0, opId, now = Date.now() } = {}) {
   const day = ratingDayKey(now);
   state.daily = normalizeDaily(state.daily, day);
+  if (!Array.isArray(state.credited.gameOps)) state.credited.gameOps = [];
+  const validOp = typeof opId === 'string' && opId ? opId : null;
+  if (validOp && state.credited.gameOps.includes(validOp)) {
+    return {
+      awarded: 0,
+      gameAwarded: 0,
+      comboAwarded: 0,
+      streakAwarded: 0,
+      slot: null,
+      slotMultiplier: 0,
+      deduped: true,
+      daily: dailySummary(state),
+    };
+  }
   const delta = whole(rawDelta);
   if (delta <= 0) {
     return {
@@ -595,6 +628,7 @@ export function awardGameRatingPoints(state, { runId, rawDelta, mode, streakDays
   const gameAwarded = Math.min(room, scaled);
   state.daily.gamePoints += gameAwarded;
   state.daily.totalPoints += gameAwarded;
+  if (validOp) state.credited.gameOps.push(validOp);
 
   const { bonus, comboAwarded, streakAwarded } = applyDailyHabitBonuses(state, streakDays);
   const awarded = gameAwarded + bonus;
@@ -623,6 +657,8 @@ export function dailySummary(state) {
     currentRunMultiplier: runSlotMultiplier(d.gameRuns + 1),
     studyPoints: d.studyPoints,
     studyDailyCap: STUDY_DAILY_CAP,
+    studyQuestionsToday: d.studyQuestions || 0,
+    studyQualifiedToday: d.studyQualified === true,
     examsToday: d.examsCount,
     mistakeFixesToday: d.mistakeFixes,
     mistakeDailyLimit: MISTAKE_DAILY_LIMIT,

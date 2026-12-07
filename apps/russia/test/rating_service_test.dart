@@ -104,6 +104,7 @@ void main() {
       expect(partial.weekScore, 1400);
       expect(partial.cohort.total, 30);
       expect(partial.cohort.top.length, 2);
+      expect(partial.schoolGroupId, 'grp_1');
     });
   });
 
@@ -355,6 +356,90 @@ void main() {
       await AuthService.instance.signOut();
       await Future<void>.delayed(Duration.zero);
       expect(service.overview, isNull);
+    });
+
+    test('applyGameScoreResponse preserves schoolGroupId and refreshes stale cohort rows', () async {
+      AuthService.setDebugSignInAvailableForTesting(true);
+      addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
+      await AuthService.instance.init();
+      await AuthService.instance.signInDebug();
+
+      var overviewFetches = 0;
+      final service = RatingService.forTesting(
+        garage: GameGarageService.instance,
+        runs: GameRunsService.forTesting(now: DateTime.now),
+        getFn: (path, {headers, query}) async {
+          if (path == '/api/user/rating/overview') {
+            overviewFetches++;
+            return http.Response(
+              jsonEncode({
+                'ok': true,
+                'week': '2026-W50',
+                'season': '2026-12',
+                'league': {'tier': 3, 'id': 'confident', 'metal': 'gold', 'safe': false},
+                'peakLeague': 3,
+                'weekScore': overviewFetches == 1 ? 500 : 1200,
+                'seasonScore': overviewFetches == 1 ? 500 : 1200,
+                'schoolGroup': {'id': 'grp_77'},
+                'cohort': {
+                  'week': '2026-W50',
+                  'league': 3,
+                  'total': 2,
+                  'top': [
+                    {
+                      'rank': 1,
+                      'name': 'User',
+                      'score': overviewFetches == 1 ? 500 : 1200,
+                      'league': 3,
+                      'isMe': true,
+                    },
+                  ],
+                  'me': {
+                    'rank': 1,
+                    'name': 'User',
+                    'score': overviewFetches == 1 ? 500 : 1200,
+                    'league': 3,
+                    'isMe': true,
+                  },
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        },
+        postFn: (path, {required idempotent, headers, body}) async =>
+            http.Response('{}', 404),
+      );
+      addTearDown(service.disposeService);
+
+      await service.init();
+      await service.fetchOverview(force: true);
+      expect(overviewFetches, 1);
+      expect(service.overview?.schoolGroupId, 'grp_77');
+
+      await service.applyGameScoreResponse({
+        'ratingAwarded': 700,
+        'rating': {
+          'week': '2026-W50',
+          'season': '2026-12',
+          'league': {'tier': 3, 'id': 'confident', 'metal': 'gold', 'safe': false},
+          'peakLeague': 3,
+          'weekScore': 1200,
+          'seasonScore': 1200,
+          'cohort': {'week': '2026-W50', 'league': 3, 'total': 0, 'top': []},
+          'schoolGroup': null,
+        },
+      });
+      // Immediately preserves schoolGroupId and cohort visually before async refresh settles.
+      expect(service.overview?.schoolGroupId, 'grp_77');
+      expect(service.overview?.cohort.total, 2);
+
+      // Background force refresh completes and updates cohort rows to 1200.
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(overviewFetches, 2);
+      expect(service.overview?.cohort.me?.score, 1200);
     });
   });
 }

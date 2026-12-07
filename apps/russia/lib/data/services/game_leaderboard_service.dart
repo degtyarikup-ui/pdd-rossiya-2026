@@ -174,10 +174,13 @@ class GameLeaderboardService {
     return id;
   }
 
+  bool _canNetwork(AuthService auth) =>
+      auth.hasServerSession && (BackendConfig.hasNotifier || auth.isDevSession);
+
   final Map<String, Future<void>> _registrations = {};
   Future<void> _startRankedRun(String id) async {
     final auth = AuthService.instance;
-    if (!auth.hasServerSession || !BackendConfig.hasNotifier) return;
+    if (!_canNetwork(auth)) return;
     final operation = () async {
       try {
         await NotifierApi.post(
@@ -216,7 +219,7 @@ class GameLeaderboardService {
     final user = auth.currentUser;
     if (user == null || score <= 0) return null;
     final headers = auth.serverHeaders;
-    final canSubmit = auth.hasServerSession && BackendConfig.hasNotifier;
+    final canSubmit = _canNetwork(auth);
     unawaited(_markEarned(user.id));
     if (!canSubmit) return null;
     try {
@@ -264,7 +267,7 @@ class GameLeaderboardService {
     if (user == null || (delta == 0 && !newRun)) return false;
     final headers = auth.serverHeaders;
     if (runScore > 0) unawaited(_markEarned(user.id));
-    if (!auth.hasServerSession || !BackendConfig.hasNotifier) return false;
+    if (!_canNetwork(auth)) return false;
     try {
       await _waitForRegistration(runId);
       if (auth.currentUser?.id != user.id) return false;

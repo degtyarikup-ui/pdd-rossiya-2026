@@ -161,6 +161,7 @@ class GodotGame {
       return;
     }
     final safe = _safeArea(context);
+    final sessionRunId = GameLeaderboardService.newRunId();
     String? json;
     try {
       json = await _start(context, ref, [
@@ -209,14 +210,33 @@ class GodotGame {
     ref.read(appDataRefreshProvider.notifier).state++;
     final summary = decoded.cast<String, dynamic>();
     final previous = summary['city_runs'];
+    var freshRunIndex = 0;
     if (previous is List) {
       for (final run in previous.whereType<Map>()) {
         if (!context.mounted) return;
-        await _afterGame(context, ref, run.cast<String, dynamic>(), token);
+        final map = run.cast<String, dynamic>();
+        final isFresh = map['run_started'] == true && map['resumed'] != true;
+        await _afterGame(
+          context,
+          ref,
+          map,
+          token,
+          sessionRunId: sessionRunId,
+          freshRunIndex: isFresh ? freshRunIndex++ : freshRunIndex,
+        );
       }
     }
     if (!context.mounted) return;
-    await _afterGame(context, ref, summary, token);
+    final summaryFresh =
+        summary['run_started'] == true && summary['resumed'] != true;
+    await _afterGame(
+      context,
+      ref,
+      summary,
+      token,
+      sessionRunId: sessionRunId,
+      freshRunIndex: summaryFresh ? freshRunIndex : 0,
+    );
     if (!context.mounted) return;
     if (summary['result_action'] == 'ranking') {
       await RatingScreen.show(context);
@@ -1055,8 +1075,10 @@ class GodotGame {
     BuildContext context,
     WidgetRef ref,
     Map<String, dynamic> summary,
-    int token,
-  ) async {
+    int token, {
+    String? sessionRunId,
+    int freshRunIndex = 0,
+  }) async {
     final loading = AppLoadingOverlay.show(
       context,
       label: appL10n.gameReturning,
@@ -1106,8 +1128,10 @@ class GodotGame {
       final finished = summary['finished'] == true;
       final pending = await _pendingRun();
       if (!resumed) {
-        // The run is charged now: it began. Free players pay one run; premium is unlimited.
-        if (!premium) await GameRunsService.instance.consume();
+        // The run is charged now: it began. Free players pay one run; premium or fuel boost is unlimited.
+        if (!premium && !GameRunsService.instance.hasFuelBoost()) {
+          await GameRunsService.instance.consume();
+        }
         if (summary['usage_tracking'] != 1) {
           UsageReporter.track(UsageFeature.game);
         }
@@ -1119,9 +1143,16 @@ class GodotGame {
       // Only what this visit added: the earlier visits of a resumed run were booked then.
       final bookedScore = resumed ? (pending?.score ?? 0) : 0;
       final bookedCorrect = resumed ? (pending?.correct ?? 0) : 0;
-      final runId = resumed && pending != null
-          ? pending.runId
-          : GameLeaderboardService.newRunId();
+      final String runId;
+      if (resumed && pending != null) {
+        runId = pending.runId;
+      } else if (sessionRunId != null && sessionRunId.isNotEmpty) {
+        runId = freshRunIndex == 0
+            ? sessionRunId
+            : '$sessionRunId-$freshRunIndex';
+      } else {
+        runId = GameLeaderboardService.newRunId();
+      }
       final best = await _bestScore();
       final record = score > 0 && score > best;
       await _book(

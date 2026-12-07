@@ -183,3 +183,33 @@ test('game diminishing returns keep same run slot across ticks, weigh modes, and
   assert.equal(study.comboAwarded, COMBO_DAY_BONUS);
   assert.ok(rating.daily.gamePoints <= GAME_DAILY_CAP);
 });
+
+test('Combo of the Day requires >= 10 study questions or completed ticket/exam/marathon, and opId deduplicates game awards', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z');
+  const rating = initUserRating({ now });
+
+  // Play a game run first.
+  const g1 = awardGameRatingPoints(rating, { runId: 'run-a', rawDelta: 200, mode: 'city', opId: 'op-1', now });
+  assert.equal(g1.gameAwarded, 200);
+  // Duplicate opId must return 0 without adding a second time.
+  const g1Dup = awardGameRatingPoints(rating, { runId: 'run-a', rawDelta: 200, mode: 'city', opId: 'op-1', now });
+  assert.equal(g1Dup.awarded, 0);
+  assert.equal(g1Dup.deduped, true);
+
+  // Only 1 question (+15) does NOT satisfy study goal for Combo (+150).
+  const p1 = { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } };
+  const s1 = awardLearningProgress(rating, {}, p1, now);
+  assert.equal(s1.studyAwarded, 15);
+  assert.equal(s1.comboAwarded, 0);
+
+  // Questions 2..9 still do not trigger Combo.
+  const p9 = { questionProgressAb: { ...p1.questionProgressAb } };
+  for (let i = 2; i <= 9; i++) p9.questionProgressAb['q' + i] = { isCorrect: true, answeredAt: now };
+  const s9 = awardLearningProgress(rating, p1, p9, now);
+  assert.equal(s9.comboAwarded, 0);
+
+  // Question 10 unlocks Combo (+150).
+  const p10 = { questionProgressAb: { ...p9.questionProgressAb, q10: { isCorrect: true, answeredAt: now } } };
+  const s10 = awardLearningProgress(rating, p9, p10, now);
+  assert.equal(s10.comboAwarded, COMBO_DAY_BONUS);
+});

@@ -3764,6 +3764,7 @@ const workerHandlers = {
 
       let ratingAwarded = 0;
       let unlockedPaints = [];
+      let hasPendingResults = false;
       try {
         const now = Date.now();
         const effectiveUser = ratingUser || { id: userId, name: authenticatedUser?.name || 'Игрок' };
@@ -3772,12 +3773,14 @@ const workerHandlers = {
         const changed = !existing || content(existing) !== content(merged);
         const award = changed ? awardLearningProgress(rating, existing, merged, now) : { awarded: 0 };
         if (award.awarded > 0 && env.RATING) {
+          const opId = crypto.randomUUID();
           try {
-            await dispatchRatingAward(env, userId, effectiveUser, rating, award.awarded, now);
+            await dispatchRatingAward(env, userId, effectiveUser, rating, award.awarded, now, { opId });
           } catch (_) {
             if (env.__DURABLE_EFFECTS) {
               env.__DURABLE_EFFECTS.push({
                 kind: 'rating-award',
+                opId,
                 userId,
                 profile: { name: effectiveUser.name || authenticatedUser?.name || 'Игрок', ...gameProfile(effectiveUser, now) },
                 league: rating.league,
@@ -3800,6 +3803,7 @@ const workerHandlers = {
         }
         ratingAwarded = award.awarded || 0;
         unlockedPaints = unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank);
+        hasPendingResults = (rating.pendingResults || []).length > 0;
       } catch (_) {}
 
       return jsonResponse({
@@ -3808,6 +3812,7 @@ const workerHandlers = {
         serverUpdatedAt: merged.updatedAt,
         ratingAwarded,
         unlockedPaints,
+        hasPendingResults,
       });
     }
 
@@ -3841,7 +3846,8 @@ const workerHandlers = {
       if (!userId || !env.INSTALLS) return jsonResponse({ error: 'missing userId' }, 400);
       if (body?.runId !== undefined && !validGameRunId(body.runId)) return jsonResponse({ error: 'invalid runId' }, 400);
       const gameMode = typeof body?.mode === 'string' ? body.mode : null;
-      const week = gameWeekKey();
+      const now = Date.now();
+      const week = gameWeekKey(new Date(now));
       const verified = await rankedRequest(env, authenticatedUser.id, 'verify', { ...body, week });
       if (!verified.ranked) return jsonResponse({ ok: true, ranked: false, reason: verified.reason });
       body = { ...verified.score, name: authenticatedUser.name };
@@ -3853,7 +3859,7 @@ const workerHandlers = {
         payload = { ok: true, week, rank: me + 1, total: ranked.length, weekScore: doc[userId].score, ...award };
       } else {
         const doc = await readGameBoard(env, week);
-        const { entry, ...award } = awardGameScore(doc[userId], body);
+        const { entry, ...award } = awardGameScore(doc[userId], body, now);
         doc[userId] = entry;
         await env.INSTALLS.put('game_lb:' + week, JSON.stringify(doc), { expirationTtl: 60 * 60 * 24 * 21 });
         const ranked = rankGameBoard(doc);
@@ -3861,20 +3867,28 @@ const workerHandlers = {
         payload = { ok: true, week, rank: me + 1, total: ranked.length, weekScore: entry.score, ...award };
       }
       if (env.ACCOUNTS && env.RATING && payload.credited > 0) {
-        try {
-          const ratingRes = await accountRpc(env, userId, '/_account/rating-game', {
-            runId: body.runId,
-            rawDelta: payload.credited,
-            mode: gameMode,
-            name: authenticatedUser.name,
-            now: Date.now(),
-          });
-          if (ratingRes?.ok) {
-            const ratingData = await ratingRes.json();
-            payload.ratingAwarded = ratingData.ratingAwarded || 0;
-            if (ratingData.rating) payload.rating = ratingData.rating;
+        const opId = `${week}:${userId}:${body.runId || 'anon'}:${payload.weekScore}:${payload.credited}`;
+        const ratingBody = {
+          opId,
+          runId: body.runId,
+          rawDelta: payload.credited,
+          mode: gameMode,
+          name: authenticatedUser.name,
+          now,
+        };
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const ratingRes = await accountRpc(env, userId, '/_account/rating-game', ratingBody);
+            if (ratingRes?.ok) {
+              const ratingData = await ratingRes.json();
+              payload.ratingAwarded = ratingData.ratingAwarded || 0;
+              if (ratingData.rating) payload.rating = ratingData.rating;
+            }
+            break;
+          } catch (_) {
+            if (attempt === 1) break;
           }
-        } catch (_) {}
+        }
       }
       return jsonResponse(payload);
     }
@@ -4900,9 +4914,22 @@ export async function executeAccountEffect(effect, env) {
   else if (effect.kind === 'rating-award') {
     if (!env.RATING) return null;
     const alloc = await ratingRpc(env, `dir:${effect.week}:${effect.league}`, 'allocate', { userId: effect.userId, now: effect.now });
-    const cohortRes = await ratingRpc(env, 'cohort:' + alloc.cohortId, 'award', { userId: effect.userId, profile: effect.profile, delta: effect.awarded, now: effect.now });
+    const cohortRes = await ratingRpc(env, 'cohort:' + alloc.cohortId, 'award', {
+      userId: effect.userId,
+      profile: effect.profile,
+      delta: effect.awarded,
+      opId: effect.opId,
+      now: effect.now,
+    });
     if (!cohortRes?.expired) {
-      const seasonRes = await ratingRpc(env, 'season:' + effect.season, 'award', { userId: effect.userId, profile: effect.profile, league: effect.league, delta: effect.awarded, now: effect.now });
+      const seasonRes = await ratingRpc(env, 'season:' + effect.season, 'award', {
+        userId: effect.userId,
+        profile: effect.profile,
+        league: effect.league,
+        delta: effect.awarded,
+        opId: effect.opId,
+        now: effect.now,
+      });
       if (effect.schoolGroupId) {
         await ratingRpc(env, 'school:' + effect.schoolGroupId, 'upsert', {
           userId: effect.userId, profile: effect.profile, league: effect.league,
@@ -4966,7 +4993,9 @@ export async function handleAccountRating(path, request, env) {
 
   if (path === '/_account/rating-game') {
     const settled = await settleUserPeriods(env, userId, userRecord, rating, now);
+    const opId = typeof body.opId === 'string' && body.opId ? body.opId : crypto.randomUUID();
     const award = awardGameRatingPoints(rating, {
+      opId,
       runId: body.runId,
       rawDelta: body.rawDelta,
       mode: body.mode,
@@ -4975,11 +5004,12 @@ export async function handleAccountRating(path, request, env) {
     });
     if (award.awarded > 0 && env.RATING) {
       try {
-        await dispatchRatingAward(env, userId, userRecord, rating, award.awarded, now);
+        await dispatchRatingAward(env, userId, userRecord, rating, award.awarded, now, { opId });
       } catch (_) {
         if (env.__DURABLE_EFFECTS) {
           env.__DURABLE_EFFECTS.push({
             kind: 'rating-award',
+            opId,
             userId,
             profile: { name: userRecord.name || 'Игрок', ...gameProfile(userRecord, now) },
             league: rating.league,
@@ -4994,7 +5024,9 @@ export async function handleAccountRating(path, request, env) {
         }
       }
     }
-    if (isNew || settled.ratingChanged || award.awarded > 0) await saveUserRating(env, userId, rating);
+    if (isNew || settled.ratingChanged || award.awarded > 0 || (body.opId && !award.deduped)) {
+      await saveUserRating(env, userId, rating);
+    }
     if (settled.userChanged) await putUserRecord(env, userRecord);
     return jsonResponse({
       ok: true,

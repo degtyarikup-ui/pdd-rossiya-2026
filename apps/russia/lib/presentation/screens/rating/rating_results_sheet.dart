@@ -14,10 +14,16 @@ import 'package:pdd_app/presentation/widgets/league_badge.dart';
 /// Ceremonial modal showing weekly league outcomes or monthly season trophies,
 /// acknowledging all presented result IDs on dismissal.
 class RatingResultsSheet extends StatefulWidget {
-  const RatingResultsSheet({super.key, required this.results, this.onAck});
+  const RatingResultsSheet({
+    super.key,
+    required this.results,
+    this.onAck,
+    this.onResultViewed,
+  });
 
   final List<RatingPendingResult> results;
   final Future<bool> Function(List<String> ids)? onAck;
+  final void Function(String id)? onResultViewed;
 
   static Future<void> show(
     BuildContext context,
@@ -25,12 +31,22 @@ class RatingResultsSheet extends StatefulWidget {
     Future<bool> Function(List<String> ids)? onAck,
   }) async {
     if (results.isEmpty) return;
-    final ids = results.map((r) => r.id).where((id) => id.isNotEmpty).toList();
+    final seenIds = <String>{
+      if (results.first.id.isNotEmpty) results.first.id,
+    };
     var acknowledged = false;
     Future<void> ack() async {
-      if (acknowledged || ids.isEmpty) return;
+      if (acknowledged || seenIds.isEmpty) return;
+      final ackIds = [
+        for (final r in results)
+          if (r.id.isNotEmpty && seenIds.contains(r.id)) r.id,
+      ];
+      if (ackIds.isEmpty) return;
       acknowledged = true;
-      await (onAck ?? RatingService.instance.acknowledgeResults)(ids);
+      final ok = await (onAck ?? RatingService.instance.acknowledgeResults)(
+        ackIds,
+      );
+      if (!ok) acknowledged = false;
     }
 
     await showModalBottomSheet<void>(
@@ -40,9 +56,8 @@ class RatingResultsSheet extends StatefulWidget {
       showDragHandle: true,
       builder: (_) => RatingResultsSheet(
         results: results,
-        onAck: (doneIds) async {
-          await ack();
-          return true;
+        onResultViewed: (id) {
+          if (id.isNotEmpty) seenIds.add(id);
         },
       ),
     );
@@ -55,6 +70,7 @@ class RatingResultsSheet extends StatefulWidget {
 
 class _RatingResultsSheetState extends State<RatingResultsSheet> {
   int _index = 0;
+  int _maxViewedIndex = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -188,13 +204,19 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
             ElevatedButton(
               onPressed: () {
                 if (_index + 1 < widget.results.length) {
-                  setState(() => _index++);
+                  final next = _index + 1;
+                  if (next > _maxViewedIndex) _maxViewedIndex = next;
+                  widget.onResultViewed?.call(widget.results[next].id);
+                  setState(() => _index = next);
                 } else {
-                  unawaited(
-                    widget.onAck?.call(
-                      widget.results.map((r) => r.id).toList(),
-                    ),
-                  );
+                  final viewedIds = widget.results
+                      .take(_maxViewedIndex + 1)
+                      .map((r) => r.id)
+                      .where((id) => id.isNotEmpty)
+                      .toList();
+                  if (widget.onAck != null && viewedIds.isNotEmpty) {
+                    unawaited(widget.onAck!.call(viewedIds));
+                  }
                   Navigator.of(context).pop();
                 }
               },

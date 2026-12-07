@@ -530,17 +530,23 @@ class RatingOverview {
     stale: stale ?? this.stale,
   );
 
-  /// When fast endpoints omit [cohort], preserve the previously fetched
-  /// same-week cohort instead of flashing an empty placeholder.
+  /// When fast endpoints omit [cohort] or [schoolGroup], preserve the
+  /// previously fetched same-week cohort and school group binding instead of
+  /// flashing an empty placeholder.
   RatingOverview preserveCohortIfEmpty(RatingOverview? previous) {
-    if (previous == null ||
-        !cohort.isEmpty ||
-        previous.cohort.isEmpty ||
-        previous.cohort.week != week ||
-        previous.cohort.league != league.tier) {
-      return this;
-    }
-    return copyWith(cohort: previous.cohort);
+    if (previous == null) return this;
+    final preserveCohort =
+        cohort.isEmpty &&
+        !previous.cohort.isEmpty &&
+        previous.cohort.week == week &&
+        previous.cohort.league == league.tier;
+    final preserveSchool =
+        schoolGroupId == null && previous.schoolGroupId != null;
+    if (!preserveCohort && !preserveSchool) return this;
+    return copyWith(
+      cohort: preserveCohort ? previous.cohort : null,
+      schoolGroupId: preserveSchool ? previous.schoolGroupId : null,
+    );
   }
 
   factory RatingOverview.fromJson(

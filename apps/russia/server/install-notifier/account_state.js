@@ -240,14 +240,26 @@ export class AccountState {
           if (rec?.value) {
             const parsed = parse(rec.value);
             if (parsed) {
-              parsed.activeWeek = effectResult.week;
-              parsed.activeCohort = effectResult.cohortId;
-              parsed.activeSeason = effectResult.season;
-              parsed.weekScore = Math.max(parsed.weekScore || 0, effectResult.weekScore || 0);
-              parsed.seasonScore = Math.max(parsed.seasonScore || 0, effectResult.seasonScore || 0);
-              await this.state.storage.transaction(txn => this.persistRecord(txn, {
-                key: 'user_rating:' + effect.userId, value: JSON.stringify(parsed), options: {},
-              }));
+              const settledWeeks = Array.isArray(parsed.settledWeeks) ? parsed.settledWeeks : [];
+              const settledSeasons = Array.isArray(parsed.settledSeasons) ? parsed.settledSeasons : [];
+              const canUpdateWeek = !settledWeeks.includes(effectResult.week)
+                && (!parsed.activeWeek || parsed.activeWeek === effectResult.week);
+              const canUpdateSeason = !settledSeasons.includes(effectResult.season)
+                && (!parsed.activeSeason || parsed.activeSeason === effectResult.season);
+              if (canUpdateWeek) {
+                parsed.activeWeek = effectResult.week;
+                parsed.activeCohort = effectResult.cohortId;
+                parsed.weekScore = Math.max(parsed.weekScore || 0, effectResult.weekScore || 0);
+              }
+              if (canUpdateSeason) {
+                parsed.activeSeason = effectResult.season;
+                parsed.seasonScore = Math.max(parsed.seasonScore || 0, effectResult.seasonScore || 0);
+              }
+              if (canUpdateWeek || canUpdateSeason) {
+                await this.state.storage.transaction(txn => this.persistRecord(txn, {
+                  key: 'user_rating:' + effect.userId, value: JSON.stringify(parsed), options: {},
+                }));
+              }
             }
           }
         }

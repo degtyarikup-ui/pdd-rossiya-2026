@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.js';
 import { fixture, identity, request, session } from './fixture-account.mjs';
-import { accountRead } from './account_state.js';
+import { accountRead, accountWrite } from './account_state.js';
 import { COHORT_SIZE, ratingWeekKey, ratingWeekBounds, ratingSeasonKey, ratingSeasonBounds } from './rating_scoring.js';
 import { RankedRuns } from './ranked_runs.js';
 import { TrafficState } from './traffic_state.js';
@@ -245,4 +245,196 @@ test('rating-award durable effect retries cleanly via AccountState alarm when RA
   assert.equal(ov.weekScore, 250);
   assert.equal(ov.seasonScore, 250);
   assert.equal(ov.cohort.total, 1);
+});
+
+test('partial dispatch failure (cohort succeeded, season failed) does not double-count cohort on alarm flush', async t => {
+  const now = Date.parse('2026-12-07T14:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { env, objects } = fullFixture();
+  const id = 'google_partial';
+  await env.INSTALLS.put('user:' + id, JSON.stringify({ ...identity(id), name: 'Игорь' }));
+  const tok = await session(env, id);
+
+  const realRating = env.RATING;
+  let failSeasonAward = true;
+  env.RATING = {
+    idFromName: k => realRating.idFromName(k),
+    get: k => ({
+      fetch: async (url, opts) => {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        if (failSeasonAward && url.endsWith('/award') && String(body.key || '').startsWith('season:')) {
+          throw new Error('season down');
+        }
+        return realRating.get(k).fetch(url, opts);
+      },
+    }),
+  };
+
+  const syncRes = await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } },
+  }, tok), env);
+  assert.equal(syncRes.status, 200);
+  assert.equal((await syncRes.json()).ratingAwarded, 250);
+
+  failSeasonAward = false;
+  await objects.get(id).alarm();
+
+  const ov = await (await worker.fetch(request('/api/user/rating/overview', undefined, tok), env)).json();
+  assert.equal(ov.weekScore, 250);
+  assert.equal(ov.cohort.me.score, 250);
+  assert.equal(ov.seasonScore, 250);
+});
+
+test('late rating-award flush cannot overwrite an already settled week or newer week', async t => {
+  let now = Date.parse('2026-12-07T14:00:00Z'); // Week 2026-W50
+  t.mock.method(Date, 'now', () => now);
+  const { env, objects } = fullFixture();
+  const id = 'google_late';
+  await env.INSTALLS.put('user:' + id, JSON.stringify({ ...identity(id), name: 'Нина' }));
+  const tok = await session(env, id);
+
+  // Establish W50 cohort first with 15 pts.
+  await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } },
+  }, tok), env);
+
+  // Queue another award when RATING is down in W50.
+  const realRating = env.RATING;
+  let failRating = true;
+  env.RATING = {
+    idFromName: k => realRating.idFromName(k),
+    get: k => ({
+      fetch: (url, opts) => failRating ? Promise.reject(new Error('down')) : realRating.get(k).fetch(url, opts),
+    }),
+  };
+  await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: {
+      questionProgressAb: { q1: { isCorrect: true, answeredAt: now } },
+      ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } },
+    },
+  }, tok), env);
+
+  // Advance to W51 and settle W50 cleanly while RATING is back up.
+  failRating = false;
+  now += 7 * 86400000;
+  const tokW51 = await session(env, id);
+  const settledOv = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokW51), env)).json();
+  assert.equal(settledOv.weekScore, 0);
+
+  // Now run alarm to flush the stale W50 effect: must NOT restore W50 as activeWeek or mutate finalized W50 cohort.
+  await objects.get(id).alarm();
+  const afterFlushOv = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokW51), env)).json();
+  assert.equal(afterFlushOv.week, ratingWeekKey(now));
+  assert.equal(afterFlushOv.weekScore, 0);
+  assert.equal(afterFlushOv.cohort.total, 0);
+});
+
+test('mid-week month soft-reset migrates transition week cohort to tier 4 without reversion', async t => {
+  // Monday Nov 30, 2026 12:00 MSK (Week 2026-W49, Season 2026-11).
+  let now = Date.parse('2026-11-30T09:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { env } = fullFixture();
+  const id = 'google_midweek';
+  await env.INSTALLS.put('user:' + id, JSON.stringify({ ...identity(id), name: 'Марк' }));
+  const tok = await session(env, id);
+
+  // Initialize user_rating in AccountState at League 5 (Инструктор).
+  await worker.fetch(request('/api/user/progress/sync', { userId: id, progress: {} }, tok), env);
+  const seeded = JSON.parse(await accountRead(env, id, 'user_rating:' + id));
+  seeded.league = 5;
+  seeded.peakLeague = 5;
+  await accountWrite(env, id, 'user_rating:' + id, JSON.stringify(seeded));
+
+  // Earn 250 pts on Nov 30 (enters 2026-W49 L5 cohort + 2026-11 season).
+  await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } },
+  }, tok), env);
+  const ovNov = await (await worker.fetch(request('/api/user/rating/overview', undefined, tok), env)).json();
+  assert.equal(ovNov.league.tier, 5);
+  assert.equal(ovNov.cohort.league, 5);
+  assert.equal(ovNov.weekScore, 250);
+
+  // Move to Tuesday Dec 1, 2026 12:00 MSK (still 2026-W49, new season 2026-12).
+  now = Date.parse('2026-12-01T09:00:00Z');
+  const tokDec = await session(env, id);
+  const ovDec1 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokDec), env)).json();
+  assert.equal(ovDec1.league.tier, 4);
+  assert.equal(ovDec1.cohort.league, 4);
+  assert.equal(ovDec1.weekScore, 250);
+  assert.equal(ovDec1.cohort.me.score, 250);
+  assert.ok(ovDec1.pendingResults.some(r => r.kind === 'season' && r.oldLeague === 5 && r.newLeague === 4));
+
+  // Add another player and advance to Monday Dec 7 (2026-W50): user settles from tier 4 cohort cleanly.
+  const other = 'google_p4';
+  await env.INSTALLS.put('user:' + other, JSON.stringify(identity(other)));
+  const tokOther = await session(env, other);
+  await worker.fetch(request('/api/user/progress/sync', { userId: other, progress: {} }, tokOther), env);
+  now = Date.parse('2026-12-07T09:00:00Z');
+  const tokDec7 = await session(env, id);
+  const ovDec7 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokDec7), env)).json();
+  assert.equal(ovDec7.league.tier, 4);
+});
+
+test('transient RATING outage during claim preserves settlement rewards and admin delete cleans boards', async t => {
+  let now = Date.parse('2026-12-07T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { env } = fullFixture();
+  env.ADMIN_PASSWORD = 'pw';
+
+  // Seed 5 users so weekly cohort rewards & promotions apply cleanly.
+  const tokens = [];
+  for (let i = 0; i < 5; i++) {
+    const id = 'google_adm_' + i;
+    await env.INSTALLS.put('user:' + id, JSON.stringify({ ...identity(id), name: 'U' + i }));
+    const tok = await session(env, id);
+    await worker.fetch(request('/api/user/progress/sync', {
+      userId: id,
+      progress: i === 0
+        ? { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } }
+        : { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } },
+    }, tok), env);
+    tokens.push({ id, tok });
+  }
+
+  // Advance to next week; simulate RATING outage on first overview -> rewards must NOT be dropped.
+  now += 7 * 86400000;
+  const realRating = env.RATING;
+  let failClaim = true;
+  env.RATING = {
+    idFromName: k => realRating.idFromName(k),
+    get: k => ({
+      fetch: (url, opts) => failClaim && url.endsWith('/claim')
+        ? Promise.reject(new Error('claim unavailable'))
+        : realRating.get(k).fetch(url, opts),
+    }),
+  };
+  const tok0 = await session(env, tokens[0].id);
+  const stalled = await (await worker.fetch(request('/api/user/rating/overview', undefined, tok0), env)).json();
+  assert.equal(stalled.pendingResults.length, 0);
+
+  // Once RATING recovers, next overview claims the full promotion & medal once.
+  failClaim = false;
+  const recovered = await (await worker.fetch(request('/api/user/rating/overview', undefined, tok0), env)).json();
+  assert.equal(recovered.league.tier, 2);
+  assert.equal(recovered.medals.gold, 1);
+
+  // Earn points in W2, then delete user via admin API: season leaderboard drops user cleanly.
+  await worker.fetch(request('/api/user/progress/sync', {
+    userId: tokens[0].id,
+    progress: { ticketProgressAb: { '2': { correctAnswers: 20, totalAnswered: 20 } } },
+  }, tok0), env);
+  const delAdmin = await worker.fetch(new Request('https://test.local/api/admin/users/delete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer pw' },
+    body: JSON.stringify({ userId: tokens[0].id }),
+  }), env);
+  assert.equal(delAdmin.status, 200);
+
+  const tok1 = await session(env, tokens[1].id);
+  const season = await (await worker.fetch(request('/api/user/rating/season', undefined, tok1), env)).json();
+  assert.equal(season.top.some(r => r.name === 'U0'), false);
 });
