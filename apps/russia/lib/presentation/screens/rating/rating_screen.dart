@@ -34,6 +34,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     with TickerProviderStateMixin {
   TabController? _tabController;
   int _tabCount = 2;
+  bool _userChangedTab = false;
   bool _loadingOverview = false;
   bool _loadingSeason = false;
   bool _loadingSchool = false;
@@ -42,7 +43,11 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   @override
   void initState() {
     super.initState();
-    _syncTabController(hasSchool: false, initialIndex: widget.initialTab);
+    final service = ref.read(ratingServiceProvider);
+    final hasSchool =
+        service.overview?.schoolGroupId != null ||
+        service.schoolBoard?.inGroup == true;
+    _syncTabController(hasSchool: hasSchool, initialIndex: widget.initialTab);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_refreshAll());
     });
@@ -57,7 +62,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   void _syncTabController({required bool hasSchool, int initialIndex = 0}) {
     final targetCount = hasSchool ? 3 : 2;
     if (_tabController != null && _tabCount == targetCount) return;
-    final previousIndex = _tabController?.index ?? initialIndex;
+    final previousIndex = _userChangedTab
+        ? (_tabController?.index ?? initialIndex)
+        : widget.initialTab;
     _tabController?.dispose();
     _tabCount = targetCount;
     _tabController = TabController(
@@ -72,6 +79,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     if (!mounted || _tabController == null || _tabController!.indexIsChanging) {
       return;
     }
+    _userChangedTab = true;
     final index = _tabController!.index;
     final service = ref.read(ratingServiceProvider);
     if (index == 1 && service.seasonBoard == null) {

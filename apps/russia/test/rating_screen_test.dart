@@ -207,6 +207,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Группа 12-А'), findsOneWidget);
     expect(find.text('Олег'), findsOneWidget);
+
+    // Direct initialTab: 2 opens My Group without clamping to Season.
+    await tester.pumpWidget(
+      wrapApp(
+        const RatingScreen(initialTab: 2),
+        user: testUser,
+        ratingService: service,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Группа 12-А'), findsOneWidget);
   });
 
   testWidgets('RatingScreen hides school tab when not in a school group and handles large fonts', (
