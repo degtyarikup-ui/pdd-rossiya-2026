@@ -23,7 +23,7 @@
 | Рилсы с выбором знака | [Утверждённый формат «Выбери знак»](video/sign_choice_reels.md), [потенциал по знакам и разметке](video/sign_choice_capacity_2026-10-25.md) |
 | Рилсы «Билет на столе» | [Формат, эталон и сборка нового выпуска](../tools/desk_ticket_reel/README.md) |
 | SEO и маркетинг | [seo/](seo/) — план, автоматизация, реестр фактов |
-| Продукт и UX | [product/ux-ui-roadmap.md](product/ux-ui-roadmap.md) |
+| Продукт и UX | [product/ux-ui-roadmap.md](product/ux-ui-roadmap.md), [product/rating-system.md](product/rating-system.md) |
 
 Также: `server/install-notifier/README.md` (воркер), `tools/*/README.md`
 (инструменты), `web_landing/` (сайт; блог — генератор, см. `CLAUDE.md`).
