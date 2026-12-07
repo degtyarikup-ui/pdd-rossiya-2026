@@ -53,6 +53,19 @@ String gameRewardName(GameGarageReward reward) => reward.isModel
     ? appL10n.gameAchievementModel(gameCarName(reward.model!))
     : appL10n.gameAchievementPaint(gamePaintName(reward.paint!));
 
+/// Replaces any active or queued garage SnackBar immediately so repeated taps
+/// switch hints right away instead of queuing up over time.
+void _showGarageSnackBar(
+  BuildContext context,
+  String message, {
+  Duration duration = const Duration(seconds: 4),
+}) {
+  ScaffoldMessenger.maybeOf(context)
+    ?..clearSnackBars()
+    ..removeCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message), duration: duration));
+}
+
 Future<bool?> showGaragePaywall(BuildContext context, String id) =>
     PremiumPaywallSheet.show(
       context,
@@ -163,9 +176,7 @@ class _GameGarageState extends State<GameGarage> {
         });
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(appL10n.gamesGarageLoadFailed)),
-          );
+          _showGarageSnackBar(context, appL10n.gamesGarageLoadFailed);
         }
         return;
       } finally {
@@ -939,9 +950,7 @@ class _GarageCarDetailState extends State<_GarageCarDetail> {
       Navigator.pop(context, car);
     } else {
       setState(() => _saving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(appL10n.gamesGarageSaveFailed)));
+      _showGarageSnackBar(context, appL10n.gamesGarageSaveFailed);
     }
   }
 
@@ -973,6 +982,7 @@ class _GarageCarDetailState extends State<_GarageCarDetail> {
                 ? null
                 : (paint) {
                     HapticFeedbackHelper.select();
+                    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
                     setState(() => _paint = paint);
                   },
           )
@@ -983,6 +993,11 @@ class _GarageCarDetailState extends State<_GarageCarDetail> {
           );
     return PopScope(
       canPop: !_saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+        }
+      },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value:
             (ink == AppColors.black
@@ -1178,12 +1193,10 @@ class _GaragePaintPicker extends StatelessWidget {
                     onLockedRatingTap: () {
                       final maxRank =
                           GameGarageService.ratingPaintSeasonRank[paint] ?? 3;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            appL10n.gameGaragePaintSeasonHint(maxRank),
-                          ),
-                        ),
+                      _showGarageSnackBar(
+                        context,
+                        appL10n.gameGaragePaintSeasonHint(maxRank),
+                        duration: const Duration(seconds: 3),
                       );
                     },
                     onSelect: onSelect == null ? null : () => onSelect!(paint),

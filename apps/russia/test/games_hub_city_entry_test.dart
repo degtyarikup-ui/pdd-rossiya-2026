@@ -282,6 +282,79 @@ void main() {
     await close(tester);
   });
 
+  testWidgets(
+    'Locked rating paint hint replaces immediately instead of queueing',
+    (tester) async {
+      Future<void> pumpFrames(Duration total) async {
+        final steps = (total.inMilliseconds / 50).ceil();
+        for (var i = 0; i < steps; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await open(tester);
+      await tester.tap(find.byKey(const ValueKey('games-garage')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('garage-car-hatch')));
+      await pumpFrames(const Duration(milliseconds: 450));
+
+      final gold = find.byTooltip(
+        '${appL10n.gamePaintGoldMetallic} · ${appL10n.gamesGarageLocked}',
+      );
+      final carbon = find.byTooltip(
+        '${appL10n.gamePaintCarbon} · ${appL10n.gamesGarageLocked}',
+      );
+      final ruby = find.byTooltip(
+        '${appL10n.gamePaintRuby} · ${appL10n.gamesGarageLocked}',
+      );
+      final top5Hint = appL10n.gameGaragePaintSeasonHint(5);
+      final top3Hint = appL10n.gameGaragePaintSeasonHint(3);
+
+      // Tapping another locked paint immediately replaces the previous hint.
+      await tester.tap(gold);
+      await pumpFrames(const Duration(milliseconds: 300));
+      expect(find.text(top5Hint), findsOneWidget);
+
+      await tester.tap(ruby);
+      await pumpFrames(const Duration(milliseconds: 300));
+      expect(find.text(top5Hint), findsNothing);
+      expect(find.text(top3Hint), findsOneWidget);
+
+      // Rapid switching does not build up a backlog of queued SnackBars.
+      for (final target in [gold, carbon, ruby, gold, ruby]) {
+        await tester.tap(target);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await pumpFrames(const Duration(milliseconds: 300));
+      expect(find.text(top3Hint), findsOneWidget);
+      expect(find.text(top5Hint), findsNothing);
+
+      // Once the single 3s hint dismisses, no queued SnackBars replay.
+      await pumpFrames(const Duration(milliseconds: 3500));
+      expect(find.text(top3Hint), findsNothing);
+      expect(find.text(top5Hint), findsNothing);
+
+      // Selecting an unlocked paint or leaving the car screen dismisses the hint.
+      await tester.tap(ruby);
+      await pumpFrames(const Duration(milliseconds: 300));
+      expect(find.text(top3Hint), findsOneWidget);
+      await tester.tap(find.byTooltip(appL10n.gamePaintRed));
+      await pumpFrames(const Duration(milliseconds: 350));
+      expect(find.text(top3Hint), findsNothing);
+
+      await tester.tap(gold);
+      await pumpFrames(const Duration(milliseconds: 300));
+      expect(find.text(top5Hint), findsOneWidget);
+      await tester.tap(find.byTooltip(appL10n.back));
+      await tester.pumpAndSettle();
+      await pumpFrames(const Duration(seconds: 4));
+      expect(find.byType(GameGarage), findsOneWidget);
+      expect(find.text(top5Hint), findsNothing);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    },
+  );
+
   testWidgets('Garage opens the requested car after confirmed Premium', (
     tester,
   ) async {
