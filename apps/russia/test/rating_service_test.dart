@@ -441,5 +441,23 @@ void main() {
       expect(overviewFetches, 2);
       expect(service.overview?.cohort.me?.score, 1200);
     });
+
+    test('deleteAccount removes local cached rating overview for recreated accounts', () async {
+      AuthService.setDebugSignInAvailableForTesting(true);
+      addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
+      await AuthService.instance.init();
+      expect(await AuthService.instance.signInDebug(), isTrue);
+      final uid = AuthService.instance.currentUser!.id;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'rating_overview_v1:$uid',
+        jsonEncode({'savedAt': DateTime.now().millisecondsSinceEpoch, 'body': {}}),
+      );
+      expect(prefs.containsKey('rating_overview_v1:$uid'), isTrue);
+
+      final deleted = await AuthService.instance.deleteAccount();
+      expect(deleted, isTrue);
+      expect(prefs.containsKey('rating_overview_v1:$uid'), isFalse);
+    });
   });
 }

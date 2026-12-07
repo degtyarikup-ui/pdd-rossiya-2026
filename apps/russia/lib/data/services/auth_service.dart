@@ -1274,6 +1274,12 @@ class AuthService extends ChangeNotifier {
       }
       if (!deleted) return false;
       if (revision != _accountRevision) return true;
+      if (user != null) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('rating_overview_v1:${user.id}');
+        } catch (_) {}
+      }
       appleRevocationPending = pendingAppleRevocation;
       if (requiresAppleRevocation) {
         // Use a fixed Apple URL; never open an arbitrary URL from a response.

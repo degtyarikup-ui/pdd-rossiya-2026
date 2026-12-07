@@ -123,6 +123,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(PremiumService.instance.checkForGrant());
+      unawaited(RatingService.instance.fetchOverview());
       unawaited(_checkNotices());
       unawaited(_checkPendingPayment());
     }

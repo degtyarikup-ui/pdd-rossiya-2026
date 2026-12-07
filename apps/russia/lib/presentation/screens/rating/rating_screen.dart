@@ -582,7 +582,12 @@ class _LeagueSummaryCard extends StatelessWidget {
     final style = LeagueStyle.of(overview.league.tier);
     final daily = overview.daily;
     final end = overview.cohort.endsAt ?? overview.weekEndsAt;
-    final hoursLeft = end?.difference(DateTime.now()).inHours.clamp(0, 168);
+    final remaining = end?.difference(DateTime.now());
+    final hoursLeft = remaining == null
+        ? null
+        : remaining <= Duration.zero
+        ? 0
+        : ((remaining.inMinutes + 59) ~/ 60).clamp(1, 168);
     final capTotal = (daily.gameDailyCap + daily.studyDailyCap).clamp(1, 20000);
     final dailyFraction = ((daily.gamePoints + daily.studyPoints) / capTotal)
         .clamp(0.0, 1.0);

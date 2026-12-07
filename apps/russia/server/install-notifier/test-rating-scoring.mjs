@@ -213,3 +213,16 @@ test('Combo of the Day requires >= 10 study questions or completed ticket/exam/m
   const s10 = awardLearningProgress(rating, p9, p10, now);
   assert.equal(s10.comboAwarded, COMBO_DAY_BONUS);
 });
+
+test('ISO 53-week year boundary (2026-W53 -> 2027-W01) keeps contiguous MSK week bounds', () => {
+  const dec28 = Date.parse('2026-12-28T09:00:00Z'); // 12:00 MSK Mon -> 2026-W53
+  const jan3Late = Date.parse('2027-01-03T20:59:59Z'); // 23:59:59 MSK Sun -> still 2026-W53
+  const jan4Early = Date.parse('2027-01-03T21:00:00Z'); // 00:00:00 MSK Mon -> 2027-W01
+  assert.equal(ratingWeekKey(dec28), '2026-W53');
+  assert.equal(ratingWeekKey(jan3Late), '2026-W53');
+  assert.equal(ratingWeekKey(jan4Early), '2027-W01');
+  const b53 = ratingWeekBounds('2026-W53');
+  assert.ok(b53);
+  assert.equal(b53.endMs, jan4Early);
+  assert.equal(previousWeekKey('2027-W01'), '2026-W53');
+});
