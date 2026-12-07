@@ -100,7 +100,10 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   Future<void> _refreshAll() async {
     final user = ref.read(currentUserProvider);
     if (user == null) return;
-    final cachedGroupId = ref.read(ratingServiceProvider).overview?.schoolGroupId;
+    final cachedGroupId = ref
+        .read(ratingServiceProvider)
+        .overview
+        ?.schoolGroupId;
     await Future.wait([
       _refreshOverview(),
       _refreshSeason(),
@@ -440,10 +443,7 @@ class _LeagueTab extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildCohortRows(
-    AppThemeColors colors,
-    RatingOverview data,
-  ) {
+  List<Widget> _buildCohortRows(AppThemeColors colors, RatingOverview data) {
     final cohort = data.cohort;
     final promoteCount = cohort.zones.promoteCount;
     final demoteCount = cohort.zones.demoteCount;
@@ -825,8 +825,7 @@ class _SeasonTab extends StatelessWidget {
       Localizations.localeOf(context).toLanguageTag(),
     );
     final seasonScore = overview?.seasonScore ?? board!.me?.score ?? 0;
-    final pinnedMe =
-        board!.me != null && board!.me!.rank > board!.top.length
+    final pinnedMe = board!.me != null && board!.me!.rank > board!.top.length
         ? board!.me
         : null;
 
@@ -854,10 +853,7 @@ class _SeasonTab extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      LeagueEmblem(
-                        tier: overview?.league.tier ?? 1,
-                        size: 40,
-                      ),
+                      LeagueEmblem(tier: overview?.league.tier ?? 1, size: 40),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -1057,10 +1053,7 @@ class _SeasonRewardTierTile extends StatelessWidget {
                       GameGarageService.ratingPaintHex[paint] ??
                           accent.toARGB32(),
                     ),
-                    border: Border.all(
-                      color: colors.divider,
-                      width: 1,
-                    ),
+                    border: Border.all(color: colors.divider, width: 1),
                   ),
                 ),
             ],
@@ -1100,7 +1093,11 @@ class _HallOfFameCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.workspace_premium_rounded, color: colors.gold, size: 20),
+              Icon(
+                Icons.workspace_premium_rounded,
+                color: colors.gold,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 appL10n.ratingHallOfFame,
@@ -1292,10 +1289,7 @@ class _SchoolTab extends StatelessWidget {
 }
 
 class _RatingEntryTile extends StatelessWidget {
-  const _RatingEntryTile({
-    required this.entry,
-    this.showLeagueEmblem = false,
-  });
+  const _RatingEntryTile({required this.entry, this.showLeagueEmblem = false});
 
   final RatingEntry entry;
   final bool showLeagueEmblem;
@@ -1339,11 +1333,7 @@ class _RatingEntryTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          UserAvatar(
-            url: entry.avatarUrl,
-            size: 38,
-            leagueTier: entry.league,
-          ),
+          UserAvatar(url: entry.avatarUrl, size: 38, leagueTier: entry.league),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1496,10 +1486,7 @@ class _EmptyStateCard extends StatelessWidget {
               style: TextStyle(color: colors.secondaryText, fontSize: 14.5),
             ),
             const SizedBox(height: 14),
-            OutlinedButton(
-              onPressed: onAction,
-              child: Text(actionLabel),
-            ),
+            OutlinedButton(onPressed: onAction, child: Text(actionLabel)),
           ],
         ),
       ),

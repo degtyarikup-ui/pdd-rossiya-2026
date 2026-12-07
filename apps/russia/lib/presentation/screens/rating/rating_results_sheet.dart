@@ -31,9 +31,7 @@ class RatingResultsSheet extends StatefulWidget {
     Future<bool> Function(List<String> ids)? onAck,
   }) async {
     if (results.isEmpty) return;
-    final seenIds = <String>{
-      if (results.first.id.isNotEmpty) results.first.id,
-    };
+    final seenIds = <String>{if (results.first.id.isNotEmpty) results.first.id};
     var acknowledged = false;
     Future<void> ack() async {
       if (acknowledged || seenIds.isEmpty) return;
@@ -87,7 +85,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
         : appL10n.ratingResultWeekTitle;
 
     final String headline;
-    if (result.isSeason && result.newLeague != result.oldLeague) {
+    if (result.isSeason) {
       headline = appL10n.ratingResultSoftReset(leagueName);
     } else if (result.outcome == 'promoted' ||
         result.newLeague > result.oldLeague) {
@@ -100,6 +98,13 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
     }
 
     final newPaints = _newlyUnlockedPaints(result);
+    final hasSeasonBadge =
+        result.isSeason && (result.badge == 'top3' || result.badge == 'top5');
+    final hasRewards =
+        result.medal != null ||
+        result.fuelBoostHours > 0 ||
+        hasSeasonBadge ||
+        newPaints.isNotEmpty;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -168,41 +173,44 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                 ),
               ),
             ],
-            const SizedBox(height: 18),
-            if (result.medal != null)
-              _RewardRow(
-                icon: Icons.emoji_events_rounded,
-                color: colors.gold,
-                label: switch (result.medal) {
-                  'gold' => appL10n.ratingResultMedalGold,
-                  'silver' => appL10n.ratingResultMedalSilver,
-                  _ => appL10n.ratingResultMedalBronze,
-                },
-              ),
-            if (result.fuelBoostHours > 0)
-              _RewardRow(
-                icon: Icons.local_gas_station_rounded,
-                color: colors.gold,
-                label: appL10n.ratingResultFuelBoost(result.fuelBoostHours),
-              ),
-            if (result.isSeason &&
-                (result.badge == 'top3' || result.badge == 'top5'))
-              _RewardRow(
-                icon: Icons.workspace_premium_rounded,
-                color: colors.gold,
-                label: result.badge == 'top3'
-                    ? appL10n.ratingResultSeasonBadgeTop3
-                    : appL10n.ratingResultSeasonBadgeTop5,
-              ),
-            for (final paint in newPaints)
-              _RewardRow(
-                icon: Icons.palette_rounded,
-                color: Color(
-                  GameGarageService.ratingPaintHex[paint] ??
-                      style.primary.toARGB32(),
+            if (hasRewards) ...[
+              const SizedBox(height: 18),
+              if (result.medal != null)
+                _RewardRow(
+                  icon: Icons.emoji_events_rounded,
+                  color: colors.gold,
+                  label: switch (result.medal) {
+                    'gold' => appL10n.ratingResultMedalGold,
+                    'silver' => appL10n.ratingResultMedalSilver,
+                    _ => appL10n.ratingResultMedalBronze,
+                  },
                 ),
-                label: appL10n.ratingResultPaintUnlocked(gamePaintName(paint)),
-              ),
+              if (result.fuelBoostHours > 0)
+                _RewardRow(
+                  icon: Icons.local_gas_station_rounded,
+                  color: colors.gold,
+                  label: appL10n.ratingResultFuelBoost(result.fuelBoostHours),
+                ),
+              if (hasSeasonBadge)
+                _RewardRow(
+                  icon: Icons.workspace_premium_rounded,
+                  color: colors.gold,
+                  label: result.badge == 'top3'
+                      ? appL10n.ratingResultSeasonBadgeTop3
+                      : appL10n.ratingResultSeasonBadgeTop5,
+                ),
+              for (final paint in newPaints)
+                _RewardRow(
+                  icon: Icons.palette_rounded,
+                  color: Color(
+                    GameGarageService.ratingPaintHex[paint] ??
+                        style.primary.toARGB32(),
+                  ),
+                  label: appL10n.ratingResultPaintUnlocked(
+                    gamePaintName(paint),
+                  ),
+                ),
+            ],
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: () {
@@ -251,6 +259,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
 
   List<String> _newlyUnlockedPaints(RatingPendingResult result) {
     if (!result.isSeason) return const [];
+    if (result.newPaints != null) return result.newPaints!;
     final rank = result.rank;
     if (rank == null || rank < 1 || rank > 5) return const [];
     return [

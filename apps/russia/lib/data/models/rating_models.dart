@@ -379,6 +379,7 @@ class RatingPendingResult {
     this.fuelBoostHours = 0,
     this.premiumDays = 0,
     this.unlockedPaints = const [],
+    this.newPaints,
   });
 
   final String id;
@@ -396,6 +397,7 @@ class RatingPendingResult {
   final int fuelBoostHours;
   final int premiumDays;
   final List<String> unlockedPaints;
+  final List<String>? newPaints;
 
   bool get isSeason => kind == 'season';
 
@@ -427,6 +429,12 @@ class RatingPendingResult {
         for (final p in raw['unlockedPaints'] as List<dynamic>? ?? const [])
           if (p is String) p,
       ],
+      newPaints: raw['newPaints'] is List
+          ? [
+              for (final p in raw['newPaints'] as List<dynamic>)
+                if (p is String) p,
+            ]
+          : null,
     );
   }
 
@@ -446,6 +454,7 @@ class RatingPendingResult {
     'fuelBoostHours': fuelBoostHours,
     'premiumDays': premiumDays,
     'unlockedPaints': unlockedPaints,
+    if (newPaints != null) 'newPaints': newPaints,
   };
 }
 

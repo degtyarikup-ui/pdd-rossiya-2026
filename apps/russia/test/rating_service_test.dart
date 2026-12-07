@@ -24,88 +24,96 @@ void main() {
   });
 
   group('RatingOverview and models', () {
-    test('roundtrips overview json and preserves cohort when response omits it', () {
-      final full = RatingOverview.fromJson({
-        'ok': true,
-        'week': '2026-W50',
-        'weekEndsAt': '2026-12-13T21:00:00Z',
-        'season': '2026-12',
-        'seasonEndsAt': '2026-12-31T21:00:00Z',
-        'league': {'tier': 3, 'id': 'confident', 'metal': 'gold', 'safe': false},
-        'peakLeague': 3,
-        'bestSeasonRank': 14,
-        'weekScore': 1250,
-        'seasonScore': 4200,
-        'medals': {'gold': 1, 'silver': 2, 'bronze': 0},
-        'unlockedPaints': ['gold_metallic'],
-        'fuelBoostUntil': '2026-12-10T10:00:00Z',
-        'daily': {
-          'day': '2026-12-07',
-          'totalPoints': 600,
-          'gamePoints': 400,
-          'studyPoints': 200,
-          'gameRunsToday': 2,
-          'currentRunMultiplier': 1.0,
-          'comboDone': true,
-        },
-        'cohort': {
+    test(
+      'roundtrips overview json and preserves cohort when response omits it',
+      () {
+        final full = RatingOverview.fromJson({
+          'ok': true,
           'week': '2026-W50',
-          'league': 3,
-          'total': 30,
-          'zones': {'promoteCount': 6, 'demoteCount': 5},
-          'top': [
-            {
-              'rank': 1,
-              'name': 'Анна',
-              'score': 1500,
-              'league': 3,
-              'isMe': false,
-              'isPremium': true,
-            },
-            {
+          'weekEndsAt': '2026-12-13T21:00:00Z',
+          'season': '2026-12',
+          'seasonEndsAt': '2026-12-31T21:00:00Z',
+          'league': {
+            'tier': 3,
+            'id': 'confident',
+            'metal': 'gold',
+            'safe': false,
+          },
+          'peakLeague': 3,
+          'bestSeasonRank': 14,
+          'weekScore': 1250,
+          'seasonScore': 4200,
+          'medals': {'gold': 1, 'silver': 2, 'bronze': 0},
+          'unlockedPaints': ['gold_metallic'],
+          'fuelBoostUntil': '2026-12-10T10:00:00Z',
+          'daily': {
+            'day': '2026-12-07',
+            'totalPoints': 600,
+            'gamePoints': 400,
+            'studyPoints': 200,
+            'gameRunsToday': 2,
+            'currentRunMultiplier': 1.0,
+            'comboDone': true,
+          },
+          'cohort': {
+            'week': '2026-W50',
+            'league': 3,
+            'total': 30,
+            'zones': {'promoteCount': 6, 'demoteCount': 5},
+            'top': [
+              {
+                'rank': 1,
+                'name': 'Анна',
+                'score': 1500,
+                'league': 3,
+                'isMe': false,
+                'isPremium': true,
+              },
+              {
+                'rank': 2,
+                'name': 'Никита',
+                'score': 1250,
+                'league': 3,
+                'isMe': true,
+                'isPremium': false,
+              },
+            ],
+            'me': {
               'rank': 2,
               'name': 'Никита',
               'score': 1250,
               'league': 3,
               'isMe': true,
-              'isPremium': false,
             },
-          ],
-          'me': {
-            'rank': 2,
-            'name': 'Никита',
-            'score': 1250,
-            'league': 3,
-            'isMe': true,
           },
-        },
-        'schoolGroup': {'id': 'grp_1'},
-      });
+          'schoolGroup': {'id': 'grp_1'},
+        });
 
-      final roundtrip = RatingOverview.fromJson(full.toJson());
-      expect(roundtrip.league.tier, 3);
-      expect(roundtrip.bestSeasonRank, 14);
-      expect(roundtrip.medals.total, 3);
-      expect(roundtrip.unlockedPaints, ['gold_metallic']);
-      expect(roundtrip.schoolGroupId, 'grp_1');
-      expect(roundtrip.cohort.top.length, 2);
+        final roundtrip = RatingOverview.fromJson(full.toJson());
+        expect(roundtrip.league.tier, 3);
+        expect(roundtrip.bestSeasonRank, 14);
+        expect(roundtrip.medals.total, 3);
+        expect(roundtrip.unlockedPaints, ['gold_metallic']);
+        expect(roundtrip.schoolGroupId, 'grp_1');
+        expect(roundtrip.cohort.top.length, 2);
 
-      // Fast /api/game/score response omits cohort details.
-      final partial = RatingOverview.fromJson({
-        'week': '2026-W50',
-        'season': '2026-12',
-        'league': 3,
-        'peakLeague': 3,
-        'weekScore': 1400,
-        'seasonScore': 4350,
-        'cohort': {'week': '2026-W50', 'league': 3, 'total': 0, 'top': []},
-      }).preserveCohortIfEmpty(roundtrip);
+        // Fast /api/game/score response omits cohort details.
+        final partial = RatingOverview.fromJson({
+          'week': '2026-W50',
+          'season': '2026-12',
+          'league': 3,
+          'peakLeague': 3,
+          'weekScore': 1400,
+          'seasonScore': 4350,
+          'cohort': {'week': '2026-W50', 'league': 3, 'total': 0, 'top': []},
+        }).preserveCohortIfEmpty(roundtrip);
 
-      expect(partial.weekScore, 1400);
-      expect(partial.cohort.total, 30);
-      expect(partial.cohort.top.length, 2);
-      expect(partial.schoolGroupId, 'grp_1');
-    });
+        expect(partial.weekScore, 1400);
+        expect(partial.cohort.total, 30);
+        expect(partial.cohort.top.length, 2);
+        expect(partial.schoolGroupId, 'grp_1');
+      },
+    );
   });
 
   group('Fuel boost and rating garage paints', () {
@@ -149,31 +157,34 @@ void main() {
       );
     });
 
-    test('rating paints require rating unlock and work independently of premium', () async {
-      final garage = GameGarageService.instance;
-      await garage.load();
-      const goldCar = GameCar('hatch', 'gold_metallic');
-      const rubyCar = GameCar('hatch', 'ruby');
+    test(
+      'rating paints require rating unlock and work independently of premium',
+      () async {
+        final garage = GameGarageService.instance;
+        await garage.load();
+        const goldCar = GameCar('hatch', 'gold_metallic');
+        const rubyCar = GameCar('hatch', 'ruby');
 
-      expect(garage.owns('hatch', 'gold_metallic'), isFalse);
-      expect(await garage.select(goldCar, premium: true), isFalse);
+        expect(garage.owns('hatch', 'gold_metallic'), isFalse);
+        expect(await garage.select(goldCar, premium: true), isFalse);
 
-      await garage.syncRatingPaints(['gold_metallic', 'carbon']);
-      expect(garage.owns('hatch', 'gold_metallic'), isTrue);
-      expect(garage.owns('hatch', 'carbon'), isTrue);
-      expect(garage.owns('hatch', 'ruby'), isFalse);
-      expect(await garage.select(goldCar, premium: false), isTrue);
-      expect(await garage.select(rubyCar, premium: true), isFalse);
-      expect(
-        garage.availablePaints(premium: false),
-        containsAll(['gold_metallic', 'carbon']),
-      );
+        await garage.syncRatingPaints(['gold_metallic', 'carbon']);
+        expect(garage.owns('hatch', 'gold_metallic'), isTrue);
+        expect(garage.owns('hatch', 'carbon'), isTrue);
+        expect(garage.owns('hatch', 'ruby'), isFalse);
+        expect(await garage.select(goldCar, premium: false), isTrue);
+        expect(await garage.select(rubyCar, premium: true), isFalse);
+        expect(
+          garage.availablePaints(premium: false),
+          containsAll(['gold_metallic', 'carbon']),
+        );
 
-      // Signing out clears rating paints and reverts active selection cleanly.
-      await garage.syncRatingPaints(const []);
-      garage.invalidate();
-      expect((await garage.selection(premium: false)).paint, 'red');
-    });
+        // Signing out clears rating paints and reverts active selection cleanly.
+        await garage.syncRatingPaints(const []);
+        garage.invalidate();
+        expect((await garage.selection(premium: false)).paint, 'red');
+      },
+    );
 
     test('peakLeague contributes to rank achievement levels', () {
       expect(rankValue(null, peakLeague: 1), 0);
@@ -264,201 +275,238 @@ void main() {
   });
 
   group('RatingService lifecycle & DevMockEndpoint', () {
-    test('fetchOverview, applyProgressSyncResponse, and acknowledgeResults', () async {
-      AuthService.setDebugSignInAvailableForTesting(true);
-      addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
-      await AuthService.instance.init();
-      expect(await AuthService.instance.signInDebug(), isTrue);
+    test(
+      'fetchOverview, applyProgressSyncResponse, and acknowledgeResults',
+      () async {
+        AuthService.setDebugSignInAvailableForTesting(true);
+        addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
+        await AuthService.instance.init();
+        expect(await AuthService.instance.signInDebug(), isTrue);
 
-      var ackedIds = <String>[];
-      final service = RatingService.forTesting(
-        garage: GameGarageService.instance,
-        runs: GameRunsService.forTesting(now: DateTime.now),
-        getFn: (path, {headers, query}) async {
-          if (path == '/api/user/rating/overview') {
-            return http.Response(
-              jsonEncode({
-                'ok': true,
-                'week': '2026-W50',
-                'season': '2026-12',
-                'league': {'tier': 3, 'id': 'confident', 'metal': 'gold', 'safe': false},
-                'peakLeague': 3,
-                'weekScore': 800,
-                'seasonScore': 800,
-                'unlockedPaints': ['gold_metallic'],
-                'fuelBoostUntil': DateTime.now()
-                    .toUtc()
-                    .add(const Duration(hours: 12))
-                    .toIso8601String(),
-                'pendingResults': [
-                  {
-                    'id': 'week:2026-W49',
-                    'kind': 'week',
-                    'oldLeague': 2,
-                    'newLeague': 3,
-                    'outcome': 'promoted',
-                    'rank': 4,
-                    'total': 30,
-                    'score': 900,
-                    'fuelBoostHours': 12,
-                    'unlockedPaints': ['gold_metallic'],
-                  },
-                ],
-              }),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        },
-        postFn: (path, {required idempotent, headers, body}) async {
-          if (path == '/api/user/rating/ack') {
-            final parsed = jsonDecode(body ?? '{}') as Map<String, dynamic>;
-            ackedIds = List<String>.from(parsed['ids'] as List);
-            return http.Response(
-              jsonEncode({'ok': true, 'pendingResults': []}),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        },
-      );
-      addTearDown(service.disposeService);
-
-      await service.init();
-      final ov = await service.fetchOverview(force: true);
-      expect(ov, isNotNull);
-      expect(ov!.league.tier, 3);
-      expect(GameGarageService.instance.owns('hatch', 'gold_metallic'), isTrue);
-      expect(ov.pendingResults.length, 1);
-
-      await service.applyProgressSyncResponse({
-        'ratingAwarded': 120,
-        'unlockedPaints': ['gold_metallic', 'carbon'],
-      });
-      expect(service.recentAward.value?.points, 120);
-      expect(GameGarageService.instance.owns('hatch', 'carbon'), isTrue);
-
-      final ackOk = await service.acknowledgeResults(['week:2026-W49']);
-      expect(ackOk, isTrue);
-      expect(ackedIds, ['week:2026-W49']);
-      expect(service.overview?.pendingResults, isEmpty);
-
-      // Dev mock endpoint exposes rating routes directly for dev sessions.
-      final mockResp = await DevMockEndpoint.handleGet(
-        '/api/user/rating/overview',
-        headers: AuthService.instance.serverHeaders,
-      );
-      expect(mockResp.statusCode, 200);
-      final mockBody = jsonDecode(mockResp.body) as Map<String, dynamic>;
-      expect(mockBody['ok'], isTrue);
-      expect((mockBody['league'] as Map)['tier'], 1);
-      expect(mockBody['unlockedPaints'], isEmpty);
-
-      await AuthService.instance.signOut();
-      await Future<void>.delayed(Duration.zero);
-      expect(service.overview, isNull);
-    });
-
-    test('applyGameScoreResponse preserves schoolGroupId and refreshes stale cohort rows', () async {
-      AuthService.setDebugSignInAvailableForTesting(true);
-      addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
-      await AuthService.instance.init();
-      await AuthService.instance.signInDebug();
-
-      var overviewFetches = 0;
-      final service = RatingService.forTesting(
-        garage: GameGarageService.instance,
-        runs: GameRunsService.forTesting(now: DateTime.now),
-        getFn: (path, {headers, query}) async {
-          if (path == '/api/user/rating/overview') {
-            overviewFetches++;
-            return http.Response(
-              jsonEncode({
-                'ok': true,
-                'week': '2026-W50',
-                'season': '2026-12',
-                'league': {'tier': 3, 'id': 'confident', 'metal': 'gold', 'safe': false},
-                'peakLeague': 3,
-                'weekScore': overviewFetches == 1 ? 500 : 1200,
-                'seasonScore': overviewFetches == 1 ? 500 : 1200,
-                'schoolGroup': {'id': 'grp_77'},
-                'cohort': {
+        var ackedIds = <String>[];
+        final service = RatingService.forTesting(
+          garage: GameGarageService.instance,
+          runs: GameRunsService.forTesting(now: DateTime.now),
+          getFn: (path, {headers, query}) async {
+            if (path == '/api/user/rating/overview') {
+              return http.Response(
+                jsonEncode({
+                  'ok': true,
                   'week': '2026-W50',
-                  'league': 3,
-                  'total': 2,
-                  'top': [
+                  'season': '2026-12',
+                  'league': {
+                    'tier': 3,
+                    'id': 'confident',
+                    'metal': 'gold',
+                    'safe': false,
+                  },
+                  'peakLeague': 3,
+                  'weekScore': 800,
+                  'seasonScore': 800,
+                  'unlockedPaints': ['gold_metallic'],
+                  'fuelBoostUntil': DateTime.now()
+                      .toUtc()
+                      .add(const Duration(hours: 12))
+                      .toIso8601String(),
+                  'pendingResults': [
                     {
+                      'id': 'week:2026-W49',
+                      'kind': 'week',
+                      'oldLeague': 2,
+                      'newLeague': 3,
+                      'outcome': 'promoted',
+                      'rank': 4,
+                      'total': 30,
+                      'score': 900,
+                      'fuelBoostHours': 12,
+                      'unlockedPaints': ['gold_metallic'],
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            return http.Response('{}', 404);
+          },
+          postFn: (path, {required idempotent, headers, body}) async {
+            if (path == '/api/user/rating/ack') {
+              final parsed = jsonDecode(body ?? '{}') as Map<String, dynamic>;
+              ackedIds = List<String>.from(parsed['ids'] as List);
+              return http.Response(
+                jsonEncode({'ok': true, 'pendingResults': []}),
+                200,
+              );
+            }
+            return http.Response('{}', 404);
+          },
+        );
+        addTearDown(service.disposeService);
+
+        await service.init();
+        final ov = await service.fetchOverview(force: true);
+        expect(ov, isNotNull);
+        expect(ov!.league.tier, 3);
+        expect(
+          GameGarageService.instance.owns('hatch', 'gold_metallic'),
+          isTrue,
+        );
+        expect(ov.pendingResults.length, 1);
+
+        await service.applyProgressSyncResponse({
+          'ratingAwarded': 120,
+          'unlockedPaints': ['gold_metallic', 'carbon'],
+        });
+        expect(service.recentAward.value?.points, 120);
+        expect(GameGarageService.instance.owns('hatch', 'carbon'), isTrue);
+
+        await service.applyProgressSyncResponse({'unlockedPaints': const []});
+        expect(
+          GameGarageService.instance.owns('hatch', 'gold_metallic'),
+          isFalse,
+        );
+        expect(GameGarageService.instance.owns('hatch', 'carbon'), isFalse);
+
+        final ackOk = await service.acknowledgeResults(['week:2026-W49']);
+        expect(ackOk, isTrue);
+        expect(ackedIds, ['week:2026-W49']);
+        expect(service.overview?.pendingResults, isEmpty);
+
+        // Dev mock endpoint exposes rating routes directly for dev sessions.
+        final mockResp = await DevMockEndpoint.handleGet(
+          '/api/user/rating/overview',
+          headers: AuthService.instance.serverHeaders,
+        );
+        expect(mockResp.statusCode, 200);
+        final mockBody = jsonDecode(mockResp.body) as Map<String, dynamic>;
+        expect(mockBody['ok'], isTrue);
+        expect((mockBody['league'] as Map)['tier'], 1);
+        expect(mockBody['unlockedPaints'], isEmpty);
+
+        await AuthService.instance.signOut();
+        await Future<void>.delayed(Duration.zero);
+        expect(service.overview, isNull);
+      },
+    );
+
+    test(
+      'applyGameScoreResponse preserves schoolGroupId and refreshes stale cohort rows',
+      () async {
+        AuthService.setDebugSignInAvailableForTesting(true);
+        addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
+        await AuthService.instance.init();
+        await AuthService.instance.signInDebug();
+
+        var overviewFetches = 0;
+        final service = RatingService.forTesting(
+          garage: GameGarageService.instance,
+          runs: GameRunsService.forTesting(now: DateTime.now),
+          getFn: (path, {headers, query}) async {
+            if (path == '/api/user/rating/overview') {
+              overviewFetches++;
+              return http.Response(
+                jsonEncode({
+                  'ok': true,
+                  'week': '2026-W50',
+                  'season': '2026-12',
+                  'league': {
+                    'tier': 3,
+                    'id': 'confident',
+                    'metal': 'gold',
+                    'safe': false,
+                  },
+                  'peakLeague': 3,
+                  'weekScore': overviewFetches == 1 ? 500 : 1200,
+                  'seasonScore': overviewFetches == 1 ? 500 : 1200,
+                  'schoolGroup': {'id': 'grp_77'},
+                  'cohort': {
+                    'week': '2026-W50',
+                    'league': 3,
+                    'total': 2,
+                    'top': [
+                      {
+                        'rank': 1,
+                        'name': 'User',
+                        'score': overviewFetches == 1 ? 500 : 1200,
+                        'league': 3,
+                        'isMe': true,
+                      },
+                    ],
+                    'me': {
                       'rank': 1,
                       'name': 'User',
                       'score': overviewFetches == 1 ? 500 : 1200,
                       'league': 3,
                       'isMe': true,
                     },
-                  ],
-                  'me': {
-                    'rank': 1,
-                    'name': 'User',
-                    'score': overviewFetches == 1 ? 500 : 1200,
-                    'league': 3,
-                    'isMe': true,
                   },
-                },
-              }),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        },
-        postFn: (path, {required idempotent, headers, body}) async =>
-            http.Response('{}', 404),
-      );
-      addTearDown(service.disposeService);
+                }),
+                200,
+              );
+            }
+            return http.Response('{}', 404);
+          },
+          postFn: (path, {required idempotent, headers, body}) async =>
+              http.Response('{}', 404),
+        );
+        addTearDown(service.disposeService);
 
-      await service.init();
-      await service.fetchOverview(force: true);
-      expect(overviewFetches, 1);
-      expect(service.overview?.schoolGroupId, 'grp_77');
+        await service.init();
+        await service.fetchOverview(force: true);
+        expect(overviewFetches, 1);
+        expect(service.overview?.schoolGroupId, 'grp_77');
 
-      await service.applyGameScoreResponse({
-        'ratingAwarded': 700,
-        'rating': {
-          'week': '2026-W50',
-          'season': '2026-12',
-          'league': {'tier': 3, 'id': 'confident', 'metal': 'gold', 'safe': false},
-          'peakLeague': 3,
-          'weekScore': 1200,
-          'seasonScore': 1200,
-          'cohort': {'week': '2026-W50', 'league': 3, 'total': 0, 'top': []},
-          'schoolGroup': null,
-        },
-      });
-      // Immediately preserves schoolGroupId and cohort visually before async refresh settles.
-      expect(service.overview?.schoolGroupId, 'grp_77');
-      expect(service.overview?.cohort.total, 2);
+        await service.applyGameScoreResponse({
+          'ratingAwarded': 700,
+          'rating': {
+            'week': '2026-W50',
+            'season': '2026-12',
+            'league': {
+              'tier': 3,
+              'id': 'confident',
+              'metal': 'gold',
+              'safe': false,
+            },
+            'peakLeague': 3,
+            'weekScore': 1200,
+            'seasonScore': 1200,
+            'cohort': {'week': '2026-W50', 'league': 3, 'total': 0, 'top': []},
+            'schoolGroup': null,
+          },
+        });
+        // Immediately preserves schoolGroupId and cohort visually before async refresh settles.
+        expect(service.overview?.schoolGroupId, 'grp_77');
+        expect(service.overview?.cohort.total, 2);
 
-      // Background force refresh completes and updates cohort rows to 1200.
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      expect(overviewFetches, 2);
-      expect(service.overview?.cohort.me?.score, 1200);
-    });
+        // Background force refresh completes and updates cohort rows to 1200.
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        expect(overviewFetches, 2);
+        expect(service.overview?.cohort.me?.score, 1200);
+      },
+    );
 
-    test('deleteAccount removes local cached rating overview for recreated accounts', () async {
-      AuthService.setDebugSignInAvailableForTesting(true);
-      addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
-      await AuthService.instance.init();
-      expect(await AuthService.instance.signInDebug(), isTrue);
-      final uid = AuthService.instance.currentUser!.id;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'rating_overview_v1:$uid',
-        jsonEncode({'savedAt': DateTime.now().millisecondsSinceEpoch, 'body': {}}),
-      );
-      expect(prefs.containsKey('rating_overview_v1:$uid'), isTrue);
+    test(
+      'deleteAccount removes local cached rating overview for recreated accounts',
+      () async {
+        AuthService.setDebugSignInAvailableForTesting(true);
+        addTearDown(() => AuthService.setDebugSignInAvailableForTesting(null));
+        await AuthService.instance.init();
+        expect(await AuthService.instance.signInDebug(), isTrue);
+        final uid = AuthService.instance.currentUser!.id;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'rating_overview_v1:$uid',
+          jsonEncode({
+            'savedAt': DateTime.now().millisecondsSinceEpoch,
+            'body': {},
+          }),
+        );
+        expect(prefs.containsKey('rating_overview_v1:$uid'), isTrue);
 
-      final deleted = await AuthService.instance.deleteAccount();
-      expect(deleted, isTrue);
-      expect(prefs.containsKey('rating_overview_v1:$uid'), isFalse);
-    });
+        final deleted = await AuthService.instance.deleteAccount();
+        expect(deleted, isTrue);
+        expect(prefs.containsKey('rating_overview_v1:$uid'), isFalse);
+      },
+    );
   });
 }

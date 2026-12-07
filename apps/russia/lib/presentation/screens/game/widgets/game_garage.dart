@@ -1267,31 +1267,31 @@ class _GarageSwatch extends StatelessWidget {
                   fit: StackFit.expand,
                   alignment: Alignment.center,
                   children: [
-                        if (paint == GameGarageService.leopard)
-                          const CustomPaint(painter: _LeopardSwatch()),
-                        if (selected)
-                          Icon(Icons.check_rounded, size: 22, color: ink)
-                        else if (locked)
-                          Center(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: luminance > .5
-                                    ? const Color(0xCFFFFFFF)
-                                    : const Color(0xC91B1A22),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(
-                                  isRatingExclusive
-                                      ? Icons.emoji_events_rounded
-                                      : Icons.lock_rounded,
-                                  size: 15,
-                                  color: ink,
-                                ),
-                              ),
+                    if (paint == GameGarageService.leopard)
+                      const CustomPaint(painter: _LeopardSwatch()),
+                    if (selected)
+                      Icon(Icons.check_rounded, size: 22, color: ink)
+                    else if (locked)
+                      Center(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: luminance > .5
+                                ? const Color(0xCFFFFFFF)
+                                : const Color(0xC91B1A22),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              isRatingExclusive
+                                  ? Icons.emoji_events_rounded
+                                  : Icons.lock_rounded,
+                              size: 15,
+                              color: ink,
                             ),
                           ),
+                        ),
+                      ),
                   ],
                 ),
               ),

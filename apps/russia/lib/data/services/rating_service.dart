@@ -361,14 +361,18 @@ class RatingService extends ChangeNotifier {
   Future<void> applyProgressSyncResponse(Map<String, dynamic> data) async {
     final userId = _auth.currentUser?.id;
     if (userId == null) return;
-    final paints = [
-      for (final p in data['unlockedPaints'] as List<dynamic>? ?? const [])
-        if (p is String) p,
-    ];
-    if (paints.isNotEmpty) {
+    final rawPaints = data['unlockedPaints'];
+    if (rawPaints is List) {
+      final paints = [
+        for (final p in rawPaints)
+          if (p is String) p,
+      ];
       await _garage.syncRatingPaints(paints);
       if (_overview != null && !listEquals(_overview!.unlockedPaints, paints)) {
-        await _applyOverview(userId, _overview!.copyWith(unlockedPaints: paints));
+        await _applyOverview(
+          userId,
+          _overview!.copyWith(unlockedPaints: paints),
+        );
       }
     }
     final awarded = (data['ratingAwarded'] as num?)?.toInt() ?? 0;
@@ -398,7 +402,8 @@ class RatingService extends ChangeNotifier {
     final rawRating = data['rating'];
     if (rawRating is Map) {
       final rawCohort = rawRating['cohort'];
-      final hasFreshCohort = rawCohort is Map &&
+      final hasFreshCohort =
+          rawCohort is Map &&
           ((rawCohort['top'] as List?)?.isNotEmpty == true ||
               rawCohort['me'] is Map);
       final parsed = RatingOverview.fromJson(

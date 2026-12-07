@@ -168,6 +168,7 @@ test('monthly season archive, soft reset, and Top-5 rewards exclude Premium gran
   assert.equal(seasonResult.premiumDays, 0);
   assert.equal(seasonResult.badge, 'top3');
   assert.deepEqual(seasonResult.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
+  assert.deepEqual(seasonResult.newPaints, ['gold_metallic', 'carbon', 'ruby']);
   assert.deepEqual(ovJan.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
   const userAfter = JSON.parse(await accountRead(env, id, 'user:' + id));
   assert.equal(userAfter.entitlements.rating_reward, undefined);
@@ -181,7 +182,24 @@ test('monthly season archive, soft reset, and Top-5 rewards exclude Premium gran
   assert.ok(res5 && res5.rank === 5);
   assert.equal(res5.premiumDays, 0);
   assert.equal(res5.badge, 'top5');
+  assert.deepEqual(res5.newPaints, ['gold_metallic', 'carbon']);
   assert.deepEqual(ovJan5.unlockedPaints, ['gold_metallic', 'carbon']);
+
+  // In Jan 2027, p4 upgrades from #5 to #1 -> Feb settlement only reports ruby as newPaints.
+  await worker.fetch(request('/api/game/run', { runId: 'jan-city' }, tokJan5), env);
+  now += 30000;
+  const janScoreRes = await (await worker.fetch(request('/api/game/score', { userId: 'google_p4', runId: 'jan-city', score: 900, mode: 'city' }, tokJan5), env)).json();
+  assert.equal(janScoreRes.ratingAwarded, 900);
+  now = ratingSeasonBounds('2027-01').endMs + 3600000;
+  const febTasks = [];
+  await worker.scheduled({ cron: '0 19 * * *', scheduledTime: now }, env, { waitUntil: p => febTasks.push(p) });
+  await Promise.all(febTasks);
+  const tokFeb5 = await session(env, 'google_p4');
+  const ovFeb5 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokFeb5), env)).json();
+  const febRes = ovFeb5.pendingResults.find(r => r.season === '2027-01');
+  assert.ok(febRes && febRes.rank === 1);
+  assert.deepEqual(febRes.newPaints, ['ruby']);
+  assert.deepEqual(ovFeb5.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
 
   const tokJan6 = await session(env, 'google_p5');
   const ovJan6 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan6), env)).json();

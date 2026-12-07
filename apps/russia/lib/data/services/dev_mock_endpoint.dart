@@ -274,7 +274,13 @@ class DevMockEndpoint {
     );
   }
 
-  static ({String week, String weekEndsAt, String season, String seasonEndsAt, String day})
+  static ({
+    String week,
+    String weekEndsAt,
+    String season,
+    String seasonEndsAt,
+    String day,
+  })
   _mockCalendar() {
     final moscow = DateTime.now().toUtc().add(const Duration(hours: 3));
     final day = moscow.toIso8601String().substring(0, 10);
@@ -335,12 +341,54 @@ class DevMockEndpoint {
         ? nameOverride!
         : (saved['name'] as String? ?? current?.name ?? 'Тестировщик');
     const names = [
-      (id: 'cadet', name: 'Курсант', metal: 'bronze', safe: true, promote: 10, demote: 0),
-      (id: 'driver', name: 'Водитель', metal: 'silver', safe: true, promote: 8, demote: 0),
-      (id: 'confident', name: 'Уверенный', metal: 'gold', safe: false, promote: 6, demote: 5),
-      (id: 'pro', name: 'Профи', metal: 'platinum', safe: false, promote: 5, demote: 5),
-      (id: 'instructor', name: 'Инструктор', metal: 'emerald', safe: false, promote: 3, demote: 6),
-      (id: 'legend', name: 'Легенда ПДД', metal: 'ruby', safe: false, promote: 0, demote: 7),
+      (
+        id: 'cadet',
+        name: 'Курсант',
+        metal: 'bronze',
+        safe: true,
+        promote: 10,
+        demote: 0,
+      ),
+      (
+        id: 'driver',
+        name: 'Водитель',
+        metal: 'silver',
+        safe: true,
+        promote: 8,
+        demote: 0,
+      ),
+      (
+        id: 'confident',
+        name: 'Уверенный',
+        metal: 'gold',
+        safe: false,
+        promote: 6,
+        demote: 5,
+      ),
+      (
+        id: 'pro',
+        name: 'Профи',
+        metal: 'platinum',
+        safe: false,
+        promote: 5,
+        demote: 5,
+      ),
+      (
+        id: 'instructor',
+        name: 'Инструктор',
+        metal: 'emerald',
+        safe: false,
+        promote: 3,
+        demote: 6,
+      ),
+      (
+        id: 'legend',
+        name: 'Легенда ПДД',
+        metal: 'ruby',
+        safe: false,
+        promote: 0,
+        demote: 7,
+      ),
     ];
     final cfg = names[tier - 1];
     final top = weekScore > 0
@@ -351,7 +399,8 @@ class DevMockEndpoint {
               'score': weekScore,
               'league': tier,
               'isMe': true,
-              'isPremium': (await _getPremiumData(prefs, userId))['isPremium'] == true,
+              'isPremium':
+                  (await _getPremiumData(prefs, userId))['isPremium'] == true,
               'avatarUrl': null,
             },
           ]
@@ -376,7 +425,9 @@ class DevMockEndpoint {
       'seasonScore': seasonScore,
       'medals': {'gold': 0, 'silver': 0, 'bronze': 0},
       'unlockedPaints': [
-        if (bestSeasonRank != null && bestSeasonRank >= 1 && bestSeasonRank <= 5) ...[
+        if (bestSeasonRank != null &&
+            bestSeasonRank >= 1 &&
+            bestSeasonRank <= 5) ...[
           'gold_metallic',
           'carbon',
           if (bestSeasonRank <= 3) 'ruby',
@@ -411,7 +462,9 @@ class DevMockEndpoint {
         'total': top.length,
         'finalized': false,
         'zones': {
-          'promoteCount': top.length >= 3 ? cfg.promote.clamp(1, top.length) : 0,
+          'promoteCount': top.length >= 3
+              ? cfg.promote.clamp(1, top.length)
+              : 0,
           'demoteCount': top.length >= 10 ? cfg.demote : 0,
         },
         'top': top,
@@ -590,8 +643,8 @@ class DevMockEndpoint {
       if (raw != null && raw.isNotEmpty) {
         final saved = Map<String, dynamic>.from(jsonDecode(raw) as Map);
         final acked = {
-          for (final id in (jsonDecode(body ?? '{}') as Map)['ids'] as List? ??
-              const [])
+          for (final id
+              in (jsonDecode(body ?? '{}') as Map)['ids'] as List? ?? const [])
             if (id is String) id,
         };
         final existing = (saved['pendingResults'] as List? ?? const [])
