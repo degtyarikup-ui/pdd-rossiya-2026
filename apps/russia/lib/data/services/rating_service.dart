@@ -10,7 +10,6 @@ import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/data/services/game_runs_service.dart';
 import 'package:pdd_app/data/services/notification_service.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
-import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef RatingGetFn =
@@ -36,7 +35,6 @@ class RatingService extends ChangeNotifier {
     GameGarageService? garage,
     GameRunsService? runs,
     StreakNotifier? notifier,
-    PremiumService? premium,
     RatingGetFn? getFn,
     RatingPostFn? postFn,
     DateTime Function()? now,
@@ -44,7 +42,6 @@ class RatingService extends ChangeNotifier {
        _garage = garage ?? GameGarageService.instance,
        _runs = runs ?? GameRunsService.instance,
        _notifier = notifier ?? StreakNotifier.instance,
-       _premium = premium ?? PremiumService.instance,
        _getFn = getFn ?? NotifierApi.get,
        _postFn = postFn ?? NotifierApi.post,
        _now = now ?? DateTime.now;
@@ -57,7 +54,6 @@ class RatingService extends ChangeNotifier {
     GameGarageService? garage,
     GameRunsService? runs,
     StreakNotifier? notifier,
-    PremiumService? premium,
     RatingGetFn? getFn,
     RatingPostFn? postFn,
     DateTime Function()? now,
@@ -66,7 +62,6 @@ class RatingService extends ChangeNotifier {
     garage: garage,
     runs: runs,
     notifier: notifier,
-    premium: premium,
     getFn: getFn,
     postFn: postFn,
     now: now,
@@ -79,7 +74,6 @@ class RatingService extends ChangeNotifier {
   final GameGarageService _garage;
   final GameRunsService _runs;
   final StreakNotifier _notifier;
-  final PremiumService _premium;
   final RatingGetFn _getFn;
   final RatingPostFn _postFn;
   final DateTime Function() _now;
@@ -219,9 +213,6 @@ class RatingService extends ChangeNotifier {
               fetchedAt: _now(),
             );
             await _applyOverview(userId, next);
-            if (next.pendingResults.any((r) => r.premiumDays > 0)) {
-              unawaited(_premium.syncWithServer());
-            }
             return _overview;
           }
         }
@@ -332,11 +323,6 @@ class RatingService extends ChangeNotifier {
     if (user == null || ids.isEmpty || !_canNetwork) return false;
     final userId = user.id;
     final headers = _auth.serverHeaders;
-    final hadPremiumReward =
-        _overview?.pendingResults.any(
-          (r) => ids.contains(r.id) && r.premiumDays > 0,
-        ) ==
-        true;
     try {
       final resp = await _postFn(
         '/api/user/rating/ack',
@@ -364,9 +350,6 @@ class RatingService extends ChangeNotifier {
           userId,
           _overview!.copyWith(pendingResults: remaining),
         );
-      }
-      if (hadPremiumReward) {
-        unawaited(_premium.syncWithServer());
       }
       return true;
     } catch (e) {

@@ -5659,14 +5659,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ratingSeasonRewardsTop3Desc =>
-      '3 дн. Premium, значок Топ-3 и 3 покраски Гаража: золото, карбон и рубин';
+      'Значок Зала славы «Топ-3» и 3 покраски Гаража: золото, карбон и рубин';
 
   @override
   String get ratingSeasonRewardsTop5Places => '4–5 место';
 
   @override
   String get ratingSeasonRewardsTop5Desc =>
-      '1 дн. Premium, значок Топ-5 и 2 покраски Гаража: золото и карбон';
+      'Значок Зала славы «Топ-5» и 2 покраски Гаража: золото и карбон';
 
   @override
   String get ratingResultSeasonBadgeTop3 => 'Значок Зала славы «Топ-3»';
@@ -5717,11 +5717,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String ratingResultFuelBoost(int hours) {
     return 'Безлимит «Живого города» на $hours ч';
-  }
-
-  @override
-  String ratingResultPremiumDays(int days) {
-    return '+$days дн. Premium в подарок';
   }
 
   @override

@@ -1928,9 +1928,9 @@
   "ratingSeasonRewardsTitle": "Season Top 5 rewards",
   "ratingSeasonRewardsSubtitle": "Awarded at month end; weekly leagues give no prizes",
   "ratingSeasonRewardsTop3Places": "1st–3rd",
-  "ratingSeasonRewardsTop3Desc": "3d Premium, Top 3 badge & 3 Garage paints: gold, carbon & ruby",
+  "ratingSeasonRewardsTop3Desc": "Hall of Fame \"Top 3\" badge & 3 Garage paints: gold, carbon & ruby",
   "ratingSeasonRewardsTop5Places": "4th–5th",
-  "ratingSeasonRewardsTop5Desc": "1d Premium, Top 5 badge & 2 Garage paints: gold & carbon",
+  "ratingSeasonRewardsTop5Desc": "Hall of Fame \"Top 5\" badge & 2 Garage paints: gold & carbon",
   "ratingResultSeasonBadgeTop3": "Hall of Fame \"Top 3\" badge",
   "ratingResultSeasonBadgeTop5": "Hall of Fame \"Top 5\" badge",
   "ratingResultWeekTitle": "Weekly results",
@@ -1973,12 +1973,6 @@
   "@ratingResultFuelBoost": {
     "placeholders": {
       "hours": { "type": "int" }
-    }
-  },
-  "ratingResultPremiumDays": "+{days}d Premium reward",
-  "@ratingResultPremiumDays": {
-    "placeholders": {
-      "days": { "type": "int" }
     }
   },
   "ratingResultPaintUnlocked": "Garage paint unlocked: {paint}",

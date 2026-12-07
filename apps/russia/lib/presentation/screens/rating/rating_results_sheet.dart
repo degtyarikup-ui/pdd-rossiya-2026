@@ -185,12 +185,6 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                 color: colors.gold,
                 label: appL10n.ratingResultFuelBoost(result.fuelBoostHours),
               ),
-            if (result.premiumDays > 0)
-              _RewardRow(
-                icon: Icons.verified_rounded,
-                color: colors.accent,
-                label: appL10n.ratingResultPremiumDays(result.premiumDays),
-              ),
             if (result.isSeason &&
                 (result.badge == 'top3' || result.badge == 'top5'))
               _RewardRow(

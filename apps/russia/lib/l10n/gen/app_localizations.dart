@@ -9349,7 +9349,7 @@ abstract class AppLocalizations {
   /// No description provided for @ratingSeasonRewardsTop3Desc.
   ///
   /// In ru, this message translates to:
-  /// **'3 дн. Premium, значок Топ-3 и 3 покраски Гаража: золото, карбон и рубин'**
+  /// **'Значок Зала славы «Топ-3» и 3 покраски Гаража: золото, карбон и рубин'**
   String get ratingSeasonRewardsTop3Desc;
 
   /// No description provided for @ratingSeasonRewardsTop5Places.
@@ -9361,7 +9361,7 @@ abstract class AppLocalizations {
   /// No description provided for @ratingSeasonRewardsTop5Desc.
   ///
   /// In ru, this message translates to:
-  /// **'1 дн. Premium, значок Топ-5 и 2 покраски Гаража: золото и карбон'**
+  /// **'Значок Зала славы «Топ-5» и 2 покраски Гаража: золото и карбон'**
   String get ratingSeasonRewardsTop5Desc;
 
   /// No description provided for @ratingResultSeasonBadgeTop3.
@@ -9441,12 +9441,6 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Безлимит «Живого города» на {hours} ч'**
   String ratingResultFuelBoost(int hours);
-
-  /// No description provided for @ratingResultPremiumDays.
-  ///
-  /// In ru, this message translates to:
-  /// **'+{days} дн. Premium в подарок'**
-  String ratingResultPremiumDays(int days);
 
   /// No description provided for @ratingResultPaintUnlocked.
   ///

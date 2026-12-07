@@ -5612,14 +5612,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ratingSeasonRewardsTop3Desc =>
-      '3d Premium, Top 3 badge & 3 Garage paints: gold, carbon & ruby';
+      'Hall of Fame \"Top 3\" badge & 3 Garage paints: gold, carbon & ruby';
 
   @override
   String get ratingSeasonRewardsTop5Places => '4th–5th';
 
   @override
   String get ratingSeasonRewardsTop5Desc =>
-      '1d Premium, Top 5 badge & 2 Garage paints: gold & carbon';
+      'Hall of Fame \"Top 5\" badge & 2 Garage paints: gold & carbon';
 
   @override
   String get ratingResultSeasonBadgeTop3 => 'Hall of Fame \"Top 3\" badge';
@@ -5670,11 +5670,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String ratingResultFuelBoost(int hours) {
     return 'Unlimited Living City for ${hours}h';
-  }
-
-  @override
-  String ratingResultPremiumDays(int days) {
-    return '+${days}d Premium reward';
   }
 
   @override

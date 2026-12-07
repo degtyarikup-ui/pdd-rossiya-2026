@@ -1928,9 +1928,9 @@
   "ratingSeasonRewardsTitle": "Маусымның үздік 5-тігіне сыйлықтар",
   "ratingSeasonRewardsSubtitle": "Сыйлықтар ай соңында беріледі; апталық лигаларда жүлде жоқ",
   "ratingSeasonRewardsTop3Places": "1–3 орын",
-  "ratingSeasonRewardsTop3Desc": "3 күн Premium, Үздік-3 белгісі және 3 Гараж түсі: алтын, карбон, рубин",
+  "ratingSeasonRewardsTop3Desc": "Даңқ залының «Үздік-3» белгісі және 3 Гараж түсі: алтын, карбон, рубин",
   "ratingSeasonRewardsTop5Places": "4–5 орын",
-  "ratingSeasonRewardsTop5Desc": "1 күн Premium, Үздік-5 белгісі және 2 Гараж түсі: алтын мен карбон",
+  "ratingSeasonRewardsTop5Desc": "Даңқ залының «Үздік-5» белгісі және 2 Гараж түсі: алтын мен карбон",
   "ratingResultSeasonBadgeTop3": "Даңқ залының «Үздік-3» белгісі",
   "ratingResultSeasonBadgeTop5": "Даңқ залының «Үздік-5» белгісі",
   "ratingResultWeekTitle": "Апта қорытындысы",
@@ -1973,12 +1973,6 @@
   "@ratingResultFuelBoost": {
     "placeholders": {
       "hours": { "type": "int" }
-    }
-  },
-  "ratingResultPremiumDays": "Сыйлыққа +{days} күн Premium",
-  "@ratingResultPremiumDays": {
-    "placeholders": {
-      "days": { "type": "int" }
     }
   },
   "ratingResultPaintUnlocked": "Гаражда жаңа түс ашылды: {paint}",

@@ -174,6 +174,8 @@ void main() {
       updateAppLocale(locale);
       expect(appL10n.ratingRulesBody, isNot(contains('Free')));
       expect(appL10n.ratingRulesBody, isNot(contains('Premium')));
+      expect(appL10n.ratingSeasonRewardsTop3Desc, isNot(contains('Premium')));
+      expect(appL10n.ratingSeasonRewardsTop5Desc, isNot(contains('Premium')));
     }
     updateAppLocale(const Locale('ru'));
   });
@@ -336,7 +338,6 @@ void main() {
         total: 120,
         score: 9500,
         badge: 'top3',
-        premiumDays: 3,
         unlockedPaints: ['gold_metallic', 'carbon', 'ruby'],
       ),
     ];
@@ -375,9 +376,9 @@ void main() {
     await tester.tap(find.text(appL10n.ratingResultContinue));
     await tester.pumpAndSettle();
 
-    // Slide 1: Season Top-3 displays 3d Premium, Top-3 badge and all 3 paints.
+    // Slide 1: Season Top-3 displays Top-3 badge and all 3 paints (no Premium).
     expect(find.text(appL10n.ratingResultSeasonTitle), findsOneWidget);
-    expect(find.text(appL10n.ratingResultPremiumDays(3)), findsOneWidget);
+    expect(find.textContaining('Premium'), findsNothing);
     expect(find.text(appL10n.ratingResultSeasonBadgeTop3), findsOneWidget);
     expect(
       find.text(

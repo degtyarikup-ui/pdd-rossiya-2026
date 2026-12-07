@@ -212,8 +212,8 @@ export function softResetLeague(leagueTier) {
 export function seasonalRewards(rank) {
   const place = whole(rank);
   if (place < 1 || place > 5) return { badge: null, premiumDays: 0 };
-  if (place <= 3) return { badge: 'top3', premiumDays: 3 };
-  return { badge: 'top5', premiumDays: 1 };
+  if (place <= 3) return { badge: 'top3', premiumDays: 0 };
+  return { badge: 'top5', premiumDays: 0 };
 }
 
 export function unlockedGaragePaints(_peakLeague, bestSeasonRank = null) {

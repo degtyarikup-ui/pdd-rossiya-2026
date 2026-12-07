@@ -76,10 +76,10 @@ test('cohort zones and weekly outcomes enforce safe leagues and anti-abuse thres
 
   // Monthly soft reset only trims leagues 5 and 6 down to 4.
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(softResetLeague), [1, 2, 3, 4, 4, 4]);
-  assert.deepEqual(seasonalRewards(1), { badge: 'top3', premiumDays: 3 });
-  assert.deepEqual(seasonalRewards(3), { badge: 'top3', premiumDays: 3 });
-  assert.deepEqual(seasonalRewards(4), { badge: 'top5', premiumDays: 1 });
-  assert.deepEqual(seasonalRewards(5), { badge: 'top5', premiumDays: 1 });
+  assert.deepEqual(seasonalRewards(1), { badge: 'top3', premiumDays: 0 });
+  assert.deepEqual(seasonalRewards(3), { badge: 'top3', premiumDays: 0 });
+  assert.deepEqual(seasonalRewards(4), { badge: 'top5', premiumDays: 0 });
+  assert.deepEqual(seasonalRewards(5), { badge: 'top5', premiumDays: 0 });
   assert.deepEqual(seasonalRewards(6), { badge: null, premiumDays: 0 });
   assert.deepEqual(seasonalRewards(100), { badge: null, premiumDays: 0 });
   assert.deepEqual(unlockedGaragePaints(6, null), []);

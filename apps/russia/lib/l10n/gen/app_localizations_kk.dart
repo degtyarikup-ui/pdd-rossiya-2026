@@ -5600,14 +5600,14 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get ratingSeasonRewardsTop3Desc =>
-      '3 күн Premium, Үздік-3 белгісі және 3 Гараж түсі: алтын, карбон, рубин';
+      'Даңқ залының «Үздік-3» белгісі және 3 Гараж түсі: алтын, карбон, рубин';
 
   @override
   String get ratingSeasonRewardsTop5Places => '4–5 орын';
 
   @override
   String get ratingSeasonRewardsTop5Desc =>
-      '1 күн Premium, Үздік-5 белгісі және 2 Гараж түсі: алтын мен карбон';
+      'Даңқ залының «Үздік-5» белгісі және 2 Гараж түсі: алтын мен карбон';
 
   @override
   String get ratingResultSeasonBadgeTop3 => 'Даңқ залының «Үздік-3» белгісі';
@@ -5658,11 +5658,6 @@ class AppLocalizationsKk extends AppLocalizations {
   @override
   String ratingResultFuelBoost(int hours) {
     return '«Тірі қала» шексіздігі $hours сағатқа';
-  }
-
-  @override
-  String ratingResultPremiumDays(int days) {
-    return 'Сыйлыққа +$days күн Premium';
   }
 
   @override

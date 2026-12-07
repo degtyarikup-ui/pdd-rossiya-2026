@@ -1,6 +1,5 @@
 import { durableRequest } from './durable_request.js';
 import { gameProfile } from './game_profile.js';
-import { extendEntitlement } from './entitlements.js';
 import {
   COHORT_SIZE,
   ratingDayKey,
@@ -564,7 +563,7 @@ function applyFuelBoost(rating, hours, now) {
 
 export async function settleUserPeriods(env, userId, userRecord, rating, now = Date.now()) {
   let ratingChanged = false;
-  let userChanged = false;
+  const userChanged = false;
   const currentWeek = ratingWeekKey(now);
   const currentSeason = ratingSeasonKey(now);
   if (!Array.isArray(rating.settledWeeks)) rating.settledWeeks = [];
@@ -604,10 +603,6 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
       else if (claimed.medal === 'silver') rating.medals.silver += 1;
       else if (claimed.medal === 'bronze') rating.medals.bronze += 1;
       if (claimed.fuelBoostHours > 0) applyFuelBoost(rating, claimed.fuelBoostHours, now);
-      if (claimed.premiumDays > 0 && userRecord) {
-        extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
-        userChanged = true;
-      }
       const resultId = `week:${weekKey}`;
       if (!rating.pendingResults.some(item => item?.id === resultId)) {
         rating.pendingResults.push({
@@ -622,7 +617,7 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
           score: claimed.score,
           medal: claimed.medal || null,
           fuelBoostHours: claimed.fuelBoostHours || 0,
-          premiumDays: claimed.premiumDays || 0,
+          premiumDays: 0,
           unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
         });
       }
@@ -704,10 +699,6 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
         if (claimed.rank > 0 && (!rating.bestSeasonRank || claimed.rank < rating.bestSeasonRank)) {
           rating.bestSeasonRank = claimed.rank;
         }
-        if (claimed.premiumDays > 0 && userRecord) {
-          extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
-          userChanged = true;
-        }
         if (!rating.seasonHistory.some(item => item?.season === seasonKey)) {
           rating.seasonHistory.push({
             season: seasonKey,
@@ -727,7 +718,7 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
             total: claimed.total,
             score: claimed.score,
             badge: claimed.badge || null,
-            premiumDays: claimed.premiumDays || 0,
+            premiumDays: 0,
             oldLeague,
             newLeague: resetLeague,
             unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),

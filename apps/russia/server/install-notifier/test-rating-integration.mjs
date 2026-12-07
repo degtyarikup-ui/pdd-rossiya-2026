@@ -113,7 +113,7 @@ test('lazy cohort join splits 31 active players across 2 cohorts and preserves s
   assert.equal(ack.pendingResults.length, 0);
 });
 
-test('monthly season archive, soft reset, and Premium reward extension preserve paid store expiry', async t => {
+test('monthly season archive, soft reset, and Top-5 rewards exclude Premium grants', async t => {
   let now = Date.parse('2026-12-28T10:00:00Z');
   t.mock.method(Date, 'now', () => now);
   const { env } = fullFixture();
@@ -160,25 +160,26 @@ test('monthly season archive, soft reset, and Premium reward extension preserve 
   assert.equal(hof[0].season, dec);
   assert.equal(hof[0].podium[0].name, 'Fixture user');
 
-  // Claiming season triggers 3-day Premium top-3 reward extending AFTER storeExpiry + unlocks all 3 paints.
+  // Claiming season unlocks Top-3 badge and all 3 paints with zero Premium days; store entitlement stays intact.
   const tokJan = await session(env, id);
   const ovJan = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan), env)).json();
   const seasonResult = ovJan.pendingResults.find(r => r.kind === 'season' && r.rank === 1);
   assert.ok(seasonResult);
-  assert.equal(seasonResult.premiumDays, 3);
+  assert.equal(seasonResult.premiumDays, 0);
+  assert.equal(seasonResult.badge, 'top3');
   assert.deepEqual(seasonResult.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
   assert.deepEqual(ovJan.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
   const userAfter = JSON.parse(await accountRead(env, id, 'user:' + id));
-  assert.ok(userAfter.entitlements.rating_reward);
-  assert.ok(Date.parse(userAfter.entitlements.rating_reward.expiresAt) > Date.parse(storeExpiry));
-  assert.equal(userAfter.premiumSource, 'rating_reward');
+  assert.equal(userAfter.entitlements.rating_reward, undefined);
+  assert.equal(userAfter.premiumSource, 'appstore');
+  assert.equal(userAfter.premiumExpiresAt, storeExpiry);
 
-  // Rank 5 receives +1d Premium + 2 paints (gold_metallic, carbon); rank 6 receives NO rewards.
+  // Rank 5 receives top5 badge + 2 paints (gold_metallic, carbon) and 0 Premium; rank 6 receives NO rewards.
   const tokJan5 = await session(env, 'google_p4');
   const ovJan5 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan5), env)).json();
   const res5 = ovJan5.pendingResults.find(r => r.kind === 'season');
   assert.ok(res5 && res5.rank === 5);
-  assert.equal(res5.premiumDays, 1);
+  assert.equal(res5.premiumDays, 0);
   assert.equal(res5.badge, 'top5');
   assert.deepEqual(ovJan5.unlockedPaints, ['gold_metallic', 'carbon']);
 
