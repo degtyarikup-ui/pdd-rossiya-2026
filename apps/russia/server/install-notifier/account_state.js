@@ -3,11 +3,11 @@
 // Every existing account writer runs inside one globally addressed DO request;
 // all local documents commit in one storage transaction after the handler ends.
 import { durableRequest } from './durable_request.js';
-const ACCOUNT_PREFIXES = ['user:', 'user_progress:', 'user_admin:', 'pay_intent:', 'auth_generation:', 'account_deleted:', 'apple_auth:', 'referral_used:'];
+const ACCOUNT_PREFIXES = ['user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'auth_generation:', 'account_deleted:', 'apple_auth:', 'referral_used:'];
 const scoped = (key, id) => ACCOUNT_PREFIXES.some(prefix => key === prefix + id) || key.startsWith('pay_order:') || key.startsWith('payment_ledger:') || key.startsWith('pay_tx:') || key.startsWith('notified_purch:') || key.startsWith('revoked_session:' + id + ':') || key.startsWith('referral_receipt:' + id + ':') || key.startsWith('promo_receipt:' + id + ':');
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const parse = raw => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-const noProjection = key => key.startsWith('apple_auth:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
+const noProjection = key => key.startsWith('apple_auth:') || key.startsWith('user_rating:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
 const MAINTENANCE_PAGE = 25;
 // Only a local native allocation failure can poison this object's storage.
 // A failure forwarded by another DO must not reset an otherwise healthy account.
@@ -104,7 +104,8 @@ export async function routeAccountRequest(request, env, { sessionAccountId, veri
   // Reads may recover from a reset. A write can already have committed before
   // its response is lost, so never repeat it without a request-id contract.
   const retryableRead = request.method === 'GET' && ['/api/user/status', '/api/user/progress',
-    '/api/user/store/status', '/api/user/store/account-token', '/api/user/referral'].includes(path);
+    '/api/user/store/status', '/api/user/store/account-token', '/api/user/referral',
+    '/api/user/rating/season', '/api/user/rating/school'].includes(path);
   return durableRequest(env.ACCOUNTS, env.ACCOUNTS.idFromName(id),
     stub => stub.fetch(new Request(request, { headers })), {
       retryableRead, operation: retryableRead ? path.slice(1).replaceAll('/', '.') : 'account.request',
@@ -233,7 +234,23 @@ export class AccountState {
     for (const [key, effect] of outbox) {
       try {
         const { executeAccountEffect } = await import('./worker.js');
-        await executeAccountEffect(effect, this.env);
+        const effectResult = await executeAccountEffect(effect, this.env);
+        if (effect.kind === 'rating-award' && effectResult?.cohortId) {
+          const rec = await this.loadRecord('user_rating:' + effect.userId);
+          if (rec?.value) {
+            const parsed = parse(rec.value);
+            if (parsed) {
+              parsed.activeWeek = effectResult.week;
+              parsed.activeCohort = effectResult.cohortId;
+              parsed.activeSeason = effectResult.season;
+              parsed.weekScore = Math.max(parsed.weekScore || 0, effectResult.weekScore || 0);
+              parsed.seasonScore = Math.max(parsed.seasonScore || 0, effectResult.seasonScore || 0);
+              await this.state.storage.transaction(txn => this.persistRecord(txn, {
+                key: 'user_rating:' + effect.userId, value: JSON.stringify(parsed), options: {},
+              }));
+            }
+          }
+        }
         await this.state.storage.delete(key);
       } catch (error) { if (localSqliteMemoryFailure(error)) throw error; retryEffects = true; }
     }
@@ -401,6 +418,9 @@ export class AccountState {
     } else if (['/_account/referral-check', '/_account/referral-inviter', '/_account/referral-reward', '/_account/referral-complete'].includes(path)) {
       const { referralAccountStep } = await import('./referrals.js');
       response = await referralAccountStep(path, request, env);
+    } else if (path === '/_account/rating-game' || path === '/_account/rating-school') {
+      const handlers = await import('./worker.js');
+      response = await handlers.handleAccountRating(path, request, env);
     } else {
       const handlers = await import('./worker.js');
       response = path === '/_account/reconcile' || path === '/_account/refresh' || path === '/_account/iap-event'

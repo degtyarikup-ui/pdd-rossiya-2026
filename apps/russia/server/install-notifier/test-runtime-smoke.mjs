@@ -36,9 +36,9 @@ test('real workerd acknowledges primary state independently of repair and persis
   const signingSecret = crypto.randomUUID();
   const config = join(directory, 'wrangler.toml');
   const entry = join(directory, 'entry.mjs');
-  const classes = ['RankedRuns', 'SecurityState', 'AccountState', 'AiQuotaState', 'StatsBuffer', 'PurchaseClaims', 'TrafficState',
+  const classes = ['RatingState', 'RankedRuns', 'SecurityState', 'AccountState', 'AiQuotaState', 'StatsBuffer', 'PurchaseClaims', 'TrafficState',
     'TelegramQueue', 'NotificationsState', 'SupportThread', 'TelegramAuthState'];
-  const bindings = ['RANKED_RUNS', 'SECURITY', 'ACCOUNTS', 'AI_QUOTAS', 'STATS', 'PURCHASE_CLAIMS', 'TRAFFIC',
+  const bindings = ['RATING', 'RANKED_RUNS', 'SECURITY', 'ACCOUNTS', 'AI_QUOTAS', 'STATS', 'PURCHASE_CLAIMS', 'TRAFFIC',
     'TELEGRAM', 'NOTIFICATIONS', 'SUPPORT', 'TG_AUTH'];
   // This entry exists only inside the ignored fixture directory. All normal
   // routes execute the real production handler, with the real exported DOs.

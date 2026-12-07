@@ -1,4 +1,5 @@
 // App sessions and provider credentials stay on the app origin and its API.
+import { accountRpc } from './account_state.js';
 const reply = (body, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'no-store' },
 });
@@ -77,5 +78,11 @@ export async function schoolGroup(request, env, action, readSession) {
   if (payload.length > 2048) return reply({ error: 'invalid_request' }, 400);
   const portal = env.SCHOOL_PORTAL.getByName('schools-v1');
   const result = JSON.parse(await portal.studentGroup(user.id, action, payload));
+  if (result.status === 200 && ['mine', 'join', 'leave'].includes(action) && env.ACCOUNTS && env.RATING) {
+    await accountRpc(env, user.id, '/_account/rating-school', {
+      group: result.body?.current || null,
+      profile: { name: user.name },
+    }).catch(() => {});
+  }
   return reply(result.body, result.status);
 }

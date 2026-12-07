@@ -1,6 +1,7 @@
 import { SecurityState } from './request_security.js';
 import { AccountState } from './account_state.js';
 import { AiQuotaState } from './ai_quota.js';
+import { RatingState } from './rating_state.js';
 import { signSession } from './user_auth.js';
 const appCredential = crypto.randomUUID();
 const adminCredential = 'fixture-admin';
@@ -8,7 +9,7 @@ const paymentCredential = 'fixture-pay';
 export class MemoryStorage {
   constructor() { this.data = new Map(); this.tail = Promise.resolve(); this.alarm = null; this.failCommit = false; }
   async get(key) { return structuredClone(this.data.get(key)); }
-  async put(key, value) { this.data.set(key, structuredClone(value)); }
+  async put(key, value) { if (key && typeof key === 'object') { for (const [k, v] of Object.entries(key)) this.data.set(k, structuredClone(v)); } else { this.data.set(key, structuredClone(value)); } }
   async delete(key) { for (const item of Array.isArray(key) ? key : [key]) this.data.delete(item); }
   async list({ prefix = '', limit = 1000, start } = {}) { return new Map([...this.data].filter(([key]) => key.startsWith(prefix) && (!start || key >= start)).sort().slice(0, limit).map(([k,v])=>[k,structuredClone(v)])); }
   async setAlarm(value) { this.alarm = value; }
@@ -40,7 +41,9 @@ export function fixture() {
   env.ACCOUNTS={idFromName:id=>id,get:id=>({fetch:(request,options)=>{if(!states.has(id))states.set(id,new MemoryStorage());if(!objects.has(id))objects.set(id,new AccountState({storage:states.get(id)},env));return objects.get(id).fetch(typeof request==='string'?new Request(request,options):request);}})};
   const quotaStorage=new MemoryStorage(),quota=new AiQuotaState({storage:quotaStorage});
   env.AI_QUOTAS={idFromName:id=>id,get:()=>({fetch:(url,options)=>quota.fetch(new Request(url,options))})};
-  return{env,states,objects,quotaStorage,restart:id=>objects.delete(id)};
+  const ratingStates=new Map(),ratingObjects=new Map();
+  env.RATING={idFromName:id=>id,get:id=>({fetch:(url,options)=>{if(!ratingStates.has(id))ratingStates.set(id,new MemoryStorage());if(!ratingObjects.has(id))ratingObjects.set(id,new RatingState({storage:ratingStates.get(id)},env));return ratingObjects.get(id).fetch(typeof url==='string'?new Request(url,options):url);}})};
+  return{env,states,objects,quotaStorage,ratingStates,ratingObjects,restart:id=>objects.delete(id)};
 }
 export const identity=(id='google_123')=>({id,provider:id.split('_')[0],name:'Fixture user',email:'fixture@example.invalid',createdAt:new Date().toISOString()});
 export async function session(env,id='google_123') {return signSession(env,{user:identity(id),expiresAt:Date.now()+3600000,generation:''});}

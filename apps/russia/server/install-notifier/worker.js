@@ -51,6 +51,25 @@ import {
 } from './support_chat.js';
 import { trafficRequest } from './traffic_state.js';
 import { closeFinishedGameWeeks, bestGameRank, deleteGameBest } from './game_weeks.js';
+export { RatingState } from './rating_state.js';
+import {
+  ratingRpc,
+  readUserRating,
+  saveUserRating,
+  settleUserPeriods,
+  dispatchRatingAward,
+  closeFinishedRatingSeasons,
+  deleteUserFromRating,
+  buildRatingOverviewPayload,
+} from './rating_state.js';
+import {
+  awardLearningProgress,
+  awardGameRatingPoints,
+  ratingWeekKey,
+  ratingSeasonKey,
+  unlockedGaragePaints,
+  LEAGUES,
+} from './rating_scoring.js';
 export { PurchaseClaims } from './purchase_claims.js';
 export { SupportThread } from './support_thread.js';
 import { verifyStorePurchase, claimPurchase, refreshStoreEntitlement, storeEntitlementExpiry, googleOrderMoney, googleOrderDetails, StoreError, withStoreDeadline, PURCHASE_VERIFY_DEADLINE_MS } from './store_verification.js';
@@ -927,7 +946,7 @@ export function buildReportMessage(b, user = null) {
 // Крон автопостинга (см. wrangler.toml). Раз в пять минут, а не раз в час:
 // он же доводит до конца публикации, которые Cloudflare оборвал на полпути.
 const HOURLY_CRON = '*/5 * * * *';
-const CRON_TASKS = new Set(['task_lifecycle', 'game_week', 'provider_keys', 'reconcile', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest']);
+const CRON_TASKS = new Set(['task_lifecycle', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest']);
 // Marks which scheduled task failed; the error itself is passed on unchanged.
 const cronTask = (task, work) => Promise.resolve(work).catch(error => {
   if (error && typeof error === 'object') { try { error.cronTask = task; } catch (_) {} }
@@ -3729,22 +3748,66 @@ const workerHandlers = {
       }
 
       // Also update user profile with appVersion, platform, and lastSeenAt
+      let ratingUser = null;
       if (env.INSTALLS) {
         try {
           const userKey = 'user:' + userId;
           const rawUser = await env.INSTALLS.get(userKey);
           if (rawUser) {
-            await putUserActivity(env, JSON.parse(rawUser), {
+            ratingUser = JSON.parse(rawUser);
+            await putUserActivity(env, ratingUser, {
               appVersion, platform, lastSeenAt: new Date().toISOString(),
             });
           }
         } catch (_) {}
       }
 
+      let ratingAwarded = 0;
+      let unlockedPaints = [];
+      try {
+        const now = Date.now();
+        const effectiveUser = ratingUser || { id: userId, name: authenticatedUser?.name || 'Игрок' };
+        const { rating, isNew } = await readUserRating(env, userId, { existingProgress: existing, now });
+        const settled = await settleUserPeriods(env, userId, effectiveUser, rating, now);
+        const changed = !existing || content(existing) !== content(merged);
+        const award = changed ? awardLearningProgress(rating, existing, merged, now) : { awarded: 0 };
+        if (award.awarded > 0 && env.RATING) {
+          try {
+            await dispatchRatingAward(env, userId, effectiveUser, rating, award.awarded, now);
+          } catch (_) {
+            if (env.__DURABLE_EFFECTS) {
+              env.__DURABLE_EFFECTS.push({
+                kind: 'rating-award',
+                userId,
+                profile: { name: effectiveUser.name || authenticatedUser?.name || 'Игрок', ...gameProfile(effectiveUser, now) },
+                league: rating.league,
+                schoolGroupId: rating.schoolGroupId,
+                week: ratingWeekKey(now),
+                season: ratingSeasonKey(now),
+                weekScore: rating.weekScore,
+                seasonScore: rating.seasonScore,
+                awarded: award.awarded,
+                now,
+              });
+            }
+          }
+        }
+        if (isNew || settled.ratingChanged || award.awarded > 0) {
+          await saveUserRating(env, userId, rating);
+        }
+        if (settled.userChanged && ratingUser) {
+          await putUserRecord(env, ratingUser);
+        }
+        ratingAwarded = award.awarded || 0;
+        unlockedPaints = unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank);
+      } catch (_) {}
+
       return jsonResponse({
         ok: true,
         progress: merged,
-        serverUpdatedAt: merged.updatedAt
+        serverUpdatedAt: merged.updatedAt,
+        ratingAwarded,
+        unlockedPaints,
       });
     }
 
@@ -3777,23 +3840,43 @@ const workerHandlers = {
       const userId = authenticatedUser.id;
       if (!userId || !env.INSTALLS) return jsonResponse({ error: 'missing userId' }, 400);
       if (body?.runId !== undefined && !validGameRunId(body.runId)) return jsonResponse({ error: 'invalid runId' }, 400);
+      const gameMode = typeof body?.mode === 'string' ? body.mode : null;
       const week = gameWeekKey();
       const verified = await rankedRequest(env, authenticatedUser.id, 'verify', { ...body, week });
       if (!verified.ranked) return jsonResponse({ ok: true, ranked: false, reason: verified.reason });
       body = { ...verified.score, name: authenticatedUser.name };
+      let payload;
       if (env.TRAFFIC) {
         const { board: doc, ...award } = await trafficRequest(env, 'game_lb:' + week, 'score', { userId, score: body });
         const ranked = rankGameBoard(doc);
         const me = ranked.findIndex(r => r.userId === userId);
-        return jsonResponse({ ok: true, week, rank: me + 1, total: ranked.length, weekScore: doc[userId].score, ...award });
+        payload = { ok: true, week, rank: me + 1, total: ranked.length, weekScore: doc[userId].score, ...award };
+      } else {
+        const doc = await readGameBoard(env, week);
+        const { entry, ...award } = awardGameScore(doc[userId], body);
+        doc[userId] = entry;
+        await env.INSTALLS.put('game_lb:' + week, JSON.stringify(doc), { expirationTtl: 60 * 60 * 24 * 21 });
+        const ranked = rankGameBoard(doc);
+        const me = ranked.findIndex(r => r.userId === userId);
+        payload = { ok: true, week, rank: me + 1, total: ranked.length, weekScore: entry.score, ...award };
       }
-      const doc = await readGameBoard(env, week);
-      const { entry, ...award } = awardGameScore(doc[userId], body);
-      doc[userId] = entry;
-      await env.INSTALLS.put('game_lb:' + week, JSON.stringify(doc), { expirationTtl: 60 * 60 * 24 * 21 });
-      const ranked = rankGameBoard(doc);
-      const me = ranked.findIndex(r => r.userId === userId);
-      return jsonResponse({ ok: true, week, rank: me + 1, total: ranked.length, weekScore: entry.score, ...award });
+      if (env.ACCOUNTS && env.RATING && payload.credited > 0) {
+        try {
+          const ratingRes = await accountRpc(env, userId, '/_account/rating-game', {
+            runId: body.runId,
+            rawDelta: payload.credited,
+            mode: gameMode,
+            name: authenticatedUser.name,
+            now: Date.now(),
+          });
+          if (ratingRes?.ok) {
+            const ratingData = await ratingRes.json();
+            payload.ratingAwarded = ratingData.ratingAwarded || 0;
+            if (ratingData.rating) payload.rating = ratingData.rating;
+          }
+        } catch (_) {}
+      }
+      return jsonResponse(payload);
     }
     if (url.pathname === '/api/game/leaderboard' && request.method === 'GET') {
       if (!env.INSTALLS) return jsonResponse({ ok: true, week: gameWeekKey(), top: [], me: null });
@@ -3828,6 +3911,175 @@ const workerHandlers = {
       return jsonResponse({ ok: true, bestRank: await bestGameRank(env, userId) }, 200, { 'Cache-Control': 'no-store' });
     }
 
+    // ────────────────────── Leagues & Seasons Rating API ──────────────────────
+    if (url.pathname === '/api/user/rating/overview' && request.method === 'GET') {
+      const userId = authenticatedUser.id;
+      if (!userId || !env.INSTALLS) return jsonResponse({ error: 'missing userId' }, 400);
+      const now = Date.now();
+      const rawUser = await env.INSTALLS.get('user:' + userId);
+      const userRecord = rawUser ? JSON.parse(rawUser) : {
+        id: userId,
+        name: authenticatedUser.name || 'Игрок',
+        provider: authenticatedUser.provider || userId.split('_')[0],
+        createdAt: new Date(now).toISOString(),
+      };
+      const rawProgress = await env.INSTALLS.get('user_progress:' + userId);
+      const existingProgress = rawProgress ? JSON.parse(rawProgress) : null;
+      const { rating, isNew } = await readUserRating(env, userId, { existingProgress, now });
+      const settled = await settleUserPeriods(env, userId, userRecord, rating, now);
+
+      if (env.SCHOOL_PORTAL && !rating.schoolGroupId) {
+        try {
+          const portal = env.SCHOOL_PORTAL.getByName('schools-v1');
+          const res = JSON.parse(await portal.studentGroup(userId, 'mine', '{}'));
+          const gid = res?.status === 200 ? res.body?.current?.id || null : null;
+          if (gid) {
+            rating.schoolGroupId = gid;
+            settled.ratingChanged = true;
+            if (env.RATING) {
+              await ratingRpc(env, 'school:' + gid, 'upsert', {
+                userId,
+                profile: { name: userRecord.name || 'Игрок', ...gameProfile(userRecord, now) },
+                league: rating.league,
+                week: ratingWeekKey(now),
+                weekScore: rating.activeWeek === ratingWeekKey(now) ? rating.weekScore : 0,
+                season: ratingSeasonKey(now),
+                seasonScore: rating.activeSeason === ratingSeasonKey(now) ? rating.seasonScore : 0,
+                now,
+              }).catch(() => {});
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (isNew || settled.ratingChanged) await saveUserRating(env, userId, rating);
+      if (settled.userChanged) await putUserRecord(env, userRecord);
+
+      let cohort = null;
+      const currentWeek = ratingWeekKey(now);
+      if (env.RATING && rating.activeWeek === currentWeek && rating.activeCohort) {
+        cohort = await ratingRpc(env, 'cohort:' + rating.activeCohort, 'read', { userId, now }).catch(() => null);
+      }
+      return jsonResponse(buildRatingOverviewPayload({
+        rating,
+        cohort,
+        schoolGroup: rating.schoolGroupId ? { id: rating.schoolGroupId } : null,
+        now,
+      }), 200, { 'Cache-Control': 'no-store' });
+    }
+
+    if (url.pathname === '/api/user/rating/season' && request.method === 'GET') {
+      const userId = authenticatedUser.id;
+      const now = Date.now();
+      const currentSeason = ratingSeasonKey(now);
+      const requested = String(url.searchParams.get('month') || currentSeason);
+      const month = /^\d{4}-\d{2}$/.test(requested) ? requested : currentSeason;
+
+      let hallOfFame = [];
+      try {
+        const rawHof = await env.INSTALLS?.get('hall_of_fame');
+        const parsedHof = rawHof ? JSON.parse(rawHof) : [];
+        if (Array.isArray(parsedHof)) hallOfFame = parsedHof;
+      } catch (_) {}
+
+      let board = null;
+      if (month !== currentSeason && env.INSTALLS) {
+        try {
+          const rawArch = await env.INSTALLS.get('season_archive:' + month);
+          if (rawArch) board = JSON.parse(rawArch);
+        } catch (_) {}
+      }
+      if (!board && env.RATING) {
+        board = await ratingRpc(env, 'season:' + month, 'read', { userId, now }).catch(() => null);
+      }
+      if (!board) {
+        board = { season: month, endsAt: null, total: 0, finalized: month !== currentSeason, top: [], me: null };
+      }
+      return jsonResponse({
+        ok: true,
+        ...board,
+        leagues: LEAGUES,
+        hallOfFame,
+      }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    if (url.pathname === '/api/user/rating/school' && request.method === 'GET') {
+      const userId = authenticatedUser.id;
+      const now = Date.now();
+      const mode = url.searchParams.get('mode') === 'season' ? 'season' : 'week';
+      const rawUser = await env.INSTALLS?.get('user:' + userId);
+      const userRecord = rawUser ? JSON.parse(rawUser) : { id: userId, name: authenticatedUser.name || 'Игрок' };
+      const rawProgress = await env.INSTALLS?.get('user_progress:' + userId);
+      const { rating, isNew } = await readUserRating(env, userId, {
+        existingProgress: rawProgress ? JSON.parse(rawProgress) : null,
+        now,
+      });
+
+      let groupInfo = rating.schoolGroupId ? { id: rating.schoolGroupId } : null;
+      if (env.SCHOOL_PORTAL) {
+        try {
+          const portal = env.SCHOOL_PORTAL.getByName('schools-v1');
+          const res = JSON.parse(await portal.studentGroup(userId, 'mine', '{}'));
+          if (res?.status === 200) {
+            const currentGroup = res.body?.current || null;
+            const nextId = currentGroup?.id || null;
+            if (rating.schoolGroupId && rating.schoolGroupId !== nextId && env.RATING) {
+              await ratingRpc(env, 'school:' + rating.schoolGroupId, 'delete', { userId }).catch(() => {});
+            }
+            if (rating.schoolGroupId !== nextId) {
+              rating.schoolGroupId = nextId;
+              await saveUserRating(env, userId, rating);
+            } else if (isNew) {
+              await saveUserRating(env, userId, rating);
+            }
+            groupInfo = currentGroup;
+          }
+        } catch (_) {}
+      }
+      if (!groupInfo?.id) {
+        return jsonResponse({ ok: true, inGroup: false, group: null, mode, total: 0, top: [], me: null }, 200, { 'Cache-Control': 'no-store' });
+      }
+      const currentWeek = ratingWeekKey(now);
+      const currentSeason = ratingSeasonKey(now);
+      if (env.RATING) {
+        await ratingRpc(env, 'school:' + groupInfo.id, 'upsert', {
+          userId,
+          profile: { name: userRecord.name || authenticatedUser.name || 'Игрок', ...gameProfile(userRecord, now) },
+          league: rating.league,
+          week: currentWeek,
+          weekScore: rating.activeWeek === currentWeek ? rating.weekScore : 0,
+          season: currentSeason,
+          seasonScore: rating.activeSeason === currentSeason ? rating.seasonScore : 0,
+          now,
+        }).catch(() => {});
+      }
+      const board = env.RATING
+        ? await ratingRpc(env, 'school:' + groupInfo.id, 'read', { userId, week: currentWeek, season: currentSeason, mode, now }).catch(() => null)
+        : null;
+      return jsonResponse({
+        ok: true,
+        inGroup: true,
+        group: groupInfo,
+        mode,
+        total: board?.total || 0,
+        top: board?.top || [],
+        me: board?.me || null,
+      }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    if (url.pathname === '/api/user/rating/ack' && request.method === 'POST') {
+      const userId = authenticatedUser.id;
+      let body = {};
+      try { body = await boundedJson(request, 8192); } catch (_) { return jsonResponse({ error: 'invalid json' }, 400); }
+      const { rating } = await readUserRating(env, userId);
+      const ids = Array.isArray(body?.ids) ? new Set(body.ids.map(String)) : null;
+      rating.pendingResults = ids
+        ? (rating.pendingResults || []).filter(item => !ids.has(String(item.id)))
+        : [];
+      await saveUserRating(env, userId, rating);
+      return jsonResponse({ ok: true, pendingResults: rating.pendingResults });
+    }
+
     // ────────────────────── User Profile & Sync API ──────────────────────
     // ────────────────────── User self-deletion ──────────────────────
     // "Удалить аккаунт и данные" in the app: profile, synced progress and
@@ -3839,8 +4091,19 @@ const workerHandlers = {
       try { body = await request.json(); } catch (_) { return jsonResponse({ error: 'invalid json' }, 400); }
       const userId = String(body?.userId || '').trim();
       if (!userId || !env.INSTALLS) return jsonResponse({ error: 'missing userId' }, 400);
+      let existingRating = null;
+      try {
+        const rawRating = await env.INSTALLS.get('user_rating:' + userId);
+        existingRating = rawRating ? JSON.parse(rawRating) : null;
+      } catch (_) {}
       await revokeUserSessions(env, userId);
       const deletionResult = await deleteAccountDocuments(env, userId);
+      if (existingRating && env.RATING) {
+        try { await deleteUserFromRating(env, userId, existingRating); }
+        catch (_) {
+          if (env.__DURABLE_EFFECTS) env.__DURABLE_EFFECTS.push({ kind: 'rating-delete', userId, rating: existingRating });
+        }
+      }
       try {
         const week = gameWeekKey();
         await deleteGamePlayer(env, week, userId);
@@ -3880,6 +4143,31 @@ const workerHandlers = {
       body.userAgent = String(request.headers.get('user-agent') || '').slice(0, 200);
       body.suspect = isSuspectRegistration(request, body);
       const updatedUser = await saveUserProfile(env, body);
+      if (env.RATING && updatedUser) {
+        try {
+          const now = Date.now();
+          const rawRating = await env.INSTALLS.get('user_rating:' + updatedUser.id);
+          const rating = rawRating ? JSON.parse(rawRating) : null;
+          if (rating) {
+            const profile = { name: updatedUser.name || 'Игрок', ...gameProfile(updatedUser, now) };
+            const cw = ratingWeekKey(now);
+            const cs = ratingSeasonKey(now);
+            if (rating.activeWeek === cw && rating.activeCohort) {
+              await ratingRpc(env, 'cohort:' + rating.activeCohort, 'refresh-profile', { userId: updatedUser.id, profile, now }).catch(() => {});
+            }
+            if (rating.activeSeason === cs) {
+              await ratingRpc(env, 'season:' + cs, 'refresh-profile', { userId: updatedUser.id, profile, league: rating.league, now }).catch(() => {});
+            }
+            if (rating.schoolGroupId) {
+              await ratingRpc(env, 'school:' + rating.schoolGroupId, 'upsert', {
+                userId: updatedUser.id, profile, league: rating.league,
+                week: cw, weekScore: rating.activeWeek === cw ? (rating.weekScore || 0) : 0,
+                season: cs, seasonScore: rating.activeSeason === cs ? (rating.seasonScore || 0) : 0, now,
+              }).catch(() => {});
+            }
+          }
+        } catch (_) {}
+      }
       return jsonResponse({
         ok: true,
         user: publicUser(updatedUser),
@@ -4546,6 +4834,7 @@ const workerHandlers = {
     // рейтинга»): раз в неделю, в пн 00:05 МСК, и страховкой в суточный запуск.
     if (event.cron !== HOURLY_CRON) {
       ctx.waitUntil(cronTask('game_week', closeFinishedGameWeeks(env, gameWeekKey, readGameBoard, rankGameBoard)));
+      ctx.waitUntil(cronTask('rating_season', closeFinishedRatingSeasons(env, event.scheduledTime || Date.now())));
       if (event.cron === WEEKLY_CRON) return;
     }
 
@@ -4608,7 +4897,113 @@ export async function executeAccountEffect(effect, env) {
   else if (effect.kind === 'registration') await trafficRequest(env, 'counter:registered_users', 'install', {
     installId: effect.user.id, legacyKey: 'notified_reg:' + effect.user.id, registrationUser: effect.user,
   });
+  else if (effect.kind === 'rating-award') {
+    if (!env.RATING) return null;
+    const alloc = await ratingRpc(env, `dir:${effect.week}:${effect.league}`, 'allocate', { userId: effect.userId, now: effect.now });
+    const cohortRes = await ratingRpc(env, 'cohort:' + alloc.cohortId, 'award', { userId: effect.userId, profile: effect.profile, delta: effect.awarded, now: effect.now });
+    if (!cohortRes?.expired) {
+      const seasonRes = await ratingRpc(env, 'season:' + effect.season, 'award', { userId: effect.userId, profile: effect.profile, league: effect.league, delta: effect.awarded, now: effect.now });
+      if (effect.schoolGroupId) {
+        await ratingRpc(env, 'school:' + effect.schoolGroupId, 'upsert', {
+          userId: effect.userId, profile: effect.profile, league: effect.league,
+          week: effect.week, weekScore: cohortRes.score ?? effect.weekScore ?? 0,
+          season: effect.season, seasonScore: seasonRes?.score ?? effect.seasonScore ?? 0, now: effect.now,
+        });
+      }
+      return {
+        week: effect.week,
+        cohortId: alloc.cohortId,
+        season: effect.season,
+        weekScore: cohortRes.score ?? effect.weekScore ?? 0,
+        seasonScore: seasonRes?.score ?? effect.seasonScore ?? 0,
+      };
+    }
+    return null;
+  }
+  else if (effect.kind === 'rating-delete') await deleteUserFromRating(env, effect.userId, effect.rating);
   else throw new Error('unknown account effect');
+}
+
+export async function handleAccountRating(path, request, env) {
+  const userId = env.__ACCOUNT_ID;
+  const body = await request.json().catch(() => ({}));
+  const now = Number.isFinite(body.now) ? Number(body.now) : Date.now();
+  const rawUser = await env.INSTALLS.get('user:' + userId);
+  const userRecord = rawUser ? JSON.parse(rawUser) : {
+    id: userId,
+    name: body.name || body.profile?.name || 'Игрок',
+    provider: userId.split('_')[0],
+    createdAt: new Date(now).toISOString(),
+  };
+  const rawProgress = await env.INSTALLS.get('user_progress:' + userId);
+  const progress = rawProgress ? JSON.parse(rawProgress) : null;
+  const { rating, isNew } = await readUserRating(env, userId, { existingProgress: progress, now });
+
+  if (path === '/_account/rating-school') {
+    const nextGroupId = body.group?.id || null;
+    const prevGroupId = rating.schoolGroupId;
+    if (prevGroupId && prevGroupId !== nextGroupId && env.RATING) {
+      await ratingRpc(env, 'school:' + prevGroupId, 'delete', { userId }).catch(() => {});
+    }
+    rating.schoolGroupId = nextGroupId;
+    if (nextGroupId && env.RATING) {
+      const cw = ratingWeekKey(now);
+      const cs = ratingSeasonKey(now);
+      await ratingRpc(env, 'school:' + nextGroupId, 'upsert', {
+        userId,
+        profile: { name: userRecord.name || body.profile?.name || 'Игрок', ...gameProfile(userRecord, now) },
+        league: rating.league,
+        week: cw,
+        weekScore: rating.activeWeek === cw ? rating.weekScore : 0,
+        season: cs,
+        seasonScore: rating.activeSeason === cs ? rating.seasonScore : 0,
+        now,
+      }).catch(() => {});
+    }
+    if (isNew || prevGroupId !== nextGroupId) await saveUserRating(env, userId, rating);
+    return jsonResponse({ ok: true, schoolGroupId: rating.schoolGroupId });
+  }
+
+  if (path === '/_account/rating-game') {
+    const settled = await settleUserPeriods(env, userId, userRecord, rating, now);
+    const award = awardGameRatingPoints(rating, {
+      runId: body.runId,
+      rawDelta: body.rawDelta,
+      mode: body.mode,
+      streakDays: progress?.streak?.current || 0,
+      now,
+    });
+    if (award.awarded > 0 && env.RATING) {
+      try {
+        await dispatchRatingAward(env, userId, userRecord, rating, award.awarded, now);
+      } catch (_) {
+        if (env.__DURABLE_EFFECTS) {
+          env.__DURABLE_EFFECTS.push({
+            kind: 'rating-award',
+            userId,
+            profile: { name: userRecord.name || 'Игрок', ...gameProfile(userRecord, now) },
+            league: rating.league,
+            schoolGroupId: rating.schoolGroupId,
+            week: ratingWeekKey(now),
+            season: ratingSeasonKey(now),
+            weekScore: rating.weekScore,
+            seasonScore: rating.seasonScore,
+            awarded: award.awarded,
+            now,
+          });
+        }
+      }
+    }
+    if (isNew || settled.ratingChanged || award.awarded > 0) await saveUserRating(env, userId, rating);
+    if (settled.userChanged) await putUserRecord(env, userRecord);
+    return jsonResponse({
+      ok: true,
+      ratingAwarded: award.awarded,
+      rating: buildRatingOverviewPayload({ rating, cohort: null, schoolGroup: null, now }),
+    });
+  }
+
+  return jsonResponse({ error: 'not found' }, 404);
 }
 
 // Only invoked over the private Durable Object binding after account routing.

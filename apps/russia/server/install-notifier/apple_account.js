@@ -67,7 +67,7 @@ export async function deleteAccountDocuments(env, userId) {
   const user = raw ? JSON.parse(raw) : null;
   const apple = user?.provider === 'apple' || userId.startsWith('apple_') ? await revokeAppleAuthorization(env, userId) : {};
   await env.INSTALLS.put('account_deleted:' + userId, JSON.stringify({ at: Date.now() }));
-  for (const prefix of ['user:', 'user_progress:', 'user_admin:', 'pay_intent:', 'apple_auth:']) await env.INSTALLS.delete(prefix + userId);
+  for (const prefix of ['user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'apple_auth:']) await env.INSTALLS.delete(prefix + userId);
   if (user?.email) await env.INSTALLS.delete('user_email:' + user.email.toLowerCase().trim());
   if (env.__DURABLE_EFFECTS) env.__DURABLE_EFFECTS.push({ kind: 'support-delete', userId, deletedAt: Date.now() });
   else await purgeSupport(env, userId);
