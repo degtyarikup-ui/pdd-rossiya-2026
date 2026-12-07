@@ -438,3 +438,57 @@ test('transient RATING outage during claim preserves settlement rewards and admi
   const season = await (await worker.fetch(request('/api/user/rating/season', undefined, tok1), env)).json();
   assert.equal(season.top.some(r => r.name === 'U0'), false);
 });
+
+test('delayed login across Dec 1 + Dec 7 preserves post-reset Dec 7 promotion and archive highlights me', async t => {
+  // Monday Nov 30, 2026 12:00 MSK: Week 2026-W49 (ends Dec 7), Season 2026-11 (ends Dec 1).
+  let now = Date.parse('2026-11-30T09:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { env } = fullFixture();
+  const id = 'google_promo_dec';
+  await env.INSTALLS.put('user:' + id, JSON.stringify({ ...identity(id), name: 'Егор' }));
+  const tok = await session(env, id);
+
+  // Put user in League 4 (Профи) + 4 rivals in L4 on Nov 30.
+  await worker.fetch(request('/api/user/progress/sync', { userId: id, progress: {} }, tok), env);
+  const seeded = JSON.parse(await accountRead(env, id, 'user_rating:' + id));
+  seeded.league = 4;
+  seeded.peakLeague = 4;
+  await accountWrite(env, id, 'user_rating:' + id, JSON.stringify(seeded));
+  await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } },
+  }, tok), env);
+
+  for (let i = 0; i < 4; i++) {
+    const rid = 'google_l4_r' + i;
+    await env.INSTALLS.put('user:' + rid, JSON.stringify({ ...identity(rid), name: 'R' + i }));
+    const rtok = await session(env, rid);
+    await worker.fetch(request('/api/user/progress/sync', { userId: rid, progress: {} }, rtok), env);
+    const rs = JSON.parse(await accountRead(env, rid, 'user_rating:' + rid));
+    rs.league = 4;
+    rs.peakLeague = 4;
+    await accountWrite(env, rid, 'user_rating:' + rid, JSON.stringify(rs));
+    await worker.fetch(request('/api/user/progress/sync', {
+      userId: rid,
+      progress: { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } },
+    }, rtok), env);
+  }
+
+  // Skip Dec 1..Dec 6 completely; wake up Dec 10 (after BOTH 2026-11 and 2026-W49 ended).
+  now = Date.parse('2026-12-10T09:00:00Z');
+  const tasks = [];
+  await worker.scheduled({ cron: '0 19 * * *', scheduledTime: now }, env, { waitUntil: p => tasks.push(p) });
+  await Promise.all(tasks);
+
+  const tokDec10 = await session(env, id);
+  const ov = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokDec10), env)).json();
+  // Season 2026-11 settled BEFORE Week 2026-W49, so L4 -> L5 Dec 7 promotion is preserved!
+  assert.equal(ov.league.tier, 5);
+  assert.equal(ov.peakLeague, 5);
+
+  // Archived Nov 2026 season board must annotate `me` and `isMe: true` for this user.
+  const arch = await (await worker.fetch(request('/api/user/rating/season?month=2026-11', undefined, tokDec10), env)).json();
+  assert.ok(arch.me);
+  assert.equal(arch.me.isMe, true);
+  assert.equal(arch.top.some(r => r.isMe === true && r.rank === arch.me.rank), true);
+});

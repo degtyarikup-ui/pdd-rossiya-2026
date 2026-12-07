@@ -1141,7 +1141,7 @@ class GodotGame {
       final correct = (summary['correct'] as num?)?.toInt() ?? 0;
       final score = (summary['score'] as num?)?.toInt() ?? 0;
       // Only what this visit added: the earlier visits of a resumed run were booked then.
-      final bookedScore = resumed ? (pending?.score ?? 0) : 0;
+      final bookedBefore = resumed && pending != null ? pending.bookedScore : 0;
       final bookedCorrect = resumed ? (pending?.correct ?? 0) : 0;
       final String runId;
       if (resumed && pending != null) {
@@ -1155,10 +1155,10 @@ class GodotGame {
       }
       final best = await _bestScore();
       final record = score > 0 && score > best;
-      await _book(
+      final booked = await _book(
         runId: runId,
         score: score,
-        delta: score - bookedScore,
+        delta: score - bookedBefore,
         newRun: !resumed,
         record: record,
       );
@@ -1181,6 +1181,7 @@ class GodotGame {
           summary,
           runId: runId,
           score: score,
+          bookedScore: booked ? score : bookedBefore,
           correct: correct,
         );
       }
@@ -1254,6 +1255,7 @@ class GodotGame {
     Map<String, dynamic> summary, {
     required String runId,
     required int score,
+    required int bookedScore,
     required int correct,
   }) async {
     try {
@@ -1263,6 +1265,7 @@ class GodotGame {
         answered: (summary['answered'] as num?)?.toInt() ?? 0,
         correct: correct,
         score: score,
+        bookedScore: bookedScore,
         streak: (summary['streak'] as num?)?.toInt() ?? 0,
         violations: (summary['violations'] as num?)?.toInt() ?? 0,
         distanceM: (summary['distance_m'] as num?)?.toInt() ?? 0,
@@ -1338,15 +1341,16 @@ class GodotGame {
     }
   }
 
-  static Future<void> _book({
+  static Future<bool> _book({
     required String runId,
     required int score,
     required int delta,
     required bool newRun,
     required bool record,
   }) async {
+    var booked = true;
     if (delta != 0 || newRun) {
-      await GameLeaderboardService.instance.reportProgress(
+      booked = await GameLeaderboardService.instance.reportProgress(
         runId: runId,
         delta: delta,
         runScore: score,
@@ -1363,6 +1367,7 @@ class GodotGame {
       }
     }
     unawaited(ProgressSyncService.instance.syncWithServer());
+    return booked;
   }
 
   /// Milestones reveal either a model or one colour for the whole garage.
@@ -1601,6 +1606,7 @@ class _PendingRun {
   final int answered;
   final int correct;
   final int score;
+  final int bookedScore;
   final int streak;
   final int violations;
   final int distanceM;
@@ -1612,6 +1618,7 @@ class _PendingRun {
     required this.answered,
     required this.correct,
     required this.score,
+    required this.bookedScore,
     required this.streak,
     required this.violations,
     required this.distanceM,
@@ -1619,20 +1626,24 @@ class _PendingRun {
     this.answerLog = const [],
   });
 
-  factory _PendingRun.fromJson(Map<String, dynamic> json) => _PendingRun(
-    runId: json['run_id'] as String? ?? GameLeaderboardService.newRunId(),
-    answered: (json['answered'] as num?)?.toInt() ?? 0,
-    correct: (json['correct'] as num?)?.toInt() ?? 0,
-    score: (json['score'] as num?)?.toInt() ?? 0,
-    streak: (json['streak'] as num?)?.toInt() ?? 0,
-    violations: (json['violations'] as num?)?.toInt() ?? 0,
-    distanceM: (json['distance_m'] as num?)?.toInt() ?? 0,
-    mistakes: [for (final m in (json['mistakes'] as List? ?? const [])) '$m'],
-    answerLog: (json['answer_log'] as List? ?? const [])
-        .whereType<Map>()
-        .map((entry) => Map<String, dynamic>.from(entry))
-        .toList(),
-  );
+  factory _PendingRun.fromJson(Map<String, dynamic> json) {
+    final score = (json['score'] as num?)?.toInt() ?? 0;
+    return _PendingRun(
+      runId: json['run_id'] as String? ?? GameLeaderboardService.newRunId(),
+      answered: (json['answered'] as num?)?.toInt() ?? 0,
+      correct: (json['correct'] as num?)?.toInt() ?? 0,
+      score: score,
+      bookedScore: (json['booked_score'] as num?)?.toInt() ?? score,
+      streak: (json['streak'] as num?)?.toInt() ?? 0,
+      violations: (json['violations'] as num?)?.toInt() ?? 0,
+      distanceM: (json['distance_m'] as num?)?.toInt() ?? 0,
+      mistakes: [for (final m in (json['mistakes'] as List? ?? const [])) '$m'],
+      answerLog: (json['answer_log'] as List? ?? const [])
+          .whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .toList(),
+    );
+  }
 
   /// The counters the game restores (run.gd restore) and the run's id.
   Map<String, dynamic> toJson() => {
@@ -1640,6 +1651,7 @@ class _PendingRun {
     'answered': answered,
     'correct': correct,
     'score': score,
+    'booked_score': bookedScore,
     'streak': streak,
     'violations': violations,
     'distance_m': distanceM,

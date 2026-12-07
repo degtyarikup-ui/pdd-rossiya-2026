@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdd_app/data/models/achievement.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/models/streak.dart';
 import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:pdd_app/l10n/l10n.dart';
@@ -35,6 +36,9 @@ final achievementAwardServiceProvider = Provider<AchievementAwardService>((
         examResults: await exams,
         gameBestScore: data.getGameBestScore(),
         bestWeeklyRank: userId == null ? null : data.getGameBestRank(userId),
+        peakLeague: userId == null
+            ? 1
+            : (RatingService.instance.overview?.peakLeague ?? 1),
         trafficControllerBestScore: data
             .getTrafficControllerProgress()
             .bestScore,

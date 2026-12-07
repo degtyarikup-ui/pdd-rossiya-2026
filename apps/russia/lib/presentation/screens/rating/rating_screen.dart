@@ -39,10 +39,12 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   bool _loadingSeason = false;
   bool _loadingSchool = false;
   String _schoolMode = 'week';
+  String? _loadedForUserId;
 
   @override
   void initState() {
     super.initState();
+    _loadedForUserId = ref.read(currentUserProvider)?.id;
     final service = ref.read(ratingServiceProvider);
     final hasSchool =
         service.overview?.schoolGroupId != null ||
@@ -62,10 +64,10 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   void _syncTabController({required bool hasSchool, int initialIndex = 0}) {
     final targetCount = hasSchool ? 3 : 2;
     if (_tabController != null && _tabCount == targetCount) return;
+    final oldController = _tabController;
     final previousIndex = _userChangedTab
-        ? (_tabController?.index ?? initialIndex)
+        ? (oldController?.index ?? initialIndex)
         : widget.initialTab;
-    _tabController?.dispose();
     _tabCount = targetCount;
     _tabController = TabController(
       length: targetCount,
@@ -73,6 +75,11 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
       initialIndex: previousIndex.clamp(0, targetCount - 1),
     );
     _tabController!.addListener(_onTabChanged);
+    if (oldController != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        oldController.dispose();
+      });
+    }
   }
 
   void _onTabChanged() {
@@ -92,10 +99,16 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   Future<void> _refreshAll() async {
     final user = ref.read(currentUserProvider);
     if (user == null) return;
-    await Future.wait([_refreshOverview(), _refreshSeason()]);
+    final cachedGroupId = ref.read(ratingServiceProvider).overview?.schoolGroupId;
+    await Future.wait([
+      _refreshOverview(),
+      _refreshSeason(),
+      if (cachedGroupId != null) _refreshSchool(),
+    ]);
     if (!mounted) return;
     final overview = ref.read(ratingServiceProvider).overview;
-    if (overview?.schoolGroupId != null) {
+    if (overview?.schoolGroupId != null &&
+        overview!.schoolGroupId != cachedGroupId) {
       await _refreshSchool();
     }
   }
@@ -168,6 +181,14 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final user = ref.watch(currentUserProvider);
+    if (user?.id != _loadedForUserId) {
+      _loadedForUserId = user?.id;
+      if (user != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_refreshAll());
+        });
+      }
+    }
     final ratingService = ref.watch(ratingServiceProvider);
     final overview = ratingService.overview;
     final seasonBoard = ratingService.seasonBoard;
@@ -950,51 +971,54 @@ class _HallOfFameCard extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: colors.secondaryText),
             )
           else
-            SizedBox(
-              height: 98,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: entries.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, index) {
-                  final item = entries[index];
-                  return Container(
-                    width: 210,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colors.background,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.season,
-                          style: TextStyle(
-                            fontFamily: 'Onest',
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: colors.accent,
-                          ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var index = 0; index < entries.length; index++) ...[
+                      if (index > 0) const SizedBox(width: 10),
+                      Container(
+                        width: 210,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: colors.background,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        const SizedBox(height: 4),
-                        for (final p in item.podium.take(3))
-                          Text(
-                            '${p.rank}. ${p.name} · ${fmt.format(p.score)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.primaryText,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              entries[index].season,
+                              style: TextStyle(
+                                fontFamily: 'Onest',
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: colors.accent,
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
+                            const SizedBox(height: 4),
+                            for (final p in entries[index].podium.take(3))
+                              Text(
+                                '${p.rank}. ${p.name} · ${fmt.format(p.score)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.primaryText,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
         ],

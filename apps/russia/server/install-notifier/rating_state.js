@@ -23,7 +23,6 @@ import {
 } from './rating_scoring.js';
 
 const SEASON_KV_THROTTLE_MS = 5 * 60 * 1000;
-const COHORT_RETENTION_MS = 180 * 86400 * 1000;
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function validUserId(id) {
@@ -339,6 +338,7 @@ export class RatingState {
         total: ranked.length,
         podium: top100.slice(0, 3),
       });
+      hof.sort((a, b) => String(b?.season || '').localeCompare(String(a?.season || '')));
       await this.env.INSTALLS.put('hall_of_fame', JSON.stringify(hof.slice(0, 12)));
     }
     return true;
@@ -570,176 +570,210 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
   if (!Array.isArray(rating.settledWeeks)) rating.settledWeeks = [];
   if (!Array.isArray(rating.settledSeasons)) rating.settledSeasons = [];
 
-  // 1. Settle unfinished past week cohort before season reset.
-  if (rating.activeWeek && rating.activeWeek !== currentWeek) {
+  let cohortSoftResetApplied = false;
+
+  const settleWeek = async () => {
+    if (!rating.activeWeek || rating.activeWeek === currentWeek) return true;
     const bounds = ratingWeekBounds(rating.activeWeek);
-    if (!bounds || now >= bounds.endMs) {
-      let claimed = null;
-      let claimFailed = false;
-      if (env.RATING && rating.activeCohort) {
-        try {
-          claimed = await ratingRpc(env, 'cohort:' + rating.activeCohort, 'claim', { userId, now });
-        } catch (_) {
-          claimFailed = true;
-        }
-      }
-      if (!claimFailed && (!claimed || claimed.ready !== false)) {
-        const weekKey = rating.activeWeek;
-        const alreadySettled = rating.settledWeeks.includes(weekKey);
-        if (claimed?.found && !alreadySettled) {
-          const oldLeague = rating.league;
-          const nextLeague = claimed.newLeague || oldLeague;
-          rating.league = nextLeague;
-          rating.peakLeague = Math.max(rating.peakLeague, nextLeague);
-          if (claimed.medal === 'gold') rating.medals.gold += 1;
-          else if (claimed.medal === 'silver') rating.medals.silver += 1;
-          else if (claimed.medal === 'bronze') rating.medals.bronze += 1;
-          if (claimed.fuelBoostHours > 0) applyFuelBoost(rating, claimed.fuelBoostHours, now);
-          if (claimed.premiumDays > 0 && userRecord) {
-            extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
-            userChanged = true;
-          }
-          const resultId = `week:${weekKey}`;
-          if (!rating.pendingResults.some(item => item?.id === resultId)) {
-            rating.pendingResults.push({
-              id: resultId,
-              kind: 'week',
-              week: weekKey,
-              oldLeague,
-              newLeague: nextLeague,
-              outcome: claimed.outcome || 'stayed',
-              rank: claimed.rank,
-              total: claimed.total,
-              score: claimed.score,
-              medal: claimed.medal || null,
-              fuelBoostHours: claimed.fuelBoostHours || 0,
-              premiumDays: claimed.premiumDays || 0,
-              unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
-            });
-          }
-        }
-        if (!alreadySettled) rating.settledWeeks = [...rating.settledWeeks, weekKey].slice(-12);
-        rating.activeWeek = null;
-        rating.activeCohort = null;
-        rating.weekScore = 0;
-        ratingChanged = true;
+    if (bounds && now < bounds.endMs) return true;
+    let claimed = null;
+    let claimFailed = false;
+    if (env.RATING && rating.activeCohort) {
+      try {
+        claimed = await ratingRpc(env, 'cohort:' + rating.activeCohort, 'claim', { userId, now });
+      } catch (_) {
+        claimFailed = true;
       }
     }
-  }
-
-  // 2. Settle unfinished past month season + soft reset top leagues.
-  if (rating.activeSeason && rating.activeSeason !== currentSeason) {
-    const sBounds = ratingSeasonBounds(rating.activeSeason);
-    if (!sBounds || now >= sBounds.endMs) {
-      let claimed = null;
-      let claimFailed = false;
-      if (env.RATING) {
-        try {
-          claimed = await ratingRpc(env, 'season:' + rating.activeSeason, 'claim', { userId, now });
-        } catch (_) {
-          claimFailed = true;
-        }
+    if (claimFailed || (claimed && claimed.ready === false)) return false;
+    const weekKey = rating.activeWeek;
+    const alreadySettled = rating.settledWeeks.includes(weekKey);
+    if (claimed?.found && !alreadySettled) {
+      const oldLeague = rating.league;
+      const outcome = claimed.outcome || 'stayed';
+      const nextLeague = cohortSoftResetApplied
+        ? (outcome === 'promoted'
+            ? Math.min(6, oldLeague + 1)
+            : outcome === 'demoted'
+            ? Math.max(1, oldLeague - 1)
+            : oldLeague)
+        : (claimed.newLeague || oldLeague);
+      rating.league = nextLeague;
+      rating.peakLeague = Math.max(rating.peakLeague, nextLeague);
+      if (claimed.medal === 'gold') rating.medals.gold += 1;
+      else if (claimed.medal === 'silver') rating.medals.silver += 1;
+      else if (claimed.medal === 'bronze') rating.medals.bronze += 1;
+      if (claimed.fuelBoostHours > 0) applyFuelBoost(rating, claimed.fuelBoostHours, now);
+      if (claimed.premiumDays > 0 && userRecord) {
+        extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
+        userChanged = true;
       }
-      if (!claimFailed && (!claimed || claimed.ready !== false)) {
-        const seasonKey = rating.activeSeason;
-        const alreadySettled = rating.settledSeasons.includes(seasonKey);
-        if (!alreadySettled) {
-          const oldLeague = rating.league;
-          const resetLeague = softResetLeague(oldLeague);
-          if (resetLeague !== oldLeague && rating.activeWeek === currentWeek && rating.activeCohort) {
-            const cohortMeta = parseMeta('cohort:' + rating.activeCohort);
-            if (cohortMeta && cohortMeta.league !== resetLeague) {
-              const oldCohort = rating.activeCohort;
-              if (rating.weekScore > 0 && env.RATING) {
-                let migrated = false;
-                try {
-                  const alloc = await ratingRpc(env, `dir:${currentWeek}:${resetLeague}`, 'allocate', { userId, now });
-                  const migrateProfile = {
-                    name: userRecord?.name || 'Игрок',
-                    ...gameProfile(userRecord, now),
-                  };
-                  const moveRes = await ratingRpc(env, 'cohort:' + alloc.cohortId, 'award', {
-                    userId,
-                    profile: migrateProfile,
-                    delta: rating.weekScore,
-                    opId: `softreset:${seasonKey}:${oldCohort}`,
-                    now,
-                  });
-                  if (moveRes && !moveRes.expired) {
-                    rating.activeCohort = alloc.cohortId;
-                    migrated = true;
-                  }
-                } catch (_) {
-                  return { ratingChanged, userChanged };
+      const resultId = `week:${weekKey}`;
+      if (!rating.pendingResults.some(item => item?.id === resultId)) {
+        rating.pendingResults.push({
+          id: resultId,
+          kind: 'week',
+          week: weekKey,
+          oldLeague,
+          newLeague: nextLeague,
+          outcome,
+          rank: claimed.rank,
+          total: claimed.total,
+          score: claimed.score,
+          medal: claimed.medal || null,
+          fuelBoostHours: claimed.fuelBoostHours || 0,
+          premiumDays: claimed.premiumDays || 0,
+          unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
+        });
+      }
+    }
+    if (!alreadySettled) rating.settledWeeks = [...rating.settledWeeks, weekKey].slice(-12);
+    rating.activeWeek = null;
+    rating.activeCohort = null;
+    rating.weekScore = 0;
+    ratingChanged = true;
+    return true;
+  };
+
+  const settleSeason = async () => {
+    if (!rating.activeSeason || rating.activeSeason === currentSeason) return true;
+    const sBounds = ratingSeasonBounds(rating.activeSeason);
+    if (sBounds && now < sBounds.endMs) return true;
+    let claimed = null;
+    let claimFailed = false;
+    if (env.RATING) {
+      try {
+        claimed = await ratingRpc(env, 'season:' + rating.activeSeason, 'claim', { userId, now });
+      } catch (_) {
+        claimFailed = true;
+      }
+    }
+    if (claimFailed || (claimed && claimed.ready === false)) return false;
+    const seasonKey = rating.activeSeason;
+    const alreadySettled = rating.settledSeasons.includes(seasonKey);
+    if (!alreadySettled) {
+      const oldLeague = rating.league;
+      const resetLeague = softResetLeague(oldLeague);
+      if (resetLeague !== oldLeague && rating.activeCohort) {
+        if (rating.activeWeek === currentWeek) {
+          const cohortMeta = parseMeta('cohort:' + rating.activeCohort);
+          if (cohortMeta && cohortMeta.league !== resetLeague) {
+            const oldCohort = rating.activeCohort;
+            if (rating.weekScore > 0 && env.RATING) {
+              let migrated = false;
+              try {
+                const alloc = await ratingRpc(env, `dir:${currentWeek}:${resetLeague}`, 'allocate', { userId, now });
+                const migrateProfile = {
+                  name: userRecord?.name || 'Игрок',
+                  ...gameProfile(userRecord, now),
+                };
+                const moveRes = await ratingRpc(env, 'cohort:' + alloc.cohortId, 'award', {
+                  userId,
+                  profile: migrateProfile,
+                  delta: rating.weekScore,
+                  opId: `softreset:${seasonKey}:${oldCohort}`,
+                  now,
+                });
+                if (moveRes && !moveRes.expired) {
+                  rating.activeCohort = alloc.cohortId;
+                  migrated = true;
                 }
-                if (migrated) {
-                  await ratingRpc(env, 'cohort:' + oldCohort, 'delete', { userId, now }).catch(() => {});
-                }
-              } else {
-                rating.activeCohort = null;
-                if (env.RATING) {
-                  await ratingRpc(env, 'cohort:' + oldCohort, 'delete', { userId, now }).catch(() => {});
-                }
+              } catch (_) {
+                return false;
+              }
+              if (migrated) {
+                await ratingRpc(env, 'cohort:' + oldCohort, 'delete', { userId, now }).catch(() => {});
+              }
+            } else {
+              rating.activeCohort = null;
+              if (env.RATING) {
+                await ratingRpc(env, 'cohort:' + oldCohort, 'delete', { userId, now }).catch(() => {});
               }
             }
           }
-          rating.league = resetLeague;
-          const resultId = `season:${seasonKey}`;
-          if (claimed?.found) {
-            if (claimed.rank > 0 && (!rating.bestSeasonRank || claimed.rank < rating.bestSeasonRank)) {
-              rating.bestSeasonRank = claimed.rank;
-            }
-            if (claimed.premiumDays > 0 && userRecord) {
-              extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
-              userChanged = true;
-            }
-            if (!rating.seasonHistory.some(item => item?.season === seasonKey)) {
-              rating.seasonHistory.push({
-                season: seasonKey,
-                rank: claimed.rank,
-                total: claimed.total,
-                score: claimed.score,
-                badge: claimed.badge || null,
-              });
-              if (rating.seasonHistory.length > 24) rating.seasonHistory = rating.seasonHistory.slice(-24);
-            }
-            if (!rating.pendingResults.some(item => item?.id === resultId)) {
-              rating.pendingResults.push({
-                id: resultId,
-                kind: 'season',
-                season: seasonKey,
-                rank: claimed.rank,
-                total: claimed.total,
-                score: claimed.score,
-                badge: claimed.badge || null,
-                premiumDays: claimed.premiumDays || 0,
-                oldLeague,
-                newLeague: resetLeague,
-                unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
-              });
-            }
-          } else if (oldLeague !== resetLeague && !rating.pendingResults.some(item => item?.id === resultId)) {
-            rating.pendingResults.push({
-              id: resultId,
-              kind: 'season',
-              season: seasonKey,
-              rank: null,
-              total: 0,
-              score: 0,
-              badge: null,
-              premiumDays: 0,
-              oldLeague,
-              newLeague: resetLeague,
-              unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
-            });
+        } else if (rating.activeWeek && sBounds) {
+          const awBounds = ratingWeekBounds(rating.activeWeek);
+          if (awBounds && awBounds.startMs < sBounds.endMs && awBounds.endMs > sBounds.endMs) {
+            cohortSoftResetApplied = true;
           }
-          if (rating.pendingResults.length > 10) rating.pendingResults = rating.pendingResults.slice(-10);
-          rating.settledSeasons = [...rating.settledSeasons, seasonKey].slice(-24);
         }
-        rating.activeSeason = null;
-        rating.seasonScore = 0;
-        ratingChanged = true;
       }
+      rating.league = resetLeague;
+      const resultId = `season:${seasonKey}`;
+      if (claimed?.found) {
+        if (claimed.rank > 0 && (!rating.bestSeasonRank || claimed.rank < rating.bestSeasonRank)) {
+          rating.bestSeasonRank = claimed.rank;
+        }
+        if (claimed.premiumDays > 0 && userRecord) {
+          extendEntitlement(userRecord, 'rating_reward', claimed.premiumDays, now);
+          userChanged = true;
+        }
+        if (!rating.seasonHistory.some(item => item?.season === seasonKey)) {
+          rating.seasonHistory.push({
+            season: seasonKey,
+            rank: claimed.rank,
+            total: claimed.total,
+            score: claimed.score,
+            badge: claimed.badge || null,
+          });
+          if (rating.seasonHistory.length > 24) rating.seasonHistory = rating.seasonHistory.slice(-24);
+        }
+        if (!rating.pendingResults.some(item => item?.id === resultId)) {
+          rating.pendingResults.push({
+            id: resultId,
+            kind: 'season',
+            season: seasonKey,
+            rank: claimed.rank,
+            total: claimed.total,
+            score: claimed.score,
+            badge: claimed.badge || null,
+            premiumDays: claimed.premiumDays || 0,
+            oldLeague,
+            newLeague: resetLeague,
+            unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
+          });
+        }
+      } else if (oldLeague !== resetLeague && !rating.pendingResults.some(item => item?.id === resultId)) {
+        rating.pendingResults.push({
+          id: resultId,
+          kind: 'season',
+          season: seasonKey,
+          rank: null,
+          total: 0,
+          score: 0,
+          badge: null,
+          premiumDays: 0,
+          oldLeague,
+          newLeague: resetLeague,
+          unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
+        });
+      }
+      if (rating.pendingResults.length > 10) rating.pendingResults = rating.pendingResults.slice(-10);
+      rating.settledSeasons = [...rating.settledSeasons, seasonKey].slice(-24);
+    }
+    rating.activeSeason = null;
+    rating.seasonScore = 0;
+    ratingChanged = true;
+    return true;
+  };
+
+  const wBounds = rating.activeWeek && rating.activeWeek !== currentWeek
+    ? ratingWeekBounds(rating.activeWeek)
+    : null;
+  const sBounds = rating.activeSeason && rating.activeSeason !== currentSeason
+    ? ratingSeasonBounds(rating.activeSeason)
+    : null;
+  const weekExpired = Boolean(rating.activeWeek && rating.activeWeek !== currentWeek && (!wBounds || now >= wBounds.endMs));
+  const seasonExpired = Boolean(rating.activeSeason && rating.activeSeason !== currentSeason && (!sBounds || now >= sBounds.endMs));
+  const settleSeasonFirst = weekExpired && seasonExpired && sBounds && wBounds && sBounds.endMs <= wBounds.endMs;
+
+  if (settleSeasonFirst) {
+    if (await settleSeason()) {
+      await settleWeek();
+    }
+  } else {
+    if (await settleWeek()) {
+      await settleSeason();
     }
   }
 

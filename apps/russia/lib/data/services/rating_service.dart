@@ -317,10 +317,13 @@ class RatingService extends ChangeNotifier {
   void setSchoolGroupId(String? groupId) {
     final overview = _overview;
     if (overview == null || overview.schoolGroupId == groupId) return;
-    _overview = groupId == null
+    final next = groupId == null
         ? overview.copyWith(clearSchoolGroup: true)
         : overview.copyWith(schoolGroupId: groupId);
-    if (groupId == null) _schoolBoard = null;
+    _overview = next;
+    _schoolBoard = null;
+    final uid = _auth.currentUser?.id;
+    if (uid != null) unawaited(_saveCache(uid, next));
     notifyListeners();
   }
 

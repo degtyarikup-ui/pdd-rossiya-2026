@@ -246,6 +246,47 @@ void main() {
     }
   });
 
+  testWidgets('Season tab Hall of Fame renders without overflow at 2.0x text scale', (
+    tester,
+  ) async {
+    final hallService = RatingService.forTesting()
+      ..setBoardsForTest(
+        overview: sampleOverview(schoolGroupId: null),
+        season: const RatingSeasonBoard(
+          season: '2026-12',
+          total: 2,
+          top: [
+            RatingEntry(rank: 1, name: 'Первый', score: 12000, league: 6, isMe: true),
+            RatingEntry(rank: 2, name: 'Второй', score: 11000, league: 5),
+          ],
+          hallOfFame: [
+            RatingHallOfFameEntry(
+              season: '2026-11',
+              total: 500,
+              podium: [
+                RatingEntry(rank: 1, name: 'Анна', score: 15000, league: 6),
+                RatingEntry(rank: 2, name: 'Борис', score: 14000, league: 6),
+                RatingEntry(rank: 3, name: 'Вера', score: 13000, league: 5),
+              ],
+            ),
+          ],
+        ),
+      );
+    addTearDown(hallService.disposeService);
+    await tester.pumpWidget(
+      wrapApp(
+        const RatingScreen(initialTab: 1),
+        user: testUser,
+        ratingService: hallService,
+        locale: const Locale('ru'),
+        textScale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2026-11'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('RatingResultsSheet shows weekly rewards and acknowledges on dismiss', (
     tester,
   ) async {

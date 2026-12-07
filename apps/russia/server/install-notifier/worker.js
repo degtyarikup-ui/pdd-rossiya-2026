@@ -3997,14 +3997,43 @@ const workerHandlers = {
       } catch (_) {}
 
       let board = null;
+      let fromArchive = false;
       if (month !== currentSeason && env.INSTALLS) {
         try {
           const rawArch = await env.INSTALLS.get('season_archive:' + month);
-          if (rawArch) board = JSON.parse(rawArch);
+          if (rawArch) {
+            board = JSON.parse(rawArch);
+            fromArchive = true;
+          }
         } catch (_) {}
       }
       if (!board && env.RATING) {
         board = await ratingRpc(env, 'season:' + month, 'read', { userId, now }).catch(() => null);
+      }
+      if (board && fromArchive && !board.me && env.INSTALLS) {
+        try {
+          const rawRating = await env.INSTALLS.get('user_rating:' + userId);
+          const rating = rawRating ? JSON.parse(rawRating) : null;
+          const history = Array.isArray(rating?.seasonHistory)
+            ? rating.seasonHistory.find(item => item?.season === month)
+            : null;
+          if (history && history.rank > 0) {
+            const rawUser = await env.INSTALLS.get('user:' + userId);
+            const userRecord = rawUser ? JSON.parse(rawUser) : null;
+            const myRow = {
+              rank: history.rank,
+              name: userRecord?.name || authenticatedUser.name || 'Игрок',
+              score: history.score || 0,
+              league: rating.league || 1,
+              isMe: true,
+              ...(userRecord ? gameProfile(userRecord, now) : {}),
+            };
+            board.me = myRow;
+            if (Array.isArray(board.top)) {
+              board.top = board.top.map(r => (r && r.rank === history.rank ? { ...r, isMe: true } : r));
+            }
+          }
+        } catch (_) {}
       }
       if (!board) {
         board = { season: month, endsAt: null, total: 0, finalized: month !== currentSeason, top: [], me: null };
