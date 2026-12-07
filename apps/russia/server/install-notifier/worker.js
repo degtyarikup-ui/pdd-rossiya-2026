@@ -3771,7 +3771,9 @@ const workerHandlers = {
         const { rating, isNew } = await readUserRating(env, userId, { existingProgress: existing, now });
         const settled = await settleUserPeriods(env, userId, effectiveUser, rating, now);
         const changed = !existing || content(existing) !== content(merged);
+        const beforeRating = changed && !isNew && !settled.ratingChanged ? JSON.stringify(rating) : null;
         const award = changed ? awardLearningProgress(rating, existing, merged, now) : { awarded: 0 };
+        const ratingMutated = beforeRating !== null && JSON.stringify(rating) !== beforeRating;
         if (award.awarded > 0 && env.RATING) {
           const opId = crypto.randomUUID();
           try {
@@ -3795,7 +3797,7 @@ const workerHandlers = {
             }
           }
         }
-        if (isNew || settled.ratingChanged || award.awarded > 0) {
+        if (isNew || settled.ratingChanged || award.awarded > 0 || ratingMutated) {
           await saveUserRating(env, userId, rating);
         }
         if (settled.userChanged && ratingUser) {

@@ -178,6 +178,10 @@ void main() {
           garage.availablePaints(premium: false),
           containsAll(['gold_metallic', 'carbon']),
         );
+        expect(
+          garage.availablePaints(premium: true),
+          containsAll(['pink', 'leopard', 'gold_metallic', 'carbon']),
+        );
 
         // Signing out clears rating paints and reverts active selection cleanly.
         await garage.syncRatingPaints(const []);
@@ -494,17 +498,21 @@ void main() {
         expect(await AuthService.instance.signInDebug(), isTrue);
         final uid = AuthService.instance.currentUser!.id;
         final prefs = await SharedPreferences.getInstance();
+        final cacheKey = RatingService.cacheKeyForUser(uid);
         await prefs.setString(
-          'rating_overview_v1:$uid',
+          cacheKey,
           jsonEncode({
             'savedAt': DateTime.now().millisecondsSinceEpoch,
             'body': {},
           }),
         );
+        await prefs.setString('rating_overview_v1:$uid', '{}');
+        expect(prefs.containsKey(cacheKey), isTrue);
         expect(prefs.containsKey('rating_overview_v1:$uid'), isTrue);
 
         final deleted = await AuthService.instance.deleteAccount();
         expect(deleted, isTrue);
+        expect(prefs.containsKey(cacheKey), isFalse);
         expect(prefs.containsKey('rating_overview_v1:$uid'), isFalse);
       },
     );

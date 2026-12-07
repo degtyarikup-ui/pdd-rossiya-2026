@@ -1277,6 +1277,7 @@ class AuthService extends ChangeNotifier {
       if (user != null) {
         try {
           final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('rating_overview_cache_v1:${user.id}');
           await prefs.remove('rating_overview_v1:${user.id}');
         } catch (_) {}
       }

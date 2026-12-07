@@ -541,3 +541,43 @@ test('delayed login across Dec 1 + Dec 7 preserves post-reset Dec 7 promotion an
   assert.equal(arch.me.isMe, true);
   assert.equal(arch.top.some(r => r.isMe === true && r.rank === arch.me.rank), true);
 });
+
+test('tickets solved after hitting study daily cap cannot double-award points the next day', async t => {
+  let now = Date.parse('2026-12-08T10:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { env } = fullFixture();
+  const id = 'google_cap_persist';
+  await env.INSTALLS.put('user:' + id, JSON.stringify({ ...identity(id), name: 'Кап' }));
+  const tok = await session(env, id);
+
+  // Fill the 2,500/day study cap using 10 flawless tickets (10 * 250 = 2,500).
+  const day1Tickets = {};
+  for (let i = 1; i <= 10; i++) {
+    day1Tickets[String(i)] = { correctAnswers: 20, totalAnswered: 20 };
+  }
+  const res1 = await (await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: { ticketProgressAb: day1Tickets },
+  }, tok), env)).json();
+  assert.equal(res1.ratingAwarded, 2500);
+
+  // Solve ticket 11 on the SAME day -> capped at 0 today, yet credited must still be persisted!
+  const withTicket11 = { ...day1Tickets, '11': { correctAnswers: 20, totalAnswered: 20 } };
+  const resSameDay = await (await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: { ticketProgressAb: withTicket11 },
+  }, tok), env)).json();
+  assert.equal(resSameDay.ratingAwarded, 0);
+
+  // Next day: solving ONLY one new question (+15) must NOT re-credit ticket 11 (+250).
+  now += 24 * 3600000;
+  const tokDay2 = await session(env, id);
+  const resNextDay = await (await worker.fetch(request('/api/user/progress/sync', {
+    userId: id,
+    progress: {
+      ticketProgressAb: withTicket11,
+      questionProgressAb: { q_next: { isCorrect: true, answeredAt: now } },
+    },
+  }, tokDay2), env)).json();
+  assert.equal(resNextDay.ratingAwarded, 15);
+});

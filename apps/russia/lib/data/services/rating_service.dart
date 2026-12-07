@@ -68,6 +68,7 @@ class RatingService extends ChangeNotifier {
   );
 
   static const _cacheKey = 'rating_overview_cache_v1';
+  static String cacheKeyForUser(String userId) => '$_cacheKey:$userId';
   static const _minRefreshGap = Duration(seconds: 10);
 
   final AuthService _auth;
@@ -150,7 +151,7 @@ class RatingService extends ChangeNotifier {
       if (_overview != null && !_overview!.stale) {
         return _overview;
       }
-      final raw = prefs.getString('$_cacheKey:$uid');
+      final raw = prefs.getString(cacheKeyForUser(uid));
       if (raw == null || raw.isEmpty) return null;
       final saved = jsonDecode(raw);
       if (saved is! Map) return null;
@@ -443,7 +444,7 @@ class RatingService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-        '$_cacheKey:$userId',
+        cacheKeyForUser(userId),
         jsonEncode({
           'savedAt': _now().millisecondsSinceEpoch,
           'body': overview.toJson(),

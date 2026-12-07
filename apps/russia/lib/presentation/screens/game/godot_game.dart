@@ -885,7 +885,11 @@ class GodotGame {
           1000.0,
       if (selection != null && active) ...{
         'garage_premium': true,
-        ..._garageCatalog(selection, GameGarageService.allPaints, seen),
+        ..._garageCatalog(
+          selection,
+          garage.availablePaints(premium: active),
+          seen,
+        ),
       },
     };
   }

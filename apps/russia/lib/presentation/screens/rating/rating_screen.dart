@@ -77,6 +77,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     );
     _tabController!.addListener(_onTabChanged);
     if (oldController != null) {
+      oldController.removeListener(_onTabChanged);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         oldController.dispose();
       });
