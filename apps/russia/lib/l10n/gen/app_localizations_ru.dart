@@ -5536,4 +5536,224 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get removeFromFavorites => 'Убрать из избранного';
+
+  @override
+  String get gamePaintGoldMetallic => 'золотой металлик';
+
+  @override
+  String get gamePaintCarbon => 'карбон';
+
+  @override
+  String get gamePaintRuby => 'рубиновый';
+
+  @override
+  String gameGaragePaintLeagueHint(String league) {
+    return 'Откроется при достижении лиги «$league»';
+  }
+
+  @override
+  String get ratingLeagueCadet => 'Курсант';
+
+  @override
+  String get ratingLeagueDriver => 'Водитель';
+
+  @override
+  String get ratingLeagueConfident => 'Уверенный';
+
+  @override
+  String get ratingLeaguePro => 'Профи';
+
+  @override
+  String get ratingLeagueInstructor => 'Инструктор';
+
+  @override
+  String get ratingLeagueLegend => 'Легенда ПДД';
+
+  @override
+  String get ratingTitle => 'Рейтинг';
+
+  @override
+  String get ratingTabLeague => 'Лига';
+
+  @override
+  String get ratingTabSeason => 'Сезон';
+
+  @override
+  String get ratingTabSchool => 'Моя группа';
+
+  @override
+  String ratingSeasonTitle(String season) {
+    return 'Сезон · $season';
+  }
+
+  @override
+  String get ratingHallOfFame => 'Зал славы';
+
+  @override
+  String get ratingHallOfFameEmpty =>
+      'Зал славы появится после завершения первого сезона';
+
+  @override
+  String ratingDailyProgress(String points, int runs, int percent) {
+    return 'Сегодня: $points · Игры $runs/4 ($percent%)';
+  }
+
+  @override
+  String get ratingComboDone => 'Комбо дня ✓';
+
+  @override
+  String get ratingComboPending => 'Комбо дня: учёба + игра (+150)';
+
+  @override
+  String get ratingZonePromote => 'Зона повышения';
+
+  @override
+  String get ratingZoneStay => 'Сохранение лиги';
+
+  @override
+  String get ratingZoneDemote => 'Зона вылета';
+
+  @override
+  String get ratingCohortJoinHint =>
+      'Наберите первые очки на этой неделе — попадёте в группу из 30 игроков вашей лиги';
+
+  @override
+  String get ratingModeWeek => 'Неделя';
+
+  @override
+  String get ratingModeMonth => 'Месяц';
+
+  @override
+  String get ratingSchoolEmpty =>
+      'В группе автошколы пока нет очков на этой неделе';
+
+  @override
+  String get ratingGuestTitle => 'Соревнуйтесь в лигах ПДД';
+
+  @override
+  String get ratingGuestHint =>
+      'Войдите в аккаунт, чтобы копить очки за игры и билеты, подниматься по лигам и получать призы';
+
+  @override
+  String get ratingSignInAction => 'Войти и начать';
+
+  @override
+  String get ratingHowItWorks => 'Как начисляются очки';
+
+  @override
+  String get ratingRulesTitle => 'Правила рейтинга';
+
+  @override
+  String get ratingRulesBody =>
+      '• Учёба: новые вопросы (+15), первый билет (+120 / +250 без ошибок), работа над ошибками (+30, до 10/день), сданный экзамен (+250 / +400 без ошибок, 2 первых в день на 100%).\n• Игры: 1–4 заезда дня дают 100%, 5–8 — 50%, 9–12 — 20% (до 2 500 очков/день — одинаковый потолок для Free и Premium).\n• Бонусы: +150 за «Комбо дня» (учёба + игра) и бонус серии дней до ×1.30.\n• Лиги: 6 ступеней с группами по 30 человек; при пропуске недели лига сохраняется. В начале месяца мягкий откат касается только двух высших лиг.';
+
+  @override
+  String get ratingResultWeekTitle => 'Итоги недели';
+
+  @override
+  String get ratingResultSeasonTitle => 'Итоги сезона';
+
+  @override
+  String ratingResultPromoted(String league) {
+    return 'Повышение! Новая лига — «$league»';
+  }
+
+  @override
+  String ratingResultStayed(String league) {
+    return 'Вы сохранили место в лиге «$league»';
+  }
+
+  @override
+  String ratingResultDemoted(String league) {
+    return 'Переход в лигу «$league»';
+  }
+
+  @override
+  String ratingResultSoftReset(String league) {
+    return 'Новый месяц! Старт сезона в лиге «$league»';
+  }
+
+  @override
+  String ratingResultPlace(int rank, int total) {
+    return '$rank место из $total';
+  }
+
+  @override
+  String get ratingResultMedalGold => 'Золотая медаль недели';
+
+  @override
+  String get ratingResultMedalSilver => 'Серебряная медаль недели';
+
+  @override
+  String get ratingResultMedalBronze => 'Бронзовая медаль недели';
+
+  @override
+  String ratingResultFuelBoost(int hours) {
+    return 'Безлимит «Живого города» на $hours ч';
+  }
+
+  @override
+  String ratingResultPremiumDays(int days) {
+    return '+$days дн. Premium в подарок';
+  }
+
+  @override
+  String ratingResultPaintUnlocked(String paint) {
+    return 'Открыта покраска в Гараже: $paint';
+  }
+
+  @override
+  String get ratingResultContinue => 'Отлично!';
+
+  @override
+  String get ratingProfileCardTitle => 'Лига и трофеи';
+
+  @override
+  String ratingMedalsSummary(int gold, int silver, int bronze) {
+    return 'Медали: 🥇 $gold · 🥈 $silver · 🥉 $bronze';
+  }
+
+  @override
+  String ratingBestSeasonRank(int rank) {
+    return 'Лучший сезон: #$rank';
+  }
+
+  @override
+  String ratingFuelBoostBadge(int hours) {
+    return 'Безлимит топлива: ещё $hours ч';
+  }
+
+  @override
+  String ratingHomeLeaguePlace(String league, int rank) {
+    return '$league · #$rank';
+  }
+
+  @override
+  String ratingHomeLeagueStart(String league) {
+    return 'Лига «$league»';
+  }
+
+  @override
+  String get ratingReminderTitle => 'Финал недели уже близко!';
+
+  @override
+  String get ratingReminderBodyPromote =>
+      'До итогов меньше 4 часов — вы рядом с зоной повышения!';
+
+  @override
+  String ratingReminderBodyDemote(String league) {
+    return 'До итогов меньше 4 часов — удержите место в лиге «$league»!';
+  }
+
+  @override
+  String get settingsRatingReminders => 'Напоминания о рейтинге недели';
+
+  @override
+  String get settingsRatingRemindersHint =>
+      'В воскресенье вечером, если вы рядом с границей лиги';
+
+  @override
+  String ratingPointsToast(int points) {
+    return '+$points в рейтинг';
+  }
 }

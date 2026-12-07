@@ -5489,4 +5489,224 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removeFromFavorites => 'Remove from favorites';
+
+  @override
+  String get gamePaintGoldMetallic => 'gold metallic';
+
+  @override
+  String get gamePaintCarbon => 'carbon';
+
+  @override
+  String get gamePaintRuby => 'ruby';
+
+  @override
+  String gameGaragePaintLeagueHint(String league) {
+    return 'Unlocks at \"$league\" league';
+  }
+
+  @override
+  String get ratingLeagueCadet => 'Cadet';
+
+  @override
+  String get ratingLeagueDriver => 'Driver';
+
+  @override
+  String get ratingLeagueConfident => 'Confident';
+
+  @override
+  String get ratingLeaguePro => 'Pro';
+
+  @override
+  String get ratingLeagueInstructor => 'Instructor';
+
+  @override
+  String get ratingLeagueLegend => 'Traffic Legend';
+
+  @override
+  String get ratingTitle => 'Rating';
+
+  @override
+  String get ratingTabLeague => 'League';
+
+  @override
+  String get ratingTabSeason => 'Season';
+
+  @override
+  String get ratingTabSchool => 'My group';
+
+  @override
+  String ratingSeasonTitle(String season) {
+    return 'Season · $season';
+  }
+
+  @override
+  String get ratingHallOfFame => 'Hall of Fame';
+
+  @override
+  String get ratingHallOfFameEmpty =>
+      'Hall of Fame will appear after the first season ends';
+
+  @override
+  String ratingDailyProgress(String points, int runs, int percent) {
+    return 'Today: $points · Games $runs/4 ($percent%)';
+  }
+
+  @override
+  String get ratingComboDone => 'Daily Combo ✓';
+
+  @override
+  String get ratingComboPending => 'Daily Combo: study + game (+150)';
+
+  @override
+  String get ratingZonePromote => 'Promotion zone';
+
+  @override
+  String get ratingZoneStay => 'Safe zone';
+
+  @override
+  String get ratingZoneDemote => 'Demotion zone';
+
+  @override
+  String get ratingCohortJoinHint =>
+      'Earn your first points this week to join a 30-player group in your league';
+
+  @override
+  String get ratingModeWeek => 'Week';
+
+  @override
+  String get ratingModeMonth => 'Month';
+
+  @override
+  String get ratingSchoolEmpty =>
+      'No points in your driving school group yet this week';
+
+  @override
+  String get ratingGuestTitle => 'Compete in Traffic Leagues';
+
+  @override
+  String get ratingGuestHint =>
+      'Sign in to earn points from games and tickets, climb leagues, and win rewards';
+
+  @override
+  String get ratingSignInAction => 'Sign in to start';
+
+  @override
+  String get ratingHowItWorks => 'How points are earned';
+
+  @override
+  String get ratingRulesTitle => 'Rating rules';
+
+  @override
+  String get ratingRulesBody =>
+      '• Study: new questions (+15), first ticket (+120 / +250 flawless), mistake fixes (+30, up to 10/day), passed exam (+250 / +400 flawless, top 2/day at 100%).\n• Games: runs 1–4 give 100%, 5–8 give 50%, 9–12 give 20% (up to 2,500 pts/day — equal ceiling for Free and Premium).\n• Bonuses: +150 Daily Combo (study + game) and up to ×1.30 streak multiplier.\n• Leagues: 6 tiers in 30-player groups; skipping a week keeps your league. Monthly soft reset only trims the top two tiers.';
+
+  @override
+  String get ratingResultWeekTitle => 'Weekly results';
+
+  @override
+  String get ratingResultSeasonTitle => 'Season results';
+
+  @override
+  String ratingResultPromoted(String league) {
+    return 'Promoted to \"$league\"!';
+  }
+
+  @override
+  String ratingResultStayed(String league) {
+    return 'You stayed in \"$league\" league';
+  }
+
+  @override
+  String ratingResultDemoted(String league) {
+    return 'Moved to \"$league\" league';
+  }
+
+  @override
+  String ratingResultSoftReset(String league) {
+    return 'New month! Season starts in \"$league\" league';
+  }
+
+  @override
+  String ratingResultPlace(int rank, int total) {
+    return '#$rank of $total';
+  }
+
+  @override
+  String get ratingResultMedalGold => 'Weekly Gold Medal';
+
+  @override
+  String get ratingResultMedalSilver => 'Weekly Silver Medal';
+
+  @override
+  String get ratingResultMedalBronze => 'Weekly Bronze Medal';
+
+  @override
+  String ratingResultFuelBoost(int hours) {
+    return 'Unlimited Living City for ${hours}h';
+  }
+
+  @override
+  String ratingResultPremiumDays(int days) {
+    return '+${days}d Premium reward';
+  }
+
+  @override
+  String ratingResultPaintUnlocked(String paint) {
+    return 'Garage paint unlocked: $paint';
+  }
+
+  @override
+  String get ratingResultContinue => 'Awesome!';
+
+  @override
+  String get ratingProfileCardTitle => 'League & Trophies';
+
+  @override
+  String ratingMedalsSummary(int gold, int silver, int bronze) {
+    return 'Medals: 🥇 $gold · 🥈 $silver · 🥉 $bronze';
+  }
+
+  @override
+  String ratingBestSeasonRank(int rank) {
+    return 'Best season: #$rank';
+  }
+
+  @override
+  String ratingFuelBoostBadge(int hours) {
+    return 'Unlimited fuel: ${hours}h left';
+  }
+
+  @override
+  String ratingHomeLeaguePlace(String league, int rank) {
+    return '$league · #$rank';
+  }
+
+  @override
+  String ratingHomeLeagueStart(String league) {
+    return '\"$league\" league';
+  }
+
+  @override
+  String get ratingReminderTitle => 'Weekly finale is near!';
+
+  @override
+  String get ratingReminderBodyPromote =>
+      'Less than 4 hours left — you are close to the promotion zone!';
+
+  @override
+  String ratingReminderBodyDemote(String league) {
+    return 'Less than 4 hours left — hold your spot in \"$league\" league!';
+  }
+
+  @override
+  String get settingsRatingReminders => 'Weekly rating reminders';
+
+  @override
+  String get settingsRatingRemindersHint =>
+      'Sunday evening alert if you are near promotion or demotion';
+
+  @override
+  String ratingPointsToast(int points) {
+    return '+$points rating';
+  }
 }

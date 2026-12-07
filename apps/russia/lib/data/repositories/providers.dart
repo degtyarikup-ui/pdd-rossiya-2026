@@ -7,8 +7,10 @@ import 'package:pdd_app/data/models/app_settings.dart';
 import 'package:pdd_app/data/models/feed_item.dart';
 import 'package:pdd_app/data/models/question.dart';
 import 'package:pdd_app/data/models/question_answer_source.dart';
+import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/models/streak.dart';
 import 'package:pdd_app/data/services/game_leaderboard_service.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/repositories/feed_repository.dart';
@@ -84,8 +86,26 @@ class AppSettingsController extends StateNotifier<AppSettings> {
       await StreakNotifier.instance.requestPermission();
       final streak = await _dataSource.loadStreak();
       await StreakNotifier.instance.refreshStreakReminder(streak);
+      await StreakNotifier.instance.refreshRatingReminder(
+        RatingService.instance.overview,
+      );
     } else {
       await StreakNotifier.instance.cancelStreakReminder();
+      await StreakNotifier.instance.cancelRatingReminder();
+    }
+    await _dataSource.saveAppSettings(state);
+  }
+
+  Future<void> setRatingRemindersEnabled(bool value) async {
+    state = state.copyWith(ratingRemindersEnabled: value);
+    await StreakNotifier.instance.setUserRatingEnabled(value);
+    if (value && state.notificationsEnabled) {
+      await StreakNotifier.instance.requestPermission();
+      await StreakNotifier.instance.refreshRatingReminder(
+        RatingService.instance.overview,
+      );
+    } else {
+      await StreakNotifier.instance.cancelRatingReminder();
     }
     await _dataSource.saveAppSettings(state);
   }
@@ -488,6 +508,9 @@ final achievementsProvider =
           ? null
           : ref.watch(bestWeeklyRankProvider).valueOrNull ??
                 dataSource.getGameBestRank(user.id);
+      final peakLeague = user == null
+          ? 1
+          : (ref.watch(ratingOverviewProvider)?.peakLeague ?? 1);
 
       return computeAchievements(
         longestStreak: streak.longest,
@@ -496,6 +519,7 @@ final achievementsProvider =
         examResults: examResults,
         gameBestScore: gameBestScore,
         bestWeeklyRank: bestWeeklyRank,
+        peakLeague: peakLeague,
         trafficControllerBestScore: trafficScore,
         signSwiperBestScore: signScore,
         quizBestCombo: ref.watch(
@@ -525,6 +549,17 @@ final wrongQuestionIdsProvider = FutureProvider<List<String>>((ref) async {
       )
       .map((entry) => entry.key)
       .toList();
+});
+
+final ratingServiceProvider = Provider<RatingService>((ref) {
+  final service = RatingService.instance;
+  service.addListener(ref.notifyListeners);
+  ref.onDispose(() => service.removeListener(ref.notifyListeners));
+  return service;
+});
+
+final ratingOverviewProvider = Provider<RatingOverview?>((ref) {
+  return ref.watch(ratingServiceProvider).overview;
 });
 
 final premiumServiceProvider = Provider<PremiumService>((ref) {

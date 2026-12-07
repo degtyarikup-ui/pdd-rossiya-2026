@@ -452,6 +452,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             },
                           ),
                         ),
+                        _buildDivider(),
+                        _buildSettingItem(
+                          icon: Icons.emoji_events_outlined,
+                          title: appL10n.settingsRatingReminders,
+                          subtitle: appL10n.settingsRatingRemindersHint,
+                          trailing: Switch(
+                            value: settings.ratingRemindersEnabled,
+                            onChanged: (value) {
+                              HapticFeedbackHelper.select();
+                              settingsController.setRatingRemindersEnabled(
+                                value,
+                              );
+                            },
+                          ),
+                        ),
                         if (const bool.fromEnvironment(
                           'ENABLE_REMOTE_PUSH',
                         )) ...[

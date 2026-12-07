@@ -41,7 +41,7 @@ import 'package:pdd_app/presentation/screens/game/platform/achievement_art.dart'
 import 'package:pdd_app/presentation/screens/game/platform/godot_web_frame.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_fuel_widgets.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart';
-import 'package:pdd_app/presentation/screens/game/widgets/game_leaderboard_sheet.dart';
+import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_over_dialog.dart';
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
@@ -219,7 +219,7 @@ class GodotGame {
     await _afterGame(context, ref, summary, token);
     if (!context.mounted) return;
     if (summary['result_action'] == 'ranking') {
-      await GameLeaderboardSheet.show(context);
+      await RatingScreen.show(context);
     } else if (summary['result_action'] == 'mistakes') {
       await reviewMistakes(context, ref, [
         for (final id in summary['mistakes'] as List? ?? const [])
@@ -308,6 +308,7 @@ class GodotGame {
         final submission = GameLeaderboardService.instance.submitRun(
           score,
           runId: id,
+          mode: 'regulator',
         );
         if (map['result_action'] == 'ranking') {
           rankingSubmissions.add(submission);
@@ -327,7 +328,7 @@ class GodotGame {
       loading.close();
     }
     if (context.mounted && map['result_action'] == 'ranking') {
-      await GameLeaderboardSheet.show(context);
+      await RatingScreen.show(context);
     }
   }
 
@@ -459,6 +460,7 @@ class GodotGame {
         final submission = GameLeaderboardService.instance.submitRun(
           score,
           runId: id,
+          mode: flag == '--parking' ? 'parking' : 'crossroads',
         );
         if (map['result_action'] == 'ranking') {
           rankingSubmissions.add(submission);
@@ -478,7 +480,7 @@ class GodotGame {
       loading.close();
     }
     if (context.mounted && map['result_action'] == 'ranking') {
-      await GameLeaderboardSheet.show(context);
+      await RatingScreen.show(context);
     }
   }
 
@@ -570,6 +572,7 @@ class GodotGame {
         final submission = GameLeaderboardService.instance.submitRun(
           score,
           runId: id,
+          mode: 'violator',
         );
         if (map['result_action'] == 'ranking') {
           rankingSubmissions.add(submission);
@@ -589,7 +592,7 @@ class GodotGame {
       loading.close();
     }
     if (context.mounted && map['result_action'] == 'ranking') {
-      await GameLeaderboardSheet.show(context);
+      await RatingScreen.show(context);
     }
   }
 
@@ -871,32 +874,39 @@ class GodotGame {
     GameGarageSelection selection,
     List<String> unlockedPaints,
     Set<String>? seen,
-  ) => {
-    'garage_palette': [
-      for (final paint in GameGarageService.allPaints)
-        {
-          'paint': paint,
-          'name': gamePaintName(paint),
-          'hex': _hex(gamePaintColors[paint]!),
-          'locked': !unlockedPaints.contains(paint),
-        },
-    ],
-    'cars': [
-      for (final id in GameGarageService.catalogModels)
-        {
-          'id': id,
-          'name': gameCarName(id),
-          'locked': !selection.modelPaints.containsKey(id),
-          'premium_only': GameGarageService.premiumModels.contains(id),
-          'selected_paint':
-              selection.savedModelPaints[id] ?? GameGarageService.starter.paint,
-          'new':
-              selection.modelPaints.containsKey(id) &&
-              seen != null &&
-              !seen.contains(id),
-        },
-    ],
-  };
+  ) {
+    final unlockedRating = [
+      for (final paint in GameGarageService.ratingPaints)
+        if (unlockedPaints.contains(paint)) paint,
+    ];
+    return {
+      'garage_palette': [
+        for (final paint in [...GameGarageService.allPaints, ...unlockedRating])
+          {
+            'paint': paint,
+            'name': gamePaintName(paint),
+            'hex': _hex(gamePaintColors[paint]!),
+            'locked': !unlockedPaints.contains(paint),
+          },
+      ],
+      'cars': [
+        for (final id in GameGarageService.catalogModels)
+          {
+            'id': id,
+            'name': gameCarName(id),
+            'locked': !selection.modelPaints.containsKey(id),
+            'premium_only': GameGarageService.premiumModels.contains(id),
+            'selected_paint':
+                selection.savedModelPaints[id] ??
+                GameGarageService.starter.paint,
+            'new':
+                selection.modelPaints.containsKey(id) &&
+                seen != null &&
+                !seen.contains(id),
+          },
+      ],
+    };
+  }
 
   /// The complete catalogue and current access for immediate start and pause.
   static Future<Map<String, dynamic>> _rideOptions(
@@ -911,7 +921,7 @@ class GodotGame {
     await garage.load();
     await GameRunsService.instance.load();
     final runs = GameRunsService.instance.refresh();
-    final unlimited = premium;
+    final unlimited = premium || GameRunsService.instance.hasFuelBoost();
     final seen = await _seenModels();
     final prefs = await _prefs();
     final selection = await garage.loadSelection(
@@ -1310,6 +1320,7 @@ class GodotGame {
         delta: delta,
         runScore: score,
         newRun: newRun,
+        mode: 'city',
       );
     }
     if (record) {
@@ -1430,7 +1441,7 @@ class GodotGame {
               if (context.mounted) unawaited(play(context, ref));
             },
             onExit: () => Navigator.of(ctx).pop(),
-            onLeaderboard: () => GameLeaderboardSheet.show(context),
+            onLeaderboard: () => RatingScreen.show(context),
             onReviewMistakes: (list) => reviewMistakes(context, ref, list),
             onShare: () async {
               final config = CountryConfig.current;

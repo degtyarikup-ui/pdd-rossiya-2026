@@ -87,9 +87,18 @@ abstract final class AchievementThresholds {
 
 /// Лучшее место в недельном рейтинге → значение для [AchievementProgress].
 /// Нет места (не в топ-100 или нет данных) → 0, то есть ни одного уровня.
-int rankValue(int? bestRank) {
-  if (bestRank == null || bestRank < 1) return 0;
-  return (AchievementThresholds.rankCeiling - bestRank).clamp(0, 100);
+int rankValue(int? bestRank, {int peakLeague = 1}) {
+  final legacy = (bestRank == null || bestRank < 1)
+      ? 0
+      : (AchievementThresholds.rankCeiling - bestRank).clamp(0, 100);
+  final leagueScore = switch (peakLeague) {
+    >= 6 => 100,
+    5 => 98,
+    >= 3 => 91,
+    2 => 1,
+    _ => 0,
+  };
+  return legacy > leagueScore ? legacy : leagueScore;
 }
 
 class AchievementProgress {
@@ -140,6 +149,7 @@ List<AchievementProgress> computeAchievements({
   required List<Map<String, dynamic>> examResults,
   required int gameBestScore,
   int? bestWeeklyRank,
+  int peakLeague = 1,
   int trafficControllerBestScore = 0,
   int signSwiperBestScore = 0,
   int quizBestCombo = 0,
@@ -245,7 +255,7 @@ List<AchievementProgress> computeAchievements({
   final rankAchievement = AchievementProgress(
     id: AchievementId.rank,
     levels: AchievementThresholds.rank,
-    value: rankValue(bestWeeklyRank),
+    value: rankValue(bestWeeklyRank, peakLeague: peakLeague),
   );
 
   final List<AchievementProgress> result = [];

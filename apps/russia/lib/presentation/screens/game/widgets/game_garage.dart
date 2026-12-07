@@ -35,12 +35,17 @@ String gamePaintName(String paint) =>
       'yellow' => appL10n.gamePaintYellow,
       'pink' => appL10n.gamePaintPink,
       GameGarageService.leopard => appL10n.gamePaintLeopard,
+      'gold_metallic' => appL10n.gamePaintGoldMetallic,
+      'carbon' => appL10n.gamePaintCarbon,
+      'ruby' => appL10n.gamePaintRuby,
       _ => appL10n.gamePaintRed,
     };
 
 /// One palette shared by the garage, game bridge, and ownership service.
 final gamePaintColors = {
   for (final entry in GameGarageService.paintHex.entries)
+    entry.key: Color(entry.value),
+  for (final entry in GameGarageService.ratingPaintHex.entries)
     entry.key: Color(entry.value),
 };
 
@@ -1131,6 +1136,12 @@ class _GarageUnlockHint extends StatelessWidget {
   }
 }
 
+String _ratingPaintLeagueLabel(int tier) => switch (tier) {
+  3 => appL10n.ratingLeagueConfident,
+  4 => appL10n.ratingLeaguePro,
+  _ => appL10n.ratingLeagueLegend,
+};
+
 /// Keep the swatch geometry, colours and check mark in sync with ride_pause.gd.
 class _GaragePaintPicker extends StatelessWidget {
   const _GaragePaintPicker({
@@ -1145,28 +1156,44 @@ class _GaragePaintPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gap = 12.0;
-    const columns = 4;
+    const gap = 8.0;
+    const columns = 6;
     return ConstrainedBox(
       constraints: const BoxConstraints(
-        maxWidth: columns * 56 + (columns - 1) * gap,
+        maxWidth: columns * 48 + (columns - 1) * gap,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final size = ((constraints.maxWidth - (columns - 1) * gap) / columns)
-              .clamp(40.0, 56.0);
+              .clamp(38.0, 48.0);
           return Wrap(
             spacing: gap,
             runSpacing: gap,
             alignment: WrapAlignment.center,
             children: [
-              for (final paint in GameGarageService.allPaints)
+              for (final paint in GameGarageService.catalogPaints)
                 SizedBox.square(
                   dimension: size,
                   child: _GarageSwatch(
                     paint: paint,
                     selected: paint == selected,
                     locked: !available.contains(paint),
+                    isRatingExclusive: GameGarageService.ratingPaints.contains(
+                      paint,
+                    ),
+                    onLockedRatingTap: () {
+                      final tier =
+                          GameGarageService.ratingPaintLeagueTier[paint] ?? 6;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            appL10n.gameGaragePaintLeagueHint(
+                              _ratingPaintLeagueLabel(tier),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                     onSelect: onSelect == null ? null : () => onSelect!(paint),
                   ),
                 ),
@@ -1183,11 +1210,14 @@ class _GarageSwatch extends StatelessWidget {
     required this.paint,
     required this.selected,
     required this.locked,
+    this.isRatingExclusive = false,
+    this.onLockedRatingTap,
     required this.onSelect,
   });
 
   final String paint;
-  final bool selected, locked;
+  final bool selected, locked, isRatingExclusive;
+  final VoidCallback? onLockedRatingTap;
   final VoidCallback? onSelect;
 
   @override
@@ -1210,7 +1240,9 @@ class _GarageSwatch extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            onTap: locked ? null : onSelect,
+            onTap: locked
+                ? (isRatingExclusive ? onLockedRatingTap : null)
+                : onSelect,
             borderRadius: outerRadius,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
@@ -1243,29 +1275,31 @@ class _GarageSwatch extends StatelessWidget {
                   fit: StackFit.expand,
                   alignment: Alignment.center,
                   children: [
-                    if (paint == GameGarageService.leopard)
-                      const CustomPaint(painter: _LeopardSwatch()),
-                    if (selected)
-                      Icon(Icons.check_rounded, size: 22, color: ink)
-                    else if (locked)
-                      Center(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: luminance > .5
-                                ? const Color(0xCFFFFFFF)
-                                : const Color(0xC91B1A22),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              Icons.lock_rounded,
-                              size: 15,
-                              color: ink,
+                        if (paint == GameGarageService.leopard)
+                          const CustomPaint(painter: _LeopardSwatch()),
+                        if (selected)
+                          Icon(Icons.check_rounded, size: 22, color: ink)
+                        else if (locked)
+                          Center(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: luminance > .5
+                                    ? const Color(0xCFFFFFFF)
+                                    : const Color(0xC91B1A22),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  isRatingExclusive
+                                      ? Icons.emoji_events_rounded
+                                      : Icons.lock_rounded,
+                                  size: 15,
+                                  color: ink,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
                   ],
                 ),
               ),

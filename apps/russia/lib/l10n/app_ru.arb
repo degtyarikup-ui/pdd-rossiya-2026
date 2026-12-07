@@ -2649,5 +2649,160 @@
   "homeWidgetRecordName": "Серия · Рекорд",
   "homeWidgetRecordDescription": "Серия, рекорд и прогресс. Оранжевый фон за занятие сегодня.",
   "addToFavorites": "Добавить в избранное",
-  "removeFromFavorites": "Убрать из избранного"
+  "removeFromFavorites": "Убрать из избранного",
+  "gamePaintGoldMetallic": "золотой металлик",
+  "gamePaintCarbon": "карбон",
+  "gamePaintRuby": "рубиновый",
+  "gameGaragePaintLeagueHint": "Откроется при достижении лиги «{league}»",
+  "@gameGaragePaintLeagueHint": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingLeagueCadet": "Курсант",
+  "ratingLeagueDriver": "Водитель",
+  "ratingLeagueConfident": "Уверенный",
+  "ratingLeaguePro": "Профи",
+  "ratingLeagueInstructor": "Инструктор",
+  "ratingLeagueLegend": "Легенда ПДД",
+  "ratingTitle": "Рейтинг",
+  "ratingTabLeague": "Лига",
+  "ratingTabSeason": "Сезон",
+  "ratingTabSchool": "Моя группа",
+  "ratingSeasonTitle": "Сезон · {season}",
+  "@ratingSeasonTitle": {
+    "placeholders": {
+      "season": { "type": "String" }
+    }
+  },
+  "ratingHallOfFame": "Зал славы",
+  "ratingHallOfFameEmpty": "Зал славы появится после завершения первого сезона",
+  "ratingDailyProgress": "Сегодня: {points} · Игры {runs}/4 ({percent}%)",
+  "@ratingDailyProgress": {
+    "placeholders": {
+      "points": { "type": "String" },
+      "runs": { "type": "int" },
+      "percent": { "type": "int" }
+    }
+  },
+  "ratingComboDone": "Комбо дня ✓",
+  "ratingComboPending": "Комбо дня: учёба + игра (+150)",
+  "ratingZonePromote": "Зона повышения",
+  "ratingZoneStay": "Сохранение лиги",
+  "ratingZoneDemote": "Зона вылета",
+  "ratingCohortJoinHint": "Наберите первые очки на этой неделе — попадёте в группу из 30 игроков вашей лиги",
+  "ratingModeWeek": "Неделя",
+  "ratingModeMonth": "Месяц",
+  "ratingSchoolEmpty": "В группе автошколы пока нет очков на этой неделе",
+  "ratingGuestTitle": "Соревнуйтесь в лигах ПДД",
+  "ratingGuestHint": "Войдите в аккаунт, чтобы копить очки за игры и билеты, подниматься по лигам и получать призы",
+  "ratingSignInAction": "Войти и начать",
+  "ratingHowItWorks": "Как начисляются очки",
+  "ratingRulesTitle": "Правила рейтинга",
+  "ratingRulesBody": "• Учёба: новые вопросы (+15), первый билет (+120 / +250 без ошибок), работа над ошибками (+30, до 10/день), сданный экзамен (+250 / +400 без ошибок, 2 первых в день на 100%).\n• Игры: 1–4 заезда дня дают 100%, 5–8 — 50%, 9–12 — 20% (до 2 500 очков/день — одинаковый потолок для Free и Premium).\n• Бонусы: +150 за «Комбо дня» (учёба + игра) и бонус серии дней до ×1.30.\n• Лиги: 6 ступеней с группами по 30 человек; при пропуске недели лига сохраняется. В начале месяца мягкий откат касается только двух высших лиг.",
+  "ratingResultWeekTitle": "Итоги недели",
+  "ratingResultSeasonTitle": "Итоги сезона",
+  "ratingResultPromoted": "Повышение! Новая лига — «{league}»",
+  "@ratingResultPromoted": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultStayed": "Вы сохранили место в лиге «{league}»",
+  "@ratingResultStayed": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultDemoted": "Переход в лигу «{league}»",
+  "@ratingResultDemoted": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultSoftReset": "Новый месяц! Старт сезона в лиге «{league}»",
+  "@ratingResultSoftReset": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultPlace": "{rank} место из {total}",
+  "@ratingResultPlace": {
+    "placeholders": {
+      "rank": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "ratingResultMedalGold": "Золотая медаль недели",
+  "ratingResultMedalSilver": "Серебряная медаль недели",
+  "ratingResultMedalBronze": "Бронзовая медаль недели",
+  "ratingResultFuelBoost": "Безлимит «Живого города» на {hours} ч",
+  "@ratingResultFuelBoost": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingResultPremiumDays": "+{days} дн. Premium в подарок",
+  "@ratingResultPremiumDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "ratingResultPaintUnlocked": "Открыта покраска в Гараже: {paint}",
+  "@ratingResultPaintUnlocked": {
+    "placeholders": {
+      "paint": { "type": "String" }
+    }
+  },
+  "ratingResultContinue": "Отлично!",
+  "ratingProfileCardTitle": "Лига и трофеи",
+  "ratingMedalsSummary": "Медали: 🥇 {gold} · 🥈 {silver} · 🥉 {bronze}",
+  "@ratingMedalsSummary": {
+    "placeholders": {
+      "gold": { "type": "int" },
+      "silver": { "type": "int" },
+      "bronze": { "type": "int" }
+    }
+  },
+  "ratingBestSeasonRank": "Лучший сезон: #{rank}",
+  "@ratingBestSeasonRank": {
+    "placeholders": {
+      "rank": { "type": "int" }
+    }
+  },
+  "ratingFuelBoostBadge": "Безлимит топлива: ещё {hours} ч",
+  "@ratingFuelBoostBadge": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingHomeLeaguePlace": "{league} · #{rank}",
+  "@ratingHomeLeaguePlace": {
+    "placeholders": {
+      "league": { "type": "String" },
+      "rank": { "type": "int" }
+    }
+  },
+  "ratingHomeLeagueStart": "Лига «{league}»",
+  "@ratingHomeLeagueStart": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingReminderTitle": "Финал недели уже близко!",
+  "ratingReminderBodyPromote": "До итогов меньше 4 часов — вы рядом с зоной повышения!",
+  "ratingReminderBodyDemote": "До итогов меньше 4 часов — удержите место в лиге «{league}»!",
+  "@ratingReminderBodyDemote": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "settingsRatingReminders": "Напоминания о рейтинге недели",
+  "settingsRatingRemindersHint": "В воскресенье вечером, если вы рядом с границей лиги",
+  "ratingPointsToast": "+{points} в рейтинг",
+  "@ratingPointsToast": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/services/school_group_route.dart';
 import 'package:pdd_app/data/services/school_group_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
@@ -108,6 +109,9 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
       if (!mounted || sequence != generation) return;
       setState(() {
         membership = result;
+        if (action == 'join' || action == 'leave' || action == 'mine') {
+          RatingService.instance.setSchoolGroupId(result.current?.id);
+        }
         if (action == 'join' || action == 'leave') {
           invite = 'my';
           unawaited(_remember('my'));

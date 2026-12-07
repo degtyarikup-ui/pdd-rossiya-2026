@@ -1874,5 +1874,160 @@
   "homeWidgetRecordName": "Серия · Рекорд",
   "homeWidgetRecordDescription": "Серия, рекорд және прогресс. Бүгін оқысаңыз, фон қызғылт сары болады.",
   "addToFavorites": "Таңдаулыларға қосу",
-  "removeFromFavorites": "Таңдаулылардан алып тастау"
+  "removeFromFavorites": "Таңдаулылардан алып тастау",
+  "gamePaintGoldMetallic": "алтын металлик",
+  "gamePaintCarbon": "карбон",
+  "gamePaintRuby": "рубин",
+  "gameGaragePaintLeagueHint": "«{league}» лигасында ашылады",
+  "@gameGaragePaintLeagueHint": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingLeagueCadet": "Курсант",
+  "ratingLeagueDriver": "Жүргізуші",
+  "ratingLeagueConfident": "Сенімді",
+  "ratingLeaguePro": "Профи",
+  "ratingLeagueInstructor": "Инструктор",
+  "ratingLeagueLegend": "ЖҚЕ аңызы",
+  "ratingTitle": "Рейтинг",
+  "ratingTabLeague": "Лига",
+  "ratingTabSeason": "Маусым",
+  "ratingTabSchool": "Менің тобым",
+  "ratingSeasonTitle": "Маусым · {season}",
+  "@ratingSeasonTitle": {
+    "placeholders": {
+      "season": { "type": "String" }
+    }
+  },
+  "ratingHallOfFame": "Даңқ залы",
+  "ratingHallOfFameEmpty": "Даңқ залы алғашқы маусым аяқталған соң ашылады",
+  "ratingDailyProgress": "Бүгін: {points} · Ойындар {runs}/4 ({percent}%)",
+  "@ratingDailyProgress": {
+    "placeholders": {
+      "points": { "type": "String" },
+      "runs": { "type": "int" },
+      "percent": { "type": "int" }
+    }
+  },
+  "ratingComboDone": "Күн комбосы ✓",
+  "ratingComboPending": "Күн комбосы: оқу + ойын (+150)",
+  "ratingZonePromote": "Жоғарылау аймағы",
+  "ratingZoneStay": "Лиганы сақтау",
+  "ratingZoneDemote": "Төмендеу аймағы",
+  "ratingCohortJoinHint": "Осы аптада алғашқы ұпай жинаңыз — өз лигаңыздағы 30 ойыншы тобына кіресіз",
+  "ratingModeWeek": "Апта",
+  "ratingModeMonth": "Ай",
+  "ratingSchoolEmpty": "Автомектеп тобында бұл аптада әзірге ұпай жоқ",
+  "ratingGuestTitle": "ЖҚЕ лигаларында жарысыңыз",
+  "ratingGuestHint": "Ойындар мен билеттерден ұпай жинау, лигаларға көтерілу және сыйлық алу үшін кіріңіз",
+  "ratingSignInAction": "Кіру және бастау",
+  "ratingHowItWorks": "Ұпай қалай есептеледі",
+  "ratingRulesTitle": "Рейтинг ережелері",
+  "ratingRulesBody": "• Оқу: жаңа сұрақтар (+15), алғашқы билет (+120 / +250 қатесіз), қатемен жұмыс (+30, күніне 10-ға дейін), тапсырылған емтихан (+250 / +400 қатесіз, күніне алғашқы 2 рет 100%).\n• Ойындар: күнгі 1–4 раунд 100%, 5–8 — 50%, 9–12 — 20% береді (тәуліктік шегі 2 500 ұпай — Free мен Premium үшін бірдей).\n• Бонустар: «Күн комбосы» (+150) және серия көбейткіші ×1.30-ға дейін.\n• Лигалар: 30 ойыншыдан тұратын 6 деңгей; апта өткізіп алсаңыз лига сақталады. Ай басында тек жоғарғы екі лига жұмсақ төмендейді.",
+  "ratingResultWeekTitle": "Апта қорытындысы",
+  "ratingResultSeasonTitle": "Маусым қорытындысы",
+  "ratingResultPromoted": "Жоғарылау! Жаңа лига — «{league}»",
+  "@ratingResultPromoted": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultStayed": "Сіз «{league}» лигасында қалдыңыз",
+  "@ratingResultStayed": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultDemoted": "«{league}» лигасына өту",
+  "@ratingResultDemoted": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultSoftReset": "Жаңа ай! Маусым «{league}» лигасынан басталады",
+  "@ratingResultSoftReset": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultPlace": "{total} ішінен {rank}-орын",
+  "@ratingResultPlace": {
+    "placeholders": {
+      "rank": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "ratingResultMedalGold": "Аптаның алтын медалі",
+  "ratingResultMedalSilver": "Аптаның күміс медалі",
+  "ratingResultMedalBronze": "Аптаның қола медалі",
+  "ratingResultFuelBoost": "«Тірі қала» шексіздігі {hours} сағатқа",
+  "@ratingResultFuelBoost": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingResultPremiumDays": "Сыйлыққа +{days} күн Premium",
+  "@ratingResultPremiumDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "ratingResultPaintUnlocked": "Гаражда жаңа түс ашылды: {paint}",
+  "@ratingResultPaintUnlocked": {
+    "placeholders": {
+      "paint": { "type": "String" }
+    }
+  },
+  "ratingResultContinue": "Керемет!",
+  "ratingProfileCardTitle": "Лига және жүлделер",
+  "ratingMedalsSummary": "Медальдар: 🥇 {gold} · 🥈 {silver} · 🥉 {bronze}",
+  "@ratingMedalsSummary": {
+    "placeholders": {
+      "gold": { "type": "int" },
+      "silver": { "type": "int" },
+      "bronze": { "type": "int" }
+    }
+  },
+  "ratingBestSeasonRank": "Үздік маусым: #{rank}",
+  "@ratingBestSeasonRank": {
+    "placeholders": {
+      "rank": { "type": "int" }
+    }
+  },
+  "ratingFuelBoostBadge": "Шексіз отын: тағы {hours} сағ",
+  "@ratingFuelBoostBadge": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingHomeLeaguePlace": "{league} · #{rank}",
+  "@ratingHomeLeaguePlace": {
+    "placeholders": {
+      "league": { "type": "String" },
+      "rank": { "type": "int" }
+    }
+  },
+  "ratingHomeLeagueStart": "«{league}» лигасы",
+  "@ratingHomeLeagueStart": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingReminderTitle": "Апта финалы жақындады!",
+  "ratingReminderBodyPromote": "Аяқталуына 4 сағаттан аз қалды — жоғарылау аймағына жақынсыз!",
+  "ratingReminderBodyDemote": "Аяқталуына 4 сағаттан аз қалды — «{league}» лигасындағы орныңызды сақтаңыз!",
+  "@ratingReminderBodyDemote": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "settingsRatingReminders": "Апталық рейтинг еске салғыштары",
+  "settingsRatingRemindersHint": "Жексенбі кешке лига шекарасына жақын болсаңыз ескертеді",
+  "ratingPointsToast": "Рейтингке +{points}",
+  "@ratingPointsToast": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  }
 }

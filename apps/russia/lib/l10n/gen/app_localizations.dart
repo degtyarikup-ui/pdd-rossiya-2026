@@ -9129,6 +9129,360 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Убрать из избранного'**
   String get removeFromFavorites;
+
+  /// No description provided for @gamePaintGoldMetallic.
+  ///
+  /// In ru, this message translates to:
+  /// **'золотой металлик'**
+  String get gamePaintGoldMetallic;
+
+  /// No description provided for @gamePaintCarbon.
+  ///
+  /// In ru, this message translates to:
+  /// **'карбон'**
+  String get gamePaintCarbon;
+
+  /// No description provided for @gamePaintRuby.
+  ///
+  /// In ru, this message translates to:
+  /// **'рубиновый'**
+  String get gamePaintRuby;
+
+  /// No description provided for @gameGaragePaintLeagueHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Откроется при достижении лиги «{league}»'**
+  String gameGaragePaintLeagueHint(String league);
+
+  /// No description provided for @ratingLeagueCadet.
+  ///
+  /// In ru, this message translates to:
+  /// **'Курсант'**
+  String get ratingLeagueCadet;
+
+  /// No description provided for @ratingLeagueDriver.
+  ///
+  /// In ru, this message translates to:
+  /// **'Водитель'**
+  String get ratingLeagueDriver;
+
+  /// No description provided for @ratingLeagueConfident.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уверенный'**
+  String get ratingLeagueConfident;
+
+  /// No description provided for @ratingLeaguePro.
+  ///
+  /// In ru, this message translates to:
+  /// **'Профи'**
+  String get ratingLeaguePro;
+
+  /// No description provided for @ratingLeagueInstructor.
+  ///
+  /// In ru, this message translates to:
+  /// **'Инструктор'**
+  String get ratingLeagueInstructor;
+
+  /// No description provided for @ratingLeagueLegend.
+  ///
+  /// In ru, this message translates to:
+  /// **'Легенда ПДД'**
+  String get ratingLeagueLegend;
+
+  /// No description provided for @ratingTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рейтинг'**
+  String get ratingTitle;
+
+  /// No description provided for @ratingTabLeague.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лига'**
+  String get ratingTabLeague;
+
+  /// No description provided for @ratingTabSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон'**
+  String get ratingTabSeason;
+
+  /// No description provided for @ratingTabSchool.
+  ///
+  /// In ru, this message translates to:
+  /// **'Моя группа'**
+  String get ratingTabSchool;
+
+  /// No description provided for @ratingSeasonTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон · {season}'**
+  String ratingSeasonTitle(String season);
+
+  /// No description provided for @ratingHallOfFame.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зал славы'**
+  String get ratingHallOfFame;
+
+  /// No description provided for @ratingHallOfFameEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зал славы появится после завершения первого сезона'**
+  String get ratingHallOfFameEmpty;
+
+  /// No description provided for @ratingDailyProgress.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сегодня: {points} · Игры {runs}/4 ({percent}%)'**
+  String ratingDailyProgress(String points, int runs, int percent);
+
+  /// No description provided for @ratingComboDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Комбо дня ✓'**
+  String get ratingComboDone;
+
+  /// No description provided for @ratingComboPending.
+  ///
+  /// In ru, this message translates to:
+  /// **'Комбо дня: учёба + игра (+150)'**
+  String get ratingComboPending;
+
+  /// No description provided for @ratingZonePromote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зона повышения'**
+  String get ratingZonePromote;
+
+  /// No description provided for @ratingZoneStay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранение лиги'**
+  String get ratingZoneStay;
+
+  /// No description provided for @ratingZoneDemote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зона вылета'**
+  String get ratingZoneDemote;
+
+  /// No description provided for @ratingCohortJoinHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Наберите первые очки на этой неделе — попадёте в группу из 30 игроков вашей лиги'**
+  String get ratingCohortJoinHint;
+
+  /// No description provided for @ratingModeWeek.
+  ///
+  /// In ru, this message translates to:
+  /// **'Неделя'**
+  String get ratingModeWeek;
+
+  /// No description provided for @ratingModeMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Месяц'**
+  String get ratingModeMonth;
+
+  /// No description provided for @ratingSchoolEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'В группе автошколы пока нет очков на этой неделе'**
+  String get ratingSchoolEmpty;
+
+  /// No description provided for @ratingGuestTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Соревнуйтесь в лигах ПДД'**
+  String get ratingGuestTitle;
+
+  /// No description provided for @ratingGuestHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войдите в аккаунт, чтобы копить очки за игры и билеты, подниматься по лигам и получать призы'**
+  String get ratingGuestHint;
+
+  /// No description provided for @ratingSignInAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войти и начать'**
+  String get ratingSignInAction;
+
+  /// No description provided for @ratingHowItWorks.
+  ///
+  /// In ru, this message translates to:
+  /// **'Как начисляются очки'**
+  String get ratingHowItWorks;
+
+  /// No description provided for @ratingRulesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Правила рейтинга'**
+  String get ratingRulesTitle;
+
+  /// No description provided for @ratingRulesBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'• Учёба: новые вопросы (+15), первый билет (+120 / +250 без ошибок), работа над ошибками (+30, до 10/день), сданный экзамен (+250 / +400 без ошибок, 2 первых в день на 100%).\n• Игры: 1–4 заезда дня дают 100%, 5–8 — 50%, 9–12 — 20% (до 2 500 очков/день — одинаковый потолок для Free и Premium).\n• Бонусы: +150 за «Комбо дня» (учёба + игра) и бонус серии дней до ×1.30.\n• Лиги: 6 ступеней с группами по 30 человек; при пропуске недели лига сохраняется. В начале месяца мягкий откат касается только двух высших лиг.'**
+  String get ratingRulesBody;
+
+  /// No description provided for @ratingResultWeekTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Итоги недели'**
+  String get ratingResultWeekTitle;
+
+  /// No description provided for @ratingResultSeasonTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Итоги сезона'**
+  String get ratingResultSeasonTitle;
+
+  /// No description provided for @ratingResultPromoted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повышение! Новая лига — «{league}»'**
+  String ratingResultPromoted(String league);
+
+  /// No description provided for @ratingResultStayed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы сохранили место в лиге «{league}»'**
+  String ratingResultStayed(String league);
+
+  /// No description provided for @ratingResultDemoted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переход в лигу «{league}»'**
+  String ratingResultDemoted(String league);
+
+  /// No description provided for @ratingResultSoftReset.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новый месяц! Старт сезона в лиге «{league}»'**
+  String ratingResultSoftReset(String league);
+
+  /// No description provided for @ratingResultPlace.
+  ///
+  /// In ru, this message translates to:
+  /// **'{rank} место из {total}'**
+  String ratingResultPlace(int rank, int total);
+
+  /// No description provided for @ratingResultMedalGold.
+  ///
+  /// In ru, this message translates to:
+  /// **'Золотая медаль недели'**
+  String get ratingResultMedalGold;
+
+  /// No description provided for @ratingResultMedalSilver.
+  ///
+  /// In ru, this message translates to:
+  /// **'Серебряная медаль недели'**
+  String get ratingResultMedalSilver;
+
+  /// No description provided for @ratingResultMedalBronze.
+  ///
+  /// In ru, this message translates to:
+  /// **'Бронзовая медаль недели'**
+  String get ratingResultMedalBronze;
+
+  /// No description provided for @ratingResultFuelBoost.
+  ///
+  /// In ru, this message translates to:
+  /// **'Безлимит «Живого города» на {hours} ч'**
+  String ratingResultFuelBoost(int hours);
+
+  /// No description provided for @ratingResultPremiumDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'+{days} дн. Premium в подарок'**
+  String ratingResultPremiumDays(int days);
+
+  /// No description provided for @ratingResultPaintUnlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыта покраска в Гараже: {paint}'**
+  String ratingResultPaintUnlocked(String paint);
+
+  /// No description provided for @ratingResultContinue.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отлично!'**
+  String get ratingResultContinue;
+
+  /// No description provided for @ratingProfileCardTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лига и трофеи'**
+  String get ratingProfileCardTitle;
+
+  /// No description provided for @ratingMedalsSummary.
+  ///
+  /// In ru, this message translates to:
+  /// **'Медали: 🥇 {gold} · 🥈 {silver} · 🥉 {bronze}'**
+  String ratingMedalsSummary(int gold, int silver, int bronze);
+
+  /// No description provided for @ratingBestSeasonRank.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лучший сезон: #{rank}'**
+  String ratingBestSeasonRank(int rank);
+
+  /// No description provided for @ratingFuelBoostBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Безлимит топлива: ещё {hours} ч'**
+  String ratingFuelBoostBadge(int hours);
+
+  /// No description provided for @ratingHomeLeaguePlace.
+  ///
+  /// In ru, this message translates to:
+  /// **'{league} · #{rank}'**
+  String ratingHomeLeaguePlace(String league, int rank);
+
+  /// No description provided for @ratingHomeLeagueStart.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лига «{league}»'**
+  String ratingHomeLeagueStart(String league);
+
+  /// No description provided for @ratingReminderTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Финал недели уже близко!'**
+  String get ratingReminderTitle;
+
+  /// No description provided for @ratingReminderBodyPromote.
+  ///
+  /// In ru, this message translates to:
+  /// **'До итогов меньше 4 часов — вы рядом с зоной повышения!'**
+  String get ratingReminderBodyPromote;
+
+  /// No description provided for @ratingReminderBodyDemote.
+  ///
+  /// In ru, this message translates to:
+  /// **'До итогов меньше 4 часов — удержите место в лиге «{league}»!'**
+  String ratingReminderBodyDemote(String league);
+
+  /// No description provided for @settingsRatingReminders.
+  ///
+  /// In ru, this message translates to:
+  /// **'Напоминания о рейтинге недели'**
+  String get settingsRatingReminders;
+
+  /// No description provided for @settingsRatingRemindersHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'В воскресенье вечером, если вы рядом с границей лиги'**
+  String get settingsRatingRemindersHint;
+
+  /// No description provided for @ratingPointsToast.
+  ///
+  /// In ru, this message translates to:
+  /// **'+{points} в рейтинг'**
+  String ratingPointsToast(int points);
 }
 
 class _AppLocalizationsDelegate

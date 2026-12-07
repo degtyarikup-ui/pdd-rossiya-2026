@@ -9,6 +9,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/models/streak.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 
@@ -35,16 +36,29 @@ class StreakNotifier {
   static const int _gameRunId = 1003;
   static const String _gameChannelId = 'game_runs';
 
+  /// Weekly rating border reminder: Sunday evening once per active week.
+  static const int _ratingReminderId = 1004;
+  static const String _ratingChannelId = 'rating_reminder';
+
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
   bool _tzReady = false;
   bool _streakEnabled = true;
   bool _userStreakEnabled = true;
+  bool _userRatingEnabled = true;
 
   Future<void> setUserStreakEnabled(bool enabled) async {
     _userStreakEnabled = enabled;
-    if (!enabled) await cancelStreakReminder();
+    if (!enabled) {
+      await cancelStreakReminder();
+      await cancelRatingReminder();
+    }
+  }
+
+  Future<void> setUserRatingEnabled(bool enabled) async {
+    _userRatingEnabled = enabled;
+    if (!enabled) await cancelRatingReminder();
   }
 
   bool _gameEnabled = true;
@@ -267,6 +281,60 @@ class StreakNotifier {
     await _plugin.cancel(_reminderId);
   }
 
+  /// Запланировать максимум одно напоминание на вечер воскресенья (~19:30),
+  /// если пользователь в когорте рядом с границей повышения или вылета.
+  Future<void> refreshRatingReminder(RatingOverview? overview) async {
+    if (kIsWeb || !_initialized) return;
+    await _plugin.cancel(_ratingReminderId);
+    if (!_streakEnabled || !_userStreakEnabled || !_userRatingEnabled) return;
+    if (overview == null) return;
+    final plan = computeRatingReminderPlan(overview, DateTime.now());
+    if (plan == null) return;
+    final when = _tzReady
+        ? tz.TZDateTime.from(plan.when, tz.local)
+        : tz.TZDateTime.from(plan.when, tz.UTC);
+    final body = plan.kind == RatingReminderKind.nearPromotion
+        ? appL10n.ratingReminderBodyPromote
+        : appL10n.ratingReminderBodyDemote(_leagueName(plan.leagueTier));
+    try {
+      await _plugin.zonedSchedule(
+        _ratingReminderId,
+        appL10n.ratingReminderTitle,
+        body,
+        when,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _ratingChannelId,
+            appL10n.ratingTitle,
+            importance: Importance.defaultImportance,
+            icon: 'ic_notification',
+          ),
+          iOS: const DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    } catch (e) {
+      debugPrint('StreakNotifier: rating reminder failed: $e');
+    }
+  }
+
+  Future<void> cancelRatingReminder() async {
+    if (kIsWeb || !_initialized) return;
+    await _plugin.cancel(_ratingReminderId);
+  }
+
+  static String _leagueName(int tier) {
+    final l = appL10n;
+    return switch (tier) {
+      1 => l.ratingLeagueCadet,
+      2 => l.ratingLeagueDriver,
+      3 => l.ratingLeagueConfident,
+      4 => l.ratingLeaguePro,
+      5 => l.ratingLeagueInstructor,
+      _ => l.ratingLeagueLegend,
+    };
+  }
+
   /// ТОЛЬКО ДЛЯ ДЕБАГА: пройти всю цепочку и вернуть человекочитаемый статус —
   /// где именно ломается (инициализация / разрешение / показ). Запрашивает
   /// разрешение (покажет системный диалог, если ещё не выдано) и, если всё ок,
@@ -427,4 +495,72 @@ DateTime? computeStreakReminderTime(
     target = target.add(const Duration(days: 1));
   }
   return target;
+}
+
+enum RatingReminderKind { nearPromotion, nearDemotion }
+
+@immutable
+class RatingReminderPlan {
+  const RatingReminderPlan({
+    required this.when,
+    required this.kind,
+    required this.leagueTier,
+  });
+
+  final DateTime when;
+  final RatingReminderKind kind;
+  final int leagueTier;
+}
+
+/// Планирует 1 мягкое напоминание в воскресенье (~19:30), только если игрок
+/// набрал очки в текущей когорте и находится на грани повышения или вылета.
+RatingReminderPlan? computeRatingReminderPlan(
+  RatingOverview overview,
+  DateTime now,
+) {
+  final cohort = overview.cohort;
+  final me = cohort.me;
+  if (overview.weekScore <= 0 ||
+      cohort.isEmpty ||
+      cohort.finalized ||
+      me == null ||
+      me.rank <= 0) {
+    return null;
+  }
+  final weekEnd = cohort.endsAt ?? overview.weekEndsAt;
+  if (weekEnd == null || !weekEnd.isAfter(now)) return null;
+
+  final promote = cohort.zones.promoteCount;
+  final demote = cohort.zones.demoteCount;
+  final total = cohort.total;
+
+  RatingReminderKind? kind;
+  if (promote > 0 && me.rank > promote && me.rank <= promote + 2) {
+    kind = RatingReminderKind.nearPromotion;
+  } else if (demote > 0 && total > demote) {
+    final demoteCutoff = total - demote + 1;
+    if (me.rank >= demoteCutoff - 2) {
+      kind = RatingReminderKind.nearDemotion;
+    }
+  }
+  if (kind == null) return null;
+
+  final daysUntilSunday = DateTime.sunday - now.weekday;
+  var target = DateTime(
+    now.year,
+    now.month,
+    now.day + daysUntilSunday,
+    19,
+    30,
+  );
+  final latestAllowed = weekEnd.toLocal().subtract(const Duration(minutes: 30));
+  if (target.isAfter(latestAllowed)) {
+    target = weekEnd.toLocal().subtract(const Duration(hours: 3));
+  }
+  if (!target.isAfter(now)) return null;
+  return RatingReminderPlan(
+    when: target,
+    kind: kind,
+    leagueTier: overview.league.tier,
+  );
 }

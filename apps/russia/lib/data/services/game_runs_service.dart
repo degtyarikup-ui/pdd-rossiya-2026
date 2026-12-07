@@ -28,22 +28,47 @@ class GameRunsService {
   static const int maxRuns = 3;
 
   /// Whether a free player may start or resume a city run. A saved run does
-  /// not bypass the limit: resuming needs a run in stock too. Premium is unlimited.
-  static bool canRide({required bool premium, required int runs}) =>
-      premium || runs > 0;
+  /// not bypass the limit: resuming needs a run in stock too. Premium or an
+  /// active rating fuel boost is unlimited.
+  static bool canRide({
+    required bool premium,
+    required int runs,
+    bool fuelBoost = false,
+  }) => premium || fuelBoost || runs > 0;
 
   static const Duration refillInterval = Duration(hours: 1);
   static const _runsKey = 'game_runs';
   static const _sinceKey = 'game_runs_since';
+  static const _fuelBoostKey = 'game_fuel_boost_until_v1';
 
   final DateTime Function() _now;
   final Future<void> Function(DateTime) _scheduleReminder;
   final Future<void> Function() _cancelReminder;
   int _runs = maxRuns;
   late DateTime _since = _now();
+  DateTime? _fuelBoostUntil;
   bool _loaded = false;
 
   int get runs => _runs;
+  DateTime? get fuelBoostUntil => hasFuelBoost() ? _fuelBoostUntil : null;
+  bool hasFuelBoost([DateTime? at]) {
+    final until = _fuelBoostUntil;
+    return until != null && until.isAfter(at ?? _now());
+  }
+
+  Future<void> setFuelBoostUntil(DateTime? until) async {
+    if (!_loaded) await load();
+    _fuelBoostUntil = until;
+    if (hasFuelBoost()) await _cancelReminder();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (until == null) {
+        await prefs.remove(_fuelBoostKey);
+      } else {
+        await prefs.setInt(_fuelBoostKey, until.millisecondsSinceEpoch);
+      }
+    } catch (_) {}
+  }
 
   /// When the entire stock returns, or null when it is already full.
   DateTime? get nextRefillAt =>
@@ -66,6 +91,10 @@ class GameRunsService {
           8640000000000000,
         ),
       );
+      final boostMs = prefs.getInt(_fuelBoostKey);
+      _fuelBoostUntil = boostMs != null
+          ? DateTime.fromMillisecondsSinceEpoch(boostMs)
+          : null;
     } catch (_) {
       /* No store: a full stock this session. */
     }

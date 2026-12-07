@@ -2,10 +2,11 @@ import 'dart:async';
 import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/data/services/game_leaderboard_service.dart';
 import 'package:pdd_app/data/services/progress_sync_service.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart';
 import 'package:pdd_app/data/services/game_runs_service.dart';
 import 'package:pdd_app/presentation/screens/game/godot_game.dart';
-import 'package:pdd_app/presentation/screens/game/widgets/game_leaderboard_sheet.dart';
+import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,6 +104,7 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
       }
       if (earned) _weekScore ??= 0;
     });
+    unawaited(RatingService.instance.fetchOverview());
     final board = await _rating.fetch();
     if (!mounted || request != _ratingRequest || board == null) return;
     final score = board.me?.score ?? 0;
@@ -217,6 +219,7 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
       if (!GameRunsService.canRide(
         premium: ref.read(isPremiumProvider),
         runs: _runs,
+        fuelBoost: GameRunsService.instance.hasFuelBoost(),
       )) {
         await PremiumPaywallSheet.show(context);
         await _refreshRuns();
@@ -337,8 +340,20 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
 
   @override
   Widget build(BuildContext context) {
+    final overview = ref.watch(ratingOverviewProvider);
+    final displayScore = overview != null
+        ? (overview.weekScore > 0 || (_weekScore ?? 0) > 0
+              ? (overview.weekScore > (_weekScore ?? 0)
+                    ? overview.weekScore
+                    : _weekScore!)
+              : 0)
+        : _weekScore;
     return GamesHubView(
-      weekScore: _weekScore,
+      weekScore: displayScore,
+      leagueTier: overview?.league.tier,
+      cohortRank: overview?.cohort.me?.rank,
+      fuelBoostUntil: overview?.fuelBoostUntil ??
+          GameRunsService.instance.fuelBoostUntil,
       premium: ref.watch(isPremiumProvider),
       runsLoaded: _runsLoaded,
       hasPendingRun: _hasPendingRun,
@@ -353,7 +368,7 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
       onRoadSigns: _openRoadSigns,
       onViolator: _openViolator,
       onLeaderboard: () async {
-        await GameLeaderboardSheet.show(context);
+        await RatingScreen.show(context);
         await _refreshRating();
       },
       onRefilled: () => unawaited(_refreshRuns()),

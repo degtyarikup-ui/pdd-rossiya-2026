@@ -1874,5 +1874,160 @@
   "homeWidgetRecordName": "Streak · Record",
   "homeWidgetRecordDescription": "Your streak, personal best and progress. Orange after studying today.",
   "addToFavorites": "Add to favorites",
-  "removeFromFavorites": "Remove from favorites"
+  "removeFromFavorites": "Remove from favorites",
+  "gamePaintGoldMetallic": "gold metallic",
+  "gamePaintCarbon": "carbon",
+  "gamePaintRuby": "ruby",
+  "gameGaragePaintLeagueHint": "Unlocks at \"{league}\" league",
+  "@gameGaragePaintLeagueHint": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingLeagueCadet": "Cadet",
+  "ratingLeagueDriver": "Driver",
+  "ratingLeagueConfident": "Confident",
+  "ratingLeaguePro": "Pro",
+  "ratingLeagueInstructor": "Instructor",
+  "ratingLeagueLegend": "Traffic Legend",
+  "ratingTitle": "Rating",
+  "ratingTabLeague": "League",
+  "ratingTabSeason": "Season",
+  "ratingTabSchool": "My group",
+  "ratingSeasonTitle": "Season · {season}",
+  "@ratingSeasonTitle": {
+    "placeholders": {
+      "season": { "type": "String" }
+    }
+  },
+  "ratingHallOfFame": "Hall of Fame",
+  "ratingHallOfFameEmpty": "Hall of Fame will appear after the first season ends",
+  "ratingDailyProgress": "Today: {points} · Games {runs}/4 ({percent}%)",
+  "@ratingDailyProgress": {
+    "placeholders": {
+      "points": { "type": "String" },
+      "runs": { "type": "int" },
+      "percent": { "type": "int" }
+    }
+  },
+  "ratingComboDone": "Daily Combo ✓",
+  "ratingComboPending": "Daily Combo: study + game (+150)",
+  "ratingZonePromote": "Promotion zone",
+  "ratingZoneStay": "Safe zone",
+  "ratingZoneDemote": "Demotion zone",
+  "ratingCohortJoinHint": "Earn your first points this week to join a 30-player group in your league",
+  "ratingModeWeek": "Week",
+  "ratingModeMonth": "Month",
+  "ratingSchoolEmpty": "No points in your driving school group yet this week",
+  "ratingGuestTitle": "Compete in Traffic Leagues",
+  "ratingGuestHint": "Sign in to earn points from games and tickets, climb leagues, and win rewards",
+  "ratingSignInAction": "Sign in to start",
+  "ratingHowItWorks": "How points are earned",
+  "ratingRulesTitle": "Rating rules",
+  "ratingRulesBody": "• Study: new questions (+15), first ticket (+120 / +250 flawless), mistake fixes (+30, up to 10/day), passed exam (+250 / +400 flawless, top 2/day at 100%).\n• Games: runs 1–4 give 100%, 5–8 give 50%, 9–12 give 20% (up to 2,500 pts/day — equal ceiling for Free and Premium).\n• Bonuses: +150 Daily Combo (study + game) and up to ×1.30 streak multiplier.\n• Leagues: 6 tiers in 30-player groups; skipping a week keeps your league. Monthly soft reset only trims the top two tiers.",
+  "ratingResultWeekTitle": "Weekly results",
+  "ratingResultSeasonTitle": "Season results",
+  "ratingResultPromoted": "Promoted to \"{league}\"!",
+  "@ratingResultPromoted": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultStayed": "You stayed in \"{league}\" league",
+  "@ratingResultStayed": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultDemoted": "Moved to \"{league}\" league",
+  "@ratingResultDemoted": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultSoftReset": "New month! Season starts in \"{league}\" league",
+  "@ratingResultSoftReset": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingResultPlace": "#{rank} of {total}",
+  "@ratingResultPlace": {
+    "placeholders": {
+      "rank": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "ratingResultMedalGold": "Weekly Gold Medal",
+  "ratingResultMedalSilver": "Weekly Silver Medal",
+  "ratingResultMedalBronze": "Weekly Bronze Medal",
+  "ratingResultFuelBoost": "Unlimited Living City for {hours}h",
+  "@ratingResultFuelBoost": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingResultPremiumDays": "+{days}d Premium reward",
+  "@ratingResultPremiumDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "ratingResultPaintUnlocked": "Garage paint unlocked: {paint}",
+  "@ratingResultPaintUnlocked": {
+    "placeholders": {
+      "paint": { "type": "String" }
+    }
+  },
+  "ratingResultContinue": "Awesome!",
+  "ratingProfileCardTitle": "League & Trophies",
+  "ratingMedalsSummary": "Medals: 🥇 {gold} · 🥈 {silver} · 🥉 {bronze}",
+  "@ratingMedalsSummary": {
+    "placeholders": {
+      "gold": { "type": "int" },
+      "silver": { "type": "int" },
+      "bronze": { "type": "int" }
+    }
+  },
+  "ratingBestSeasonRank": "Best season: #{rank}",
+  "@ratingBestSeasonRank": {
+    "placeholders": {
+      "rank": { "type": "int" }
+    }
+  },
+  "ratingFuelBoostBadge": "Unlimited fuel: {hours}h left",
+  "@ratingFuelBoostBadge": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingHomeLeaguePlace": "{league} · #{rank}",
+  "@ratingHomeLeaguePlace": {
+    "placeholders": {
+      "league": { "type": "String" },
+      "rank": { "type": "int" }
+    }
+  },
+  "ratingHomeLeagueStart": "\"{league}\" league",
+  "@ratingHomeLeagueStart": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "ratingReminderTitle": "Weekly finale is near!",
+  "ratingReminderBodyPromote": "Less than 4 hours left — you are close to the promotion zone!",
+  "ratingReminderBodyDemote": "Less than 4 hours left — hold your spot in \"{league}\" league!",
+  "@ratingReminderBodyDemote": {
+    "placeholders": {
+      "league": { "type": "String" }
+    }
+  },
+  "settingsRatingReminders": "Weekly rating reminders",
+  "settingsRatingRemindersHint": "Sunday evening alert if you are near promotion or demotion",
+  "ratingPointsToast": "+{points} rating",
+  "@ratingPointsToast": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  }
 }

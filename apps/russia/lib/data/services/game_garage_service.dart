@@ -19,6 +19,7 @@ class GameCar {
       return null;
     }
     if (!GameGarageService.paintHex.containsKey(paint) &&
+        !GameGarageService.ratingPaintHex.containsKey(paint) &&
         !GameGarageService.legacyPaints.containsKey(paint)) {
       return null;
     }
@@ -75,6 +76,18 @@ class GameGarageService {
   static const leopard = 'leopard';
   static const premiumPaints = ['pink', leopard];
   static const allPaints = [...paints, ...premiumPaints];
+  static const ratingPaints = ['gold_metallic', 'carbon', 'ruby'];
+  static const ratingPaintHex = {
+    'gold_metallic': 0xFFD4AF37,
+    'carbon': 0xFF454A54,
+    'ruby': 0xFFC91E42,
+  };
+  static const catalogPaints = [...allPaints, ...ratingPaints];
+  static const ratingPaintLeagueTier = {
+    'gold_metallic': 3,
+    'carbon': 4,
+    'ruby': 6,
+  };
   static const legacyPaints = {
     'sand': 'yellow',
     'orange': 'red',
@@ -84,7 +97,8 @@ class GameGarageService {
     'teal': 'green',
     'gold': 'yellow',
   };
-  static String normalizePaint(String paint) => paintHex.containsKey(paint)
+  static String normalizePaint(String paint) =>
+      paintHex.containsKey(paint) || ratingPaintHex.containsKey(paint)
       ? paint
       : legacyPaints[paint] ?? starter.paint;
 
@@ -114,9 +128,11 @@ class GameGarageService {
   static const _carsKey = 'game_garage_cars';
   static const _correctKey = 'game_garage_correct';
   static const _unlocksKey = 'game_garage_unlocks';
+  static const _ratingPaintsKey = 'game_garage_rating_paints_v1';
 
   Set<String> _models = {starter.id};
   Set<String> _paints = {starter.paint};
+  Set<String> _ratingPaints = {};
   int _correct = 0;
   bool _loaded = false;
   Future<void> _writes = Future.value();
@@ -129,6 +145,10 @@ class GameGarageService {
     for (final paint in paints)
       if (_paints.contains(paint)) paint,
   ]);
+  List<String> get unlockedRatingPaints => List.unmodifiable([
+    for (final paint in ratingPaints)
+      if (_ratingPaints.contains(paint)) paint,
+  ]);
   List<GameCar> get cars => List.unmodifiable([
     for (final id in ownedModels)
       for (final paint in ownedPaints) GameCar(id, paint),
@@ -138,8 +158,27 @@ class GameGarageService {
   List<String> availableModels({required bool premium}) =>
       premium ? vehicleIds : ownedModels;
 
-  List<String> availablePaints({required bool premium}) =>
-      premium ? allPaints : ownedPaints;
+  List<String> availablePaints({required bool premium}) => [
+    ...(premium ? allPaints : ownedPaints),
+    ...unlockedRatingPaints,
+  ];
+
+  Future<void> syncRatingPaints(Iterable<String> paints) => _serial(() async {
+    if (!_loaded) await _load();
+    final valid = {
+      for (final p in paints)
+        if (ratingPaints.contains(p)) p,
+    };
+    if (valid.difference(_ratingPaints).isEmpty &&
+        _ratingPaints.difference(valid).isEmpty) {
+      return;
+    }
+    _ratingPaints = valid;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_ratingPaintsKey, unlockedRatingPaints);
+    } catch (_) {}
+  });
 
   Future<GameCar> selection({required bool premium}) async =>
       (await loadSelection(premium: premium)).car;
@@ -321,10 +360,13 @@ class GameGarageService {
   }
 
   bool owns(String id, String paint) {
-    final canonical = paintHex.containsKey(paint) ? paint : legacyPaints[paint];
+    final canonical =
+        paintHex.containsKey(paint) || ratingPaintHex.containsKey(paint)
+        ? paint
+        : legacyPaints[paint];
     return canonical != null &&
         _models.contains(id) &&
-        _paints.contains(canonical);
+        (_paints.contains(canonical) || _ratingPaints.contains(canonical));
   }
 
   bool hasReward(GameGarageReward reward) => reward.isModel
@@ -367,10 +409,18 @@ class GameGarageService {
   Future<void> _load() async {
     _models = {starter.id};
     _paints = {starter.paint};
+    _ratingPaints = {};
     _correct = 0;
     try {
       final prefs = await SharedPreferences.getInstance();
       _correct = (prefs.getInt(_correctKey) ?? 0).clamp(0, 1 << 30);
+      final savedRatingPaints = prefs.getStringList(_ratingPaintsKey);
+      if (savedRatingPaints != null) {
+        _ratingPaints = {
+          for (final p in savedRatingPaints)
+            if (ratingPaints.contains(p)) p,
+        };
+      }
       final raw = prefs.getString(_carsKey);
       if (raw != null) {
         try {
@@ -381,7 +431,10 @@ class GameGarageService {
               // Premium-only Mini never becomes a permanent garage reward.
               if (car.id == mini) continue;
               _models.add(car.id);
-              if (!premiumPaints.contains(car.paint)) _paints.add(car.paint);
+              if (!premiumPaints.contains(car.paint) &&
+                  !ratingPaints.contains(car.paint)) {
+                _paints.add(car.paint);
+              }
             }
           }
         } catch (_) {
@@ -446,6 +499,7 @@ class GameGarageService {
   void resetForTest() {
     _models = {starter.id};
     _paints = {starter.paint};
+    _ratingPaints = {};
     _correct = 0;
     _loaded = false;
     _writes = Future.value();

@@ -33,6 +33,7 @@ import 'package:pdd_app/data/services/notification_service.dart';
 import 'package:pdd_app/data/services/remote_notifications_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/progress_sync_service.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
 import 'package:pdd_app/data/sources/progress_data_source.dart';
@@ -180,8 +181,15 @@ Future<Widget> _initializeApplication(
     }
   }
 
-  // Инициализация облачной синхронизации прогресса
+  // Инициализация облачной синхронизации прогресса и системы рейтинга.
   ProgressSyncService.instance.init(progressDataSource);
+  unawaited(
+    RatingService.instance.init().then((_) {
+      if (AuthService.instance.isAuthenticated) {
+        unawaited(RatingService.instance.fetchOverview());
+      }
+    }),
+  );
   if (AuthService.instance.isAuthenticated) {
     unawaited(ProgressSyncService.instance.syncWithServer());
   } else {
@@ -190,6 +198,7 @@ Future<Widget> _initializeApplication(
       authInit.then((_) async {
         if (AuthService.instance.isAuthenticated) {
           await ProgressSyncService.instance.syncWithServer();
+          unawaited(RatingService.instance.fetchOverview());
         }
       }),
     );
@@ -242,15 +251,22 @@ Future<void> _initStreakNotifications(ProgressDataSource ds) async {
   try {
     await StreakNotifier.instance.init();
     await RemoteNotificationsService.instance.init();
+    final appSettings = await ds.loadAppSettings();
     await RemoteNotificationsService.instance.setPushConsent(
-      (await ds.loadAppSettings()).pushMessagesEnabled,
+      appSettings.pushMessagesEnabled,
       requestPermission: false,
     );
     await StreakNotifier.instance.setUserStreakEnabled(
-      (await ds.loadAppSettings()).notificationsEnabled,
+      appSettings.notificationsEnabled,
+    );
+    await StreakNotifier.instance.setUserRatingEnabled(
+      appSettings.ratingRemindersEnabled,
     );
     // The system dialog follows our opt-in sheet on the home screen.
     await StreakNotifier.instance.refreshStreakReminder(await ds.loadStreak());
+    await StreakNotifier.instance.refreshRatingReminder(
+      RatingService.instance.overview,
+    );
     // Тестовый показ уведомления через несколько секунд после запуска.
     // Включается только сборкой с --dart-define=NOTIF_TEST=true; в прод нет.
     if (kDebugMode && const bool.fromEnvironment('NOTIF_TEST')) {
@@ -368,11 +384,18 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
     try {
       final ds = ref.read(progressDataSourceProvider);
       await ds.refreshHomeWidget();
+      final appSettings = await ds.loadAppSettings();
       await StreakNotifier.instance.setUserStreakEnabled(
-        (await ds.loadAppSettings()).notificationsEnabled,
+        appSettings.notificationsEnabled,
+      );
+      await StreakNotifier.instance.setUserRatingEnabled(
+        appSettings.ratingRemindersEnabled,
       );
       await StreakNotifier.instance.refreshStreakReminder(
         await ds.loadStreak(),
+      );
+      await StreakNotifier.instance.refreshRatingReminder(
+        RatingService.instance.overview,
       );
     } catch (e) {
       debugPrint('streak reminder refresh failed: $e');

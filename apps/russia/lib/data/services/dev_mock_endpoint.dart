@@ -209,6 +209,7 @@ class DevMockEndpoint {
         ? (saved['total'] as int? ??
               runs.values.fold<int>(0, (sum, score) => sum + score))
         : 0;
+    final initialTotal = total;
     if (result != null) {
       final id = result['runId'];
       final score = result['runScore'] ?? result['score'];
@@ -231,6 +232,7 @@ class DevMockEndpoint {
         jsonEncode({'week': week, 'runs': runs, 'name': name, 'total': total}),
       );
     }
+    final currentUser = AuthService.instance.currentUser;
     final row = total == 0
         ? null
         : {
@@ -240,6 +242,18 @@ class DevMockEndpoint {
             'runs': runs.length,
             'isMe': true,
           };
+    Map<String, dynamic>? ratingPayload;
+    var ratingAwarded = 0;
+    if (result != null) {
+      ratingAwarded = total > initialTotal ? total - initialTotal : 0;
+      ratingPayload = await _recordMockRatingPoints(
+        prefs,
+        userId,
+        delta: ratingAwarded,
+        name: name.isNotEmpty ? name : (currentUser?.name ?? 'Тестировщик'),
+        newRun: result['newRun'] != false,
+      );
+    }
     return http.Response(
       jsonEncode({
         'week': week,
@@ -251,10 +265,210 @@ class DevMockEndpoint {
           'ok': true,
           'rank': row == null ? 0 : 1,
           'weekScore': total,
+          'ratingAwarded': ratingAwarded,
+          'rating': ratingPayload,
         },
       }),
       200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
     );
+  }
+
+  static ({String week, String weekEndsAt, String season, String seasonEndsAt, String day})
+  _mockCalendar() {
+    final moscow = DateTime.now().toUtc().add(const Duration(hours: 3));
+    final day = moscow.toIso8601String().substring(0, 10);
+    final weekStart = DateTime.utc(
+      moscow.year,
+      moscow.month,
+      moscow.day - (moscow.weekday - DateTime.monday),
+    );
+    final weekEnd = weekStart.add(const Duration(days: 7, hours: -3));
+    final seasonStart = DateTime.utc(moscow.year, moscow.month, 1);
+    final seasonEnd = DateTime.utc(
+      moscow.year,
+      moscow.month + 1,
+      1,
+    ).subtract(const Duration(hours: 3));
+    final thursday = weekStart.add(const Duration(days: 3));
+    final yearStart = DateTime.utc(thursday.year, 1, 1);
+    final isoWeek = ((thursday.difference(yearStart).inDays + 1) / 7).ceil();
+    final weekKey = '${thursday.year}-W${isoWeek.toString().padLeft(2, '0')}';
+    final seasonKey =
+        '${seasonStart.year}-${seasonStart.month.toString().padLeft(2, '0')}';
+    return (
+      week: weekKey,
+      weekEndsAt: weekEnd.toIso8601String(),
+      season: seasonKey,
+      seasonEndsAt: seasonEnd.toIso8601String(),
+      day: day,
+    );
+  }
+
+  static Future<Map<String, dynamic>> _loadMockRating(
+    SharedPreferences prefs,
+    String userId, {
+    String? nameOverride,
+  }) async {
+    final cal = _mockCalendar();
+    final key = 'dev_mock_rating_$userId';
+    final raw = prefs.getString(key);
+    final saved = raw != null && raw.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(raw) as Map)
+        : <String, dynamic>{};
+    final tier = ((saved['tier'] as num?)?.toInt() ?? 1).clamp(1, 6);
+    final weekScore = saved['week'] == cal.week
+        ? (saved['weekScore'] as num?)?.toInt() ?? 0
+        : 0;
+    final seasonScore = saved['season'] == cal.season
+        ? (saved['seasonScore'] as num?)?.toInt() ?? 0
+        : 0;
+    final dailyRaw = saved['day'] == cal.day && saved['daily'] is Map
+        ? Map<String, dynamic>.from(saved['daily'] as Map)
+        : <String, dynamic>{};
+    final gameRuns = (dailyRaw['gameRunsToday'] as num?)?.toInt() ?? 0;
+    final gamePoints = (dailyRaw['gamePoints'] as num?)?.toInt() ?? 0;
+    final studyPoints = (dailyRaw['studyPoints'] as num?)?.toInt() ?? 0;
+    final comboDone = dailyRaw['comboDone'] == true;
+    final current = AuthService.instance.currentUser;
+    final playerName = nameOverride?.isNotEmpty == true
+        ? nameOverride!
+        : (saved['name'] as String? ?? current?.name ?? 'Тестировщик');
+    const names = [
+      (id: 'cadet', name: 'Курсант', metal: 'bronze', safe: true, promote: 10, demote: 0),
+      (id: 'driver', name: 'Водитель', metal: 'silver', safe: true, promote: 8, demote: 0),
+      (id: 'confident', name: 'Уверенный', metal: 'gold', safe: false, promote: 6, demote: 5),
+      (id: 'pro', name: 'Профи', metal: 'platinum', safe: false, promote: 5, demote: 5),
+      (id: 'instructor', name: 'Инструктор', metal: 'emerald', safe: false, promote: 3, demote: 6),
+      (id: 'legend', name: 'Легенда ПДД', metal: 'ruby', safe: false, promote: 0, demote: 7),
+    ];
+    final cfg = names[tier - 1];
+    final top = weekScore > 0
+        ? [
+            {
+              'rank': 1,
+              'name': playerName,
+              'score': weekScore,
+              'league': tier,
+              'isMe': true,
+              'isPremium': (await _getPremiumData(prefs, userId))['isPremium'] == true,
+              'avatarUrl': null,
+            },
+          ]
+        : const <Map<String, dynamic>>[];
+    return {
+      'ok': true,
+      'week': cal.week,
+      'weekEndsAt': cal.weekEndsAt,
+      'season': cal.season,
+      'seasonEndsAt': cal.seasonEndsAt,
+      'league': {
+        'tier': tier,
+        'id': cfg.id,
+        'name': cfg.name,
+        'metal': cfg.metal,
+        'safe': cfg.safe,
+      },
+      'peakLeague': tier,
+      'bestSeasonRank': null,
+      'weekScore': weekScore,
+      'seasonScore': seasonScore,
+      'medals': {'gold': 0, 'silver': 0, 'bronze': 0},
+      'unlockedPaints': [
+        if (tier >= 3) 'gold_metallic',
+        if (tier >= 4) 'carbon',
+        if (tier >= 6) 'ruby',
+      ],
+      'fuelBoostUntil': saved['fuelBoostUntil'],
+      'daily': {
+        'day': cal.day,
+        'totalPoints': gamePoints + studyPoints,
+        'gamePoints': gamePoints,
+        'gameDailyCap': 2500,
+        'gameRunsToday': gameRuns,
+        'currentRunMultiplier': gameRuns < 4
+            ? 1.0
+            : gameRuns < 8
+            ? 0.5
+            : gameRuns < 12
+            ? 0.2
+            : 0.0,
+        'studyPoints': studyPoints,
+        'studyDailyCap': 2500,
+        'examsToday': 0,
+        'mistakeFixesToday': 0,
+        'mistakeDailyLimit': 10,
+        'comboDone': comboDone,
+        'streakBonusDone': gamePoints + studyPoints > 0,
+      },
+      'cohort': {
+        'week': cal.week,
+        'league': tier,
+        'endsAt': cal.weekEndsAt,
+        'total': top.length,
+        'finalized': false,
+        'zones': {
+          'promoteCount': top.length >= 3 ? cfg.promote.clamp(1, top.length) : 0,
+          'demoteCount': top.length >= 10 ? cfg.demote : 0,
+        },
+        'top': top,
+        'me': top.isNotEmpty ? top.first : null,
+      },
+      'schoolGroup': null,
+      'seasonHistory': const [],
+      'pendingResults': saved['pendingResults'] is List
+          ? saved['pendingResults']
+          : const [],
+    };
+  }
+
+  static Future<Map<String, dynamic>> _recordMockRatingPoints(
+    SharedPreferences prefs,
+    String userId, {
+    required int delta,
+    required String name,
+    required bool newRun,
+  }) async {
+    final cal = _mockCalendar();
+    final key = 'dev_mock_rating_$userId';
+    final raw = prefs.getString(key);
+    final saved = raw != null && raw.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(raw) as Map)
+        : <String, dynamic>{};
+    final weekScore =
+        (saved['week'] == cal.week
+            ? (saved['weekScore'] as num?)?.toInt() ?? 0
+            : 0) +
+        delta;
+    final seasonScore =
+        (saved['season'] == cal.season
+            ? (saved['seasonScore'] as num?)?.toInt() ?? 0
+            : 0) +
+        delta;
+    final dailyRaw = saved['day'] == cal.day && saved['daily'] is Map
+        ? Map<String, dynamic>.from(saved['daily'] as Map)
+        : <String, dynamic>{};
+    final runsToday =
+        ((dailyRaw['gameRunsToday'] as num?)?.toInt() ?? 0) +
+        (newRun && delta > 0 ? 1 : 0);
+    final gamePoints =
+        (((dailyRaw['gamePoints'] as num?)?.toInt() ?? 0) + delta).clamp(
+          0,
+          2500,
+        );
+    saved['week'] = cal.week;
+    saved['weekScore'] = weekScore;
+    saved['season'] = cal.season;
+    saved['seasonScore'] = seasonScore;
+    saved['day'] = cal.day;
+    saved['name'] = name;
+    saved['daily'] = {
+      ...dailyRaw,
+      'gameRunsToday': runsToday,
+      'gamePoints': gamePoints,
+    };
+    await prefs.setString(key, jsonEncode(saved));
+    return _loadMockRating(prefs, userId, nameOverride: name);
   }
 
   /// Handles GET requests for dev mock sessions.
@@ -269,6 +483,61 @@ class DevMockEndpoint {
 
     if (path == '/api/game/leaderboard') return _gameRating(prefs, userId);
 
+    if (path == '/api/user/rating/overview') {
+      final payload = await _loadMockRating(prefs, userId);
+      return http.Response(
+        jsonEncode(payload),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+
+    if (path == '/api/user/rating/season') {
+      final overview = await _loadMockRating(prefs, userId);
+      final score = (overview['seasonScore'] as num?)?.toInt() ?? 0;
+      final me = score > 0
+          ? {
+              'rank': 1,
+              'name': AuthService.instance.currentUser?.name ?? 'Тестировщик',
+              'score': score,
+              'league': (overview['league'] as Map)['tier'],
+              'isMe': true,
+              'isPremium': false,
+              'avatarUrl': null,
+            }
+          : null;
+      return http.Response(
+        jsonEncode({
+          'ok': true,
+          'season': overview['season'],
+          'endsAt': overview['seasonEndsAt'],
+          'total': me == null ? 0 : 1,
+          'finalized': false,
+          'top': [?me],
+          'me': me,
+          'hallOfFame': const [],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+
+    if (path == '/api/user/rating/school') {
+      return http.Response(
+        jsonEncode({
+          'ok': true,
+          'inGroup': false,
+          'group': null,
+          'mode': query?['mode'] == 'season' ? 'season' : 'week',
+          'total': 0,
+          'top': const [],
+          'me': null,
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+
     if (path == '/api/user/referral') {
       final data = await _getUserReferralData(prefs, userId);
       final code = data['code'] as String? ?? _defaultCodeForUser(userId);
@@ -276,7 +545,7 @@ class DevMockEndpoint {
       return http.Response(
         jsonEncode(data),
         200,
-        headers: {'content-type': 'application/json'},
+        headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }
 
@@ -285,7 +554,7 @@ class DevMockEndpoint {
       return http.Response(
         jsonEncode(status),
         200,
-        headers: {'content-type': 'application/json'},
+        headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }
 
@@ -313,6 +582,34 @@ class DevMockEndpoint {
       );
     }
 
+    if (path == '/api/user/rating/ack') {
+      final raw = prefs.getString('dev_mock_rating_$userId');
+      if (raw != null && raw.isNotEmpty) {
+        final saved = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        final acked = {
+          for (final id in (jsonDecode(body ?? '{}') as Map)['ids'] as List? ??
+              const [])
+            if (id is String) id,
+        };
+        final existing = (saved['pendingResults'] as List? ?? const [])
+            .whereType<Map>()
+            .where((item) => !acked.contains(item['id']))
+            .toList();
+        saved['pendingResults'] = existing;
+        await prefs.setString('dev_mock_rating_$userId', jsonEncode(saved));
+        return http.Response(
+          jsonEncode({'ok': true, 'pendingResults': existing}),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return http.Response(
+        jsonEncode({'ok': true, 'pendingResults': const []}),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+
     if (path == '/api/user/referral/claim' || path == '/api/user/promo/claim') {
       Map<String, dynamic> bodyJson = {};
       try {
@@ -327,7 +624,7 @@ class DevMockEndpoint {
         return http.Response(
           jsonEncode({'error': 'invalid_code'}),
           400,
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
 
@@ -347,7 +644,7 @@ class DevMockEndpoint {
             ...await _getPremiumData(prefs, userId),
           }),
           200,
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
       final userData = await _getUserReferralData(prefs, userId);
@@ -357,7 +654,7 @@ class DevMockEndpoint {
         return http.Response(
           jsonEncode({'error': 'cannot_refer_self'}),
           400,
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
 
@@ -369,7 +666,7 @@ class DevMockEndpoint {
         return http.Response(
           jsonEncode({'error': 'already_claimed'}),
           400,
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
 
@@ -382,7 +679,7 @@ class DevMockEndpoint {
         return http.Response(
           jsonEncode({'error': 'referral_ineligible'}),
           400,
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
       final owners = await _getCodeOwners(prefs);
@@ -392,7 +689,7 @@ class DevMockEndpoint {
         return http.Response(
           jsonEncode({'error': 'code_not_found'}),
           404,
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
 
@@ -400,7 +697,7 @@ class DevMockEndpoint {
         return http.Response(
           jsonEncode({'error': 'cannot_refer_self'}),
           400,
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
 
@@ -442,7 +739,7 @@ class DevMockEndpoint {
           'premiumSource': premium['premiumSource'],
         }),
         200,
-        headers: {'content-type': 'application/json'},
+        headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }
 
@@ -450,10 +747,11 @@ class DevMockEndpoint {
       await prefs.remove('dev_mock_referrals_$userId');
       await prefs.remove('dev_mock_premium_$userId');
       await prefs.remove('dev_mock_game_rating_$userId');
+      await prefs.remove('dev_mock_rating_$userId');
       return http.Response(
         jsonEncode({'ok': true, 'deleted': userId}),
         200,
-        headers: {'content-type': 'application/json'},
+        headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }
 
@@ -461,7 +759,7 @@ class DevMockEndpoint {
       return http.Response(
         jsonEncode({'ok': true}),
         200,
-        headers: {'content-type': 'application/json'},
+        headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }
 
@@ -481,7 +779,7 @@ class DevMockEndpoint {
       ...await _getPremiumData(prefs, userId),
     }),
     200,
-    headers: {'content-type': 'application/json'},
+    headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
   @visibleForTesting
@@ -493,6 +791,8 @@ class DevMockEndpoint {
           (k) =>
               k.startsWith('dev_mock_referrals_') ||
               k.startsWith('dev_mock_premium_') ||
+              k.startsWith('dev_mock_game_rating_') ||
+              k.startsWith('dev_mock_rating_') ||
               k == 'dev_mock_code_owners',
         )
         .toList();

@@ -9,6 +9,7 @@ import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/services/dev_mock_endpoint.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// One row of the weekly game leaderboard.
@@ -206,7 +207,11 @@ class GameLeaderboardService {
 
   /// Adds a run's score to this week's total. Silent on any failure: the
   /// game must never depend on the network.
-  Future<int?> submitRun(int score, {required String runId}) async {
+  Future<int?> submitRun(
+    int score, {
+    required String runId,
+    String? mode,
+  }) async {
     final auth = AuthService.instance;
     final user = auth.currentUser;
     if (user == null || score <= 0) return null;
@@ -227,11 +232,15 @@ class GameLeaderboardService {
           'name': user.name,
           'score': score,
           'runId': runId,
+          if (mode != null && mode.isNotEmpty) 'mode': mode,
         }),
       );
       if (resp.statusCode != 200) return null;
       final data = jsonDecode(resp.body);
       if (data is! Map || data['ranked'] == false) return null;
+      await RatingService.instance.applyGameScoreResponse(
+        Map<String, dynamic>.from(data),
+      );
       _notifyScore(user.id);
       return (data['rank'] as num?)?.toInt();
     } catch (e) {
@@ -248,6 +257,7 @@ class GameLeaderboardService {
     required int delta,
     required int runScore,
     required bool newRun,
+    String mode = 'city',
   }) async {
     final auth = AuthService.instance;
     final user = auth.currentUser;
@@ -270,11 +280,15 @@ class GameLeaderboardService {
           'delta': delta,
           'runScore': runScore,
           'newRun': newRun,
+          if (mode.isNotEmpty) 'mode': mode,
         }),
       );
       if (resp.statusCode != 200) return false;
       final data = jsonDecode(resp.body);
       if (data is! Map || data['ranked'] == false) return false;
+      await RatingService.instance.applyGameScoreResponse(
+        Map<String, dynamic>.from(data),
+      );
       if (delta != 0 || runScore > 0) _notifyScore(user.id);
       return true;
     } catch (e) {

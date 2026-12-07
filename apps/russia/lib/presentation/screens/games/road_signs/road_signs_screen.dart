@@ -284,6 +284,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
               wrong: _totalAnswered - _correctAnswers,
             ),
             runId: _ratingRunId,
+            mode: 'road_signs',
           )
           .catchError((_) => null),
     );

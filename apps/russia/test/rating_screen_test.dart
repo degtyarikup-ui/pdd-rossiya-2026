@@ -1,0 +1,349 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pdd_app/core/theme/app_theme.dart';
+import 'package:pdd_app/data/models/rating_models.dart';
+import 'package:pdd_app/data/models/user_profile.dart';
+import 'package:pdd_app/data/repositories/providers.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
+import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/screens/games/games_hub_view.dart';
+import 'package:pdd_app/presentation/screens/rating/rating_results_sheet.dart';
+import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
+import 'package:pdd_app/presentation/widgets/user_avatar.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final testUser = UserProfile(
+    id: 'user_1',
+    name: 'Никита',
+    email: 'n@example.com',
+    provider: AuthProviderType.google,
+    createdAt: DateTime(2026, 12, 1),
+  );
+
+  RatingOverview sampleOverview({String? schoolGroupId}) => RatingOverview(
+    week: '2026-W50',
+    weekEndsAt: DateTime.now().add(const Duration(days: 2, hours: 5)),
+    season: '2026-12',
+    seasonEndsAt: DateTime.now().add(const Duration(days: 20)),
+    league: RatingLeague.byTier(3),
+    peakLeague: 4,
+    bestSeasonRank: 7,
+    weekScore: 1420,
+    seasonScore: 5300,
+    medals: const RatingMedals(gold: 2, silver: 1, bronze: 1),
+    unlockedPaints: const ['gold_metallic', 'carbon'],
+    fuelBoostUntil: DateTime.now().add(const Duration(hours: 18)),
+    daily: const RatingDailySummary(
+      day: '2026-12-07',
+      totalPoints: 720,
+      gamePoints: 500,
+      studyPoints: 220,
+      gameRunsToday: 2,
+      currentRunMultiplier: 1.0,
+      comboDone: true,
+    ),
+    cohort: RatingCohort(
+      week: '2026-W50',
+      league: 3,
+      endsAt: DateTime.now().add(const Duration(days: 2, hours: 5)),
+      total: 12,
+      zones: const RatingZones(promoteCount: 3, demoteCount: 2),
+      top: [
+        for (var i = 1; i <= 12; i++)
+          RatingEntry(
+            rank: i,
+            name: i == 2 ? 'Никита' : 'Участник $i',
+            score: 2000 - i * 100,
+            league: 3,
+            isMe: i == 2,
+            isPremium: i == 1,
+          ),
+      ],
+      me: const RatingEntry(
+        rank: 2,
+        name: 'Никита',
+        score: 1800,
+        league: 3,
+        isMe: true,
+      ),
+    ),
+    schoolGroupId: schoolGroupId,
+  );
+
+  RatingSeasonBoard sampleSeason() => RatingSeasonBoard(
+    season: '2026-12',
+    total: 120,
+    top: const [
+      RatingEntry(
+        rank: 1,
+        name: 'Лидер сезона',
+        score: 9500,
+        league: 6,
+        isPremium: true,
+      ),
+    ],
+    me: const RatingEntry(
+      rank: 105,
+      name: 'Никита',
+      score: 5300,
+      league: 3,
+      isMe: true,
+    ),
+    hallOfFame: const [
+      RatingHallOfFameEntry(
+        season: '2026-11',
+        total: 400,
+        podium: [
+          RatingEntry(rank: 1, name: 'Чемпион', score: 14000, league: 6),
+        ],
+      ),
+    ],
+  );
+
+  RatingSchoolBoard sampleSchool() => const RatingSchoolBoard(
+    inGroup: true,
+    group: RatingSchoolGroupMeta(
+      id: 'grp_1',
+      name: 'Группа 12-А',
+      school: 'Автошкола Старт',
+      instructor: 'Иван Петров',
+    ),
+    total: 2,
+    top: [
+      RatingEntry(rank: 1, name: 'Никита', score: 1420, league: 3, isMe: true),
+      RatingEntry(rank: 2, name: 'Олег', score: 850, league: 2),
+    ],
+  );
+
+  Widget wrapApp(
+    Widget child, {
+    UserProfile? user,
+    RatingService? ratingService,
+    Locale locale = const Locale('ru'),
+    double textScale = 1.0,
+  }) {
+    updateAppLocale(locale);
+    return ProviderScope(
+      overrides: [
+        currentUserProvider.overrideWith((ref) => user),
+        if (ratingService != null)
+          ratingServiceProvider.overrideWith((ref) => ratingService),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, widget) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: true,
+          ),
+          child: widget!,
+        ),
+        home: child,
+      ),
+    );
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  tearDown(() => updateAppLocale(const Locale('ru')));
+
+  testWidgets('Guest sees sign-in invitation and opens rules dialog', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrapApp(const RatingScreen(), user: null));
+    await tester.pumpAndSettle();
+
+    expect(find.text(appL10n.ratingGuestTitle), findsOneWidget);
+    expect(find.text(appL10n.ratingSignInAction), findsOneWidget);
+    expect(find.text(appL10n.ratingTabLeague), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.help_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text(appL10n.ratingRulesTitle), findsOneWidget);
+  });
+
+  testWidgets('Signed-in RatingScreen renders League zones, Season and School tab', (
+    tester,
+  ) async {
+    final service = RatingService.forTesting()
+      ..setBoardsForTest(
+        overview: sampleOverview(schoolGroupId: 'grp_1'),
+        season: sampleSeason(),
+        school: sampleSchool(),
+      );
+    addTearDown(service.disposeService);
+
+    await tester.pumpWidget(
+      wrapApp(const RatingScreen(), user: testUser, ratingService: service),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(appL10n.ratingTabLeague), findsOneWidget);
+    expect(find.text(appL10n.ratingTabSeason), findsOneWidget);
+    expect(find.text(appL10n.ratingTabSchool), findsOneWidget);
+
+    expect(find.text(appL10n.ratingComboDone), findsOneWidget);
+    expect(find.text(appL10n.ratingZonePromote), findsOneWidget);
+    expect(find.text('Участник 1'), findsOneWidget);
+
+    // Switch to Season tab and verify Hall of Fame and pinned user row.
+    await tester.tap(find.text(appL10n.ratingTabSeason));
+    await tester.pumpAndSettle();
+    expect(find.text(appL10n.ratingHallOfFame), findsOneWidget);
+    expect(find.text('Лидер сезона'), findsOneWidget);
+    expect(find.text('105'), findsOneWidget);
+
+    // Switch to My Group tab and verify school group standings.
+    await tester.tap(find.text(appL10n.ratingTabSchool));
+    await tester.pumpAndSettle();
+    expect(find.text('Группа 12-А'), findsOneWidget);
+    expect(find.text('Олег'), findsOneWidget);
+  });
+
+  testWidgets('RatingScreen hides school tab when not in a school group and handles large fonts', (
+    tester,
+  ) async {
+    for (final locale in const [Locale('ru'), Locale('en'), Locale('kk')]) {
+      final service = RatingService.forTesting()
+        ..setBoardsForTest(
+          overview: sampleOverview(schoolGroupId: null),
+          season: sampleSeason(),
+        );
+      addTearDown(service.disposeService);
+
+      await tester.pumpWidget(
+        wrapApp(
+          const RatingScreen(),
+          user: testUser,
+          ratingService: service,
+          locale: locale,
+          textScale: 1.8,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(appL10n.ratingTabSchool), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('RatingResultsSheet shows weekly rewards and acknowledges on dismiss', (
+    tester,
+  ) async {
+    updateAppLocale(const Locale('ru'));
+    var acked = <String>[];
+    final result = const RatingPendingResult(
+      id: 'week:2026-W49',
+      kind: 'week',
+      week: '2026-W49',
+      oldLeague: 2,
+      newLeague: 3,
+      outcome: 'promoted',
+      rank: 2,
+      total: 30,
+      score: 1540,
+      medal: 'silver',
+      fuelBoostHours: 24,
+      premiumDays: 2,
+      unlockedPaints: ['gold_metallic'],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: RatingResultsSheet(
+            results: [result],
+            onAck: (ids) async {
+              acked = ids;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(appL10n.ratingResultWeekTitle), findsOneWidget);
+    expect(
+      find.text(appL10n.ratingResultPromoted(appL10n.ratingLeagueConfident)),
+      findsOneWidget,
+    );
+    expect(find.text(appL10n.ratingResultMedalSilver), findsOneWidget);
+    expect(find.text(appL10n.ratingResultFuelBoost(24)), findsOneWidget);
+    expect(find.text(appL10n.ratingResultPremiumDays(2)), findsOneWidget);
+    expect(
+      find.text(
+        appL10n.ratingResultPaintUnlocked(appL10n.gamePaintGoldMetallic),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text(appL10n.ratingResultContinue));
+    await tester.pumpAndSettle();
+    expect(acked, ['week:2026-W49']);
+  });
+
+  testWidgets('GamesHubView unlocks City with fuelBoostUntil and displays rank in rating button', (
+    tester,
+  ) async {
+    updateAppLocale(const Locale('ru'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: GamesHubView(
+          weekScore: 1420,
+          leagueTier: 4,
+          cohortRank: 3,
+          fuelBoostUntil: DateTime.now().add(
+            const Duration(hours: 12, minutes: 30),
+          ),
+          premium: false,
+          runsLoaded: true,
+          hasPendingRun: false,
+          runs: 0,
+          onCity: () {},
+          onTrafficController: () {},
+          onSigns: () {},
+          onCrossroads: () {},
+          onParking: () {},
+          onLeaderboard: () {},
+          onGarage: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('#3'), findsOneWidget);
+    expect(find.text(appL10n.gamesUnlimitedAction), findsNothing);
+    expect(find.text(appL10n.ratingFuelBoostBadge(12)), findsOneWidget);
+  });
+
+  testWidgets('UserAvatar applies league frame only from tier 3 upwards', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Row(
+          children: [
+            UserAvatar(useDefault: true, leagueTier: 2),
+            UserAvatar(useDefault: true, leagueTier: 5),
+          ],
+        ),
+      ),
+    );
+    expect(find.byType(Container), findsOneWidget);
+  });
+}

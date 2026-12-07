@@ -1,0 +1,291 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:pdd_app/core/constants/app_colors.dart';
+import 'package:pdd_app/core/constants/app_dimensions.dart';
+import 'package:pdd_app/data/models/rating_models.dart';
+import 'package:pdd_app/data/services/game_garage_service.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
+import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart';
+import 'package:pdd_app/presentation/widgets/league_badge.dart';
+
+/// Ceremonial modal showing weekly league outcomes or monthly season trophies,
+/// acknowledging all presented result IDs on dismissal.
+class RatingResultsSheet extends StatefulWidget {
+  const RatingResultsSheet({super.key, required this.results, this.onAck});
+
+  final List<RatingPendingResult> results;
+  final Future<bool> Function(List<String> ids)? onAck;
+
+  static Future<void> show(
+    BuildContext context,
+    List<RatingPendingResult> results, {
+    Future<bool> Function(List<String> ids)? onAck,
+  }) async {
+    if (results.isEmpty) return;
+    final ids = results.map((r) => r.id).where((id) => id.isNotEmpty).toList();
+    var acknowledged = false;
+    Future<void> ack() async {
+      if (acknowledged || ids.isEmpty) return;
+      acknowledged = true;
+      await (onAck ?? RatingService.instance.acknowledgeResults)(ids);
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => RatingResultsSheet(
+        results: results,
+        onAck: (doneIds) async {
+          await ack();
+          return true;
+        },
+      ),
+    );
+    await ack();
+  }
+
+  @override
+  State<RatingResultsSheet> createState() => _RatingResultsSheetState();
+}
+
+class _RatingResultsSheetState extends State<RatingResultsSheet> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final result = widget.results[_index];
+    final style = LeagueStyle.of(result.newLeague);
+    final fmt = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toLanguageTag(),
+    );
+    final leagueName = LeagueStyle.localizedName(result.newLeague);
+
+    final String title = result.isSeason
+        ? appL10n.ratingResultSeasonTitle
+        : appL10n.ratingResultWeekTitle;
+
+    final String headline;
+    if (result.isSeason && result.newLeague != result.oldLeague) {
+      headline = appL10n.ratingResultSoftReset(leagueName);
+    } else if (result.outcome == 'promoted' ||
+        result.newLeague > result.oldLeague) {
+      headline = appL10n.ratingResultPromoted(leagueName);
+    } else if (result.outcome == 'demoted' ||
+        result.newLeague < result.oldLeague) {
+      headline = appL10n.ratingResultDemoted(leagueName);
+    } else {
+      headline = appL10n.ratingResultStayed(leagueName);
+    }
+
+    final newPaints = _newlyUnlockedPaints(result);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        24,
+        8,
+        24,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Onest',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: colors.secondaryText,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: result.oldLeague != result.newLeague
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        LeagueEmblem(tier: result.oldLeague, size: 46),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Icon(
+                            Icons.arrow_forward_rounded,
+                            color: colors.secondaryText,
+                            size: 26,
+                          ),
+                        ),
+                        LeagueEmblem(tier: result.newLeague, size: 68),
+                      ],
+                    )
+                  : LeagueEmblem(tier: result.newLeague, size: 72),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              headline,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Onest',
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: colors.primaryText,
+              ),
+            ),
+            if (result.rank != null &&
+                result.rank! > 0 &&
+                result.total > 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${appL10n.ratingResultPlace(result.rank!, result.total)} · ${fmt.format(result.score)}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  color: colors.secondaryText,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            if (result.medal != null)
+              _RewardRow(
+                icon: Icons.emoji_events_rounded,
+                color: colors.gold,
+                label: switch (result.medal) {
+                  'gold' => appL10n.ratingResultMedalGold,
+                  'silver' => appL10n.ratingResultMedalSilver,
+                  _ => appL10n.ratingResultMedalBronze,
+                },
+              ),
+            if (result.fuelBoostHours > 0)
+              _RewardRow(
+                icon: Icons.local_gas_station_rounded,
+                color: colors.gold,
+                label: appL10n.ratingResultFuelBoost(result.fuelBoostHours),
+              ),
+            if (result.premiumDays > 0)
+              _RewardRow(
+                icon: Icons.verified_rounded,
+                color: colors.accent,
+                label: appL10n.ratingResultPremiumDays(result.premiumDays),
+              ),
+            for (final paint in newPaints)
+              _RewardRow(
+                icon: Icons.palette_rounded,
+                color: Color(
+                  GameGarageService.ratingPaintHex[paint] ??
+                      style.primary.toARGB32(),
+                ),
+                label: appL10n.ratingResultPaintUnlocked(gamePaintName(paint)),
+              ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: () {
+                if (_index + 1 < widget.results.length) {
+                  setState(() => _index++);
+                } else {
+                  unawaited(
+                    widget.onAck?.call(
+                      widget.results.map((r) => r.id).toList(),
+                    ),
+                  );
+                  Navigator.of(context).pop();
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: style.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                minimumSize: const Size.fromHeight(50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    AppDimensions.radiusMedium,
+                  ),
+                ),
+              ),
+              child: Text(
+                appL10n.ratingResultContinue,
+                style: const TextStyle(
+                  fontFamily: 'Onest',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<String> _newlyUnlockedPaints(RatingPendingResult result) {
+    final out = <String>[];
+    for (final paint in result.unlockedPaints) {
+      if (result.isSeason &&
+          paint == 'ruby' &&
+          result.rank != null &&
+          result.rank! > 0 &&
+          result.rank! <= 100 &&
+          result.oldLeague < 6) {
+        out.add(paint);
+        continue;
+      }
+      final reqTier = GameGarageService.ratingPaintLeagueTier[paint];
+      if (reqTier != null &&
+          result.newLeague > result.oldLeague &&
+          reqTier > result.oldLeague &&
+          reqTier <= result.newLeague) {
+        out.add(paint);
+      }
+    }
+    return out;
+  }
+}
+
+class _RewardRow extends StatelessWidget {
+  const _RewardRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 22, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'Onest',
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: colors.primaryText,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

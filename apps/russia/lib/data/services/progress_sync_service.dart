@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -382,6 +383,13 @@ class ProgressSyncService with WidgetsBindingObserver {
         stillCurrent: () => _current(context),
       );
       if (!_current(context)) return;
+      if (_testAuth == null) {
+        unawaited(
+          RatingService.instance.applyProgressSyncResponse(
+            Map<String, dynamic>.from(body),
+          ),
+        );
+      }
       final importedSnapshot = _snapshot(context.source);
       await _stored(() async {
         if (!_current(context)) return;

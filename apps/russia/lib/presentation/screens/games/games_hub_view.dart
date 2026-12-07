@@ -9,6 +9,7 @@ import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/data/services/game_runs_service.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_fuel_widgets.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/league_badge.dart';
 
 /// Mini games that are not ready for release: their cards are not shown. The screens,
 /// progress and leaderboards stay in the code; add a card id here to hide a game.
@@ -30,6 +31,9 @@ class GamesHubView extends StatelessWidget {
   const GamesHubView({
     super.key,
     required this.weekScore,
+    this.leagueTier,
+    this.cohortRank,
+    this.fuelBoostUntil,
     required this.premium,
     required this.runsLoaded,
     required this.hasPendingRun,
@@ -48,6 +52,9 @@ class GamesHubView extends StatelessWidget {
   });
 
   final int? weekScore;
+  final int? leagueTier;
+  final int? cohortRank;
+  final DateTime? fuelBoostUntil;
   final int runs;
   final bool premium, runsLoaded, hasPendingRun;
   final DateTime? refillAt;
@@ -96,7 +103,12 @@ class GamesHubView extends StatelessWidget {
                       ),
                       const SizedBox(width: AppDimensions.spacingM),
                       if (weekScore case final score?) ...[
-                        _RatingButton(score: score, onPressed: onLeaderboard),
+                        _RatingButton(
+                          score: score,
+                          leagueTier: leagueTier,
+                          rank: cohortRank,
+                          onPressed: onLeaderboard,
+                        ),
                         const SizedBox(width: AppDimensions.spacingS),
                       ],
                       SizedBox(
@@ -134,18 +146,30 @@ class GamesHubView extends StatelessWidget {
                             wide &&
                             box.maxHeight < 280 &&
                             MediaQuery.textScalerOf(context).scale(24) > 28;
+                        final now = DateTime.now();
+                        final fuelBoost =
+                            fuelBoostUntil != null &&
+                            fuelBoostUntil!.isAfter(now);
+                        final unlimited = premium || fuelBoost;
                         final waiting =
-                            !premium &&
+                            !unlimited &&
                             runsLoaded &&
                             !GameRunsService.canRide(
                               premium: premium,
                               runs: runs,
+                              fuelBoost: fuelBoost,
                             );
                         final caption = waiting
                             ? appL10n.gamesUnlimitedAction
                             : hasPendingRun
                             ? appL10n.gamesResumeRide
                             : null;
+                        final boostHours = fuelBoost
+                            ? fuelBoostUntil!
+                                  .difference(now)
+                                  .inHours
+                                  .clamp(1, 999)
+                            : 0;
                         final city = _HubCard(
                           id: 'city',
                           title: appL10n.gameCityTitle,
@@ -157,23 +181,37 @@ class GamesHubView extends StatelessWidget {
                           // No free runs left: Premium only until they refill.
                           locked: waiting,
                           semanticDetails: [
+                            if (fuelBoost && !premium)
+                              appL10n.ratingFuelBoostBadge(boostHours),
                             if (waiting) appL10n.gameFuelEmptyTitle,
-                            if (!premium && runsLoaded && runs > 0)
+                            if (!unlimited && runsLoaded && runs > 0)
                               appL10n.gamesRunsFraction(
                                 runs,
                                 GameRunsService.maxRuns,
                               ),
-                            if (!premium && runsLoaded && refillAt != null)
+                            if (!unlimited && runsLoaded && refillAt != null)
                               appL10n.gamesRefillIn(
                                 gameFuelCountdown(refillAt),
                               ),
                           ].join(', '),
                           footer: !premium && runsLoaded
-                              ? _RunsFooter(
-                                  runs: runs,
-                                  refillAt: refillAt,
-                                  onRefilled: onRefilled,
-                                )
+                              ? fuelBoost
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: AppDimensions.spacingS,
+                                        ),
+                                        child: _RunMetric(
+                                          icon: Icons.local_gas_station_rounded,
+                                          text: appL10n.ratingFuelBoostBadge(
+                                            boostHours,
+                                          ),
+                                        ),
+                                      )
+                                    : _RunsFooter(
+                                        runs: runs,
+                                        refillAt: refillAt,
+                                        onRefilled: onRefilled,
+                                      )
                               : null,
                         );
                         Widget catalogue() => _MiniGamesCatalogue(
@@ -231,16 +269,32 @@ class GamesHubView extends StatelessWidget {
 }
 
 class _RatingButton extends StatelessWidget {
-  const _RatingButton({required this.score, required this.onPressed});
+  const _RatingButton({
+    required this.score,
+    this.leagueTier,
+    this.rank,
+    required this.onPressed,
+  });
 
   final int score;
+  final int? leagueTier;
+  final int? rank;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     const key = ValueKey('games-leaderboard');
-    const icon = Icon(Icons.emoji_events_outlined, size: 18);
+    final tierStyle = leagueTier != null ? LeagueStyle.of(leagueTier!) : null;
+    final bgColor = tierStyle?.primary ?? colors.gold;
+    final icon = Icon(
+      tierStyle?.icon ?? Icons.emoji_events_outlined,
+      size: 18,
+    );
+    final scoreText = _number(context, score);
+    final labelText = rank != null && rank! > 0
+        ? '#$rank · $scoreText'
+        : scoreText;
     return Tooltip(
       message: appL10n.gameLeaderboard,
       child: score <= 0
@@ -248,7 +302,7 @@ class _RatingButton extends StatelessWidget {
               key: key,
               onPressed: onPressed,
               style: IconButton.styleFrom(
-                backgroundColor: colors.gold,
+                backgroundColor: bgColor,
                 foregroundColor: AppColors.white,
                 fixedSize: const Size.square(40),
                 shape: const CircleBorder(),
@@ -259,7 +313,7 @@ class _RatingButton extends StatelessWidget {
             )
           : ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: math.min(240, MediaQuery.sizeOf(context).width * .4),
+                maxWidth: math.min(240, MediaQuery.sizeOf(context).width * .45),
               ),
               child: Semantics(
                 label: appL10n.gamesWeeklyScore(score),
@@ -267,7 +321,7 @@ class _RatingButton extends StatelessWidget {
                   key: key,
                   onPressed: onPressed,
                   style: FilledButton.styleFrom(
-                    backgroundColor: colors.gold,
+                    backgroundColor: bgColor,
                     foregroundColor: AppColors.white,
                     minimumSize: const Size(40, 40),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -275,7 +329,7 @@ class _RatingButton extends StatelessWidget {
                   ),
                   icon: icon,
                   label: Text(
-                    _number(context, score),
+                    labelText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

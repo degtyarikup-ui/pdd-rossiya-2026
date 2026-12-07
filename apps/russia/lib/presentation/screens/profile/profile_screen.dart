@@ -2,17 +2,23 @@ import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'package:pdd_app/presentation/screens/school_group_screen.dart';
 import 'dart:math' as math;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/achievement.dart';
+import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/progress_sync_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
+import 'package:pdd_app/presentation/widgets/league_badge.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:pdd_app/presentation/widgets/achievement_labels.dart';
 import 'package:pdd_app/presentation/screens/profile/widgets/achievement_badge.dart';
@@ -202,7 +208,10 @@ class ProfileScreen extends ConsumerWidget {
 
               // Карточка аккаунта
               if (currentUser != null) ...[
-                _UserProfileCard(profile: currentUser),
+                _UserProfileCard(
+                  profile: currentUser,
+                  leagueTier: ref.watch(ratingOverviewProvider)?.league.tier,
+                ),
                 ValueListenableBuilder<bool>(
                   valueListenable: ProgressSyncService.instance.waitingForSync,
                   builder: (context, waiting, _) => waiting
@@ -243,6 +252,13 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ),
+              const SizedBox(height: AppDimensions.spacingM),
+
+              // Лига и трофеи
+              _RatingProfileCard(
+                overview: ref.watch(ratingOverviewProvider),
+                isSignedIn: currentUser != null,
               ),
               const SizedBox(height: AppDimensions.spacingXL),
 
@@ -349,8 +365,9 @@ class ProfileScreen extends ConsumerWidget {
 
 class _UserProfileCard extends StatelessWidget {
   final UserProfile profile;
+  final int? leagueTier;
 
-  const _UserProfileCard({required this.profile});
+  const _UserProfileCard({required this.profile, this.leagueTier});
 
   @override
   Widget build(BuildContext context) {
@@ -368,6 +385,7 @@ class _UserProfileCard extends StatelessWidget {
             UserAvatar(
               url: profile.avatarUrl,
               useDefault: profile.useDefaultAvatar,
+              leagueTier: leagueTier,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -466,6 +484,109 @@ class _SignInCard extends StatelessWidget {
               size: 20,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RatingProfileCard extends StatelessWidget {
+  const _RatingProfileCard({required this.overview, required this.isSignedIn});
+
+  final RatingOverview? overview;
+  final bool isSignedIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final tier = isSignedIn ? (overview?.league.tier ?? 1) : 3;
+    final style = LeagueStyle.of(tier);
+    final leagueName = LeagueStyle.localizedName(tier);
+    final fmt = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toLanguageTag(),
+    );
+    final medals = overview?.medals ?? const RatingMedals();
+    final rank = overview?.cohort.me?.rank;
+    final bestSeason = overview?.bestSeasonRank;
+
+    return Material(
+      color: colors.cardBackground,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        key: const ValueKey('profile-rating-card'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          HapticFeedbackHelper.tap();
+          unawaited(RatingScreen.show(context));
+        },
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: style.primary.withValues(alpha: 0.25),
+            ),
+          ),
+          child: Row(
+            children: [
+              LeagueEmblem(tier: tier, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      appL10n.ratingProfileCardTitle,
+                      style: TextStyle(
+                        fontFamily: 'Onest',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: colors.primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      !isSignedIn
+                          ? appL10n.ratingGuestTitle
+                          : rank != null && rank > 0
+                          ? '${appL10n.ratingHomeLeaguePlace(leagueName, rank)} · ${fmt.format(overview!.weekScore)}'
+                          : leagueName,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: style.primary,
+                      ),
+                    ),
+                    if (isSignedIn &&
+                        (medals.total > 0 || bestSeason != null)) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if (medals.total > 0)
+                            appL10n.ratingMedalsSummary(
+                              medals.gold,
+                              medals.silver,
+                              medals.bronze,
+                            ),
+                          if (bestSeason != null)
+                            appL10n.ratingBestSeasonRank(bestSeason),
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: colors.secondaryText,
+                size: 20,
+              ),
+            ],
+          ),
         ),
       ),
     );

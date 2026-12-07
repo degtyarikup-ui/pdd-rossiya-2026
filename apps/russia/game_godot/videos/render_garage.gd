@@ -8,6 +8,7 @@ const PAINTS := {
 	"red": "#ED4621", "blue": "#317ED4", "green": "#4D7768",
 	"yellow": "#E8C547", "white": "#F2F3F5", "black": "#2B2F36",
 	"pink": "#F16EA3", "leopard": "#F68A2D",
+	"gold_metallic": "#D4AF37", "carbon": "#454A54", "ruby": "#C91E42",
 }
 const CAMERA_POSITION := Vector3(-7, 3.35, 4.55)
 const CAMERA_TARGET := Vector3(0, 0.66, 0)

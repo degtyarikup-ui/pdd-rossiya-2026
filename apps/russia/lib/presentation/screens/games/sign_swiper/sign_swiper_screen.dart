@@ -152,6 +152,7 @@ class _SignSwiperScreenState extends ConsumerState<SignSwiperScreen> {
           wrong: _totalSwipedInRound - _correctAnswers,
         ),
         runId: _ratingRunId,
+        mode: 'signs',
       ),
     );
     ref

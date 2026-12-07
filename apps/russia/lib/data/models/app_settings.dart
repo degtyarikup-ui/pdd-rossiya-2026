@@ -19,6 +19,7 @@ class AppSettings {
 
   final bool notificationsEnabled;
   final bool pushMessagesEnabled;
+  final bool ratingRemindersEnabled;
   final TicketCategory ticketCategory;
   final ThemeMode themeMode;
 
@@ -34,6 +35,7 @@ class AppSettings {
     this.voiceSpeed = 1.0,
     this.notificationsEnabled = true,
     this.pushMessagesEnabled = false,
+    this.ratingRemindersEnabled = true,
     this.ticketCategory = TicketCategory.ab,
     this.themeMode = ThemeMode.system,
     this.languageCode = 'system',
@@ -71,6 +73,7 @@ class AppSettings {
     double? voiceSpeed,
     bool? notificationsEnabled,
     bool? pushMessagesEnabled,
+    bool? ratingRemindersEnabled,
     TicketCategory? ticketCategory,
     ThemeMode? themeMode,
     String? languageCode,
@@ -84,6 +87,8 @@ class AppSettings {
           : parseVoiceSpeed(voiceSpeed),
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       pushMessagesEnabled: pushMessagesEnabled ?? this.pushMessagesEnabled,
+      ratingRemindersEnabled:
+          ratingRemindersEnabled ?? this.ratingRemindersEnabled,
       ticketCategory: ticketCategory ?? this.ticketCategory,
       themeMode: themeMode ?? this.themeMode,
       languageCode: languageCode ?? this.languageCode,
@@ -116,6 +121,7 @@ class AppSettings {
       voiceSpeed: parseVoiceSpeed(map['voiceSpeed']),
       notificationsEnabled: map['notificationsEnabled'] as bool? ?? true,
       pushMessagesEnabled: map['pushMessagesEnabled'] as bool? ?? false,
+      ratingRemindersEnabled: map['ratingRemindersEnabled'] as bool? ?? true,
       ticketCategory: TicketCategory.parse(map['ticketCategory'] as String?),
       themeMode: parseThemeMode(map['themeMode'] as String?),
       languageCode: map['languageCode'] as String? ?? 'system',
@@ -130,6 +136,7 @@ class AppSettings {
       'voiceSpeed': voiceSpeed,
       'notificationsEnabled': notificationsEnabled,
       'pushMessagesEnabled': pushMessagesEnabled,
+      'ratingRemindersEnabled': ratingRemindersEnabled,
       'ticketCategory': ticketCategory.name,
       'themeMode': themeMode.name,
       'languageCode': languageCode,

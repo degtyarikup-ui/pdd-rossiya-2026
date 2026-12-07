@@ -5477,4 +5477,224 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get removeFromFavorites => 'Таңдаулылардан алып тастау';
+
+  @override
+  String get gamePaintGoldMetallic => 'алтын металлик';
+
+  @override
+  String get gamePaintCarbon => 'карбон';
+
+  @override
+  String get gamePaintRuby => 'рубин';
+
+  @override
+  String gameGaragePaintLeagueHint(String league) {
+    return '«$league» лигасында ашылады';
+  }
+
+  @override
+  String get ratingLeagueCadet => 'Курсант';
+
+  @override
+  String get ratingLeagueDriver => 'Жүргізуші';
+
+  @override
+  String get ratingLeagueConfident => 'Сенімді';
+
+  @override
+  String get ratingLeaguePro => 'Профи';
+
+  @override
+  String get ratingLeagueInstructor => 'Инструктор';
+
+  @override
+  String get ratingLeagueLegend => 'ЖҚЕ аңызы';
+
+  @override
+  String get ratingTitle => 'Рейтинг';
+
+  @override
+  String get ratingTabLeague => 'Лига';
+
+  @override
+  String get ratingTabSeason => 'Маусым';
+
+  @override
+  String get ratingTabSchool => 'Менің тобым';
+
+  @override
+  String ratingSeasonTitle(String season) {
+    return 'Маусым · $season';
+  }
+
+  @override
+  String get ratingHallOfFame => 'Даңқ залы';
+
+  @override
+  String get ratingHallOfFameEmpty =>
+      'Даңқ залы алғашқы маусым аяқталған соң ашылады';
+
+  @override
+  String ratingDailyProgress(String points, int runs, int percent) {
+    return 'Бүгін: $points · Ойындар $runs/4 ($percent%)';
+  }
+
+  @override
+  String get ratingComboDone => 'Күн комбосы ✓';
+
+  @override
+  String get ratingComboPending => 'Күн комбосы: оқу + ойын (+150)';
+
+  @override
+  String get ratingZonePromote => 'Жоғарылау аймағы';
+
+  @override
+  String get ratingZoneStay => 'Лиганы сақтау';
+
+  @override
+  String get ratingZoneDemote => 'Төмендеу аймағы';
+
+  @override
+  String get ratingCohortJoinHint =>
+      'Осы аптада алғашқы ұпай жинаңыз — өз лигаңыздағы 30 ойыншы тобына кіресіз';
+
+  @override
+  String get ratingModeWeek => 'Апта';
+
+  @override
+  String get ratingModeMonth => 'Ай';
+
+  @override
+  String get ratingSchoolEmpty =>
+      'Автомектеп тобында бұл аптада әзірге ұпай жоқ';
+
+  @override
+  String get ratingGuestTitle => 'ЖҚЕ лигаларында жарысыңыз';
+
+  @override
+  String get ratingGuestHint =>
+      'Ойындар мен билеттерден ұпай жинау, лигаларға көтерілу және сыйлық алу үшін кіріңіз';
+
+  @override
+  String get ratingSignInAction => 'Кіру және бастау';
+
+  @override
+  String get ratingHowItWorks => 'Ұпай қалай есептеледі';
+
+  @override
+  String get ratingRulesTitle => 'Рейтинг ережелері';
+
+  @override
+  String get ratingRulesBody =>
+      '• Оқу: жаңа сұрақтар (+15), алғашқы билет (+120 / +250 қатесіз), қатемен жұмыс (+30, күніне 10-ға дейін), тапсырылған емтихан (+250 / +400 қатесіз, күніне алғашқы 2 рет 100%).\n• Ойындар: күнгі 1–4 раунд 100%, 5–8 — 50%, 9–12 — 20% береді (тәуліктік шегі 2 500 ұпай — Free мен Premium үшін бірдей).\n• Бонустар: «Күн комбосы» (+150) және серия көбейткіші ×1.30-ға дейін.\n• Лигалар: 30 ойыншыдан тұратын 6 деңгей; апта өткізіп алсаңыз лига сақталады. Ай басында тек жоғарғы екі лига жұмсақ төмендейді.';
+
+  @override
+  String get ratingResultWeekTitle => 'Апта қорытындысы';
+
+  @override
+  String get ratingResultSeasonTitle => 'Маусым қорытындысы';
+
+  @override
+  String ratingResultPromoted(String league) {
+    return 'Жоғарылау! Жаңа лига — «$league»';
+  }
+
+  @override
+  String ratingResultStayed(String league) {
+    return 'Сіз «$league» лигасында қалдыңыз';
+  }
+
+  @override
+  String ratingResultDemoted(String league) {
+    return '«$league» лигасына өту';
+  }
+
+  @override
+  String ratingResultSoftReset(String league) {
+    return 'Жаңа ай! Маусым «$league» лигасынан басталады';
+  }
+
+  @override
+  String ratingResultPlace(int rank, int total) {
+    return '$total ішінен $rank-орын';
+  }
+
+  @override
+  String get ratingResultMedalGold => 'Аптаның алтын медалі';
+
+  @override
+  String get ratingResultMedalSilver => 'Аптаның күміс медалі';
+
+  @override
+  String get ratingResultMedalBronze => 'Аптаның қола медалі';
+
+  @override
+  String ratingResultFuelBoost(int hours) {
+    return '«Тірі қала» шексіздігі $hours сағатқа';
+  }
+
+  @override
+  String ratingResultPremiumDays(int days) {
+    return 'Сыйлыққа +$days күн Premium';
+  }
+
+  @override
+  String ratingResultPaintUnlocked(String paint) {
+    return 'Гаражда жаңа түс ашылды: $paint';
+  }
+
+  @override
+  String get ratingResultContinue => 'Керемет!';
+
+  @override
+  String get ratingProfileCardTitle => 'Лига және жүлделер';
+
+  @override
+  String ratingMedalsSummary(int gold, int silver, int bronze) {
+    return 'Медальдар: 🥇 $gold · 🥈 $silver · 🥉 $bronze';
+  }
+
+  @override
+  String ratingBestSeasonRank(int rank) {
+    return 'Үздік маусым: #$rank';
+  }
+
+  @override
+  String ratingFuelBoostBadge(int hours) {
+    return 'Шексіз отын: тағы $hours сағ';
+  }
+
+  @override
+  String ratingHomeLeaguePlace(String league, int rank) {
+    return '$league · #$rank';
+  }
+
+  @override
+  String ratingHomeLeagueStart(String league) {
+    return '«$league» лигасы';
+  }
+
+  @override
+  String get ratingReminderTitle => 'Апта финалы жақындады!';
+
+  @override
+  String get ratingReminderBodyPromote =>
+      'Аяқталуына 4 сағаттан аз қалды — жоғарылау аймағына жақынсыз!';
+
+  @override
+  String ratingReminderBodyDemote(String league) {
+    return 'Аяқталуына 4 сағаттан аз қалды — «$league» лигасындағы орныңызды сақтаңыз!';
+  }
+
+  @override
+  String get settingsRatingReminders => 'Апталық рейтинг еске салғыштары';
+
+  @override
+  String get settingsRatingRemindersHint =>
+      'Жексенбі кешке лига шекарасына жақын болсаңыз ескертеді';
+
+  @override
+  String ratingPointsToast(int points) {
+    return 'Рейтингке +$points';
+  }
 }

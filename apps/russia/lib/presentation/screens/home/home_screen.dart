@@ -13,6 +13,7 @@ import 'package:pdd_app/presentation/screens/training/marathon_entry.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdd_app/presentation/widgets/notification_prompt_sheet.dart';
 import 'package:flutter/material.dart';
@@ -28,7 +29,11 @@ import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/notification_inbox_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
+import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/services/app_update_service.dart';
+import 'package:pdd_app/presentation/screens/rating/rating_results_sheet.dart';
+import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
+import 'package:pdd_app/presentation/widgets/league_badge.dart';
 import 'package:pdd_app/presentation/widgets/app_update_dialog.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/data/services/remote_notifications_service.dart';
@@ -77,11 +82,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   bool _routeSubscribed = false;
   StreamSubscription<void>? _updateSub;
   StreamSubscription<NoticeTap>? _tapSub;
+  int _lastAwardSeq = 0;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _lastAwardSeq = RatingService.instance.recentAward.value?.seq ?? 0;
+    RatingService.instance.addListener(_onRatingChanged);
+    RatingService.instance.recentAward.addListener(_onRecentAward);
     _updateSub = ref.read(appUpdateServiceProvider).changes.listen((_) {
       if (_updateChecking || _noticeOpen) {
         _updateCheckQueued = true;
@@ -225,6 +234,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       return;
     }
     if (await _askNotificationsOnce() || !mounted || _noticeOpen) return;
+    if (await _checkPendingRatingResults() || !mounted || _noticeOpen) return;
     _noticeOpen = true;
     try {
       final notice = await service.takeNextNotice();
@@ -351,8 +361,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
+  void _onRatingChanged() {
+    if (!mounted) return;
+    if (RatingService.instance.overview?.pendingResults.isNotEmpty == true) {
+      unawaited(_checkNotices());
+    }
+  }
+
+  void _onRecentAward() {
+    final award = RatingService.instance.recentAward.value;
+    if (!mounted || award == null || award.seq <= _lastAwardSeq) return;
+    _lastAwardSeq = award.seq;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if ((lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _currentIndex != 0) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(appL10n.ratingPointsToast(award.points)),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<bool> _checkPendingRatingResults() async {
+    final pending = RatingService.instance.overview?.pendingResults ?? const [];
+    if (pending.isEmpty || !_canShowNotice) return false;
+    _noticeOpen = true;
+    try {
+      await RatingResultsSheet.show(context, pending);
+      return true;
+    } finally {
+      _noticeOpen = false;
+      _retryQueuedUpdate();
+    }
+  }
+
   @override
   void dispose() {
+    RatingService.instance.removeListener(_onRatingChanged);
+    RatingService.instance.recentAward.removeListener(_onRecentAward);
     _premiumGrantSub?.cancel();
     _grantPoll?.cancel();
     _tapSub?.cancel();
@@ -695,10 +746,41 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               );
             },
           );
+          final ratingOverview = ref.watch(ratingOverviewProvider);
+          final ratingUser = ref.watch(currentUserProvider);
+          final locale = Localizations.localeOf(context).toLanguageTag();
+          final leagueTier = ratingOverview?.league.tier ?? 1;
+          final leagueName = LeagueStyle.localizedName(leagueTier);
+          final rank = ratingOverview?.cohort.me?.rank;
+          final ratingPill = LeaguePill(
+            key: const ValueKey('home-rating-pill'),
+            tier: ratingUser == null ? 3 : leagueTier,
+            label: ratingUser == null
+                ? appL10n.ratingGuestTitle
+                : rank != null && rank > 0
+                ? appL10n.ratingHomeLeaguePlace(leagueName, rank)
+                : appL10n.ratingHomeLeagueStart(leagueName),
+            trailing: ratingOverview != null && ratingOverview.weekScore > 0
+                ? NumberFormat.decimalPattern(locale).format(
+                    ratingOverview.weekScore,
+                  )
+                : null,
+            onTap: () {
+              HapticFeedbackHelper.tap();
+              unawaited(RatingScreen.show(context));
+            },
+          );
           if (desktop) {
             final settings = ref.watch(appSettingsProvider);
             return DesktopStudyDashboard(
-              progress: progressSection,
+              progress: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  progressSection,
+                  const SizedBox(height: 12),
+                  ratingPill,
+                ],
+              ),
               category: settings.ticketCategory == TicketCategory.cd
                   ? 'C/D'
                   : 'A/B',
@@ -727,6 +809,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               const SizedBox(height: gap),
             ],
             progressSection,
+            const SizedBox(height: gap),
+            ratingPill,
             const SizedBox(height: gap),
             unfinishedSession.maybeWhen(
               data: (session) => session == null
