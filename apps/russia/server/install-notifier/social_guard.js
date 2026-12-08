@@ -2,6 +2,8 @@
 // of the eventually-consistent admin KV list. An uncertain write is never replayed.
 import { SocialQueueStore } from './social_queue.js';
 
+export const YOUTUBE_UPLOAD_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
 export class SocialPublisher {
   constructor(state, env) { this.state = state; this.tail = Promise.resolve(); this.queue = new SocialQueueStore(state, env); }
   alarm() {
@@ -50,11 +52,22 @@ export class SocialPublisher {
       const session = body.session;
       let url;
       try { url = new URL(session?.url); } catch (_) {}
+      const hasSha256 = typeof session?.sha256 === 'string';
+      const hasMd5 = typeof session?.md5 === 'string';
+      const validHash = (hasSha256 || hasMd5)
+        && (!hasSha256 || /^[a-f0-9]{64}$/.test(session.sha256))
+        && (!hasMd5 || /^[a-f0-9]{32}$/.test(session.md5));
       if (!url || url.protocol !== 'https:' || url.hostname !== 'www.googleapis.com' || url.port || url.username || url.password
         || !url.pathname.startsWith('/upload/youtube/') || !Number.isSafeInteger(session.total) || session.total < 1000
-        || session.total > 90 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(session.sha256 || '')) return new Response('session', { status: 400 });
-      if (previous.session && JSON.stringify(previous.session) !== JSON.stringify(session)) return new Response('state', { status: 409 });
-      await this.state.storage.put(key, { ...previous, session });
+        || session.total > YOUTUBE_UPLOAD_MAX_BYTES || !validHash) return new Response('session', { status: 400 });
+      const normalized = {
+        url: session.url,
+        total: session.total,
+        ...(hasSha256 ? { sha256: session.sha256 } : {}),
+        ...(hasMd5 ? { md5: session.md5 } : {}),
+      };
+      if (previous.session && JSON.stringify(previous.session) !== JSON.stringify(normalized)) return new Response('state', { status: 409 });
+      await this.state.storage.put(key, { ...previous, session: normalized });
       return Response.json({ ok: true });
     }
     if (path === '/complete' && previous?.state === 'pending') {

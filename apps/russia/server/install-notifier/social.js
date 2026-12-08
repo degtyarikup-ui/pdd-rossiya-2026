@@ -10,13 +10,13 @@
 //        └─ YouTube:   воркер сам заливает файл resumable-загрузкой.
 //
 // Почему так: у воркера нет диска, поэтому ролик нигде не сохраняется —
-// Instagram тянет его через прокси-ссылку, а для YouTube файл держится в
-// памяти воркера только на время заливки (отсюда лимит MAX_UPLOAD_BYTES).
+// Instagram тянет его через прокси-ссылку, а для YouTube файл читается с Диска
+// и отправляется resumable-частями по 8 МБ, не держа весь ролик в памяти.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { socialGuard, beginSocialWrite, completeSocialWrite, abandonSocialWrite, withSocialPublicationLease } from './social_guard.js';
+import { socialGuard, beginSocialWrite, completeSocialWrite, abandonSocialWrite, withSocialPublicationLease, YOUTUBE_UPLOAD_MAX_BYTES } from './social_guard.js';
 import { readSocialPosts, saveSocialPosts } from './social_queue.js';
-import { resumableYoutubeUpload, youtubePermalink } from './youtube_upload.js';
+import { resumableYoutubeUpload, youtubePermalink, youtubeUploadPending, youtubeUploadUnconfirmed, YOUTUBE_UPLOAD_TIME_BUDGET_MS } from './youtube_upload.js';
 import { loadYoutubeThumbnail, setYoutubeThumbnail } from './youtube_thumbnail.js';
 
 async function notifySocialFailure(notify, accountId, reason, text) {
@@ -39,10 +39,14 @@ const instagramCooldownMemory = new WeakMap();
 const VIDEO_EXT = ['mp4', 'mov', 'm4v'];
 const LOG_LIMIT = 120;
 
-// Ролик заливается на YouTube из памяти воркера (лимит инстанса — 128 МБ).
-// Вертикальные ролики до минуты весят единицы мегабайт, так что запас большой,
-// но осмысленная ошибка лучше, чем падение воркера без объяснений.
-const MAX_UPLOAD_BYTES = 90 * 1024 * 1024;
+// Ролик заливается на YouTube resumable-частями по 8 МБ (не держа весь файл
+// в памяти воркера, лимит инстанса — 128 МБ). Верхний предел — 2 ГБ.
+const MAX_UPLOAD_BYTES = YOUTUBE_UPLOAD_MAX_BYTES;
+// Резервная буферизация целиком допускается только для небольших файлов,
+// если Google Диск не отдал размер и md5Checksum (или для старых sha256-сессий).
+const MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
+const LEGACY_BUFFER_BYTES = 90 * 1024 * 1024;
+const CRON_YOUTUBE_TIME_BUDGET_MS = 45000;
 
 // Meta кодирует видео на своей стороне; ждём столько же, сколько Meerno.
 // За раз вручную публикуем не больше стольких роликов: каждая публикация в
@@ -380,8 +384,8 @@ async function driveListFolder(env, folderId) {
   return files;
 }
 
-async function driveDownloadResponse(env, fileId, rangeHeader = null) {
-  const auth = await driveAuth(env);
+async function driveDownloadResponse(env, fileId, rangeHeader = null, options = {}) {
+  const auth = options.auth || await driveAuth(env);
   const headers = {};
   if (auth.mode === 'oauth') headers.authorization = 'Bearer ' + auth.token;
   if (rangeHeader) headers.range = rangeHeader;
@@ -390,17 +394,21 @@ async function driveDownloadResponse(env, fileId, rangeHeader = null) {
             '?alt=media&supportsAllDrives=true';
   if (auth.mode === 'apikey') url += '&key=' + encodeURIComponent(auth.key);
 
-  const res = await fetch(url, { headers });
+  const fetchOptions = options.signal ? { headers, signal: options.signal } : { headers };
+  const res = await fetch(url, fetchOptions);
 
   // Открытая ссылка на большой файл отдаёт не видео, а страницу «не удалось
   // проверить на вирусы». Молча отправить её в Instagram нельзя — он упадёт
   // на невнятной ошибке.
   const type = res.headers.get('content-type') || '';
   if (res.ok && type.includes('text/html')) {
-    throw new Error(
+    await res.body?.cancel();
+    const error = new Error(
       'Google Диск вернул страницу подтверждения вместо файла. Обычно так бывает с крупными ' +
       'роликами при доступе по ссылке — сожми видео или настрой доступ через Refresh token.'
     );
+    error.code = 'ERR_DRIVE_HTML_CONFIRM';
+    throw error;
   }
 
   return res;
@@ -1046,20 +1054,36 @@ export function youtubeTagList(raw) {
   return tags;
 }
 
-async function checkYoutubeFormat(env, post) {
-  if (!post.youtubeFormat) return;
-  const auth = await driveAuth(env);
+async function driveFileMeta(env, fileId, auth = null) {
+  const resolvedAuth = auth || await driveAuth(env);
   const params = new URLSearchParams({
-    fields: 'videoMediaMetadata(width,height,durationMillis)',
+    fields: 'size,md5Checksum,videoMediaMetadata(width,height,durationMillis)',
     supportsAllDrives: 'true',
   });
-  if (auth.mode === 'apikey') params.set('key', auth.key);
-  const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(post.driveFileId) + '?' + params, {
-    headers: auth.mode === 'oauth' ? { authorization: 'Bearer ' + auth.token } : {},
-    signal: AbortSignal.timeout(10000),
-  }).catch(() => null);
-  if (!response?.ok) throw new Error('Не удалось проверить формат файла на Диске');
-  const { videoMediaMetadata: media } = await response.json().catch(() => ({}));
+  if (resolvedAuth.mode === 'apikey') params.set('key', resolvedAuth.key);
+  let response;
+  try {
+    response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?' + params, {
+      headers: resolvedAuth.mode === 'oauth' ? { authorization: 'Bearer ' + resolvedAuth.token } : {},
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (_) {
+    return { ok: false, transient: true, status: 0, data: null };
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    return { ok: false, transient: response.status === 429 || response.status >= 500, status: response.status, data: null };
+  }
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data !== 'object') return { ok: true, nonJson: true, status: response.status, data: null };
+  return { ok: true, status: response.status, data };
+}
+
+async function checkYoutubeFormat(env, post, metaResult = null) {
+  if (!post.youtubeFormat) return;
+  const result = metaResult || await driveFileMeta(env, post.driveFileId);
+  if (!result.ok || !result.data) throw new Error('Не удалось проверить формат файла на Диске');
+  const media = result.data.videoMediaMetadata;
   const duration = Number(media?.durationMillis);
   if (!(media?.width > 0 && media?.height > 0 && duration > 0)) {
     throw new Error('Диск ещё не определил размеры и длительность видео');
@@ -1069,23 +1093,119 @@ async function checkYoutubeFormat(env, post) {
   if (!isShort && post.youtubeFormat === 'shorts') throw new Error('Для Shorts нужно вертикальное или квадратное видео до 3 минут');
 }
 
-async function publishToYouTube(env, post, account) {
+async function publishToYouTube(env, post, account, options = {}) {
+  let cachedMeta = null;
+  let cachedDriveAuth = null;
+  const getDriveAuth = async () => {
+    if (!cachedDriveAuth) cachedDriveAuth = await driveAuth(env);
+    return cachedDriveAuth;
+  };
+  const getMeta = async () => {
+    if (!cachedMeta) cachedMeta = await driveFileMeta(env, post.driveFileId, await getDriveAuth());
+    return cachedMeta;
+  };
+  const pendingOrUnconfirmed = () => (env.SOCIAL_PUBLISHER ? youtubeUploadPending() : youtubeUploadUnconfirmed());
+
   return resumableYoutubeUpload(env, post,
     () => googleAccessToken(env, account.youtubeRefreshToken || null),
-    async () => {
-      const videoRes = await driveDownloadResponse(env, post.driveFileId);
-      if (!videoRes.ok) throw new Error('Не удалось скачать ролик с Google Диска (HTTP ' + videoRes.status + ')');
-      if (Number(videoRes.headers.get('content-length')) > MAX_UPLOAD_BYTES) {
+    async (existingSession) => {
+      const meta = await getMeta();
+      if (!meta.ok) {
+        if (existingSession?.md5 && meta.transient) throw pendingOrUnconfirmed();
+        throw new Error('Не удалось получить данные ролика с Google Диска' + (meta.status ? ' (HTTP ' + meta.status + ')' : ''));
+      }
+      const size = Number(meta.data?.size);
+      const md5 = /^[a-f0-9]{32}$/.test(meta.data?.md5Checksum || '') ? meta.data.md5Checksum : null;
+      const canStreamChunks = Number.isSafeInteger(size) && size > 0 && Boolean(md5)
+        && !(existingSession && !existingSession.md5 && existingSession.sha256);
+
+      if (canStreamChunks) {
+        if (size > MAX_UPLOAD_BYTES) throw new Error('Файл больше 2 ГБ');
+        if (size < 1000) throw new Error('Размер ролика вне допустимых пределов загрузки');
+        const auth = await getDriveAuth();
+        let expectedEtag = null;
+        return {
+          total: size,
+          md5,
+          async readChunk(start, end) {
+            const expectedLength = end - start + 1;
+            let res;
+            try {
+              res = await driveDownloadResponse(env, post.driveFileId, `bytes=${start}-${end}`, {
+                auth,
+                signal: AbortSignal.timeout(20000),
+              });
+            } catch (err) {
+              if (err?.code === 'ERR_DRIVE_HTML_CONFIRM') throw err;
+              throw pendingOrUnconfirmed();
+            }
+            if (res.status === 429 || res.status >= 500) {
+              await res.body?.cancel();
+              throw pendingOrUnconfirmed();
+            }
+            if (res.status !== 206 && !(res.status === 200 && start === 0 && end === size - 1)) {
+              await res.body?.cancel();
+              throw new Error('Не удалось скачать ролик с Google Диска (HTTP ' + res.status + ')');
+            }
+            if (res.status === 206) {
+              const contentRange = res.headers.get('content-range') || '';
+              const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
+              if (!match || Number(match[1]) !== start || Number(match[2]) !== end || Number(match[3]) !== size) {
+                await res.body?.cancel();
+                throw youtubeUploadUnconfirmed();
+              }
+            }
+            const contentLength = res.headers.get('content-length');
+            if (contentLength !== null && Number(contentLength) !== expectedLength) {
+              await res.body?.cancel();
+              throw youtubeUploadUnconfirmed();
+            }
+            const etag = res.headers.get('etag');
+            if (etag) {
+              if (expectedEtag && expectedEtag !== etag) {
+                await res.body?.cancel();
+                throw youtubeUploadUnconfirmed();
+              }
+              expectedEtag = etag;
+            }
+            let chunk;
+            try {
+              chunk = await res.arrayBuffer();
+            } catch (_) {
+              throw pendingOrUnconfirmed();
+            }
+            if (chunk.byteLength !== expectedLength) {
+              throw youtubeUploadUnconfirmed();
+            }
+            return chunk;
+          },
+        };
+      }
+
+      if (Number.isSafeInteger(size) && size > MAX_UPLOAD_BYTES) throw new Error('Файл больше 2 ГБ');
+      const bufferLimit = existingSession?.sha256 ? LEGACY_BUFFER_BYTES : MAX_BUFFERED_BYTES;
+      if (Number.isSafeInteger(size) && size > bufferLimit) {
+        throw new Error('Google Диск не отдал контрольную сумму крупного файла для загрузки по частям');
+      }
+      const videoRes = await driveDownloadResponse(env, post.driveFileId, null, { auth: await getDriveAuth() });
+      if (!videoRes.ok) {
         await videoRes.body?.cancel();
-        throw new Error('Файл больше 90 МБ');
+        throw new Error('Не удалось скачать ролик с Google Диска (HTTP ' + videoRes.status + ')');
+      }
+      if (Number(videoRes.headers.get('content-length')) > bufferLimit) {
+        await videoRes.body?.cancel();
+        throw new Error('Google Диск не отдал контрольную сумму крупного файла для загрузки по частям');
       }
       const bytes = await videoRes.arrayBuffer();
-      if (bytes.byteLength > MAX_UPLOAD_BYTES) throw new Error('Файл больше 90 МБ');
+      if (bytes.byteLength > bufferLimit) {
+        throw new Error('Google Диск не отдал контрольную сумму крупного файла для загрузки по частям');
+      }
       if (bytes.byteLength < 1000) throw new Error('Размер ролика вне допустимых пределов загрузки');
       return bytes;
     },
     async (accessToken, length) => {
-      await checkYoutubeFormat(env, post);
+      const meta = await getMeta();
+      await checkYoutubeFormat(env, post, meta);
       const tags = youtubeTagList(String(post.youtubeTags || '').trim() || account.youtubeTags);
       const initRes = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
         method: 'POST', signal: AbortSignal.timeout(10000),
@@ -1098,10 +1218,15 @@ async function publishToYouTube(env, post, account) {
           status: { privacyStatus: account.youtubePrivacy || 'public', selfDeclaredMadeForKids: false },
         }),
       });
+      await initRes.body?.cancel();
       if (!initRes.ok) throw new Error('YouTube не открыл загрузку (HTTP ' + initRes.status + ')');
       const uploadUrl = initRes.headers.get('location');
       if (!uploadUrl) throw new Error('YouTube не вернул адрес загрузки');
       return uploadUrl;
+    },
+    {
+      timeBudgetMs: options.youtubeTimeBudgetMs ?? YOUTUBE_UPLOAD_TIME_BUDGET_MS,
+      ...(options.youtubeChunkBytes ? { chunkSize: options.youtubeChunkBytes } : {}),
     });
 }
 
@@ -1275,14 +1400,14 @@ async function reconcileYoutube(env, post, account) {
  * @param {string[]} only Площадки, которые нужно обработать в этот заход.
  *                        Пустой список = все, куда ролик ещё не ушёл.
  */
-export async function publishPost(env, postId, origin, notify = null, only = ['instagram', 'youtube']) {
+export async function publishPost(env, postId, origin, notify = null, only = ['instagram', 'youtube'], options = {}) {
   const post = (await getPosts(env)).find(p => p.id === postId);
   if (!post) return { status: 'error', message: 'Ролик не найден' };
   return withSocialPublicationLease(env, post.accountId,
-    ownedEnv => publishPostWithLease(ownedEnv, postId, origin, notify, only));
+    ownedEnv => publishPostWithLease(ownedEnv, postId, origin, notify, only, options));
 }
 
-async function publishPostWithLease(env, postId, origin, notify, only) {
+async function publishPostWithLease(env, postId, origin, notify, only, options = {}) {
   const posts = await getPosts(env);
   let post = posts.find((p) => p.id === postId);
   if (!post) return { status: 'error', message: 'Ролик не найден' };
@@ -1377,7 +1502,7 @@ async function publishPostWithLease(env, postId, origin, notify, only) {
       if (!current) throw new Error('Ролик удалён из очереди');
       post = current;
       const thumbnail = await loadYoutubeThumbnail(env, post);
-      ytResult = ytResult || await publishToYouTube(env, post, account);
+      ytResult = ytResult || await publishToYouTube(env, post, account, options);
       // The upload result is already durable. A thumbnail failure can retry
       // thumbnails.set without ever creating a second video.
       const thumbnailSha256 = await setYoutubeThumbnail(thumbnail, ytResult.videoId,
@@ -1516,7 +1641,7 @@ function isScheduledPostDue(post, now = Date.now()) {
   return Number.isFinite(scheduled) && scheduled <= now;
 }
 
-async function resumeInFlight(env, origin, notify, cooldown = null) {
+async function resumeInFlight(env, origin, notify, cooldown = null, options = {}) {
   const posts = await getPosts(env);
   // Только назначенные даты или явный ручной запуск. Старые задачи без даты
   // не должны возобновлять автоматическую публикацию после обновления.
@@ -1529,13 +1654,14 @@ async function resumeInFlight(env, origin, notify, cooldown = null) {
     // Совсем свежие не трогаем: скорее всего публикация прямо сейчас идёт.
     if (startedAt && Date.now() - startedAt < 3 * 60 * 1000) continue;
     await socialLog(env, 'info', `Продолжаю публикацию: ${post.fileName}`);
-    await publishPost(env, post.id, origin, notify, automaticPlatforms(post));
+    await publishPost(env, post.id, origin, notify, automaticPlatforms(post), options);
   }
 }
 
-export async function runAutoPost(env, origin, notify = null) {
+export async function runAutoPost(env, origin, notify = null, options = {}) {
+  const publishOptions = { youtubeTimeBudgetMs: CRON_YOUTUBE_TIME_BUDGET_MS, ...options };
   const cooldown = await getInstagramCooldown(env);
-  await resumeInFlight(env, origin, notify, cooldown);
+  await resumeInFlight(env, origin, notify, cooldown, publishOptions);
   await recoverStalePosts(env, cooldown);
   if (!(await getInstagramCooldown(env))) await refreshInstagramTokens(env);
 
@@ -1577,7 +1703,7 @@ export async function runAutoPost(env, origin, notify = null) {
       if (!current || !automaticPlatforms(current, account.targets).length || !['queued', 'failed'].includes(current.status) || !isScheduledPostDue(current)) continue;
       if (onlyInstagramPending(current, account.targets) && await getInstagramCooldown(env)) continue;
       await patchPost(env, post.id, { status: 'processing', error: null, processingSince: new Date().toISOString(), publishMode: 'scheduled' });
-      const res = await publishPost(env, post.id, origin, notify, automaticPlatforms(current, account.targets));
+      const res = await publishPost(env, post.id, origin, notify, automaticPlatforms(current, account.targets), publishOptions);
       results.push({ account: account.name, file: post.fileName, ...res });
     }
   }
@@ -2189,7 +2315,7 @@ export async function handleSocialAdmin(request, env, ctx, url, helpers) {
   }
 
   if (path === '/api/admin/social/run' && request.method === 'POST') {
-    ctx.waitUntil(runAutoPost(env, origin, notify));
+    ctx.waitUntil(runAutoPost(env, origin, notify, { youtubeTimeBudgetMs: YOUTUBE_UPLOAD_TIME_BUDGET_MS }));
     return jsonResponse({ ok: true, message: 'Проверка расписания запущена' });
   }
 
