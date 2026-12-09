@@ -181,3 +181,35 @@ test('public tariffs follow the catalog, reconfirm changed leads and recover fai
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('public tariffs prefer api.pdd-drive.app and fall back to workers.dev on network error', {timeout:30000}, async () => {
+  const { chromium } = createRequire(import.meta.url)('playwright');
+  const root = new URL('../../web_landing/ru/', import.meta.url);
+  const [html, js] = await Promise.all(['tarify/index.html','assets/tariffs.js'].map(path => readFile(new URL(path, root),'utf8')));
+  const origin = 'https://fixture.invalid';
+  const browser = await chromium.launch({headless:true, executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+  try {
+    const page = await browser.newPage();
+    const seenHosts = [], errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/*', async route => {
+      const req = route.request(), u = new URL(req.url());
+      if (u.pathname === '/tarify/') return route.fulfill({contentType:'text/html',body:html});
+      if (u.pathname === '/assets/tariffs.js') return route.fulfill({contentType:'text/javascript',body:js});
+      if (u.pathname.startsWith('/api/pay/')) {
+        seenHosts.push(u.hostname);
+        if (u.hostname === 'api.pdd-drive.app') return route.abort('failed');
+        const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'content-type'};
+        if (req.method() === 'OPTIONS') return route.fulfill({status:204,headers});
+        if (u.pathname.endsWith('/status')) return route.fulfill({json:{available:true},headers});
+        if (u.pathname.endsWith('/catalog')) return route.fulfill({json:{version:1,tariffs:{weekly:{priceRub:99,days:7},threeMonths:{priceRub:290,days:90}}},headers});
+      }
+      return route.fulfill({status:200,body:''});
+    });
+    await page.goto(origin + '/tarify/');
+    await page.locator('[data-tier="threeMonths"]').filter({hasText:'290 ₽'}).waitFor();
+    assert.ok(seenHosts.includes('api.pdd-drive.app'));
+    assert.ok(seenHosts.includes('pdd-install-notifier.sergei-pdd.workers.dev'));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
