@@ -4,6 +4,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum ExamCardConcept {
@@ -227,16 +228,6 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
 
   static const double _horizontalPadding = 18;
   static const double _badgeGap = 6;
-  static const EdgeInsets _badgePadding = EdgeInsets.symmetric(
-    horizontal: 10,
-    vertical: 5,
-  );
-  static const TextStyle _badgeStyle = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w600,
-    color: Colors.white,
-    letterSpacing: 0.2,
-  );
 
   static TextStyle _titleStyle(bool compact) => TextStyle(
     fontSize: compact ? 22 : 26,
@@ -271,14 +262,14 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
       widget.questionsBadge,
       widget.timeBadge,
       widget.categoryBadge,
-    ].map((text) => measure(text, _badgeStyle));
+    ].map((text) => measure(text, HomeCardBadge.textStyle));
     final badgesWidth = badges.fold<double>(
       _badgeGap * 2,
-      (sum, size) => sum + size.width + _badgePadding.horizontal,
+      (sum, size) => sum + size.width + HomeCardBadge.padding.horizontal,
     );
     final badgesHeight =
         badges.map((size) => size.height).reduce(math.max) +
-        _badgePadding.vertical;
+        HomeCardBadge.padding.vertical;
     final title = measure(appL10n.exam, titleStyle);
 
     return ExamHeroCard.fitArt(
@@ -299,13 +290,9 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
   }
 
   Widget _buildBadge(String text) {
-    return Container(
-      padding: _badgePadding,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(text, style: _badgeStyle),
+    return HomeCardBadge(
+      label: text,
+      backgroundColor: Colors.white.withValues(alpha: 0.22),
     );
   }
 

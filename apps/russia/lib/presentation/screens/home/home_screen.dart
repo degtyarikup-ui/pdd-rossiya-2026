@@ -59,6 +59,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:pdd_app/presentation/widgets/sign_in_required_view.dart';
 import 'package:pdd_app/presentation/widgets/continue_session_card.dart';
 import 'package:pdd_app/presentation/widgets/exam_hero_card.dart';
+import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
 import 'package:pdd_app/presentation/widgets/progress_panel_card.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -665,10 +666,15 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               inboxAlertH -
               totalGaps;
 
+          final double topRowHeight = math.max(
+            AppDimensions.iconSize,
+            textScaler.scale(HomeCardBadge.textStyle.fontSize!) * 1.45 +
+                HomeCardBadge.padding.vertical,
+          );
           final minButtonHeight = math.max(
             AppDimensions.topicButtonHeight,
             AppDimensions.spacingL * 2 +
-                AppDimensions.iconSize +
+                topRowHeight +
                 12 +
                 textScaler.scale(_homeNavLabelFontSize) * 1.1,
           );
@@ -1064,7 +1070,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   if (loading)
                     SizedBox(
@@ -1093,12 +1099,22 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                       filterQuality: FilterQuality.high,
                       gaplessPlayback: true,
                     ),
-                  if (questionCount > 0)
-                    Badge.count(
-                      count: questionCount,
-                      backgroundColor: colors.accent,
-                      textColor: colors.white,
+                  if (questionCount > 0) ...[
+                    const SizedBox(width: AppDimensions.spacingS),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: HomeCardBadge.count(
+                            count: questionCount,
+                            backgroundColor: colors.accent,
+                            textColor: colors.white,
+                          ),
+                        ),
+                      ),
                     ),
+                  ],
                 ],
               ),
               const Spacer(),

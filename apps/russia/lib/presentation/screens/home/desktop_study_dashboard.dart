@@ -5,6 +5,7 @@ import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/exam_hero_card.dart';
+import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
 import 'package:pdd_app/presentation/widgets/progress_panel_card.dart';
 
 /// Desktop presentation only. Sessions, progress and navigation belong to Home.
@@ -317,7 +318,7 @@ class _StudyModeCard extends StatelessWidget {
               ),
               if (questionCount > 0) ...[
                 const SizedBox(width: 16),
-                Badge.count(
+                HomeCardBadge.count(
                   count: questionCount,
                   backgroundColor: colors.accent,
                   textColor: colors.white,

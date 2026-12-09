@@ -13,6 +13,7 @@ import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/home/desktop_study_dashboard.dart';
 import 'package:pdd_app/presentation/screens/notifications/notifications_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_navigation_shell.dart';
+import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
 import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_benefits_screen.dart';
 
@@ -185,7 +186,22 @@ void main() {
             );
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
-            expect(find.widgetWithText(Badge, '114'), findsOneWidget);
+            final mistakeBadgeFinder = find.widgetWithText(Badge, '114');
+            expect(mistakeBadgeFinder, findsOneWidget);
+            final mistakeBadge = tester.widget<Badge>(mistakeBadgeFinder);
+            expect(mistakeBadge.padding, HomeCardBadge.padding);
+            expect(
+              mistakeBadge.textStyle?.fontSize,
+              HomeCardBadge.textStyle.fontSize,
+            );
+            expect(
+              mistakeBadge.textStyle?.fontWeight,
+              HomeCardBadge.textStyle.fontWeight,
+            );
+            expect(
+              mistakeBadge.textStyle?.letterSpacing,
+              HomeCardBadge.textStyle.letterSpacing,
+            );
             expect(
               find.widgetWithText(Badge, '12'),
               size.width == 1440 ? findsOneWidget : findsNothing,

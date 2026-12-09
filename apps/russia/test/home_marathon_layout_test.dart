@@ -14,6 +14,7 @@ import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/home/home_screen.dart';
 import 'package:pdd_app/presentation/screens/training/marathon_entry.dart';
+import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -168,6 +169,29 @@ void main() {
         config.dark ? findsNothing : findsOneWidget,
       );
       expect(find.widgetWithText(Badge, '0'), findsNothing);
+      if (!config.dark) {
+        final examBadgeFinder = find.widgetWithText(Badge, 'A/B');
+        final examBadge = tester.widget<Badge>(examBadgeFinder);
+        final examBadgeSize = tester.getSize(examBadgeFinder);
+        for (final label in const ['114', '1']) {
+          final countFinder = find.widgetWithText(Badge, label);
+          final countBadge = tester.widget<Badge>(countFinder);
+          final countSize = tester.getSize(countFinder);
+          expect(countBadge.padding, HomeCardBadge.padding);
+          expect(countBadge.padding, examBadge.padding);
+          expect(countBadge.textStyle?.fontSize, examBadge.textStyle?.fontSize);
+          expect(
+            countBadge.textStyle?.fontWeight,
+            examBadge.textStyle?.fontWeight,
+          );
+          expect(
+            countBadge.textStyle?.letterSpacing,
+            examBadge.textStyle?.letterSpacing,
+          );
+          expect(countSize.height, closeTo(examBadgeSize.height, 0.1));
+          expect(countSize.width, greaterThanOrEqualTo(countSize.height - 0.1));
+        }
+      }
       expect(find.text(l10n.rateUs), findsOneWidget);
       expect(find.text(l10n.marathon), findsOneWidget);
       final ratePosition = tester.getBottomLeft(find.text(l10n.rateUs));
