@@ -2806,5 +2806,34 @@
     "placeholders": {
       "points": { "type": "int" }
     }
-  }
+  },
+  "ratingTodayPoints": "Сегодня: +{points}",
+  "@ratingTodayPoints": {
+    "placeholders": {
+      "points": { "type": "String" }
+    }
+  },
+  "ratingComboShort": "Комбо +150",
+  "ratingEndsInDaysHours": "{days} д. {hours} ч.",
+  "@ratingEndsInDaysHours": {
+    "placeholders": {
+      "days": { "type": "int" },
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingEndsInHours": "{hours} ч.",
+  "@ratingEndsInHours": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingTop5Prizes": "Призы Топ-5",
+  "ratingRuleStudyTitle": "Учёба",
+  "ratingRuleStudyDesc": "Новые вопросы (+15), билеты (+120 / +250), ошибки (+30) и экзамен (+250 / +400)",
+  "ratingRuleGamesTitle": "Игры",
+  "ratingRuleGamesDesc": "Очки за «Живой город» и мини-игры — до 2 500 в день",
+  "ratingRuleBonusTitle": "Комбо и серия",
+  "ratingRuleBonusDesc": "+150 за учёбу и игру в один день и бонус серии до ×1.3",
+  "ratingRuleLeaguesTitle": "Лиги и сезон",
+  "ratingRuleLeaguesDesc": "6 лиг каждую неделю. Топ-5 месяца получает значок Зала славы и покраски в Гараж"
 }

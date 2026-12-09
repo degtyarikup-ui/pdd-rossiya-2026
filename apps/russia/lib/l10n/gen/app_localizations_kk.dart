@@ -5719,4 +5719,53 @@ class AppLocalizationsKk extends AppLocalizations {
   String ratingPointsToast(int points) {
     return 'Рейтингке +$points';
   }
+
+  @override
+  String ratingTodayPoints(String points) {
+    return 'Бүгін: +$points';
+  }
+
+  @override
+  String get ratingComboShort => 'Комбо +150';
+
+  @override
+  String ratingEndsInDaysHours(int days, int hours) {
+    return '$days к. $hours с.';
+  }
+
+  @override
+  String ratingEndsInHours(int hours) {
+    return '$hours с.';
+  }
+
+  @override
+  String get ratingTop5Prizes => 'Үздік 5 жүлдесі';
+
+  @override
+  String get ratingRuleStudyTitle => 'Оқу';
+
+  @override
+  String get ratingRuleStudyDesc =>
+      'Жаңа сұрақтар (+15), билеттер (+120 / +250), қателер (+30) және емтихан (+250 / +400)';
+
+  @override
+  String get ratingRuleGamesTitle => 'Ойындар';
+
+  @override
+  String get ratingRuleGamesDesc =>
+      '«Тірі қала» мен мини-ойындардағы ұпай — тәулігіне 2 500-ге дейін';
+
+  @override
+  String get ratingRuleBonusTitle => 'Комбо мен серия';
+
+  @override
+  String get ratingRuleBonusDesc =>
+      'Бір күнде оқу мен ойын үшін +150 және ×1.3 дейінгі серия бонусы';
+
+  @override
+  String get ratingRuleLeaguesTitle => 'Лигалар мен маусым';
+
+  @override
+  String get ratingRuleLeaguesDesc =>
+      'Апта сайын 6 лига. Айдың үздік 5-тігіне Даңқ залы белгісі мен Гараж түстері';
 }

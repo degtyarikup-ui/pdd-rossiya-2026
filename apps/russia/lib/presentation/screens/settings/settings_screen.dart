@@ -18,6 +18,7 @@ import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_app/presentation/screens/pdd/pdd_screen.dart';
+import 'package:pdd_app/presentation/screens/school_group_screen.dart';
 import 'package:pdd_app/presentation/screens/support/support_chat_screen.dart';
 import 'package:pdd_app/presentation/widgets/referral_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/promo_code_sheet.dart';
@@ -421,6 +422,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             onTap: _toggleTicketCategory,
                           ),
                         ],
+                        _buildDivider(),
+                        _buildSettingItem(
+                          key: const ValueKey('settings-school-tile'),
+                          icon: Icons.school_outlined,
+                          title: appL10n.studentSchoolTitle,
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.secondaryText,
+                          ),
+                          onTap: () {
+                            HapticFeedbackHelper.tap();
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const SchoolGroupScreen(),
+                              ),
+                            );
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: AppDimensions.spacingXL),

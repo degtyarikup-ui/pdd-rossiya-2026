@@ -2031,5 +2031,34 @@
     "placeholders": {
       "points": { "type": "int" }
     }
-  }
+  },
+  "ratingTodayPoints": "Бүгін: +{points}",
+  "@ratingTodayPoints": {
+    "placeholders": {
+      "points": { "type": "String" }
+    }
+  },
+  "ratingComboShort": "Комбо +150",
+  "ratingEndsInDaysHours": "{days} к. {hours} с.",
+  "@ratingEndsInDaysHours": {
+    "placeholders": {
+      "days": { "type": "int" },
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingEndsInHours": "{hours} с.",
+  "@ratingEndsInHours": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingTop5Prizes": "Үздік 5 жүлдесі",
+  "ratingRuleStudyTitle": "Оқу",
+  "ratingRuleStudyDesc": "Жаңа сұрақтар (+15), билеттер (+120 / +250), қателер (+30) және емтихан (+250 / +400)",
+  "ratingRuleGamesTitle": "Ойындар",
+  "ratingRuleGamesDesc": "«Тірі қала» мен мини-ойындардағы ұпай — тәулігіне 2 500-ге дейін",
+  "ratingRuleBonusTitle": "Комбо мен серия",
+  "ratingRuleBonusDesc": "Бір күнде оқу мен ойын үшін +150 және ×1.3 дейінгі серия бонусы",
+  "ratingRuleLeaguesTitle": "Лигалар мен маусым",
+  "ratingRuleLeaguesDesc": "Апта сайын 6 лига. Айдың үздік 5-тігіне Даңқ залы белгісі мен Гараж түстері"
 }

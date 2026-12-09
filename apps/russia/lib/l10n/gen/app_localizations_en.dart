@@ -5731,4 +5731,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String ratingPointsToast(int points) {
     return '+$points rating';
   }
+
+  @override
+  String ratingTodayPoints(String points) {
+    return 'Today: +$points';
+  }
+
+  @override
+  String get ratingComboShort => 'Combo +150';
+
+  @override
+  String ratingEndsInDaysHours(int days, int hours) {
+    return '${days}d ${hours}h';
+  }
+
+  @override
+  String ratingEndsInHours(int hours) {
+    return '${hours}h';
+  }
+
+  @override
+  String get ratingTop5Prizes => 'Top 5 prizes';
+
+  @override
+  String get ratingRuleStudyTitle => 'Study';
+
+  @override
+  String get ratingRuleStudyDesc =>
+      'New questions (+15), tickets (+120 / +250), mistakes (+30), and exams (+250 / +400)';
+
+  @override
+  String get ratingRuleGamesTitle => 'Games';
+
+  @override
+  String get ratingRuleGamesDesc =>
+      'Points from Living City and mini-games — up to 2,500/day';
+
+  @override
+  String get ratingRuleBonusTitle => 'Combo & streak';
+
+  @override
+  String get ratingRuleBonusDesc =>
+      '+150 for studying and playing on the same day, plus streak up to ×1.3';
+
+  @override
+  String get ratingRuleLeaguesTitle => 'Leagues & season';
+
+  @override
+  String get ratingRuleLeaguesDesc =>
+      '6 weekly leagues. Monthly Top 5 unlocks Hall of Fame badges and Garage paints';
 }

@@ -2031,5 +2031,34 @@
     "placeholders": {
       "points": { "type": "int" }
     }
-  }
+  },
+  "ratingTodayPoints": "Today: +{points}",
+  "@ratingTodayPoints": {
+    "placeholders": {
+      "points": { "type": "String" }
+    }
+  },
+  "ratingComboShort": "Combo +150",
+  "ratingEndsInDaysHours": "{days}d {hours}h",
+  "@ratingEndsInDaysHours": {
+    "placeholders": {
+      "days": { "type": "int" },
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingEndsInHours": "{hours}h",
+  "@ratingEndsInHours": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingTop5Prizes": "Top 5 prizes",
+  "ratingRuleStudyTitle": "Study",
+  "ratingRuleStudyDesc": "New questions (+15), tickets (+120 / +250), mistakes (+30), and exams (+250 / +400)",
+  "ratingRuleGamesTitle": "Games",
+  "ratingRuleGamesDesc": "Points from Living City and mini-games — up to 2,500/day",
+  "ratingRuleBonusTitle": "Combo & streak",
+  "ratingRuleBonusDesc": "+150 for studying and playing on the same day, plus streak up to ×1.3",
+  "ratingRuleLeaguesTitle": "Leagues & season",
+  "ratingRuleLeaguesDesc": "6 weekly leagues. Monthly Top 5 unlocks Hall of Fame badges and Garage paints"
 }

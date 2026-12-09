@@ -6,10 +6,14 @@ import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/rating_service.dart';
+import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/games/games_hub_view.dart';
+import 'package:pdd_app/presentation/screens/profile/profile_screen.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_results_sheet.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
+import 'package:pdd_app/presentation/screens/school_group_screen.dart';
+import 'package:pdd_app/presentation/screens/settings/settings_screen.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -156,7 +160,7 @@ void main() {
 
   tearDown(() => updateAppLocale(const Locale('ru')));
 
-  testWidgets('Guest sees sign-in invitation and opens rules dialog', (
+  testWidgets('Guest sees sign-in invitation and opens rules sheet', (
     tester,
   ) async {
     await tester.pumpWidget(wrapApp(const RatingScreen(), user: null));
@@ -169,13 +173,22 @@ void main() {
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await tester.pumpAndSettle();
     expect(find.text(appL10n.ratingRulesTitle), findsOneWidget);
-    expect(find.text(appL10n.ratingRulesBody), findsOneWidget);
+    expect(find.text(appL10n.ratingRuleStudyTitle), findsOneWidget);
+    expect(find.text(appL10n.ratingRuleLeaguesTitle), findsOneWidget);
     for (final locale in const [Locale('ru'), Locale('en'), Locale('kk')]) {
       updateAppLocale(locale);
-      expect(appL10n.ratingRulesBody, isNot(contains('Free')));
-      expect(appL10n.ratingRulesBody, isNot(contains('Premium')));
-      expect(appL10n.ratingSeasonRewardsTop3Desc, isNot(contains('Premium')));
-      expect(appL10n.ratingSeasonRewardsTop5Desc, isNot(contains('Premium')));
+      for (final copy in [
+        appL10n.ratingRulesBody,
+        appL10n.ratingRuleStudyDesc,
+        appL10n.ratingRuleGamesDesc,
+        appL10n.ratingRuleBonusDesc,
+        appL10n.ratingRuleLeaguesDesc,
+        appL10n.ratingSeasonRewardsTop3Desc,
+        appL10n.ratingSeasonRewardsTop5Desc,
+      ]) {
+        expect(copy, isNot(contains('Free')));
+        expect(copy, isNot(contains('Premium')));
+      }
     }
     updateAppLocale(const Locale('ru'));
   });
@@ -204,20 +217,27 @@ void main() {
       expect(find.text(appL10n.ratingZonePromote), findsOneWidget);
       expect(find.text('Участник 1'), findsOneWidget);
 
-      // Switch to Season tab and verify Top-5 rewards, Hall of Fame and pinned user row.
+      // Switch to Season tab: leaderboard is visible right away, prizes and Hall of Fame open cleanly.
       await tester.tap(find.text(appL10n.ratingTabSeason));
+      await tester.pumpAndSettle();
+      expect(find.text('Лидер сезона'), findsOneWidget);
+      expect(find.text('105'), findsOneWidget);
+      expect(find.text(appL10n.ratingTop5Prizes), findsOneWidget);
+      expect(find.text(appL10n.ratingHallOfFame), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('season-rewards-row')));
       await tester.pumpAndSettle();
       expect(find.text(appL10n.ratingSeasonRewardsTitle), findsOneWidget);
       expect(find.text(appL10n.ratingSeasonRewardsTop3Places), findsOneWidget);
       expect(find.text(appL10n.ratingSeasonRewardsTop5Places), findsOneWidget);
-      expect(find.text(appL10n.ratingHallOfFame), findsOneWidget);
-      await tester.drag(
-        find.text(appL10n.ratingSeasonRewardsTitle),
-        const Offset(0, -250),
-      );
+      await tester.tap(find.text(appL10n.done));
       await tester.pumpAndSettle();
-      expect(find.text('Лидер сезона'), findsOneWidget);
-      expect(find.text('105'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('season-hall-of-fame-row')));
+      await tester.pumpAndSettle();
+      expect(find.text('Чемпион'), findsWidgets);
+      Navigator.of(tester.element(find.byType(RatingScreen))).pop();
+      await tester.pumpAndSettle();
 
       // Switch to My Group tab and verify school group standings.
       await tester.tap(find.text(appL10n.ratingTabSchool));
@@ -308,13 +328,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(appL10n.ratingSeasonRewardsTitle), findsOneWidget);
-      await tester.drag(
-        find.text(appL10n.ratingSeasonRewardsTitle),
-        const Offset(0, -350),
-      );
+      expect(find.text(appL10n.ratingTop5Prizes), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('season-hall-of-fame-row')));
       await tester.pumpAndSettle();
-      expect(find.text('2026-11'), findsOneWidget);
+      expect(find.text('Анна'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -561,5 +578,51 @@ void main() {
       ),
     );
     expect(find.byType(Container), findsOneWidget);
+  });
+
+  testWidgets('My driving school entry moved from Profile to Settings', (
+    tester,
+  ) async {
+    final progress = ProgressDataSource();
+    await progress.init();
+    Widget wrapWithProgress(Widget child) => ProviderScope(
+      overrides: [
+        progressDataSourceProvider.overrideWithValue(progress),
+        currentUserProvider.overrideWith((ref) => testUser),
+        achievementsProvider.overrideWith((_) async => const []),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        locale: const Locale('ru'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, widget) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: widget!,
+        ),
+        home: child,
+      ),
+    );
+
+    await tester.pumpWidget(wrapWithProgress(const ProfileScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text(appL10n.studentSchoolTitle), findsNothing);
+    expect(find.byKey(const ValueKey('profile-rating-card')), findsOneWidget);
+
+    await tester.pumpWidget(wrapWithProgress(const SettingsScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final schoolTile = find.byKey(const ValueKey('settings-school-tile'));
+    expect(schoolTile, findsOneWidget);
+    expect(find.text(appL10n.studentSchoolTitle), findsOneWidget);
+
+    await tester.ensureVisible(schoolTile);
+    await tester.tap(schoolTile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(SchoolGroupScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 }

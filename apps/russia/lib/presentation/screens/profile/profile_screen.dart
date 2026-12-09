@@ -1,5 +1,4 @@
 import 'package:pdd_app/core/layout/app_content_frame.dart';
-import 'package:pdd_app/presentation/screens/school_group_screen.dart';
 import 'dart:math' as math;
 
 import 'dart:async';
@@ -235,27 +234,9 @@ class ProfileScreen extends ConsumerWidget {
               // Премиум-баннер
               const PremiumBannerCard(),
               const ProfileNoticeBanners(),
-              const SizedBox(height: AppDimensions.spacingS),
-              Material(
-                color: colors.cardBackground,
-                borderRadius: BorderRadius.circular(16),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  leading: const Icon(Icons.school_outlined),
-                  title: Text(appL10n.studentSchoolTitle),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SchoolGroupScreen(),
-                    ),
-                  ),
-                ),
-              ),
               const SizedBox(height: AppDimensions.spacingM),
 
-              // Лига и трофеи
+              // Лига и рейтинг
               _RatingProfileCard(
                 overview: ref.watch(ratingOverviewProvider),
                 isSignedIn: currentUser != null,
@@ -499,48 +480,41 @@ class _RatingProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final tier = isSignedIn ? (overview?.league.tier ?? 1) : 3;
     final style = LeagueStyle.of(tier);
     final leagueName = LeagueStyle.localizedName(tier);
     final fmt = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toLanguageTag(),
     );
-    final medals = overview?.medals ?? const RatingMedals();
     final rank = overview?.cohort.me?.rank;
-    final bestSeason = overview?.bestSeasonRank;
+    final weekScore = overview?.weekScore ?? 0;
 
     return Material(
       color: colors.cardBackground,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       child: InkWell(
         key: const ValueKey('profile-rating-card'),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
         onTap: () {
           HapticFeedbackHelper.tap();
           unawaited(RatingScreen.show(context));
         },
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: style.primary.withValues(alpha: 0.25),
-            ),
-          ),
           child: Row(
             children: [
-              LeagueEmblem(tier: tier, size: 42),
+              LeagueEmblem(tier: tier, size: 44),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      appL10n.ratingProfileCardTitle,
+                      appL10n.ratingTitle,
                       style: TextStyle(
-                        fontFamily: 'Onest',
                         fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: colors.primaryText,
                       ),
                     ),
@@ -549,37 +523,36 @@ class _RatingProfileCard extends StatelessWidget {
                       !isSignedIn
                           ? appL10n.ratingGuestTitle
                           : rank != null && rank > 0
-                          ? '${appL10n.ratingHomeLeaguePlace(leagueName, rank)} · ${fmt.format(overview!.weekScore)}'
+                          ? appL10n.ratingHomeLeaguePlace(leagueName, rank)
                           : leagueName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: style.primary,
+                        fontWeight: isSignedIn
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: isSignedIn
+                            ? style.ink(isDark)
+                            : colors.secondaryText,
                       ),
                     ),
-                    if (isSignedIn &&
-                        (medals.total > 0 || bestSeason != null)) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          if (medals.total > 0)
-                            appL10n.ratingMedalsSummary(
-                              medals.gold,
-                              medals.silver,
-                              medals.bronze,
-                            ),
-                          if (bestSeason != null)
-                            appL10n.ratingBestSeasonRank(bestSeason),
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.secondaryText,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
+              if (isSignedIn && weekScore > 0) ...[
+                const SizedBox(width: 8),
+                Text(
+                  fmt.format(weekScore),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: colors.primaryText,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+              const SizedBox(width: 4),
               Icon(
                 Icons.chevron_right_rounded,
                 color: colors.secondaryText,

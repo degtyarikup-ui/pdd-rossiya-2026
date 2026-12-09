@@ -1,21 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
+import 'package:pdd_app/core/layout/app_content_frame.dart';
+import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/league_badge.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 
-/// Unified rating screen: Weekly League cohort, Monthly Season Top-100 & Hall
-/// of Fame, and (when bound) Driving School group standings.
+/// Единый экран рейтинга: недельная лига, месячный сезон (Топ-100, награды,
+/// Зал славы) и таблица группы автошколы.
 class RatingScreen extends ConsumerStatefulWidget {
   const RatingScreen({super.key, this.initialTab = 0});
 
@@ -148,36 +152,78 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     }
   }
 
-  void _showRulesDialog() {
+  void _showRulesSheet() {
+    HapticFeedbackHelper.tap();
     final colors = AppColors.of(context);
-    showDialog<void>(
+    showModalBottomSheet<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: colors.cardBackground,
-        title: Text(
-          appL10n.ratingRulesTitle,
-          style: TextStyle(
-            fontFamily: 'Onest',
-            fontWeight: FontWeight.w800,
-            color: colors.primaryText,
+      backgroundColor: colors.cardBackground,
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.screenPadding,
+            4,
+            AppDimensions.screenPadding,
+            AppDimensions.spacingXL,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                appL10n.ratingRulesTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primaryText,
+                ),
+              ),
+              const SizedBox(height: 18),
+              _RuleRow(
+                icon: Icons.menu_book_rounded,
+                iconColor: colors.accent,
+                iconBackground: colors.accentSurface10,
+                title: appL10n.ratingRuleStudyTitle,
+                description: appL10n.ratingRuleStudyDesc,
+              ),
+              const SizedBox(height: 12),
+              _RuleRow(
+                icon: Icons.sports_esports_rounded,
+                iconColor: colors.green,
+                iconBackground: colors.greenLight,
+                title: appL10n.ratingRuleGamesTitle,
+                description: appL10n.ratingRuleGamesDesc,
+              ),
+              const SizedBox(height: 12),
+              _RuleRow(
+                icon: Icons.bolt_rounded,
+                iconColor: colors.gold,
+                iconBackground: colors.goldLightSurface,
+                title: appL10n.ratingRuleBonusTitle,
+                description: appL10n.ratingRuleBonusDesc,
+              ),
+              const SizedBox(height: 12),
+              _RuleRow(
+                icon: Icons.emoji_events_rounded,
+                iconColor: LeagueStyle.of(6).primary,
+                iconBackground: LeagueStyle.of(6).softBackground(colors.isDark),
+                title: appL10n.ratingRuleLeaguesTitle,
+                description: appL10n.ratingRuleLeaguesDesc,
+              ),
+              const SizedBox(height: 22),
+              ElevatedButton(
+                onPressed: () => Navigator.of(sheetCtx).pop(),
+                child: Text(appL10n.done),
+              ),
+            ],
           ),
         ),
-        content: SingleChildScrollView(
-          child: Text(
-            appL10n.ratingRulesBody,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.45,
-              color: colors.primaryText,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(appL10n.done),
-          ),
-        ],
       ),
     );
   }
@@ -185,6 +231,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final user = ref.watch(currentUserProvider);
     if (user?.id != _loadedForUserId) {
       _loadedForUserId = user?.id;
@@ -202,82 +249,259 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
         overview?.schoolGroupId != null || schoolBoard?.inGroup == true;
 
     _syncTabController(hasSchool: hasSchool);
+    final tabController = _tabController!;
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
+    return AppContentFrame(
+      maxWidth: AppContentFrame.readingWidth,
+      child: Scaffold(
         backgroundColor: colors.background,
-        elevation: 0,
-        title: Text(
-          appL10n.ratingTitle,
-          style: TextStyle(
-            fontFamily: 'Onest',
-            fontWeight: FontWeight.w800,
-            color: colors.primaryText,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: isDark
+                ? Brightness.light
+                : Brightness.dark,
+            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+            systemStatusBarContrastEnforced: false,
+            systemNavigationBarColor: colors.cardBackground,
+            systemNavigationBarIconBrightness: isDark
+                ? Brightness.light
+                : Brightness.dark,
+            systemNavigationBarDividerColor: Colors.transparent,
+            systemNavigationBarContrastEnforced: false,
           ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: appL10n.ratingHowItWorks,
-            icon: Icon(Icons.help_outline_rounded, color: colors.secondaryText),
-            onPressed: _showRulesDialog,
-          ),
-        ],
-        bottom: user == null
-            ? null
-            : TabBar(
-                controller: _tabController,
-                labelColor: colors.accent,
-                unselectedLabelColor: colors.secondaryText,
-                indicatorColor: colors.accent,
-                labelStyle: const TextStyle(
-                  fontFamily: 'Onest',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-                tabs: [
-                  Tab(text: appL10n.ratingTabLeague),
-                  Tab(text: appL10n.ratingTabSeason),
-                  if (hasSchool) Tab(text: appL10n.ratingTabSchool),
-                ],
-              ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: user == null
-                ? _GuestView(onRules: _showRulesDialog)
-                : TabBarView(
-                    controller: _tabController,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.screenPadding,
+                    AppDimensions.spacingL,
+                    AppDimensions.screenPadding,
+                    AppDimensions.spacingM,
+                  ),
+                  child: Row(
                     children: [
-                      _LeagueTab(
-                        overview: overview,
-                        loading: _loadingOverview,
-                        onRefresh: _refreshOverview,
+                      AppChromeIconButton(
+                        icon: Icons.arrow_back_ios_new_rounded,
+                        onTap: () {
+                          HapticFeedbackHelper.tap();
+                          Navigator.maybePop(context);
+                        },
                       ),
-                      _SeasonTab(
-                        overview: overview,
-                        board: seasonBoard,
-                        loading: _loadingSeason,
-                        onRefresh: _refreshSeason,
-                      ),
-                      if (hasSchool)
-                        _SchoolTab(
-                          board: schoolBoard,
-                          mode: _schoolMode,
-                          loading: _loadingSchool,
-                          onModeChanged: (mode) {
-                            setState(() => _schoolMode = mode);
-                            unawaited(_refreshSchool());
-                          },
-                          onRefresh: _refreshSchool,
+                      const SizedBox(width: AppDimensions.spacingM),
+                      Expanded(
+                        child: Text(
+                          appL10n.ratingTitle,
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            color: colors.primaryText,
+                          ),
                         ),
+                      ),
+                      Tooltip(
+                        message: appL10n.ratingHowItWorks,
+                        child: AppChromeIconButton(
+                          icon: Icons.help_outline_rounded,
+                          onTap: _showRulesSheet,
+                        ),
+                      ),
                     ],
                   ),
+                ),
+              ),
+              if (user != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.screenPadding,
+                    0,
+                    AppDimensions.screenPadding,
+                    AppDimensions.spacingM,
+                  ),
+                  child: AnimatedBuilder(
+                    animation: tabController,
+                    builder: (context, _) => _RatingSegmentedBar(
+                      labels: [
+                        appL10n.ratingTabLeague,
+                        appL10n.ratingTabSeason,
+                        if (hasSchool) appL10n.ratingTabSchool,
+                      ],
+                      selectedIndex: tabController.index,
+                      trackColor: colors.cardBackground,
+                      onSelected: (index) {
+                        HapticFeedbackHelper.select();
+                        _userChangedTab = true;
+                        tabController.animateTo(index);
+                      },
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: user == null
+                    ? _GuestView(onRules: _showRulesSheet)
+                    : TabBarView(
+                        controller: tabController,
+                        children: [
+                          _LeagueTab(
+                            overview: overview,
+                            loading: _loadingOverview,
+                            onRefresh: _refreshOverview,
+                            onRules: _showRulesSheet,
+                          ),
+                          _SeasonTab(
+                            overview: overview,
+                            board: seasonBoard,
+                            loading: _loadingSeason,
+                            onRefresh: _refreshSeason,
+                          ),
+                          if (hasSchool)
+                            _SchoolTab(
+                              board: schoolBoard,
+                              mode: _schoolMode,
+                              loading: _loadingSchool,
+                              onModeChanged: (mode) {
+                                HapticFeedbackHelper.select();
+                                setState(() => _schoolMode = mode);
+                                unawaited(_refreshSchool());
+                              },
+                              onRefresh: _refreshSchool,
+                            ),
+                        ],
+                      ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RatingSegmentedBar extends StatelessWidget {
+  const _RatingSegmentedBar({
+    required this.labels,
+    required this.selectedIndex,
+    required this.trackColor,
+    required this.onSelected,
+  });
+
+  final List<String> labels;
+  final int selectedIndex;
+  final Color trackColor;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelected(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: i == selectedIndex
+                        ? colors.accent
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      labels[i],
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: i == selectedIndex
+                            ? AppColors.white
+                            : colors.secondaryText,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RuleRow extends StatelessWidget {
+  const _RuleRow({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBackground,
+    required this.title,
+    required this.description,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: iconBackground,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, size: 20, color: iconColor),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: colors.primaryText,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                description,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.35,
+                  color: colors.secondaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -290,69 +514,60 @@ class _GuestView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: colors.cardBackground,
-          borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppDimensions.screenPadding,
+          AppDimensions.spacingM,
+          AppDimensions.screenPadding,
+          AppDimensions.spacingXXL,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(child: LeagueEmblem(tier: 3, size: 68)),
-            const SizedBox(height: 18),
-            Text(
-              appL10n.ratingGuestTitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Onest',
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: colors.primaryText,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              appL10n.ratingGuestHint,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14.5,
-                height: 1.45,
-                color: colors.secondaryText,
-              ),
-            ),
-            const SizedBox(height: 22),
-            ElevatedButton(
-              onPressed: () => AuthModalSheet.show(context),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.accent,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    AppDimensions.radiusMedium,
-                  ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Image.asset(
+                  'assets/images/achievements/rank_3.webp',
+                  width: 132,
+                  height: 132,
+                  fit: BoxFit.contain,
                 ),
               ),
-              child: Text(
-                appL10n.ratingSignInAction,
-                style: const TextStyle(
-                  fontFamily: 'Onest',
-                  fontSize: 15,
+              const SizedBox(height: 16),
+              Text(
+                appL10n.ratingGuestTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 22,
                   fontWeight: FontWeight.w700,
+                  color: colors.primaryText,
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: onRules,
-              child: Text(appL10n.ratingHowItWorks),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                appL10n.ratingGuestHint,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.4,
+                  color: colors.secondaryText,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => AuthModalSheet.show(context),
+                child: Text(appL10n.ratingSignInAction),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: onRules,
+                child: Text(appL10n.ratingHowItWorks),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -364,11 +579,13 @@ class _LeagueTab extends StatelessWidget {
     required this.overview,
     required this.loading,
     required this.onRefresh,
+    required this.onRules,
   });
 
   final RatingOverview? overview;
   final bool loading;
   final Future<void> Function() onRefresh;
+  final VoidCallback onRules;
 
   @override
   Widget build(BuildContext context) {
@@ -389,30 +606,24 @@ class _LeagueTab extends StatelessWidget {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final fmt = NumberFormat.decimalPattern(locale);
     final cohort = data.cohort;
-    final items = _buildCohortRows(colors, data);
 
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppDimensions.screenPadding,
-          AppDimensions.spacingM,
+          0,
           AppDimensions.screenPadding,
-          AppDimensions.spacingXL,
+          AppDimensions.spacingXL + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          _LeagueStepper(
-            currentTier: data.league.tier,
-            peakTier: data.peakLeague,
-          ),
-          const SizedBox(height: AppDimensions.spacingM),
-          _LeagueSummaryCard(overview: data, fmt: fmt),
-          const SizedBox(height: AppDimensions.spacingM),
+          _LeagueHeroCard(overview: data, fmt: fmt, onRules: onRules),
           if (data.stale && data.fetchedAt != null) ...[
-            _StaleBanner(fetchedAt: data.fetchedAt!, onReload: onRefresh),
             const SizedBox(height: AppDimensions.spacingM),
+            _StaleBanner(fetchedAt: data.fetchedAt!, onReload: onRefresh),
           ],
+          const SizedBox(height: AppDimensions.spacingL),
           if (cohort.isEmpty)
             Container(
               padding: const EdgeInsets.all(20),
@@ -422,7 +633,12 @@ class _LeagueTab extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  LeagueEmblem(tier: data.league.tier, size: 40),
+                  Image.asset(
+                    'assets/images/achievements/rank_3.webp',
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.contain,
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
@@ -430,7 +646,7 @@ class _LeagueTab extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         height: 1.4,
-                        color: colors.primaryText,
+                        color: colors.secondaryText,
                       ),
                     ),
                   ),
@@ -438,150 +654,106 @@ class _LeagueTab extends StatelessWidget {
               ),
             )
           else
-            ...items,
+            ..._buildZoneGroups(colors, data),
         ],
       ),
     );
   }
 
-  List<Widget> _buildCohortRows(AppThemeColors colors, RatingOverview data) {
+  List<Widget> _buildZoneGroups(AppThemeColors colors, RatingOverview data) {
     final cohort = data.cohort;
-    final promoteCount = cohort.zones.promoteCount;
+    final top = cohort.top;
+    final promoteCount = cohort.zones.promoteCount.clamp(0, top.length);
     final demoteCount = cohort.zones.demoteCount;
-    final demoteStartIdx = demoteCount > 0 && cohort.total > demoteCount
-        ? cohort.total - demoteCount
-        : -1;
-    final out = <Widget>[];
+    final demoteStart = demoteCount > 0 && cohort.total > demoteCount
+        ? (cohort.total - demoteCount).clamp(promoteCount, top.length)
+        : top.length;
 
-    for (var i = 0; i < cohort.top.length; i++) {
-      if (i == 0 && promoteCount > 0) {
-        out.add(
-          _ZoneDivider(
-            label: appL10n.ratingZonePromote,
-            color: colors.green,
-            icon: Icons.arrow_upward_rounded,
-          ),
-        );
-      } else if (i == promoteCount && promoteCount > 0) {
-        out.add(
-          _ZoneDivider(
-            label: appL10n.ratingZoneStay,
-            color: colors.secondaryText,
-            icon: Icons.horizontal_rule_rounded,
-          ),
-        );
+    final promoteEntries = top.sublist(0, promoteCount);
+    final stayEntries = top.sublist(promoteCount, demoteStart);
+    final demoteEntries = top.sublist(demoteStart);
+
+    final sections = <Widget>[];
+    void addSection({
+      required List<RatingEntry> entries,
+      required String? label,
+      required Color color,
+      IconData? icon,
+    }) {
+      if (entries.isEmpty) return;
+      if (sections.isNotEmpty) {
+        sections.add(const SizedBox(height: AppDimensions.spacingL));
       }
-      if (demoteStartIdx >= 0 && i == demoteStartIdx) {
-        out.add(
-          _ZoneDivider(
-            label: appL10n.ratingZoneDemote,
-            color: colors.red,
-            icon: Icons.arrow_downward_rounded,
-          ),
-        );
-      }
-      out.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: _RatingEntryTile(entry: cohort.top[i]),
-        ),
-      );
-    }
-    return out;
-  }
-}
-
-class _LeagueStepper extends StatelessWidget {
-  const _LeagueStepper({required this.currentTier, required this.peakTier});
-
-  final int currentTier;
-  final int peakTier;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          for (var index = 0; index < RatingLeague.all.length; index++) ...[
-            if (index > 0) const SizedBox(width: 8),
-            Builder(
-              builder: (context) {
-                final league = RatingLeague.all[index];
-                final isCurrent = league.tier == currentTier;
-                final unlocked = league.tier <= peakTier;
-                final style = LeagueStyle.of(league.tier);
-                return Container(
-                  width: 88,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isCurrent
-                        ? style.softBackground(isDark)
-                        : colors.cardBackground,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isCurrent
-                          ? style.primary
-                          : colors.divider.withValues(alpha: 0.6),
-                      width: isCurrent ? 1.8 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      LeagueEmblem(
-                        tier: league.tier,
-                        size: isCurrent ? 34 : 30,
-                        active: unlocked,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        LeagueStyle.localizedName(league.tier),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: 'Onest',
-                          fontSize: 11.5,
-                          fontWeight: isCurrent
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                          color: isCurrent
-                              ? style.primary
-                              : unlocked
-                              ? colors.primaryText
-                              : colors.secondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+      if (label != null) {
+        sections.add(
+          Padding(
+            padding: const EdgeInsets.only(
+              left: AppDimensions.spacingXS,
+              bottom: AppDimensions.spacingS,
             ),
-          ],
-        ],
-      ),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 15, color: color),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      sections.add(_LeaderboardGroupCard(entries: entries));
+    }
+
+    addSection(
+      entries: promoteEntries,
+      label: appL10n.ratingZonePromote,
+      color: colors.green,
+      icon: Icons.arrow_upward_rounded,
     );
+    addSection(
+      entries: stayEntries,
+      label: promoteEntries.isNotEmpty || demoteEntries.isNotEmpty
+          ? appL10n.ratingZoneStay
+          : null,
+      color: colors.secondaryText,
+    );
+    addSection(
+      entries: demoteEntries,
+      label: appL10n.ratingZoneDemote,
+      color: colors.red,
+      icon: Icons.arrow_downward_rounded,
+    );
+
+    return sections;
   }
 }
 
-class _LeagueSummaryCard extends StatelessWidget {
-  const _LeagueSummaryCard({required this.overview, required this.fmt});
+class _LeagueHeroCard extends StatelessWidget {
+  const _LeagueHeroCard({
+    required this.overview,
+    required this.fmt,
+    required this.onRules,
+  });
 
   final RatingOverview overview;
   final NumberFormat fmt;
+  final VoidCallback onRules;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final style = LeagueStyle.of(overview.league.tier);
+    final tier = overview.league.tier;
+    final style = LeagueStyle.of(tier);
     final daily = overview.daily;
     final end = overview.cohort.endsAt ?? overview.weekEndsAt;
     final remaining = end?.difference(DateTime.now());
@@ -590,12 +762,24 @@ class _LeagueSummaryCard extends StatelessWidget {
         : remaining <= Duration.zero
         ? 0
         : ((remaining.inMinutes + 59) ~/ 60).clamp(1, 168);
-    final capTotal = (daily.gameDailyCap + daily.studyDailyCap).clamp(1, 20000);
-    final dailyFraction = ((daily.gamePoints + daily.studyPoints) / capTotal)
-        .clamp(0.0, 1.0);
+
+    final String? countdown = hoursLeft == null
+        ? null
+        : hoursLeft >= 24
+        ? appL10n.ratingEndsInDaysHours(hoursLeft ~/ 24, hoursLeft % 24)
+        : appL10n.ratingEndsInHours(hoursLeft);
+
+    final activeBoostHours =
+        overview.fuelBoostUntil != null &&
+            overview.fuelBoostUntil!.isAfter(DateTime.now())
+        ? overview.fuelBoostUntil!
+              .difference(DateTime.now())
+              .inHours
+              .clamp(1, 999)
+        : null;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppDimensions.spacingL),
       decoration: BoxDecoration(
         color: colors.cardBackground,
         borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
@@ -603,190 +787,174 @@ class _LeagueSummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Все 6 лиг на одном экране без скролла и лишних рамок
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 290;
+              final activeSize = compact ? 36.0 : 42.0;
+              final otherSize = compact ? 26.0 : 30.0;
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  for (final league in RatingLeague.all)
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          height: activeSize,
+                          child: Center(
+                            child: LeagueEmblem(
+                              tier: league.tier,
+                              size: league.tier == tier
+                                  ? activeSize
+                                  : otherSize,
+                              active: league.tier <= overview.peakLeague,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: league.tier == tier
+                                ? (tier == 4 ? colors.accent : style.primary)
+                                : Colors.transparent,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              LeagueEmblem(tier: overview.league.tier, size: 42),
-              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      LeagueStyle.localizedName(overview.league.tier),
+                      LeagueStyle.localizedName(tier),
                       style: TextStyle(
-                        fontFamily: 'Onest',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
                         color: colors.primaryText,
                       ),
                     ),
-                    if (hoursLeft != null)
-                      Text(
-                        appL10n.gameRatingResultsIn(
-                          hoursLeft ~/ 24,
-                          hoursLeft % 24,
-                        ),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: colors.secondaryText,
-                        ),
+                    if (countdown != null) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 14,
+                            color: colors.secondaryText,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              countdown,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colors.secondaryText,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: style.softBackground(
-                    Theme.of(context).brightness == Brightness.dark,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  fmt.format(overview.weekScore),
-                  style: TextStyle(
-                    fontFamily: 'Onest',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: style.primary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+              const SizedBox(width: 12),
+              Text(
+                fmt.format(overview.weekScore),
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                  color: colors.primaryText,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: dailyFraction,
-              minHeight: 6,
-              color: style.primary,
-              backgroundColor: colors.searchFieldFill,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            appL10n.ratingDailyProgress(
-              fmt.format(daily.totalPoints),
-              daily.gameRunsToday.clamp(0, 4),
-              daily.currentRunPercent,
-            ),
-            style: TextStyle(fontSize: 12.5, color: colors.secondaryText),
-          ),
-          const SizedBox(height: 8),
+          Divider(height: 1, thickness: 1, color: colors.divider),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 8,
-            runSpacing: 6,
+            spacing: 16,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _InfoChip(
-                icon: daily.comboDone
-                    ? Icons.check_circle_rounded
-                    : Icons.bolt_rounded,
-                label: daily.comboDone
-                    ? appL10n.ratingComboDone
-                    : appL10n.ratingComboPending,
-                color: daily.comboDone ? colors.green : style.primary,
+              Text(
+                appL10n.ratingTodayPoints(fmt.format(daily.totalPoints)),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colors.secondaryText,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-              if (overview.fuelBoostUntil case final boostUntil?)
-                if (boostUntil.isAfter(DateTime.now()))
-                  _InfoChip(
-                    icon: Icons.local_gas_station_rounded,
-                    label: appL10n.ratingFuelBoostBadge(
-                      boostUntil
-                          .difference(DateTime.now())
-                          .inHours
-                          .clamp(1, 999),
+              GestureDetector(
+                onTap: onRules,
+                behavior: HitTestBehavior.opaque,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      daily.comboDone
+                          ? Icons.check_circle_rounded
+                          : Icons.bolt_rounded,
+                      size: 15,
+                      color: daily.comboDone ? colors.green : colors.gold,
                     ),
-                    color: colors.gold,
-                  ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: color),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: color,
+                    const SizedBox(width: 4),
+                    Text(
+                      daily.comboDone
+                          ? appL10n.ratingComboDone
+                          : appL10n.ratingComboShort,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: daily.comboDone ? colors.green : colors.gold,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ZoneDivider extends StatelessWidget {
-  const _ZoneDivider({
-    required this.label,
-    required this.color,
-    required this.icon,
-  });
-
-  final String label;
-  final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: 15, color: color),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Onest',
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: color.withValues(alpha: 0.3),
-            ),
+              if (activeBoostHours != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.local_gas_station_rounded,
+                      size: 15,
+                      color: colors.accent,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      appL10n.ratingFuelBoostBadge(activeBoostHours),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.accent,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
         ],
       ),
@@ -807,6 +975,198 @@ class _SeasonTab extends StatelessWidget {
   final bool loading;
   final Future<void> Function() onRefresh;
 
+  void _showRewardsSheet(BuildContext context) {
+    HapticFeedbackHelper.tap();
+    final colors = AppColors.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.cardBackground,
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.screenPadding,
+            4,
+            AppDimensions.screenPadding,
+            AppDimensions.spacingXL,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Image.asset(
+                  'assets/images/achievements/rank_4.webp',
+                  width: 84,
+                  height: 84,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                appL10n.ratingSeasonRewardsTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primaryText,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                appL10n.ratingSeasonRewardsSubtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.35,
+                  color: colors.secondaryText,
+                ),
+              ),
+              const SizedBox(height: 18),
+              _SeasonRewardRow(
+                places: appL10n.ratingSeasonRewardsTop3Places,
+                description: appL10n.ratingSeasonRewardsTop3Desc,
+                paints: const ['gold_metallic', 'carbon', 'ruby'],
+                accent: colors.gold,
+              ),
+              const SizedBox(height: 10),
+              _SeasonRewardRow(
+                places: appL10n.ratingSeasonRewardsTop5Places,
+                description: appL10n.ratingSeasonRewardsTop5Desc,
+                paints: const ['gold_metallic', 'carbon'],
+                accent: colors.accent,
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: () => Navigator.of(sheetCtx).pop(),
+                child: Text(appL10n.done),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showHallOfFameSheet(
+    BuildContext context,
+    List<RatingHallOfFameEntry> entries,
+    NumberFormat fmt,
+    String locale,
+  ) {
+    HapticFeedbackHelper.tap();
+    final colors = AppColors.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.cardBackground,
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.screenPadding,
+            4,
+            AppDimensions.screenPadding,
+            AppDimensions.spacingXL,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                appL10n.ratingHallOfFame,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primaryText,
+                ),
+              ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < entries.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.searchFieldFill,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _formatSeasonLabel(entries[i].season, locale),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: colors.accent,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final p in entries[i].podium.take(3))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 22,
+                                child: Text(
+                                  '${p.rank}',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _rankColor(p.rank, colors),
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.primaryText,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                fmt.format(p.score),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.secondaryText,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -822,12 +1182,19 @@ class _SeasonTab extends StatelessWidget {
       );
     }
 
-    final fmt = NumberFormat.decimalPattern(
-      Localizations.localeOf(context).toLanguageTag(),
-    );
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final fmt = NumberFormat.decimalPattern(locale);
     final seasonScore = overview?.seasonScore ?? board!.me?.score ?? 0;
     final pinnedMe = board!.me != null && board!.me!.rank > board!.top.length
         ? board!.me
+        : null;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+    final showPodium = board!.top.length >= 3 && !largeText;
+    final listEntries = showPodium ? board!.top.sublist(3) : board!.top;
+    final latestChampion =
+        board!.hallOfFame.isNotEmpty &&
+            board!.hallOfFame.first.podium.isNotEmpty
+        ? board!.hallOfFame.first.podium.first.name
         : null;
 
     return Column(
@@ -837,159 +1204,331 @@ class _SeasonTab extends StatelessWidget {
             onRefresh: onRefresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppDimensions.screenPadding,
-                AppDimensions.spacingM,
+                0,
                 AppDimensions.screenPadding,
-                AppDimensions.spacingXL,
+                AppDimensions.spacingXL +
+                    (pinnedMe == null
+                        ? MediaQuery.paddingOf(context).bottom
+                        : 0),
               ),
               children: [
                 Container(
-                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: colors.cardBackground,
                     borderRadius: BorderRadius.circular(
                       AppDimensions.cardRadius,
                     ),
                   ),
-                  child: Row(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      LeagueEmblem(tier: overview?.league.tier ?? 1, size: 40),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Padding(
+                        padding: const EdgeInsets.all(AppDimensions.spacingL),
+                        child: Row(
                           children: [
-                            Text(
-                              appL10n.ratingSeasonTitle(board!.season),
-                              style: TextStyle(
-                                fontFamily: 'Onest',
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: colors.primaryText,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _formatSeasonLabel(board!.season, locale),
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.15,
+                                      color: colors.primaryText,
+                                    ),
+                                  ),
+                                  if (overview?.bestSeasonRank
+                                      case final best?) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      appL10n.ratingBestSeasonRank(best),
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: colors.secondaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                            if (overview?.bestSeasonRank case final best?)
-                              Text(
-                                appL10n.ratingBestSeasonRank(best),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: colors.secondaryText,
-                                ),
+                            const SizedBox(width: 12),
+                            Text(
+                              fmt.format(seasonScore),
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                                color: colors.primaryText,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
+                            ),
                           ],
                         ),
                       ),
-                      Text(
-                        fmt.format(seasonScore),
-                        style: TextStyle(
-                          fontFamily: 'Onest',
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: colors.primaryText,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      Divider(height: 1, thickness: 1, color: colors.divider),
+                      InkWell(
+                        key: const ValueKey('season-rewards-row'),
+                        onTap: () => _showRewardsSheet(context),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimensions.spacingL,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              const _PaintDots(
+                                paints: ['gold_metallic', 'carbon', 'ruby'],
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  appL10n.ratingTop5Prizes,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.primaryText,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: colors.secondaryText,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+                      if (board!.hallOfFame.isNotEmpty) ...[
+                        Divider(height: 1, thickness: 1, color: colors.divider),
+                        InkWell(
+                          key: const ValueKey('season-hall-of-fame-row'),
+                          onTap: () => _showHallOfFameSheet(
+                            context,
+                            board!.hallOfFame,
+                            fmt,
+                            locale,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimensions.spacingL,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.emoji_events_rounded,
+                                  size: 18,
+                                  color: colors.gold,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  appL10n.ratingHallOfFame,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.primaryText,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: latestChampion != null
+                                      ? Text(
+                                          latestChampion,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.end,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: colors.secondaryText,
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: colors.secondaryText,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: AppDimensions.spacingM),
-                const _SeasonRewardsCard(),
-                const SizedBox(height: AppDimensions.spacingM),
-                _HallOfFameCard(entries: board!.hallOfFame, fmt: fmt),
-                const SizedBox(height: AppDimensions.spacingM),
+                const SizedBox(height: AppDimensions.spacingL),
                 if (board!.top.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: Text(
-                        appL10n.gameRatingEmpty,
-                        style: TextStyle(color: colors.secondaryText),
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: colors.cardBackground,
+                      borderRadius: BorderRadius.circular(
+                        AppDimensions.cardRadius,
                       ),
+                    ),
+                    child: Text(
+                      appL10n.gameRatingEmpty,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.secondaryText),
                     ),
                   )
-                else
-                  for (final row in board!.top)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: _RatingEntryTile(
-                        entry: row,
-                        showLeagueEmblem: true,
-                      ),
+                else ...[
+                  if (showPodium) ...[
+                    _SeasonPodium(
+                      entries: board!.top.take(3).toList(),
+                      fmt: fmt,
                     ),
+                    if (listEntries.isNotEmpty)
+                      const SizedBox(height: AppDimensions.spacingM),
+                  ],
+                  if (listEntries.isNotEmpty)
+                    _LeaderboardGroupCard(
+                      entries: listEntries,
+                      showLeagueEmblem: true,
+                    ),
+                ],
               ],
             ),
           ),
         ),
         if (pinnedMe != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppDimensions.screenPadding,
-              4,
-              AppDimensions.screenPadding,
-              12,
+          Container(
+            decoration: BoxDecoration(
+              color: colors.cardBackground,
+              border: Border(top: BorderSide(color: colors.divider)),
             ),
-            child: _RatingEntryTile(entry: pinnedMe, showLeagueEmblem: true),
+            padding: EdgeInsets.fromLTRB(
+              AppDimensions.screenPadding,
+              8,
+              AppDimensions.screenPadding,
+              8 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
+              child: _RatingRow(entry: pinnedMe, showLeagueEmblem: true),
+            ),
           ),
       ],
     );
   }
 }
 
-class _SeasonRewardsCard extends StatelessWidget {
-  const _SeasonRewardsCard();
+class _SeasonPodium extends StatelessWidget {
+  const _SeasonPodium({required this.entries, required this.fmt});
+
+  final List<RatingEntry> entries;
+  final NumberFormat fmt;
+
+  @override
+  Widget build(BuildContext context) {
+    // Порядок пьедестала: 2-е слева, 1-е в центре выше, 3-е справа.
+    final order = [entries[1], entries[0], entries[2]];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < order.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: _PodiumCard(entry: order[i], isFirst: i == 1, fmt: fmt),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PodiumCard extends StatelessWidget {
+  const _PodiumCard({
+    required this.entry,
+    required this.isFirst,
+    required this.fmt,
+  });
+
+  final RatingEntry entry;
+  final bool isFirst;
+  final NumberFormat fmt;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final rankColor = _rankColor(entry.rank, colors);
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.fromLTRB(10, isFirst ? 16 : 12, 10, 14),
       decoration: BoxDecoration(
-        color: colors.cardBackground,
+        color: entry.isMe ? colors.accentSurface10 : colors.cardBackground,
         borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: rankColor.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '${entry.rank}',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: rankColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          UserAvatar(
+            url: entry.avatarUrl,
+            size: isFirst ? 52 : 44,
+            leagueTier: entry.league,
+          ),
+          const SizedBox(height: 10),
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.card_giftcard_rounded, color: colors.gold, size: 19),
-              const SizedBox(width: 8),
-              Expanded(
+              Flexible(
                 child: Text(
-                  appL10n.ratingSeasonRewardsTitle,
+                  entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'Onest',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
                     color: colors.primaryText,
                   ),
                 ),
               ),
+              if (entry.isPremium) ...[
+                const SizedBox(width: 3),
+                Icon(Icons.verified_rounded, size: 14, color: colors.gold),
+              ],
             ],
           ),
           const SizedBox(height: 3),
           Text(
-            appL10n.ratingSeasonRewardsSubtitle,
+            fmt.format(entry.score),
+            maxLines: 1,
             style: TextStyle(
-              fontSize: 12,
-              height: 1.3,
-              color: colors.secondaryText,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: isFirst ? colors.gold : colors.secondaryText,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-          ),
-          const SizedBox(height: 8),
-          _SeasonRewardTierTile(
-            places: appL10n.ratingSeasonRewardsTop3Places,
-            description: appL10n.ratingSeasonRewardsTop3Desc,
-            paints: const ['gold_metallic', 'carbon', 'ruby'],
-            accent: colors.gold,
-          ),
-          const SizedBox(height: 6),
-          _SeasonRewardTierTile(
-            places: appL10n.ratingSeasonRewardsTop5Places,
-            description: appL10n.ratingSeasonRewardsTop5Desc,
-            paints: const ['gold_metallic', 'carbon'],
-            accent: colors.accent,
           ),
         ],
       ),
@@ -997,8 +1536,38 @@ class _SeasonRewardsCard extends StatelessWidget {
   }
 }
 
-class _SeasonRewardTierTile extends StatelessWidget {
-  const _SeasonRewardTierTile({
+class _PaintDots extends StatelessWidget {
+  const _PaintDots({required this.paints});
+
+  final List<String> paints;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < paints.length; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color(
+                GameGarageService.ratingPaintHex[paints[i]] ??
+                    colors.gold.toARGB32(),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SeasonRewardRow extends StatelessWidget {
+  const _SeasonRewardRow({
     required this.places,
     required this.description,
     required this.paints,
@@ -1014,160 +1583,37 @@ class _SeasonRewardTierTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: colors.background,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  places,
-                  style: TextStyle(
-                    fontFamily: 'Onest',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: accent,
-                  ),
-                ),
-              ),
-              for (final paint in paints)
-                Container(
-                  width: 11,
-                  height: 11,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(
-                      GameGarageService.ratingPaintHex[paint] ??
-                          accent.toARGB32(),
-                    ),
-                    border: Border.all(color: colors.divider, width: 1),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.3,
-              color: colors.primaryText,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HallOfFameCard extends StatelessWidget {
-  const _HallOfFameCard({required this.entries, required this.fmt});
-
-  final List<RatingHallOfFameEntry> entries;
-  final NumberFormat fmt;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        color: colors.searchFieldFill,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                Icons.workspace_premium_rounded,
-                color: colors.gold,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
               Text(
-                appL10n.ratingHallOfFame,
+                places,
                 style: TextStyle(
-                  fontFamily: 'Onest',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: colors.primaryText,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
                 ),
               ),
+              const Spacer(),
+              _PaintDots(paints: paints),
             ],
           ),
-          const SizedBox(height: 8),
-          if (entries.isEmpty)
-            Text(
-              appL10n.ratingHallOfFameEmpty,
-              style: TextStyle(fontSize: 13, color: colors.secondaryText),
-            )
-          else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var index = 0; index < entries.length; index++) ...[
-                      if (index > 0) const SizedBox(width: 10),
-                      Container(
-                        width: 210,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: colors.background,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              entries[index].season,
-                              style: TextStyle(
-                                fontFamily: 'Onest',
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: colors.accent,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            for (final p in entries[index].podium.take(3))
-                              Text(
-                                '${p.rank}. ${p.name} · ${fmt.format(p.score)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colors.primaryText,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+          const SizedBox(height: 6),
+          Text(
+            description,
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.35,
+              color: colors.primaryText,
             ),
+          ),
         ],
       ),
     );
@@ -1209,16 +1655,16 @@ class _SchoolTab extends StatelessWidget {
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppDimensions.screenPadding,
-          AppDimensions.spacingM,
+          0,
           AppDimensions.screenPadding,
-          AppDimensions.spacingXL,
+          AppDimensions.spacingXL + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           if (group != null)
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(AppDimensions.spacingL),
               decoration: BoxDecoration(
                 color: colors.cardBackground,
                 borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
@@ -1230,35 +1676,25 @@ class _SchoolTab extends StatelessWidget {
                     Text(
                       group.school,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         color: colors.secondaryText,
                       ),
                     ),
                   Text(
                     group.name,
                     style: TextStyle(
-                      fontFamily: 'Onest',
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                       color: colors.primaryText,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  SegmentedButton<String>(
-                    segments: [
-                      ButtonSegment(
-                        value: 'week',
-                        label: Text(appL10n.ratingModeWeek),
-                      ),
-                      ButtonSegment(
-                        value: 'season',
-                        label: Text(appL10n.ratingModeMonth),
-                      ),
-                    ],
-                    selected: {mode},
-                    onSelectionChanged: (sel) {
-                      if (sel.isNotEmpty) onModeChanged(sel.first);
-                    },
+                  const SizedBox(height: 12),
+                  _RatingSegmentedBar(
+                    labels: [appL10n.ratingModeWeek, appL10n.ratingModeMonth],
+                    selectedIndex: mode == 'season' ? 1 : 0,
+                    trackColor: colors.searchFieldFill,
+                    onSelected: (index) =>
+                        onModeChanged(index == 1 ? 'season' : 'week'),
                   ),
                 ],
               ),
@@ -1266,7 +1702,7 @@ class _SchoolTab extends StatelessWidget {
           const SizedBox(height: AppDimensions.spacingM),
           if (board!.top.isEmpty)
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: colors.cardBackground,
                 borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
@@ -1278,19 +1714,51 @@ class _SchoolTab extends StatelessWidget {
               ),
             )
           else
-            for (final row in board!.top)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: _RatingEntryTile(entry: row, showLeagueEmblem: true),
-              ),
+            _LeaderboardGroupCard(entries: board!.top, showLeagueEmblem: true),
         ],
       ),
     );
   }
 }
 
-class _RatingEntryTile extends StatelessWidget {
-  const _RatingEntryTile({required this.entry, this.showLeagueEmblem = false});
+class _LeaderboardGroupCard extends StatelessWidget {
+  const _LeaderboardGroupCard({
+    required this.entries,
+    this.showLeagueEmblem = false,
+  });
+
+  final List<RatingEntry> entries;
+  final bool showLeagueEmblem;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0 && !entries[i].isMe && !entries[i - 1].isMe)
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 56,
+                color: colors.divider,
+              ),
+            _RatingRow(entry: entries[i], showLeagueEmblem: showLeagueEmblem),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RatingRow extends StatelessWidget {
+  const _RatingRow({required this.entry, this.showLeagueEmblem = false});
 
   final RatingEntry entry;
   final bool showLeagueEmblem;
@@ -1301,41 +1769,29 @@ class _RatingEntryTile extends StatelessWidget {
     final fmt = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toLanguageTag(),
     );
-    final medal = switch (entry.rank) {
-      1 => colors.gold,
-      2 => const Color(0xFFA7B1BC),
-      3 => const Color(0xFFC98A5A),
-      _ => null,
-    };
+    final rankColor = _rankColor(entry.rank, colors);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: entry.isMe ? colors.accentSurface10 : colors.cardBackground,
-        borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
-        border: entry.isMe
-            ? Border.all(color: colors.accent.withValues(alpha: 0.45))
-            : null,
-      ),
+      color: entry.isMe ? colors.accentSurface10 : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Row(
         children: [
           SizedBox(
-            width: 30,
+            width: 28,
             child: Text(
               entry.rank > 0 ? '${entry.rank}' : '—',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Onest',
                 fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: medal ?? colors.primaryText,
+                fontWeight: FontWeight.w700,
+                color: rankColor,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
           const SizedBox(width: 8),
-          UserAvatar(url: entry.avatarUrl, size: 38, leagueTier: entry.league),
-          const SizedBox(width: 10),
+          UserAvatar(url: entry.avatarUrl, size: 36, leagueTier: entry.league),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1348,11 +1804,10 @@ class _RatingEntryTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Onest',
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: entry.isMe
-                              ? FontWeight.w800
-                              : FontWeight.w600,
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: colors.primaryText,
                         ),
                       ),
@@ -1372,32 +1827,66 @@ class _RatingEntryTile extends StatelessWidget {
                     entry.isMe
                         ? appL10n.gameRatingYou
                         : LeagueStyle.localizedName(entry.league),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11.5,
-                      color: colors.secondaryText,
+                      fontSize: 12,
+                      fontWeight: entry.isMe
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: entry.isMe ? colors.accent : colors.secondaryText,
                     ),
                   ),
               ],
             ),
           ),
           if (showLeagueEmblem) ...[
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             LeagueEmblem(tier: entry.league, size: 22),
           ],
           const SizedBox(width: 10),
-          Text(
-            fmt.format(entry.score),
-            style: TextStyle(
-              fontFamily: 'Onest',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: colors.primaryText,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          ConstrainedBox(
+            constraints: BoxConstraints(minWidth: showLeagueEmblem ? 54 : 0),
+            child: Text(
+              fmt.format(entry.score),
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: colors.primaryText,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+}
+
+Color _rankColor(int rank, AppThemeColors colors) => switch (rank) {
+  1 => colors.gold,
+  2 => const Color(0xFF8594A8),
+  3 => const Color(0xFFC9834F),
+  _ => colors.secondaryText,
+};
+
+String _formatSeasonLabel(String raw, String locale) {
+  final match = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(raw.trim());
+  if (match == null) return appL10n.ratingSeasonTitle(raw);
+  final year = int.tryParse(match.group(1)!);
+  final month = int.tryParse(match.group(2)!);
+  if (year == null || month == null || month < 1 || month > 12) {
+    return appL10n.ratingSeasonTitle(raw);
+  }
+  try {
+    final formatted = DateFormat.yMMMM(
+      locale,
+    ).format(DateTime(year, month)).replaceFirst(RegExp(r'\s*г\.$'), '');
+    if (formatted.isEmpty) return appL10n.ratingSeasonTitle(raw);
+    return formatted[0].toUpperCase() + formatted.substring(1);
+  } catch (_) {
+    return appL10n.ratingSeasonTitle(raw);
   }
 }
 
@@ -1426,7 +1915,7 @@ class _StaleBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
         onTap: onReload,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           child: Row(
             children: [
               Icon(
@@ -1438,14 +1927,14 @@ class _StaleBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   appL10n.gameRatingStaleAt(stamp),
-                  style: TextStyle(fontSize: 12.5, color: colors.secondaryText),
+                  style: TextStyle(fontSize: 13, color: colors.secondaryText),
                 ),
               ),
               Text(
                 appL10n.gameRatingReload,
                 style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                   color: colors.accent,
                 ),
               ),
@@ -1486,7 +1975,7 @@ class _EmptyStateCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(color: colors.secondaryText, fontSize: 14.5),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             OutlinedButton(onPressed: onAction, child: Text(actionLabel)),
           ],
         ),

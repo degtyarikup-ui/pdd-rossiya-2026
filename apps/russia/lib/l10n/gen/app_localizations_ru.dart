@@ -5778,4 +5778,53 @@ class AppLocalizationsRu extends AppLocalizations {
   String ratingPointsToast(int points) {
     return '+$points в рейтинг';
   }
+
+  @override
+  String ratingTodayPoints(String points) {
+    return 'Сегодня: +$points';
+  }
+
+  @override
+  String get ratingComboShort => 'Комбо +150';
+
+  @override
+  String ratingEndsInDaysHours(int days, int hours) {
+    return '$days д. $hours ч.';
+  }
+
+  @override
+  String ratingEndsInHours(int hours) {
+    return '$hours ч.';
+  }
+
+  @override
+  String get ratingTop5Prizes => 'Призы Топ-5';
+
+  @override
+  String get ratingRuleStudyTitle => 'Учёба';
+
+  @override
+  String get ratingRuleStudyDesc =>
+      'Новые вопросы (+15), билеты (+120 / +250), ошибки (+30) и экзамен (+250 / +400)';
+
+  @override
+  String get ratingRuleGamesTitle => 'Игры';
+
+  @override
+  String get ratingRuleGamesDesc =>
+      'Очки за «Живой город» и мини-игры — до 2 500 в день';
+
+  @override
+  String get ratingRuleBonusTitle => 'Комбо и серия';
+
+  @override
+  String get ratingRuleBonusDesc =>
+      '+150 за учёбу и игру в один день и бонус серии до ×1.3';
+
+  @override
+  String get ratingRuleLeaguesTitle => 'Лиги и сезон';
+
+  @override
+  String get ratingRuleLeaguesDesc =>
+      '6 лиг каждую неделю. Топ-5 месяца получает значок Зала славы и покраски в Гараж';
 }

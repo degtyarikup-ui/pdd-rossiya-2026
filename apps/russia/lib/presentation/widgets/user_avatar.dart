@@ -43,22 +43,7 @@ class UserAvatar extends StatelessWidget {
       width: size,
       height: size,
       padding: EdgeInsets.all(borderWidth),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [style.primary, style.secondary],
-        ),
-        boxShadow: tier >= 6
-            ? [
-                BoxShadow(
-                  color: style.primary.withValues(alpha: 0.36),
-                  blurRadius: 6,
-                ),
-              ]
-            : null,
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: style.primary),
       child: avatar,
     );
   }

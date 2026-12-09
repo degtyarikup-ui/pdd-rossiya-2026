@@ -11,8 +11,8 @@ import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart';
 import 'package:pdd_app/presentation/widgets/league_badge.dart';
 
-/// Ceremonial modal showing weekly league outcomes or monthly season trophies,
-/// acknowledging all presented result IDs on dismissal.
+/// Итоговый лист недели или сезона: показывает переход между лигами и награды
+/// Топ-5 сезона, подтверждая только просмотренные итоги при закрытии.
 class RatingResultsSheet extends StatefulWidget {
   const RatingResultsSheet({
     super.key,
@@ -47,11 +47,16 @@ class RatingResultsSheet extends StatefulWidget {
       if (!ok) acknowledged = false;
     }
 
+    final colors = AppColors.of(context);
     await showModalBottomSheet<void>(
       context: context,
+      backgroundColor: colors.cardBackground,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (_) => RatingResultsSheet(
         results: results,
         onResultViewed: (id) {
@@ -108,10 +113,10 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        24,
-        8,
-        24,
-        24 + MediaQuery.paddingOf(context).bottom,
+        AppDimensions.screenPadding,
+        4,
+        AppDimensions.screenPadding,
+        AppDimensions.spacingXL + MediaQuery.paddingOf(context).bottom,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -122,25 +127,32 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Onest',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
                 color: colors.secondaryText,
+                letterSpacing: 0.3,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             Center(
-              child: result.oldLeague != result.newLeague
+              child: hasSeasonBadge
+                  ? Image.asset(
+                      'assets/images/achievements/rank_4.webp',
+                      width: 100,
+                      height: 100,
+                      fit: BoxFit.contain,
+                    )
+                  : result.oldLeague != result.newLeague
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        LeagueEmblem(tier: result.oldLeague, size: 46),
+                        LeagueEmblem(tier: result.oldLeague, size: 48),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Icon(
                             Icons.arrow_forward_rounded,
                             color: colors.secondaryText,
-                            size: 26,
+                            size: 24,
                           ),
                         ),
                         LeagueEmblem(tier: result.newLeague, size: 68),
@@ -153,9 +165,8 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
               headline,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Onest',
                 fontSize: 22,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: colors.primaryText,
               ),
             ),
@@ -188,7 +199,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
               if (result.fuelBoostHours > 0)
                 _RewardRow(
                   icon: Icons.local_gas_station_rounded,
-                  color: colors.gold,
+                  color: colors.accent,
                   label: appL10n.ratingResultFuelBoost(result.fuelBoostHours),
                 ),
               if (hasSeasonBadge)
@@ -201,8 +212,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                 ),
               for (final paint in newPaints)
                 _RewardRow(
-                  icon: Icons.palette_rounded,
-                  color: Color(
+                  paintColor: Color(
                     GameGarageService.ratingPaintHex[paint] ??
                         style.primary.toARGB32(),
                   ),
@@ -211,7 +221,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                   ),
                 ),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
             ElevatedButton(
               onPressed: () {
                 if (_index + 1 < widget.results.length) {
@@ -231,25 +241,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                   Navigator.of(context).pop();
                 }
               },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: style.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    AppDimensions.radiusMedium,
-                  ),
-                ),
-              ),
-              child: Text(
-                appL10n.ratingResultContinue,
-                style: const TextStyle(
-                  fontFamily: 'Onest',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              child: Text(appL10n.ratingResultContinue),
             ),
           ],
         ),
@@ -273,13 +265,15 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
 
 class _RewardRow extends StatelessWidget {
   const _RewardRow({
-    required this.icon,
-    required this.color,
+    this.icon,
+    this.color,
+    this.paintColor,
     required this.label,
   });
 
-  final IconData icon;
-  final Color color;
+  final IconData? icon;
+  final Color? color;
+  final Color? paintColor;
   final String label;
 
   @override
@@ -287,22 +281,31 @@ class _RewardRow extends StatelessWidget {
     final colors = AppColors.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: colors.background,
+        color: colors.searchFieldFill,
         borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 22, color: color),
+          if (paintColor != null)
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: paintColor,
+              ),
+            )
+          else if (icon != null)
+            Icon(icon, size: 22, color: color ?? colors.accent),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
               style: TextStyle(
-                fontFamily: 'Onest',
                 fontSize: 14.5,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: colors.primaryText,
               ),
             ),

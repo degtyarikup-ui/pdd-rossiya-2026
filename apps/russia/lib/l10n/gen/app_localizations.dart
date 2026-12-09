@@ -9525,6 +9525,84 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'+{points} в рейтинг'**
   String ratingPointsToast(int points);
+
+  /// No description provided for @ratingTodayPoints.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сегодня: +{points}'**
+  String ratingTodayPoints(String points);
+
+  /// No description provided for @ratingComboShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Комбо +150'**
+  String get ratingComboShort;
+
+  /// No description provided for @ratingEndsInDaysHours.
+  ///
+  /// In ru, this message translates to:
+  /// **'{days} д. {hours} ч.'**
+  String ratingEndsInDaysHours(int days, int hours);
+
+  /// No description provided for @ratingEndsInHours.
+  ///
+  /// In ru, this message translates to:
+  /// **'{hours} ч.'**
+  String ratingEndsInHours(int hours);
+
+  /// No description provided for @ratingTop5Prizes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Призы Топ-5'**
+  String get ratingTop5Prizes;
+
+  /// No description provided for @ratingRuleStudyTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Учёба'**
+  String get ratingRuleStudyTitle;
+
+  /// No description provided for @ratingRuleStudyDesc.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новые вопросы (+15), билеты (+120 / +250), ошибки (+30) и экзамен (+250 / +400)'**
+  String get ratingRuleStudyDesc;
+
+  /// No description provided for @ratingRuleGamesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игры'**
+  String get ratingRuleGamesTitle;
+
+  /// No description provided for @ratingRuleGamesDesc.
+  ///
+  /// In ru, this message translates to:
+  /// **'Очки за «Живой город» и мини-игры — до 2 500 в день'**
+  String get ratingRuleGamesDesc;
+
+  /// No description provided for @ratingRuleBonusTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Комбо и серия'**
+  String get ratingRuleBonusTitle;
+
+  /// No description provided for @ratingRuleBonusDesc.
+  ///
+  /// In ru, this message translates to:
+  /// **'+150 за учёбу и игру в один день и бонус серии до ×1.3'**
+  String get ratingRuleBonusDesc;
+
+  /// No description provided for @ratingRuleLeaguesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лиги и сезон'**
+  String get ratingRuleLeaguesTitle;
+
+  /// No description provided for @ratingRuleLeaguesDesc.
+  ///
+  /// In ru, this message translates to:
+  /// **'6 лиг каждую неделю. Топ-5 месяца получает значок Зала славы и покраски в Гараж'**
+  String get ratingRuleLeaguesDesc;
 }
 
 class _AppLocalizationsDelegate
