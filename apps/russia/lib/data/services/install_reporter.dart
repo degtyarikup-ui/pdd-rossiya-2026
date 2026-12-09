@@ -44,7 +44,13 @@ class InstallReporter {
   static const String _keyReported = 'install_reported';
 
   static bool? _isExistingAtLaunch;
+  static bool _hadPriorInstallMarker = false;
   static Future<String>? _installationId;
+
+  /// True when the device already had app data or a prior install report before
+  /// startup, so analytics treats first activation as an update, not a new install.
+  static bool get isExistingInstallation =>
+      (_isExistingAtLaunch ?? false) || _hadPriorInstallMarker;
 
   static Future<String> installationId() => _installationId ??=
       _loadInstallationId().whenComplete(() => _installationId = null);
@@ -62,6 +68,7 @@ class InstallReporter {
   static Future<void> captureLaunchState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      _hadPriorInstallMarker = prefs.getBool(_keyReported) == true;
       _isExistingAtLaunch = prefs.getKeys().any(
         (k) => k != _keyReported && k != _keyInstallId,
       );

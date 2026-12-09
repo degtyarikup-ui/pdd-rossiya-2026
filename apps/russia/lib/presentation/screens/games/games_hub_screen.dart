@@ -221,7 +221,7 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
         runs: _runs,
         fuelBoost: GameRunsService.instance.hasFuelBoost(),
       )) {
-        await PremiumPaywallSheet.show(context);
+        await PremiumPaywallSheet.show(context, source: 'game_fuel_limit');
         await _refreshRuns();
         return;
       }

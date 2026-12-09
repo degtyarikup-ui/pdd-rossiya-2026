@@ -29,6 +29,16 @@ FIREBASE_DEFINES="secrets/firebase/$COUNTRY.defines.json"
 if [[ "$TARGET" != "web" && -f "$FIREBASE_DEFINES" ]]; then
   EXTRA_DEFINES_ARR+=(--dart-define-from-file="$FIREBASE_DEFINES")
 fi
+if [[ "$TARGET" != "web" ]]; then
+  if [[ -z "${APPMETRICA_API_KEY:-}" && -f "secrets/appmetrica_api_key.txt" ]]; then
+    APPMETRICA_API_KEY="$(tr -d '\r\n ' < "secrets/appmetrica_api_key.txt")"
+  fi
+  if [[ -n "${APPMETRICA_API_KEY:-}" ]]; then
+    EXTRA_DEFINES_ARR+=(--dart-define=APPMETRICA_API_KEY="$APPMETRICA_API_KEY")
+  else
+    echo "Предупреждение: secrets/appmetrica_api_key.txt не найден — AppMetrica отключена в этой сборке." >&2
+  fi
+fi
 if [[ -n "${EXTRA_DEFINES:-}" ]]; then
   # Preserve the existing whitespace-separated format without pathname globbing.
   read -r -d '' -a ENV_DEFINES < <(printf '%s\0' "$EXTRA_DEFINES")

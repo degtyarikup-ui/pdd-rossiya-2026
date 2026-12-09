@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdd_app/core/config/backend_config.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/install_reporter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -60,6 +61,7 @@ class UsageReporter {
   int _failures = 0;
   Future<void> _tail = Future.value();
   final Set<String> _gameEventIds = {};
+  final Set<String> _analyticsGameEventIds = {};
 
   void _defer([http.Response? response]) {
     final delay = min(300, 30 * (1 << min(_failures, 4)));
@@ -70,8 +72,12 @@ class UsageReporter {
     _failures++;
   }
 
-  static void track(UsageFeature feature) =>
-      unawaited(instance.record(feature));
+  static void track(UsageFeature feature) {
+    if (feature != UsageFeature.appOpen) {
+      AnalyticsService.instance.trackFeatureOpen(feature.key);
+    }
+    unawaited(instance.record(feature));
+  }
 
   Future<void> record(UsageFeature feature) => _serialize(feature);
   Future<void> flush() => _serialize(null);
@@ -98,14 +104,17 @@ class UsageReporter {
         ts > _now().add(const Duration(minutes: 5)).millisecondsSinceEpoch) {
       return;
     }
-    await _serialize(
-      feature,
-      eventId: sha256
-          .convert(utf8.encode('game-usage:$id'))
-          .toString()
-          .substring(0, 32),
-      timestamp: ts,
-    );
+    final dedupId = sha256
+        .convert(utf8.encode('game-usage:$id'))
+        .toString()
+        .substring(0, 32);
+    if (_analyticsGameEventIds.add(dedupId)) {
+      if (_analyticsGameEventIds.length > 1000) {
+        _analyticsGameEventIds.remove(_analyticsGameEventIds.first);
+      }
+      AnalyticsService.instance.trackFeatureOpen(feature.key);
+    }
+    await _serialize(feature, eventId: dedupId, timestamp: ts);
   }
 
   Future<void> recordGameSummary(Map summary) async {

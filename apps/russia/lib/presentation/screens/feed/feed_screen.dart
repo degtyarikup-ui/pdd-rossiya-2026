@@ -166,7 +166,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     if (index > _currentIndex && !_viewedIndices.contains(index)) {
       if (!PremiumService.instance.canAccessFeed) {
         _pageController.jumpToPage(_currentIndex);
-        PremiumPaywallSheet.show(context);
+        PremiumPaywallSheet.show(context, source: 'feed_limit');
         return;
       }
       _viewedIndices.add(index);
@@ -273,7 +273,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
       _incrementSwipeHintCount();
     }
     if (!PremiumService.instance.canAccessFeed) {
-      PremiumPaywallSheet.show(context);
+      PremiumPaywallSheet.show(context, source: 'feed_limit');
       return;
     }
     if (_currentIndex < _items.length - 1) {

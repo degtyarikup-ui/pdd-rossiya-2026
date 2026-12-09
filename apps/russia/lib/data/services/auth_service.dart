@@ -3,6 +3,7 @@ import 'package:pdd_app/data/services/support_chat_service.dart';
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/auth_session_store.dart';
 import 'package:pdd_app/data/services/error_reporter.dart';
 import 'package:pdd_app/data/services/install_reporter.dart';
@@ -1149,6 +1150,11 @@ class AuthService extends ChangeNotifier {
       expiresAt: expiry,
     );
     if (!accepted) return false;
+    AnalyticsService.instance.trackAuthCompleted(
+      provider: provider,
+      userId: user.id,
+      isPremium: PremiumService.instance.isPremium,
+    );
     // Вход удался, но потребовался повтор или запасной адрес — это сигнал о
     // плохой связи у части пользователей, хотя на экране ошибки не было.
     if (stats.neededRecovery) {
@@ -1179,6 +1185,7 @@ class AuthService extends ChangeNotifier {
       _sessionExpiresAt = null;
       _currentUser = null;
       sessionIsTemporary = false;
+      AnalyticsService.instance.trackSignOut();
       ProgressSyncService.instance.cancel();
       await SupportChatService.clearAccountCache(oldUserId);
       if (hadSession && !wasDevSession) {
@@ -1273,6 +1280,7 @@ class AuthService extends ChangeNotifier {
         debugPrint('AuthService: delete account error: $e');
       }
       if (!deleted) return false;
+      AnalyticsService.instance.trackAccountDeleted();
       if (revision != _accountRevision) return true;
       if (user != null) {
         try {

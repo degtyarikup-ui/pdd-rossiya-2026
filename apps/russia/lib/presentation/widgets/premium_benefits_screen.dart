@@ -8,6 +8,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/iap_service.dart';
 import 'package:pdd_app/data/services/payment_mode.dart';
@@ -19,11 +20,17 @@ import 'package:pdd_app/presentation/widgets/premium_motion.dart';
 /// The benefits stay visible behind the plan picker. Only a completed store
 /// purchase/restore or an Android browser handoff closes this route as well.
 class PremiumBenefitsScreen extends StatefulWidget {
-  const PremiumBenefitsScreen({super.key, this.lockedGame, this.lockedFeature});
+  const PremiumBenefitsScreen({
+    super.key,
+    this.lockedGame,
+    this.lockedFeature,
+    this.source,
+  });
 
   /// The Premium-only game that opened the screen, named above the headline.
   final String? lockedGame;
   final String? lockedFeature;
+  final String? source;
 
   @override
   State<PremiumBenefitsScreen> createState() => _PremiumBenefitsScreenState();
@@ -51,9 +58,23 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     CurveTween(curve: const Interval(.08, 1, curve: Curves.easeOutCubic)),
   );
 
+  String get _analyticsSource =>
+      widget.source ??
+      (widget.lockedGame != null
+          ? 'locked_game'
+          : widget.lockedFeature != null
+          ? 'locked_feature'
+          : 'general');
+
   @override
   void initState() {
     super.initState();
+    AnalyticsService.instance.trackPaywallOpened(
+      source: _analyticsSource,
+      lockedGame: widget.lockedGame != null,
+      lockedFeature: widget.lockedFeature != null,
+      isPremium: PremiumService.instance.isPremium,
+    );
     _loadTrial();
   }
 
@@ -93,7 +114,10 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   Future<void> _showPlans() async {
     if (_showingPlans) return;
     setState(() => _showingPlans = true);
-    final result = await PremiumPlansSheet.show(context);
+    final result = await PremiumPlansSheet.show(
+      context,
+      source: _analyticsSource,
+    );
     if (!mounted) return;
     setState(() => _showingPlans = false);
     if (result == PremiumPlansResult.purchased) {

@@ -10,17 +10,26 @@ import 'package:pdd_app/presentation/widgets/premium_benefits_screen.dart';
 /// [lockedGame] names the Premium-only game the player tapped, so the screen
 /// says why it opened.
 class PremiumPaywallSheet extends StatelessWidget {
-  const PremiumPaywallSheet({super.key, this.lockedGame, this.lockedFeature});
+  const PremiumPaywallSheet({
+    super.key,
+    this.lockedGame,
+    this.lockedFeature,
+    this.source,
+  });
 
   final String? lockedGame;
 
   /// Localized explanation for the feature that opened this paywall.
   final String? lockedFeature;
 
+  /// Optional analytics placement tag (e.g. `profile_banner`, `ai_limit`).
+  final String? source;
+
   static Future<bool?> show(
     BuildContext context, {
     String? lockedGame,
     String? lockedFeature,
+    String? source,
   }) {
     HapticFeedbackHelper.tap();
     return Navigator.of(context).push<bool>(
@@ -31,6 +40,7 @@ class PremiumPaywallSheet extends StatelessWidget {
         builder: (_) => PremiumPaywallSheet(
           lockedGame: lockedGame,
           lockedFeature: lockedFeature,
+          source: source,
         ),
       ),
     );
@@ -40,5 +50,6 @@ class PremiumPaywallSheet extends StatelessWidget {
   Widget build(BuildContext context) => PremiumBenefitsScreen(
     lockedGame: lockedGame,
     lockedFeature: lockedFeature,
+    source: source,
   );
 }

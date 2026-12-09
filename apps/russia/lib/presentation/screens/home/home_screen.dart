@@ -314,7 +314,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       case NoticeAction.settings:
         tab(3);
       case NoticeAction.premium:
-        await PremiumPaywallSheet.show(context);
+        await PremiumPaywallSheet.show(context, source: 'notice_banner');
       case NoticeAction.support:
         await Navigator.push(
           context,

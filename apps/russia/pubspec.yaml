@@ -48,6 +48,8 @@ dependencies:
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
   flutter_rustore_review: ^10.5.4
+  appmetrica_plugin: ^4.1.0
+  decimal: ^3.2.0
 
 dev_dependencies:
   yaml: ^3.1.3

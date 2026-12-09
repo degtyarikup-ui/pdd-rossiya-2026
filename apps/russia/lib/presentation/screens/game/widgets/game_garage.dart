@@ -70,6 +70,7 @@ Future<bool?> showGaragePaywall(BuildContext context, String id) =>
     PremiumPaywallSheet.show(
       context,
       lockedFeature: appL10n.gamesGaragePaywallCar(gameCarName(id)),
+      source: 'game_garage',
     );
 
 double gameAchievementFraction(GameGarageService garage) {

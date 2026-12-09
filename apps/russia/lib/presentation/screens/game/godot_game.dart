@@ -157,7 +157,7 @@ class GodotGame {
     if (!context.mounted || options == null) return;
     if (options['can_start'] != true) {
       _releaseRun(token);
-      await PremiumPaywallSheet.show(context);
+      await PremiumPaywallSheet.show(context, source: 'game_fuel_limit');
       return;
     }
     final safe = _safeArea(context);
@@ -247,7 +247,7 @@ class GodotGame {
       ]);
     } else if (summary['result_action'] == 'premium') {
       _releaseRun(token);
-      await PremiumPaywallSheet.show(context);
+      await PremiumPaywallSheet.show(context, source: 'game_result');
     }
   }
 
@@ -845,6 +845,7 @@ class GodotGame {
           : await PremiumPaywallSheet.show(
               context,
               lockedFeature: appL10n.voicePremiumRequired,
+              source: 'game_voice',
             );
       if (result == false && !kIsWeb) {
         await PendingPaymentRecovery.waitForForeground();
@@ -1517,7 +1518,8 @@ class GodotGame {
               );
             },
             fuelRefillAt: GameRunsService.instance.firstUnitAt,
-            onBuyPremium: () => PremiumPaywallSheet.show(context),
+            onBuyPremium: () =>
+                PremiumPaywallSheet.show(context, source: 'game_result'),
             bestScore: record ? null : best,
             isNewRecord: record,
           ),

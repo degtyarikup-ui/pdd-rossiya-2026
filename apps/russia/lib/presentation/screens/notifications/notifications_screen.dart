@@ -74,7 +74,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           remote.runTap(tap);
         }
       case InboxItemType.premiumEnded:
-        await PremiumPaywallSheet.show(context);
+        await PremiumPaywallSheet.show(context, source: 'notification_inbox');
       case InboxItemType.update:
         await AppUpdateService.instance.update(item.update!);
       case InboxItemType.premiumStarted:

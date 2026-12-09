@@ -76,6 +76,13 @@ def main():
     firebase = ROOT / 'secrets/firebase/ru.defines.json'
     if firebase.is_file():
         command += ['--dart-define-from-file=' + str(firebase)]
+    appmetrica_key = os.environ.get('APPMETRICA_API_KEY', '').strip()
+    if not appmetrica_key:
+        appmetrica_file = ROOT / 'secrets/appmetrica_api_key.txt'
+        if appmetrica_file.is_file():
+            appmetrica_key = appmetrica_file.read_text(encoding='utf-8').strip()
+    if appmetrica_key:
+        command += ['--dart-define=APPMETRICA_API_KEY=' + appmetrica_key]
     env = dict(os.environ, ANDROID_HOME=str(sdk))
     if (ROOT / 'android/godot/assets/project.binary').is_file() or shutil.which('godot'):
         # The Git label describes these sources, never an older cached Godot export.

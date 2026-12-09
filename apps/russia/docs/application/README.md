@@ -434,3 +434,33 @@ TTS (`en-US`); при отсутствии установленного голо
 срок и скорость через игровой bridge (см. `docs/game/README.md`).
 Проверки: `tts_locale_test.dart`, `question_voice_toggle_test.dart`,
 `voice_speed_control_test.dart`, `feed_narration_test.dart`.
+
+## Мобильная аналитика AppMetrica
+
+`AnalyticsService` (`lib/data/services/analytics/`) подключает официальный
+`appmetrica_plugin` только на Android и iOS через условный импорт
+(`appmetrica_client_io.dart` / `appmetrica_client_stub.dart`), поэтому веб-сборка
+и тесты не зависят от `dart:io` и нативных каналов.
+
+- API-ключ передаётся при сборке через `--dart-define=APPMETRICA_API_KEY=...`;
+  `scripts/build.sh` и `tools/android_build/build_dev.py` автоматически берут его
+  из локального gitignored `secrets/appmetrica_api_key.txt`. Без ключа аналитика
+  отключается без ошибок.
+- При первом запуске после обновления старых пользователей передаётся
+  `firstActivationAsUpdate: InstallReporter.isExistingInstallation`, чтобы
+  обновившиеся не искажали число новых установок.
+- `locationTracking: false` и `advIdentifiersTracking: false` отключены явно
+  (без GPS и без IDFA/ATT-запроса на iOS). В `userProfileID` уходит только
+  необратимый SHA-256 хеш аккаунта (`u_...`); имя, email, токены и тексты
+  исключений не отправляются.
+- `revenueAutoTrackingEnabled: false`: выручка (`reportRevenue`) отправляется
+  только после подтверждения покупки сервером (живые невосстановленные
+  нетриальные покупки IAP и подтверждённые заказы СБП).
+- Воронки и события: `feature_open` (из `UsageReporter`), `exam_completed`,
+  `training_completed`, `auth_completed`/`auth_signed_out`/`account_deleted`,
+  `paywall_opened` (с `source`), `paywall_plans_opened`, `purchase_started`,
+  `sbp_checkout_opened`, `purchase_completed`, `purchase_canceled`,
+  `purchase_failed`, `purchase_restored`, `promo_claimed`,
+  `ai_question_asked`, `ai_quota_reached`, а также нативные крэши/ANR и
+  обезличенные необработанные ошибки Flutter/Dart.
+- Проверки: `test/analytics_service_test.dart`.

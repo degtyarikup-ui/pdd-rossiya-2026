@@ -12,6 +12,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/error_reporter.dart';
 import 'package:pdd_app/data/services/pending_payment.dart';
@@ -950,7 +951,8 @@ class PremiumService extends ChangeNotifier {
     final owner = AuthService.instance.currentUser?.id;
     final order = await PendingPayment.current(ownerId: owner);
     if (order == null) return null;
-    final status = await checkWebPayment(order);
+    final details = await checkWebPaymentDetails(order: order);
+    final status = details?.status;
     // The order stays saved and is checked again on the next return; the
     // payment provider also confirms it to the server without the app.
     if (status == null) return pendingPaymentUnreachable;
@@ -963,6 +965,14 @@ class PremiumService extends ChangeNotifier {
       'failed',
     ].contains(status)) {
       await PendingPayment.clear(ownerId: owner);
+      if (status == 'confirmed') {
+        AnalyticsService.instance.trackPurchaseCompleted(
+          tier: details?.tier?.name ?? 'unknown',
+          method: 'sbp',
+          price: details?.amount?.toDouble(),
+          currency: details?.amount != null ? 'RUB' : null,
+        );
+      }
     } else if ([
       'creating',
       'creation_unknown',
@@ -979,6 +989,7 @@ class PremiumService extends ChangeNotifier {
   }
 
   Future<void> _saveState() async {
+    AnalyticsService.instance.syncPremiumStatus(_isPremium);
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_currentUserId != null) {

@@ -12,6 +12,7 @@ import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/payment_mode.dart';
 import 'package:pdd_app/data/services/iap_service.dart';
@@ -26,9 +27,14 @@ import 'package:url_launcher/url_launcher.dart';
 enum PremiumPlansResult { purchased, webPayment, referral }
 
 class PremiumPlansSheet extends StatefulWidget {
-  const PremiumPlansSheet({super.key});
+  const PremiumPlansSheet({super.key, this.source = 'general'});
 
-  static Future<PremiumPlansResult?> show(BuildContext context) {
+  final String source;
+
+  static Future<PremiumPlansResult?> show(
+    BuildContext context, {
+    String source = 'general',
+  }) {
     HapticFeedbackHelper.tap();
     return showModalBottomSheet<PremiumPlansResult>(
       context: context,
@@ -48,7 +54,7 @@ class PremiumPlansSheet extends StatefulWidget {
         maxWidth: 600,
         maxHeight: MediaQuery.sizeOf(context).height * 0.92,
       ),
-      builder: (_) => const PremiumPlansSheet(),
+      builder: (_) => PremiumPlansSheet(source: source),
     );
   }
 
@@ -90,6 +96,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   @override
   void initState() {
     super.initState();
+    AnalyticsService.instance.trackPaywallPlansOpened(source: widget.source);
     IapService.instance.addListener(_onIapChanged);
     PremiumService.instance.addListener(_finishPendingPurchase);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
@@ -256,6 +263,14 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
       _awaitingPurchaseRevision = null;
       final revision = AuthService.instance.accountRevision;
       final wasPremium = PremiumService.instance.isPremium;
+      final storeMethod = defaultTargetPlatform == TargetPlatform.iOS
+          ? 'appstore'
+          : 'googleplay';
+      AnalyticsService.instance.trackPurchaseStarted(
+        tier: tier.name,
+        method: storeMethod,
+        source: widget.source,
+      );
       final result = await IapService.instance.buyProduct(
         tier,
         expectedOffer: expected,
@@ -275,8 +290,17 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
           // The benefits screen shows the Premium celebration.
           Navigator.of(context).pop(PremiumPlansResult.purchased);
         } else if (result == PurchaseResult.canceled) {
+          AnalyticsService.instance.trackPurchaseCanceled(
+            tier: tier.name,
+            method: storeMethod,
+          );
           // Пользователь закрыл окно оплаты Apple/Google — ошибку не показываем
         } else if (result == PurchaseResult.offerChanged) {
+          AnalyticsService.instance.trackPurchaseFailed(
+            tier: tier.name,
+            method: storeMethod,
+            reason: 'offer_changed',
+          );
           AppToast.show(context, appL10n.premiumOfferChanged);
         } else if (PremiumPlansSheet.offerSbpAfterStoreFailure(
           modes: _androidModes,
@@ -285,6 +309,11 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
           result: result,
           failure: IapService.instance.lastFailure,
         )) {
+          AnalyticsService.instance.trackPurchaseFailed(
+            tier: tier.name,
+            method: storeMethod,
+            reason: 'switched_to_sbp',
+          );
           // Российская карта в Google Play часто не проходит, а СБП этому
           // человеку уже предложена на выбор: следующее нажатие сработает.
           setState(() => _androidMode = PaymentMode.sbp);
@@ -294,6 +323,11 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
             type: AppToastType.error,
           );
         } else if (result == PurchaseResult.productNotFound) {
+          AnalyticsService.instance.trackPurchaseFailed(
+            tier: tier.name,
+            method: storeMethod,
+            reason: 'product_not_found',
+          );
           // Тарифы уже запрошены заново (с повторами): «подождите» не поможет.
           AppToast.show(
             context,
@@ -301,6 +335,13 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
             type: AppToastType.error,
           );
         } else {
+          AnalyticsService.instance.trackPurchaseFailed(
+            tier: tier.name,
+            method: storeMethod,
+            reason: result == PurchaseResult.storeUnavailable
+                ? 'store_unavailable'
+                : failure.name,
+          );
           AppToast.show(
             context,
             _purchaseErrorText(result),
@@ -343,6 +384,11 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         );
         return;
       }
+      AnalyticsService.instance.trackPurchaseStarted(
+        tier: tier.name,
+        method: 'sbp',
+        source: widget.source,
+      );
       final result = await showWebPaymentDialog(
         context: context,
         tier: tier,
@@ -357,6 +403,10 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         return;
       }
       if (result.opened) {
+        AnalyticsService.instance.trackSbpCheckoutOpened(
+          tier: tier.name,
+          priceRub: catalog.amount(tier),
+        );
         // Android checks the pending order when returning from the browser.
         if (!kIsWeb) Navigator.of(context).pop(PremiumPlansResult.webPayment);
         return;
@@ -389,6 +439,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         if (!mounted || signedIn != true) return;
       }
       final restored = await IapService.instance.restorePurchases();
+      AnalyticsService.instance.trackPurchaseRestored(success: restored);
       if (!mounted) return;
       if (restored) {
         Navigator.of(context).pop(PremiumPlansResult.purchased);

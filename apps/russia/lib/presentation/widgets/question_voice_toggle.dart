@@ -86,6 +86,7 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
         final unlocked = await PremiumPaywallSheet.show(
           context,
           lockedFeature: appL10n.voicePremiumRequired,
+          source: 'question_voice',
         );
         if (!mounted) return;
         if (unlocked == true && ref.read(isPremiumProvider)) {

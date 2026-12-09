@@ -4,6 +4,7 @@ import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/gemini_ai_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
@@ -139,11 +140,18 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     final isPremium = PremiumService.instance.isPremium;
     if (PremiumService.instance.hasServerAiQuota &&
         PremiumService.instance.remainingAiMessages <= 0) {
-      if (!isPremium) await PremiumPaywallSheet.show(context);
+      AnalyticsService.instance.trackAiQuotaReached(isPremium: isPremium);
+      if (!isPremium) {
+        await PremiumPaywallSheet.show(context, source: 'ai_limit');
+      }
       return;
     }
 
     HapticFeedbackHelper.tap();
+    AnalyticsService.instance.trackAiQuestionAsked(
+      isPremium: isPremium,
+      predefined: predefinedText != null,
+    );
     _textController.clear();
 
     // The server atomically counts daily quota; local attempts never consume it.
@@ -347,7 +355,10 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                             )
                           else
                             GestureDetector(
-                              onTap: () => PremiumPaywallSheet.show(context),
+                              onTap: () => PremiumPaywallSheet.show(
+                                context,
+                                source: 'ai_badge',
+                              ),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -475,7 +486,8 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
           const SizedBox(width: 10),
           if (!PremiumService.instance.isPremium && !_waitingToRetry)
             ElevatedButton(
-              onPressed: () => PremiumPaywallSheet.show(context),
+              onPressed: () =>
+                  PremiumPaywallSheet.show(context, source: 'ai_cta'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: const Color(0xFF121212),

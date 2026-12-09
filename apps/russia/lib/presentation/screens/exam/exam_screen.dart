@@ -3,6 +3,7 @@ import 'package:pdd_app/presentation/widgets/question_content_layout.dart';
 import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'package:pdd_app/data/services/achievement_award_service.dart';
 import 'package:pdd_app/presentation/widgets/achievement_award_screen.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/usage_reporter.dart';
 
 import 'dart:async';
@@ -594,6 +595,14 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       wrongAnswers: _wrongAnswers.length,
       passed: passed,
       category: category,
+    );
+    AnalyticsService.instance.trackExamCompleted(
+      passed: passed,
+      correct: _correctAnswers.length,
+      wrong: _wrongAnswers.length,
+      category: category.name,
+      timedOut: _timedOut,
+      failedByBlock: _failedByBlock,
     );
     ref.read(appDataRefreshProvider.notifier).state++;
 

@@ -20,6 +20,7 @@ import 'package:pdd_app/core/navigation/route_observer.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/acquisition_service.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/error_reporter.dart';
 import 'package:pdd_app/data/services/diagnostic_context.dart';
@@ -61,12 +62,19 @@ void main() async {
     } else {
       FlutterError.presentError(details);
     }
+    final stage = DiagnosticContext.frameworkStage(details.library);
     ErrorReporter.report(
       ErrorCategory.app,
       'flutter.framework',
       error: details.exception,
       stack: details.stack,
-      context: {'stage': DiagnosticContext.frameworkStage(details.library)},
+      context: {'stage': stage},
+    );
+    AnalyticsService.instance.reportUnhandledError(
+      groupId: 'flutter.framework',
+      error: details.exception,
+      stack: details.stack,
+      stage: stage,
     );
   };
   final previousPlatformError = PlatformDispatcher.instance.onError;
@@ -77,6 +85,12 @@ void main() async {
       error: error,
       stack: stack,
       context: {'stage': 'unhandled'},
+    );
+    AnalyticsService.instance.reportUnhandledError(
+      groupId: 'dart.unhandled',
+      error: error,
+      stack: stack,
+      stage: 'unhandled',
     );
     return previousPlatformError?.call(error, stack) ?? false;
   };
@@ -113,6 +127,10 @@ Future<Widget> _initializeApplication(
   // До инициализации сервисов: они пишут в настройки, и свежая установка
   // иначе выглядит как обновление.
   await InstallReporter.captureLaunchState();
+  // Активация AppMetrica до первых событий; не блокирует запуск.
+  await AnalyticsService.instance
+      .init(firstActivationAsUpdate: InstallReporter.isExistingInstallation)
+      .timeout(const Duration(seconds: 1), onTimeout: () {});
   // До первых запросов: начинать с адреса сервера, сработавшего в прошлый раз.
   await NotifierRoute.restore().timeout(
     const Duration(seconds: 1),
@@ -199,6 +217,7 @@ Future<Widget> _initializeApplication(
         if (AuthService.instance.isAuthenticated) {
           await ProgressSyncService.instance.syncWithServer();
           unawaited(RatingService.instance.fetchOverview());
+          unawaited(_syncAnalyticsProfile(progressDataSource));
         }
       }),
     );
@@ -224,6 +243,7 @@ Future<Widget> _initializeApplication(
   unawaited(InstallReporter.reportIfNeeded());
   UsageReporter.track(UsageFeature.appOpen);
   unawaited(ErrorReporter.instance.flush());
+  unawaited(_syncAnalyticsProfile(progressDataSource));
 
   // Инициализация сервиса звуковых эффектов (правильный/неправильный ответ)
   unawaited(SoundEffectsService.instance.init());
@@ -242,6 +262,20 @@ Future<Widget> _initializeApplication(
           : null,
     ),
   );
+}
+
+Future<void> _syncAnalyticsProfile(ProgressDataSource ds) async {
+  try {
+    final settings = await ds.loadAppSettings();
+    final user = AuthService.instance.currentUser;
+    AnalyticsService.instance.syncUser(
+      userId: AuthService.instance.hasServerSession ? user?.id : null,
+      authProvider: user?.provider.name ?? 'guest',
+      isPremium: PremiumService.instance.isPremium,
+      ticketCategory: settings.ticketCategory.name,
+      appLanguage: settings.effectiveLanguageCode,
+    );
+  } catch (_) {}
 }
 
 /// Инициализация напоминаний о серии + первичное планирование под текущее

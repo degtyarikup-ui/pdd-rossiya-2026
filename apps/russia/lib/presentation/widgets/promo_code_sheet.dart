@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
+import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/referral_service.dart';
@@ -28,6 +29,10 @@ class PromoCodeSheet extends StatefulWidget {
     final premium = PremiumService.instance;
     if (result.code case final String code
         when context.mounted && !result.alreadyApplied && premium.isPremium) {
+      AnalyticsService.instance.trackPromoClaimed(
+        isReferral: result.isReferral,
+        days: result.daysAdded,
+      );
       await PremiumCelebrationScreen.show(
         context,
         reason: PremiumCelebrationReason.promoCode,

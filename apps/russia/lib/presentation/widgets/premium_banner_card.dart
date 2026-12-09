@@ -35,7 +35,7 @@ class PremiumBannerCard extends ConsumerWidget {
       if (isPremium) {
         SubscriptionManagementSheet.show(context);
       } else {
-        PremiumPaywallSheet.show(context);
+        PremiumPaywallSheet.show(context, source: 'profile_banner');
       }
     }
 

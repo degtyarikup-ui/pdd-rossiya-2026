@@ -700,7 +700,8 @@ class _FeedCardState extends ConsumerState<FeedCard>
             }
 
             return GestureDetector(
-              onTap: () => PremiumPaywallSheet.show(context),
+              onTap: () =>
+                  PremiumPaywallSheet.show(context, source: 'feed_badge'),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
