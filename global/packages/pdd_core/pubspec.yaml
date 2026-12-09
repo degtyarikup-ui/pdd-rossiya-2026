@@ -1,0 +1,17 @@
+name: pdd_core
+description: Country-agnostic driving theory domain models, CountryConfig, JSON bank loader, and exam engine.
+publish_to: none
+resolution: workspace
+version: 0.1.0
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

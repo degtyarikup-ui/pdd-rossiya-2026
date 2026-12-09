@@ -85,3 +85,21 @@ game_godot/icons/streak_flame.svg.import
 
 # Local licensed Belarus preview content; never publish the bank in Git.
 /apps/belarus/assets/countries/by/preview_*
+
+# Global international apps: heavy banks, media, local AI overrides & extra signing/secret patterns
+**/assets/content/full_bank*.json
+**/assets/content/media/
+global/content_pipeline/**/raw/
+global/content_pipeline/**/out/
+.claude/settings.local.json
+global/.claude/settings.local.json
+*.p8
+*.key
+*.mobileprovision
+**/key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+**/*service*account*.json
+**/*credentials*.json
+**/*private*.json
+

@@ -1,0 +1,130 @@
+{
+  "countryCode": "il",
+  "version": "0.1.0-sample",
+  "sourceName": "Israel Ministry of Transport (data.gov.il) — sample schema fixture",
+  "questions": [
+    {
+      "id": "il_sample_001",
+      "topicId": "traffic_laws",
+      "mode": "singleChoice",
+      "correctIndex": 1,
+      "translations": {
+        "ru": {
+          "topic": "Правила дорожного движения",
+          "text": "Какова максимальная разрешённая скорость легкового автомобиля в черте города в Израиле, если знаками не установлено иное?",
+          "answers": [
+            "40 км/ч",
+            "50 км/ч",
+            "60 км/ч",
+            "70 км/ч"
+          ],
+          "explanation": "В населённом пункте стандартное ограничение скорости в Израиле составляет 50 км/ч (в жилой зоне с соответствующим знаком — 30 км/ч)."
+        },
+        "he": {
+          "topic": "חוקי התנועה",
+          "text": "מהי המהירות המרבית המותרת לרכב פרטי בדרך עירונית בישראל, אם לא הוצב תמרור אחר?",
+          "answers": [
+            "40 קמ\"ש",
+            "50 קמ\"ש",
+            "60 קמ\"ש",
+            "70 קמ\"ש"
+          ],
+          "explanation": "בדרך עירונית המהירות המרבית המותרת היא 50 קמ\"ש, אלא אם כן הוצב תמרור המורה אחרת."
+        },
+        "en": {
+          "topic": "Traffic Laws",
+          "text": "What is the default maximum speed limit for a passenger car on an urban road in Israel unless signs indicate otherwise?",
+          "answers": [
+            "40 km/h",
+            "50 km/h",
+            "60 km/h",
+            "70 km/h"
+          ],
+          "explanation": "The default urban road speed limit in Israel is 50 km/h unless posted otherwise."
+        }
+      }
+    },
+    {
+      "id": "il_sample_002",
+      "topicId": "signs",
+      "mode": "singleChoice",
+      "correctIndex": 0,
+      "translations": {
+        "ru": {
+          "topic": "Дорожные знаки",
+          "text": "Что обязан сделать водитель перед знаком «СТОП» (восьмиугольник с белой рукой)?",
+          "answers": [
+            "Полностью остановиться у стоп-линии и уступить дорогу транспорту на пересекаемой дороге",
+            "Снизить скорость и проехать без остановки, если дорога свободна",
+            "Остановиться только при наличии пешеходов",
+            "Подать звуковой сигнал и продолжить движение"
+          ],
+          "explanation": "Знак 302 («Стоп») требует обязательной полной остановки перед стоп-линией (или перед перекрёстком) и предоставления преимущества."
+        },
+        "he": {
+          "topic": "תמרורים",
+          "text": "כיצד חייב הנהג לנהוג לפני תמרור עצור (302)?",
+          "answers": [
+            "לעצור עצירה מוחלטת לפני קו העצירה ולתת זכות קדימה לתנועה בדרך החוצה",
+            "להאט בלבד אם הדרך פנויה",
+            "לעצור רק כאשר יש הולכי רגל",
+            "לצפור ולהמשיך בנסיעה"
+          ],
+          "explanation": "תמרור 302 מחייב עצירה מלאה לפני קו העצירה ומתן זכות קדימה."
+        },
+        "en": {
+          "topic": "Road Signs",
+          "text": "What must a driver do at an Israeli STOP sign (Sign 302)?",
+          "answers": [
+            "Come to a complete stop at the stop line and yield to crossing traffic",
+            "Slow down without stopping if the road looks clear",
+            "Stop only when pedestrians are present",
+            "Sound the horn and proceed"
+          ],
+          "explanation": "Sign 302 requires a full stop before the stop line and yielding right-of-way."
+        }
+      }
+    },
+    {
+      "id": "il_sample_003",
+      "topicId": "safety",
+      "mode": "singleChoice",
+      "correctIndex": 2,
+      "translations": {
+        "ru": {
+          "topic": "Безопасность движения",
+          "text": "Какую минимальную безопасную дистанцию рекомендуется соблюдать до впереди идущего автомобиля в сухую погоду?",
+          "answers": [
+            "0.5 секунды",
+            "1 секунду",
+            "Не менее 2 секунд",
+            "Дистанция зависит только от ширины дороги"
+          ],
+          "explanation": "Базовое правило безопасной дистанции — не менее 2 секунд (в дождь и при плохой видимости дистанцию увеличивают)."
+        },
+        "he": {
+          "topic": "בטיחות בדרכים",
+          "text": "מהו רווח הזמן המזערי המומלץ לשמירת מרחק מהרכב שלפניך בתנאי דרך יבשים?",
+          "answers": [
+            "חצי שנייה",
+            "שנייה אחת",
+            "לפחות 2 שניות",
+            "המרחק תלוי רק ברוחב הכביש"
+          ],
+          "explanation": "כלל שתי השניות מאפשר זמן תגובה ובלימה בטוח בתנאי דרך רגילים."
+        },
+        "en": {
+          "topic": "Road Safety",
+          "text": "What is the minimum recommended following gap behind the vehicle ahead in dry conditions?",
+          "answers": [
+            "0.5 seconds",
+            "1 second",
+            "At least 2 seconds",
+            "Only depends on road width"
+          ],
+          "explanation": "The two-second rule provides safe reaction and braking distance in normal conditions."
+        }
+      }
+    }
+  ]
+}

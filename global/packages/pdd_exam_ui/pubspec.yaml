@@ -1,0 +1,23 @@
+name: pdd_exam_ui
+description: Shared PDD screens (AppShell, Home, Exam, Practice, Topics) parameterized by CountryConfig.
+publish_to: none
+resolution: workspace
+version: 0.1.0
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  pdd_core:
+    path: ../pdd_core
+  pdd_design:
+    path: ../pdd_design
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

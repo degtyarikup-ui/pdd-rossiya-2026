@@ -20,6 +20,13 @@ fail=0
 staged=$(git diff --cached --name-only --diff-filter=ACM)
 [[ -z "$staged" ]] && exit 0
 
+# ── 0. Расширенный сканер секретов (ключи, пароли, plist/google-services, DEVELOPMENT_TEAM) ──
+if [[ -f "global/tools/check_secrets.py" ]] && command -v python3 >/dev/null 2>&1; then
+  if ! python3 global/tools/check_secrets.py --staged; then
+    fail=1
+  fi
+fi
+
 # ── 1. Запрещённые пути ──
 forbidden_re='(^|/)secrets/|(^|/)\.wrangler/|(^|/)\.env($|\.)|\.jks$|\.keystore$|\.pem$|\.p12$|\.p8$|(^|/)key\.properties$|service[_-]?account.*\.json$|credentials.*\.json$'
 while IFS= read -r file; do

@@ -1,0 +1,43 @@
+# Build & Flutter caches
+.dart_tool/
+.packages
+build/
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/ios/Pods/
+**/ios/.symlinks/
+**/android/.gradle/
+**/android/local.properties
+.DS_Store
+__pycache__/
+*.pyc
+.claude/settings.local.json
+
+# Heavy generated question banks & local media downloads (keep small sample_bank.json tracked)
+**/assets/content/full_bank*.json
+**/assets/content/media/
+content_pipeline/**/raw/
+content_pipeline/**/out/
+
+# Secrets, keys, signing & private configs (NEVER commit)
+.env
+.env.*
+**/.env
+**/.env.*
+**/secrets/
+**/.wrangler/
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.key
+*.mobileprovision
+**/key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+**/*service*account*.json
+**/*credentials*.json
+**/*private*.json

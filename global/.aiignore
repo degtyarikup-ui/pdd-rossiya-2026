@@ -1,0 +1,48 @@
+# Universal AI context ignore (symlinked by .geminiignore, .cursorignore, .codeiumignore, .aiderignore)
+# Keeps heavy generated banks, media, build caches, and secrets out of ALL AI context windows.
+
+# Build & tool caches
+**/build/
+**/.dart_tool/
+**/ios/Pods/
+**/android/.gradle/
+**/.flutter-plugins*
+__pycache__/
+
+# Heavy generated question dumps & media (AI should read schema + sample_bank.json only)
+**/assets/content/full_bank*.json
+**/assets/content/media/
+content_pipeline/**/raw/
+content_pipeline/**/out/
+*.ttf
+*.otf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.mp3
+*.wav
+*.mp4
+*.mov
+*.webm
+
+# Secrets & signing (never read or leak into AI context)
+.env
+.env.*
+**/.env
+**/.env.*
+**/secrets/
+**/.wrangler/
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.key
+*.mobileprovision
+**/key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+**/*service*account*.json
+**/*credentials*.json
+**/*private*.json
