@@ -1,7 +1,8 @@
 // The checkout confirms the amount again before creating a charge. When payments
 // are unavailable, the optional email form records the same price shown here.
 (function () {
-  const api = 'https://pdd-install-notifier.sergei-pdd.workers.dev';
+  const apis = ['https://api.pdd-drive.app', 'https://pdd-install-notifier.sergei-pdd.workers.dev'];
+  let activeApi = apis[0];
   const buttons = [...document.querySelectorAll('.plan-buy')];
   const dialog = document.getElementById('pay-dialog');
   const form = document.getElementById('pay-form');
@@ -44,12 +45,38 @@
     schema.textContent = JSON.stringify(productPage);
   }
   async function read(path) {
-    const response = await fetch(api + path, {cache:'no-store',signal:AbortSignal.timeout(10000)});
-    if (!response.ok) throw new Error('unavailable');
-    const raw = await response.text();
-    // A deployed legacy Worker uses this exact health body for unknown routes.
-    if (path === '/api/pay/catalog' && raw.trim() === 'pdd-install-notifier: ok') return legacy;
-    return JSON.parse(raw);
+    const hosts = [activeApi, ...apis.filter(host => host !== activeApi)];
+    let lastError;
+    for (const host of hosts) {
+      try {
+        const response = await fetch(host + path, {cache:'no-store',signal:AbortSignal.timeout(8000)});
+        if (!response.ok) throw new Error('unavailable');
+        const raw = await response.text();
+        activeApi = host;
+        // A deployed legacy Worker uses this exact health body for unknown routes.
+        if (path === '/api/pay/catalog' && raw.trim() === 'pdd-install-notifier: ok') return legacy;
+        return JSON.parse(raw);
+      } catch (err) { lastError = err; }
+    }
+    throw lastError || new Error('unavailable');
+  }
+  async function postLead(payload) {
+    const hosts = [activeApi, ...apis.filter(host => host !== activeApi)];
+    let lastError;
+    for (const host of hosts) {
+      try {
+        const response = await fetch(host + '/api/pay/lead', {
+          method:'POST', headers:{'content-type':'application/json'}, signal:AbortSignal.timeout(12000),
+          body:JSON.stringify(payload),
+        });
+        activeApi = host;
+        return response;
+      } catch (err) {
+        lastError = err;
+        if (err && (err.name === 'AbortError' || err.name === 'TimeoutError')) throw err;
+      }
+    }
+    throw lastError || new Error('unavailable');
   }
   async function load() {
     if (loading) return;
@@ -103,10 +130,7 @@
     sending = button.disabled = true;
     error.textContent = '';
     try {
-      const response = await fetch(api + '/api/pay/lead', {
-        method:'POST', headers:{'content-type':'application/json'}, signal:AbortSignal.timeout(12000),
-        body:JSON.stringify({...selected, email:value, website:form.website.value}),
-      });
+      const response = await postLead({...selected, email:value, website:form.website.value});
       const result = await response.json();
       if (response.status === 409 && result.code === 'price_changed' && valid(result.catalog)) {
         showCatalog(result.catalog);

@@ -11,6 +11,25 @@
     return 'guest_v2_' + Array.from(new Uint8Array(hash), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
   });
 
+  var apis = ['https://api.pdd-drive.app', 'https://pdd-install-notifier.sergei-pdd.workers.dev'];
+  async function postSupport(payload, signal) {
+    var lastError;
+    for (var i = 0; i < apis.length; i++) {
+      try {
+        return await fetch(apis[i] + '/api/support/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-support-secret': secret },
+          signal: signal,
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        lastError = err;
+        if (err && (err.name === 'AbortError' || err.name === 'TimeoutError')) throw err;
+      }
+    }
+    throw lastError || new Error('send_failed');
+  }
+
   form.addEventListener('submit', async function (event) {
     event.preventDefault();
     if (sending || !form.reportValidity() || form.elements.website.value) return;
@@ -29,17 +48,12 @@
     var controller = new AbortController();
     var timeout = setTimeout(function () { controller.abort(); }, 45000);
     try {
-      var response = await fetch('https://pdd-install-notifier.sergei-pdd.workers.dev/api/support/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-support-secret': secret },
-        signal: controller.signal,
-        body: JSON.stringify({
-          clientId: await identity,
-          userName: name || 'Посетитель сайта',
-          platform: 'Сайт pdd-drive.app',
-          text: 'Обращение с сайта pdd-drive.app\nКонтакт для ответа: ' + contact + '\n\n' + message
-        })
-      });
+      var response = await postSupport({
+        clientId: await identity,
+        userName: name || 'Посетитель сайта',
+        platform: 'Сайт pdd-drive.app',
+        text: 'Обращение с сайта pdd-drive.app\nКонтакт для ответа: ' + contact + '\n\n' + message
+      }, controller.signal);
       var result = await response.json();
       if (!response.ok || result.ok !== true) throw new Error('send_failed');
       form.reset();

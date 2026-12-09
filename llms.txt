@@ -21,6 +21,7 @@
 - [RuStore](https://www.rustore.ru/catalog/app/ru.pdd.pdd_app): Android
 - [App Store](https://apps.apple.com/ru/app/id6792369533): iOS
 - [Тарифы](https://pdd-drive.app/tarify/): бесплатные возможности и Премиум
+- [Контакты и поддержка](https://pdd-drive.app/contacts/): почта, Telegram, форма обратной связи и сведения о владельце сервиса
 - [Блог](https://pdd-drive.app/blog/): подготовка к теории и разборы ПДД
 
 ## Инструменты

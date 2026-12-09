@@ -41,7 +41,7 @@ if (location.hash.indexOf('#/') === 0) { location.replace('/app/' + location.has
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/style.css?v=8">
+  <link rel="stylesheet" href="/assets/style.css?v=9">
   <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
   <script type="application/ld+json">
   {
@@ -154,7 +154,8 @@ if (location.hash.indexOf('#/') === 0) { location.replace('/app/' + location.has
       <a href="/#features">Возможности</a>
       <a href="/proverit-znaniya/">Проверить себя</a>
       <a href="/blog/">Блог</a>
-      <a href="/#exam">Экзамен</a>
+      <a href="/tarify/">Тарифы</a>
+      <a href="/contacts/">Контакты</a>
       <a class="nav-cta" href="/app/">Веб-версия<span class="nav-cta-tail"> приложения</span></a>
     </nav>
   </div>
@@ -365,7 +366,8 @@ if (location.hash.indexOf('#/') === 0) { location.replace('/app/' + location.has
       <div class="faq-aside reveal">
         <p class="kicker">FAQ</p>
         <h2 class="section-title">Частые вопросы</h2>
-        <p class="section-lead">Не нашли ответ? Напишите нам через форму.</p>
+        <p class="section-lead">Не нашли ответ? Напишите нам через форму или на <a href="mailto:degtyarik.up@gmail.com">degtyarik.up@gmail.com</a>.</p>
+        <p class="faq-direct-contacts">Telegram поддержки: <a href="https://t.me/sergei_degtyarik" rel="noopener">@sergei_degtyarik</a> · <a href="/contacts/">Все контакты и реквизиты →</a></p>
         <form class="support-form" id="support-form">
           <label for="support-name">Ваше имя <span>(необязательно)</span></label>
           <input id="support-name" name="name" autocomplete="name" maxlength="80" placeholder="Как к вам обращаться">
@@ -441,6 +443,7 @@ if (location.hash.indexOf('#/') === 0) { location.replace('/app/' + location.has
       <a href="/blog/">Блог</a>
       <a href="/about/">О проекте</a>
       <a href="/tarify/">Тарифы</a>
+      <a href="/contacts/">Контакты</a>
       <a href="/links/">Соцсети</a>
       <a href="/slovar-pdd/">Словарь терминов</a>
       <a href="/privacy.html">Политика конфиденциальности</a>
@@ -470,7 +473,7 @@ if (location.hash.indexOf('#/') === 0) { location.replace('/app/' + location.has
     .then(function () { clearTimeout(t); }, function () { clearTimeout(t); degrade(); });
 })();
 </script>
-<script src="/assets/support-form.js" defer></script>
+<script src="/assets/support-form.js?v=2" defer></script>
 <script src="/assets/site.js?v=8" defer></script>
 <script src="/assets/tracker.js" defer></script>
 <!-- Yandex.Metrika counter -->

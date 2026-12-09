@@ -677,7 +677,13 @@
   </url>
   <url>
     <loc>https://pdd-drive.app/tarify/</loc>
-    <lastmod>2026-10-07</lastmod>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://pdd-drive.app/contacts/</loc>
+    <lastmod>2026-12-09</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
