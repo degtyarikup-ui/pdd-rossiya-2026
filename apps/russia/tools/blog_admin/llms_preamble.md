@@ -22,4 +22,5 @@
 - [App Store](https://apps.apple.com/ru/app/id6792369533): iOS
 - [Тарифы](https://pdd-drive.app/tarify/): бесплатные возможности и Премиум
 - [Контакты и поддержка](https://pdd-drive.app/contacts/): почта, Telegram, форма обратной связи и сведения о владельце сервиса
+- [Политика возвратов](https://pdd-drive.app/refund.html): условия, процедура и сроки возврата оплаты
 - [Блог](https://pdd-drive.app/blog/): подготовка к теории и разборы ПДД

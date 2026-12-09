@@ -76,6 +76,7 @@ FOOTER = """<footer class="site-footer">
       <a href="/slovar-pdd/">Словарь терминов</a>
       <a href="/privacy.html">Политика конфиденциальности</a>
       <a href="/terms.html">Пользовательское соглашение</a>
+      <a href="/refund.html">Политика возвратов</a>
       <a href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" rel="noopener">Google Play</a>
       <a href="https://apps.apple.com/ru/app/id6792369533" rel="noopener">App Store</a>
       <a href="/app/">Веб-версия</a>
@@ -823,7 +824,8 @@ def render_sitemap(arts=None):
         rows.append((GLOSSARY_URL, "2026-07-22", "monthly", "0.6"))
     rows.append(("%s/privacy.html" % BASE, "2026-09-23", "yearly", "0.3"))
     rows.append(("%s/delete-account.html" % BASE, "2026-09-23", "yearly", "0.2"))
-    rows.append(("%s/terms.html" % BASE, "2026-10-07", "yearly", "0.3"))
+    rows.append(("%s/terms.html" % BASE, "2026-12-09", "yearly", "0.3"))
+    rows.append(("%s/refund.html" % BASE, "2026-12-09", "yearly", "0.3"))
     rows.append(("%s/tarify/" % BASE, "2026-12-09", "monthly", "0.5"))
     rows.append(("%s/contacts/" % BASE, "2026-12-09", "monthly", "0.5"))
 
