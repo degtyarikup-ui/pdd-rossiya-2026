@@ -60,7 +60,20 @@ if [[ -s "$settings/billing-password" && -s "$settings/service-id" ]]; then
                     select((.service_id | tostring) == $service and .status == 1 and .type == "Services" and .amount_total > 0) |
                     {id, service_id, type, status, paid_date, amount_total, curr}]}
             ' > "$payload"; then
-            install -m 0600 "$payload" "$billing_cache"
+            if balance=$(printf 'user = "pdd-billing:%s"\n' "$billing_password" |
+                curl -4 --config - --fail --silent --max-time 7 \
+                    --resolve vps30847.mnogoweb.in:443:127.0.0.1 'https://vps30847.mnogoweb.in/_internal/vps-billing-balance' |
+                jq -ce --argjson updatedAt "$updated_at" '
+                    select(.status == true and (.response.balance | type == "number"))
+                    | {updatedAt: $updatedAt, amount: .response.balance, currency: .response.balance_curr}
+                    | select(.currency == "RUR" or .currency == "KZT")
+                '); then
+                jq --argjson balance "$balance" '. + {balance: $balance}' "$payload" > "$snapshot"
+                payload_to_cache="$snapshot"
+            else
+                payload_to_cache="$payload"
+            fi
+            install -m 0600 "$payload_to_cache" "$billing_cache"
         fi
     fi
 fi
