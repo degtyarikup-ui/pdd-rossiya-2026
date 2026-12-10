@@ -27,7 +27,7 @@ function vpsDailyReport(billing, now, firstDate, seen) {
   const date = moscowDay(now - DAY);
   const key = 'mnogoweb:daily:' + date;
   const balance = billing?.balance;
-  if (moscowIso(now).slice(11, 16) < '09:00' || date < firstDate || seen[key]
+  if (moscowIso(now).slice(11, 16) < '22:00' || date < firstDate || seen[key]
     || !balance || now - balance.updatedAt > BALANCE_MAX_AGE) return null;
 
   const invoiceKeys = new Set();
