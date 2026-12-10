@@ -2,14 +2,15 @@ import { getCloudflareBilling, cloudflareExpenseLines } from './economy_cloudfla
 import { getEconomyConfig } from './economy_admin.js';
 
 const STATE_KEY = 'pdd:expense-notifications:v1';
-const MNOGOWEB_BILLS = 'https://api.mnogoweb.com/v1/billing?status=1&type=Services&limit=100';
+const MNOGOWEB_BILLS = 'https://vps30847.mnogoweb.in/_internal/vps-billing';
 const isDate = value => typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value);
 const moscowDay = time => new Date(time + 3 * 3600000).toISOString().slice(0, 10);
+const hasMnogoweb = env => Boolean(env.PDD_VPS_BILLING_PASSWORD && /^\d+$/.test(env.PDD_MNOGOWEB_SERVICE_ID || ''));
 
 async function getMnogowebBills(env, fetcher) {
-  if (!env.MNOGOWEB_BILLING_TOKEN || !/^\d+$/.test(env.PDD_MNOGOWEB_SERVICE_ID || '')) return [];
+  if (!hasMnogoweb(env)) return [];
   const response = await fetcher(MNOGOWEB_BILLS, {
-    headers: { Authorization: 'Bearer ' + env.MNOGOWEB_BILLING_TOKEN },
+    headers: { Authorization: 'Basic ' + btoa('pdd-billing:' + env.PDD_VPS_BILLING_PASSWORD) },
     redirect: 'error',
     signal: AbortSignal.timeout(8000),
   });
@@ -32,11 +33,14 @@ async function getMnogowebBills(env, fetcher) {
 export async function postNewExpenses(env, notify, ensureTopic, { now = Date.now(), fetcher = fetch } = {}) {
   if (env.PDD_EXPENSE_NOTIFICATIONS !== 'true' || !env.INSTALLS || !env.TELEGRAM || !env.BOT_TOKEN || !env.CHAT_ID) return;
   const record = await env.INSTALLS.get(STATE_KEY, 'json');
+  const mnogowebEnabled = hasMnogoweb(env);
+  const providerChanged = mnogowebEnabled !== Boolean(record?.mnogowebEnabled);
+  if (record && !providerChanged && new Date(now).getUTCMinutes() % 15 !== 0) return;
   const startedAt = record?.startedAt ?? now;
   const firstDate = moscowDay(startedAt);
   const today = moscowDay(now);
   const seen = record?.seen || {};
-  const save = () => env.INSTALLS.put(STATE_KEY, JSON.stringify({ startedAt, seen }));
+  const save = () => env.INSTALLS.put(STATE_KEY, JSON.stringify({ startedAt, seen, mnogowebEnabled }));
 
   if (!record) {
     const topic = await ensureTopic();
@@ -75,7 +79,7 @@ export async function postNewExpenses(env, notify, ensureTopic, { now = Date.now
       changed = true;
     }
   } finally {
-    if (!record || changed) await save();
+    if (!record || changed || providerChanged) await save();
   }
   if ([config, cloudflare, mnogoweb].some(source => source.status === 'rejected')) throw new Error('An expense source is unavailable');
 }

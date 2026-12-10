@@ -4892,10 +4892,8 @@ const workerHandlers = {
     if (event.cron === HOURLY_CRON) {
       const notify = (text, key, options) => sendTelegram(env, text, key, options);
       ctx.waitUntil(cronTask('vps_monitor', monitorVps(env, notify)));
-      if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 === 0) {
-        const ensureExpenseTopic = () => env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env))).fetch('https://telegram/expense-topic');
-        ctx.waitUntil(cronTask('expense_notifications', postNewExpenses(env, notify, ensureExpenseTopic)));
-      }
+      const ensureExpenseTopic = () => env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env))).fetch('https://telegram/expense-topic');
+      ctx.waitUntil(cronTask('expense_notifications', postNewExpenses(env, notify, ensureExpenseTopic, { now: event.scheduledTime || Date.now() })));
       if (env.STORE_REVIEWS_ENABLED) ctx.waitUntil(cronTask('reviews', pollStoreReviews(env)));
       // Keep fresh public signing keys available across isolates before login.
       ctx.waitUntil(cronTask('provider_keys', refreshProviderKeyCaches(env).then(results => {

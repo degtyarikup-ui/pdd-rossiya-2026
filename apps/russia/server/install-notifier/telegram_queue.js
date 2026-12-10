@@ -441,8 +441,9 @@ export class TelegramQueue {
         });
         const result = await response.json();
         if (response.ok && result.ok) {
-          if (item.dedupKey === 'pdd-vps-monitor-enabled' || item.dedupKey === 'pdd-expense-topic-ready') {
-            console.log(JSON.stringify({ event: 'pdd_ops_notification_delivered', notification: item.dedupKey }));
+          const notification = item.dedupKey?.split(':', 2).join(':');
+          if (['pdd-vps-monitor-enabled', 'pdd-vps-recovered', 'pdd-expense-topic-ready', 'pdd-expense:mnogoweb'].includes(notification)) {
+            console.log(JSON.stringify({ event: 'pdd_ops_notification_delivered', notification }));
           }
           if (item.dedupKey && Number.isSafeInteger(result.result?.message_id)) {
             const delivery = { messageId: result.result.message_id, threadId: result.result.message_thread_id };

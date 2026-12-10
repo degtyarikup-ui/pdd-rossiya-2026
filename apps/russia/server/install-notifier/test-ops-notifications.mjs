@@ -34,7 +34,7 @@ test('VPS monitor confirms a fault twice and reports recovery only once', async 
   const tick = (step, failures) => {
     const now = initial + step * fiveMinutes;
     return monitorVps(env, notify, now, async (url, options) => {
-      assert.equal(url, 'https://pdd-drive.app/_internal/vps-health');
+      assert.equal(url, 'https://vps30847.mnogoweb.in/_internal/vps-health');
       assert.equal(options.headers.Authorization, 'Basic ' + btoa('pdd-monitor:test'));
       return Response.json({ updatedAt: now, failures });
     });
@@ -55,10 +55,11 @@ test('VPS monitor confirms a fault twice and reports recovery only once', async 
 });
 
 test('new expenses include confirmed invoices and one-off entries, with one notification per ID', async () => {
+  const billingPassword = crypto.randomUUID();
   const env = {
     BOT_TOKEN: 'test', CHAT_ID: '-100123', TELEGRAM: {}, PDD_EXPENSE_NOTIFICATIONS: 'true',
     CLOUDFLARE_BILLING_TOKEN: 'test', CLOUDFLARE_BILLING_ACCOUNT_ID: 'example',
-    MNOGOWEB_BILLING_TOKEN: 'test-provider', PDD_MNOGOWEB_SERVICE_ID: '123',
+    PDD_VPS_BILLING_PASSWORD: billingPassword, PDD_MNOGOWEB_SERVICE_ID: '123',
     INSTALLS: memory({
       economy_cloudflare_v1: JSON.stringify({
         accountId: 'example', updatedAt: new Date(initial).toISOString(),
@@ -85,15 +86,15 @@ test('new expenses include confirmed invoices and one-off entries, with one noti
   };
   const invoice = { id: 7, service_id: 123, status: 1, type: 'Services', paid_date: '2026-12-10', amount_total: 580, curr: 'RUR' };
   const fetcher = async (url, options) => {
-    assert.equal(new URL(url).searchParams.get('type'), 'Services');
-    assert.equal(options.headers.Authorization, 'Bearer test-provider');
+    assert.equal(url, 'https://vps30847.mnogoweb.in/_internal/vps-billing');
+    assert.equal(options.headers.Authorization, 'Basic ' + btoa('pdd-billing:' + billingPassword));
     return Response.json({ status: true, response: { invoices: [
       invoice, { ...invoice, id: 8, service_id: 999 }, { ...invoice, id: 9, type: 'Balance' },
       { ...invoice, id: 10, status: 0 },
     ] } });
   };
   await postNewExpenses(env, notify, ensureTopic, { now: initial, fetcher });
-  await postNewExpenses(env, notify, ensureTopic, { now: initial + fiveMinutes, fetcher });
+  await postNewExpenses(env, notify, ensureTopic, { now: initial + 3 * fiveMinutes, fetcher });
   assert.equal(topicSetups, 1);
   assert.deepEqual(Object.keys(sent), ['pdd-expense:cloudflare:cf-1', 'pdd-expense:mnogoweb:7', 'pdd-expense:manual:1']);
   assert.match(sent['pdd-expense:manual:1'], /&lt;ПДД&gt;/);

@@ -1,5 +1,5 @@
 const STATE_KEY = 'pdd:vps:monitor:v1';
-const HEALTH_URL = 'https://pdd-drive.app/_internal/vps-health';
+const HEALTH_URL = 'https://vps30847.mnogoweb.in/_internal/vps-health';
 const MAX_AGE = 7 * 60000;
 const LABELS = {
   nginx: 'Nginx остановлен',
