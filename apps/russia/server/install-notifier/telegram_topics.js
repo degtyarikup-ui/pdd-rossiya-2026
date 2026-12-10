@@ -4,6 +4,7 @@ import { errorCode } from './diagnostics.js';
 export const TELEGRAM_TOPICS = [
   { key: 'errors', name: '🔴 Ошибки и падения', color: 0xFB6F5F, description: 'Сюда будут приходить падения приложения и серверные сбои.' },
   { key: 'purchases', name: '💳 Покупки и премиум', color: 0xFFD67E, description: 'Сюда будут приходить покупки в сторах и оплата по СБП.' },
+  { key: 'expenses', name: 'Расходы', color: 0x8EEE98, description: 'Счета Cloudflare, оплаченные счета VPS и разовые расходы из «Экономики».' },
   { key: 'registrations', name: '👤 Регистрации', color: 0x6FB9F0, description: 'Сюда будут приходить новые пользователи.' },
   { key: 'subscriptions', name: '🎁 Пробные подписки и промокоды', color: 0x8EEE98, description: 'Здесь появляются старты пробного периода, отключения автопродления, активации промокодов и ручные выдачи Premium.' },
   { key: 'reports', name: '🚩 Жалобы на вопросы', color: 0xCB86DB, description: 'Сюда будут приходить жалобы на вопросы. Для вошедших пользователей указываются имя и почта из аккаунта.' },
@@ -70,7 +71,10 @@ export async function setupTelegramTopics(request, env, sendTelegram, topicsToSe
   }
   await persist();
   for (const topic of changed) {
-    await sendTelegram(env, `<b>Тема «${topic.name}» подключена</b>\n${topic.description}`, null, { threadId: topics[topic.key] });
+    const options = { threadId: topics[topic.key] };
+    if (topic.key === 'expenses') options.topic = 'expenses';
+    await sendTelegram(env, `<b>Тема «${topic.name}» подключена</b>\n${topic.description}`,
+      topic.key === 'expenses' ? 'pdd-expense-topic-ready' : null, options);
   }
   return Response.json({ ok: true, topics });
 }
