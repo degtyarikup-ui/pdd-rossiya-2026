@@ -8,6 +8,8 @@ import { buildIncidentBatchMessage, incidentBatchIdentity, INCIDENT_BATCH_WINDOW
 import { setupTelegramTopics, TELEGRAM_TOPICS } from './telegram_topics.js';
 import { EXPORT_COMMAND_MAX_AGE_MS, buildErrorCsv, errorLevelLabel, errorLogKey, errorLogRecord, errorLogTime, exportStart, mskStamp, parseExportCommand, ERROR_LOG_PREFIX } from './telegram_export.js';
 
+export const requiresTelegramTopic = topic => topic === 'subscriptions' || topic === 'expenses';
+
 export function telegramChatId(env) {
   const id = env?.CHAT_ID ? String(env.CHAT_ID) : '';
   if (id === '-5556420560') return '-1004472386966';
@@ -83,6 +85,7 @@ export class TelegramQueue {
     this.state = state;
     this.env = env;
     this.tail = Promise.resolve();
+    this.requiredThreads = new Map();
   }
   serial(fn) {
     const result = this.tail.then(fn);
@@ -94,25 +97,32 @@ export class TelegramQueue {
       if (new URL(request.url).pathname === '/incident') return this.enqueueIncident(await request.json());
       if (new URL(request.url).pathname === '/export-command') return Response.json({ handled: await this.handleExportUpdate(await request.json()) });
       if (new URL(request.url).pathname === '/poll-commands') return Response.json(await this.pollErrorCommands());
-      if (new URL(request.url).pathname === '/subscription-topic') return Response.json({ threadId: await this.subscriptionTopic() });
+      if (new URL(request.url).pathname === '/subscription-topic') return Response.json({ threadId: await this.requiredTopic('subscriptions') });
+      if (new URL(request.url).pathname === '/expense-topic') return Response.json({ threadId: await this.requiredTopic('expenses') });
       if (new URL(request.url).pathname === '/error-digest') return this.enqueueSignalDigest();
       if (new URL(request.url).pathname === '/setup-topics') {
         const response = await setupTelegramTopics(request, this.env, (_env, text, dedupKey, options) => this.enqueue({ text, dedupKey, ...options }));
-        if (response.ok) this.subscriptionThread = (await response.clone().json()).topics.subscriptions;
+        if (response.ok) {
+          const topics = (await response.clone().json()).topics;
+          for (const key of Object.keys(topics).filter(requiresTelegramTopic)) {
+            if (topics[key]) this.requiredThreads.set(key, topics[key]);
+          }
+        }
         return response;
       }
       return this.enqueue(await request.json());
     });
   }
-  async subscriptionTopic() {
-    if (this.subscriptionThread) return this.subscriptionThread;
-    const topic = TELEGRAM_TOPICS.find(item => item.key === 'subscriptions');
+  async requiredTopic(key) {
+    if (this.requiredThreads.has(key)) return this.requiredThreads.get(key);
+    const topic = TELEGRAM_TOPICS.find(item => item.key === key);
     const response = await setupTelegramTopics(new Request('https://telegram/setup-topics', {
       method: 'POST', body: '{}',
     }), this.env, (_env, text, dedupKey, options) => this.enqueue({ text, dedupKey, ...options }), [topic]);
-    if (!response.ok) throw new Error('subscription topic unavailable');
-    this.subscriptionThread = (await response.json()).topics.subscriptions;
-    return this.subscriptionThread;
+    if (!response.ok) throw new Error(key === 'subscriptions' ? 'subscription topic unavailable' : 'expense topic unavailable');
+    const thread = (await response.json()).topics[key];
+    this.requiredThreads.set(key, thread);
+    return thread;
   }
   async enqueue(body) {
     const { text, dedupKey, photoBase64, messages, topic } = body;
@@ -121,7 +131,7 @@ export class TelegramQueue {
     }
     const explicitThreadId = body.threadId ?? body.message_thread_id;
     const resolvedThreadId = explicitThreadId ? Number(explicitThreadId)
-      : topic === 'subscriptions' ? await this.subscriptionTopic() : await getTopicThreadId(this.env, topic);
+      : requiresTelegramTopic(topic) ? await this.requiredTopic(topic) : await getTopicThreadId(this.env, topic);
     const items = messages || [{ text, ...(photoBase64 ? { photoBase64 } : {}) }];
     if (!Array.isArray(items) || items.length < 1 || items.length > 2 || items.some(item =>
       typeof item.text !== 'string' || !item.text || item.text.length > (item.photoBase64 || item.photoUrl ? 1024 : 4096) ||
@@ -155,6 +165,7 @@ export class TelegramQueue {
     }
     if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + 1000);
     const sequence = (await this.state.storage.get('sequence') || 0) + 1;
+    const keepDelivery = items.length === 1 && dedupKey && (requiresTelegramTopic(topic) || String(dedupKey).startsWith('pdd-vps-'));
     await this.state.storage.transaction(async txn => {
       for (let i=0; i<items.length; i++) {
         const itemThreadId = items[i].threadId ?? items[i].message_thread_id ?? resolvedThreadId;
@@ -162,8 +173,8 @@ export class TelegramQueue {
           text: items[i].text,
           ...(items[i].photoBase64 ? { photoBase64: items[i].photoBase64 } : {}),
           ...(items[i].photoUrl ? { photoUrl: items[i].photoUrl } : {}),
-          ...(topic === 'subscriptions' ? { topic } : {}),
-          ...(topic === 'subscriptions' && dedupKey && items.length === 1 ? { dedupKey } : {}),
+          ...(requiresTelegramTopic(topic) ? { topic } : {}),
+          ...(keepDelivery ? { dedupKey } : {}),
           ...(itemThreadId ? { threadId: Number(itemThreadId) } : {})
         });
       }
@@ -430,6 +441,10 @@ export class TelegramQueue {
         });
         const result = await response.json();
         if (response.ok && result.ok) {
+          const notification = item.dedupKey?.split(':', 2).join(':');
+          if (['pdd-vps-monitor-enabled', 'pdd-vps-recovered', 'pdd-expense-topic-ready', 'pdd-expense:mnogoweb'].includes(notification)) {
+            console.log(JSON.stringify({ event: 'pdd_ops_notification_delivered', notification }));
+          }
           if (item.dedupKey && Number.isSafeInteger(result.result?.message_id)) {
             const delivery = { messageId: result.result.message_id, threadId: result.result.message_thread_id };
             await this.state.storage.transaction(async txn => {
@@ -441,7 +456,7 @@ export class TelegramQueue {
           delay = Math.max(delay, (Number(result.parameters?.retry_after) || 60) * 1000 + 1000);
           await this.state.storage.put('telegram:retry_at', Date.now() + delay);
         }
-        else if (response.status === 400 && threadId && item.topic !== 'subscriptions' && (result.description?.includes('thread') || result.description?.includes('topic'))) {
+        else if (response.status === 400 && threadId && !requiresTelegramTopic(item.topic) && (result.description?.includes('thread') || result.description?.includes('topic'))) {
           // If the topic was deleted or threadId is invalid in Telegram, retry once without topic so notification is never lost!
           delete item.threadId;
           delete item.message_thread_id;

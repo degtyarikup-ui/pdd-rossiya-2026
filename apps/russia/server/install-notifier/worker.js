@@ -29,6 +29,8 @@ import { ECONOMY_NAV_HTML, ECONOMY_VIEW_HTML, ECONOMY_CLIENT_JS } from './econom
 import { getUsdRate } from './economy_fx.js';
 import { getCloudflareBilling } from './economy_cloudflare.js';
 import { handleEconomyAdmin } from './economy_admin.js';
+import { monitorVps, receiveVpsSnapshot } from './ops_vps_monitor.js';
+import { postNewExpenses } from './ops_expenses.js';
 import { mapAdminReads } from './admin_reads.js';
 import { observeSubscription } from './subscription_events.js';
 import { premiumBanner, premiumContextLines, premiumDate } from './premium_message.js';
@@ -39,7 +41,7 @@ import { getAdsConfig, filterAdsForClient } from './ads_config.js';
 export { TrafficState } from './traffic_state.js';
 export { TelegramQueue, resolveTopicThreadId, getTopicThreadId, telegramChatId } from './telegram_queue.js';
 export { SocialPublisher } from './social_guard.js';
-import { pollErrorCommands, sendErrorDigest, getTopicThreadId, telegramChatId } from './telegram_queue.js';
+import { pollErrorCommands, sendErrorDigest, getTopicThreadId, requiresTelegramTopic, telegramChatId } from './telegram_queue.js';
 import { readTelegramTopics, setupTelegramTopics } from './telegram_topics.js';
 import {
   handleSupportSendMessage,
@@ -946,7 +948,7 @@ export function buildReportMessage(b, user = null) {
 // Крон автопостинга (см. wrangler.toml). Раз в пять минут, а не раз в час:
 // он же доводит до конца публикации, которые Cloudflare оборвал на полпути.
 const HOURLY_CRON = '*/5 * * * *';
-const CRON_TASKS = new Set(['task_lifecycle', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest']);
+const CRON_TASKS = new Set(['task_lifecycle', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'expense_notifications']);
 // Marks which scheduled task failed; the error itself is passed on unchanged.
 const cronTask = (task, work) => Promise.resolve(work).catch(error => {
   if (error && typeof error === 'object') { try { error.cronTask = task; } catch (_) {} }
@@ -1173,7 +1175,9 @@ export async function sendTelegram(env, text, dedupKey = null, options = {}) {
   }
   const url = `https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`;
   const resolvedThread = explicitThreadId ? Number(explicitThreadId) : await getTopicThreadId(env, topic);
-  if (topic === 'subscriptions' && !resolvedThread) return new Response('subscription topic unavailable', { status: 503 });
+  if (requiresTelegramTopic(topic) && !resolvedThread) {
+    return new Response(topic === 'subscriptions' ? 'subscription topic unavailable' : 'expense topic unavailable', { status: 503 });
+  }
   const payload = {
     chat_id: chatId,
     text,
@@ -3234,6 +3238,7 @@ const workerHandlers = {
     }
     const url = new URL(request.url);
 
+    if (url.pathname === '/_internal/vps-ops') return receiveVpsSnapshot(request, env);
     if (url.pathname === '/api/store/apple/notifications') return handleStoreNotification(request, env, 'appstore');
     if (url.pathname === '/api/store/google/notifications') return handleStoreNotification(request, env, 'googleplay');
     if (url.pathname === '/api/admin/store-webhooks' && request.method === 'GET') {
@@ -4886,6 +4891,10 @@ const workerHandlers = {
     // Триггер автопостинга: проверяет расписание и продолжает оборвавшиеся
     // публикации (у Instagram уходит несколько минут только на кодирование).
     if (event.cron === HOURLY_CRON) {
+      const notify = (text, key, options) => sendTelegram(env, text, key, options);
+      ctx.waitUntil(cronTask('vps_monitor', monitorVps(env, notify)));
+      const ensureExpenseTopic = () => env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env))).fetch('https://telegram/expense-topic');
+      ctx.waitUntil(cronTask('expense_notifications', postNewExpenses(env, notify, ensureExpenseTopic, { now: event.scheduledTime || Date.now() })));
       if (env.STORE_REVIEWS_ENABLED) ctx.waitUntil(cronTask('reviews', pollStoreReviews(env)));
       // Keep fresh public signing keys available across isolates before login.
       ctx.waitUntil(cronTask('provider_keys', refreshProviderKeyCaches(env).then(results => {
