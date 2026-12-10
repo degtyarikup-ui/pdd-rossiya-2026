@@ -1,15 +1,17 @@
-import { isBlogDocument, isEditionUpload, serveBlog, stageEdition } from './blog.js';
+import { BLOG_ORIGIN_HOST, isBlogDocument, isEditionUpload, serveBlog, stageEdition } from './blog.js';
 // pdd-drive.app is the public site. GitHub Pages remains the static origin and
 // the legacy .ru site, preserving browser storage and old OAuth/payment returns.
-const HOSTS = new Set(['pdd-drive.app', 'www.pdd-drive.app', 'app.pdd-drive.app']);
+const HOSTS = new Set(['pdd-drive.app', 'www.pdd-drive.app', 'app.pdd-drive.app', BLOG_ORIGIN_HOST]);
 const ORIGIN = 'https://pdd-drive.ru';
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!HOSTS.has(url.hostname)) return new Response('Not found', { status: 404 });
     if (isEditionUpload(url)) return stageEdition(request, env);
+    const blog = isBlogDocument(url.pathname);
+    if (url.hostname === BLOG_ORIGIN_HOST && !blog) return new Response('Not found', { status: 404 });
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
-    if (url.hostname !== 'pdd-drive.app' || url.protocol !== 'https:') {
+    if ((url.hostname !== 'pdd-drive.app' && url.hostname !== BLOG_ORIGIN_HOST) || url.protocol !== 'https:') {
       if (url.hostname === 'app.pdd-drive.app' && !url.pathname.startsWith('/app/')) url.pathname = '/app' + url.pathname;
       url.hostname = 'pdd-drive.app'; url.protocol = 'https:'; url.port = '';
       return new Response(null, { status: 308, headers: { Location: url.href, 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } });
@@ -22,7 +24,6 @@ export default {
     for (const name of ['accept', 'accept-encoding', 'if-none-match', 'if-modified-since', 'range', 'if-range']) {
       if (request.headers.has(name)) originHeaders.set(name, request.headers.get(name));
     }
-    const blog = isBlogDocument(url.pathname);
     const upstream = blog ? await serveBlog(request, env, url.pathname) :
       await fetch(new Request(originUrl, { method: request.method, headers: originHeaders, redirect: 'manual' }));
     const headers = new Headers(upstream.headers);

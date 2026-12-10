@@ -1,6 +1,7 @@
 import { readSession, tokenHash } from './user_auth.js';
 import { accountRead, accountStateRequired } from './account_state.js';
 import { applyEntitlements } from './entitlements.js';
+import { clientIp } from './request_security.js';
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const limitNumber = (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 && Number(value) <= 100000 ? Number(value) : fallback;
 export async function aiQuota(request, env, body = {}, reserve = true) {
@@ -9,7 +10,7 @@ export async function aiQuota(request, env, body = {}, reserve = true) {
   let installation = body.installationId || body.installId || new URL(request.url).searchParams.get('installationId');
   const legacyAllowed = env.AI_LEGACY_EXPLANATIONS === 'true' && Date.parse(env.AI_LEGACY_UNTIL || '') > Date.now()
     && Boolean(env.SHARED_SECRET) && request.headers.get('x-install-secret') === env.SHARED_SECRET;
-  if (!session && !installation && legacyAllowed) installation = (await tokenHash('legacy-ai:' + (request.headers.get('cf-connecting-ip') || 'unknown') + ':' + (request.headers.get('user-agent') || ''))).slice(0, 32);
+  if (!session && !installation && legacyAllowed) installation = (await tokenHash('legacy-ai:' + clientIp(request, env) + ':' + (request.headers.get('user-agent') || ''))).slice(0, 32);
   if (!session && (typeof installation !== 'string' || !/^[a-f0-9]{32}$/.test(installation))) return { response: reply({ error: 'installation required' }, 400) };
   let premium = false;
   let userProfile = null;
@@ -37,7 +38,7 @@ export async function aiQuota(request, env, body = {}, reserve = true) {
       };
   const limit = session ? premium ? 200 : 10 : 3;
   const id = await tokenHash(session ? 'user:' + session.user.id : 'installation:' + installation);
-  const ip = await tokenHash(request.headers.get('cf-connecting-ip') || 'unknown');
+  const ip = await tokenHash(clientIp(request, env));
   if (!env.AI_QUOTAS) {
     if (accountStateRequired(env)) return { response: reply({ error: 'AI quota storage unavailable' }, 503) };
     // Old unit fixtures without bindings must opt into an isolated allowance.

@@ -22,3 +22,18 @@ test('app hostname has a fixed HTTPS target and no arbitrary proxy access exists
   assert.equal(new URL(r.headers.get('location')).pathname, '/app/');
   assert.equal((await edge.fetch(new Request('https://evil.invalid/'))).status, 404);
 });
+test('the blog origin serves editorial documents and protects the edition upload', async () => {
+  const origin = 'https://blog-origin.pdd-drive.app';
+  const env = {
+    BLOG_RENDER: {
+      fetch: async url => {
+        assert.equal(url, 'https://blog.internal/blog/');
+        return new Response('<p>Blog edition</p>', { headers: { 'Content-Type': 'text/html' } });
+      },
+    },
+    BLOG_EDITION_TOKEN: 'test-token',
+  };
+  assert.equal(await (await edge.fetch(new Request(origin + '/blog/'), env)).text(), '<p>Blog edition</p>');
+  assert.equal((await edge.fetch(new Request(origin + '/refund.html'), env)).status, 404);
+  assert.equal((await edge.fetch(new Request(origin + '/_internal/blog-edition', { method: 'PUT' }), env)).status, 403);
+});
