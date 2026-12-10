@@ -817,6 +817,7 @@ async function trackStoreRevenue(env, user, verified) {
 }
 
 const PURCHASE_NOTICE_TTL_SECONDS = 30 * 86400;
+const APPLE_EARLY_RENEWAL_MS = 86400000;
 
 async function refreshUserStoreEntitlement(env, user) {
   return refreshStoreEntitlement(env, user, { onVerified: async verified => {
@@ -5095,7 +5096,8 @@ export async function handleAccountMaintenance(path, request, env) {
     const verified = await verifyStorePurchase(reference, env, user.id, { refresh: true });
     if (verified.key !== key) return jsonResponse({ error: 'wrong subscription' }, 403);
     const ownerResponse = await env.PURCHASE_CLAIMS.get(env.PURCHASE_CLAIMS.idFromName(key)).fetch('https://purchase-claims/owner');
-    if (!ownerResponse.ok || (await ownerResponse.json()).userId !== user.id) return jsonResponse({ error: 'wrong account' }, 403);
+    if (!ownerResponse.ok) return jsonResponse({ error: 'purchase owner unavailable' }, 503);
+    if ((await ownerResponse.json()).userId !== user.id) return jsonResponse({ error: 'wrong account' }, 403);
     setEntitlement(user, reference.store, storeEntitlementExpiry(verified));
     user.verifiedPurchases = { ...(user.verifiedPurchases || {}), [reference.store]: verified.reference };
     user.storeVerifiedAtByStore = { ...(user.storeVerifiedAtByStore || {}), [reference.store]: Date.now() };
@@ -5103,8 +5105,18 @@ export async function handleAccountMaintenance(path, request, env) {
     await putUserRecord(env, user);
     const trialConversion = await observeSubscription(env, user, verified, sendTelegram);
     const revenueTracked = await trackStoreRevenue(env, user, verified);
-    if (trialConversion || (renewalEvent && verified.orderId &&
-        (reference.store === 'googleplay' || (verified.renewal && reference.transactionId === verified.orderId)))) {
+    const appleRenewal = reference.store === 'appstore' && renewalEvent && verified.renewal &&
+      reference.transactionId === verified.orderId;
+    const leadTime = verified.purchaseDate - Date.now();
+    if (appleRenewal && env.BOT_TOKEN && env.CHAT_ID && env.__DURABLE_EFFECTS &&
+        verified.active && !verified.reference.isTest && verified.reference.paid === true && !verified.reference.refunded &&
+        Number.isSafeInteger(verified.purchaseDate) && leadTime > 0 && leadTime <= APPLE_EARLY_RENEWAL_MS &&
+        verified.billingPeriodEndsAt > verified.purchaseDate) {
+      // Apple may confirm an auto-renewal before the next billing period.
+      // Keep the finance record now and recheck the receipt at its purchase time.
+      env.__DURABLE_EFFECTS.push({ kind: 'appstore-renewal-notice', notBefore: verified.purchaseDate, reference, key,
+        expiresAt: Math.min(verified.billingPeriodEndsAt, verified.purchaseDate + PURCHASE_NOTICE_TTL_SECONDS * 1000) });
+    } else if (trialConversion || appleRenewal || (renewalEvent && verified.orderId && reference.store === 'googleplay')) {
       await logStorePurchase(env, user, { ...verified, renewal: true }, { revenueTracked, trialConversion });
     }
   } else if (path === '/_account/refresh') {

@@ -9,6 +9,8 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'C
 const parse = raw => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 const noProjection = key => key.startsWith('apple_auth:') || key.startsWith('user_rating:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
 const MAINTENANCE_PAGE = 25;
+const RENEWAL_NOTICE_PREFIX = 'renewal-notice:';
+const renewalNoticeTimeKey = at => RENEWAL_NOTICE_PREFIX + String(at).padStart(16, '0') + ':';
 // Only a local native allocation failure can poison this object's storage.
 // A failure forwarded by another DO must not reset an otherwise healthy account.
 const localSqliteMemoryFailure = error => error?.remote !== true
@@ -150,8 +152,9 @@ export class AccountState {
       return;
     }
     const expiry = await this.expireRecords();
+    const nextRenewalNotice = await this.sendDueRenewalNotices();
     const pending = await this.flush();
-    const next = Math.min(expiry, pending ? Date.now() + 65000 : Infinity);
+    const next = Math.min(expiry, nextRenewalNotice, pending ? Date.now() + 65000 : Infinity);
     if (Number.isFinite(next)) await this.state.storage.setAlarm(next);
     else await this.state.storage.deleteAlarm();
   }); return typeof result === 'function' ? result() : result; }
@@ -160,6 +163,40 @@ export class AccountState {
     // Never postpone an already due alarm: a steady stream of account writes
     // must not keep pushing its pending projection into the future.
     if (!current || at < current) await this.state.storage.setAlarm(at);
+  }
+  async sendDueRenewalNotices() {
+    const notices = await this.state.storage.list({ prefix: RENEWAL_NOTICE_PREFIX, limit: MAINTENANCE_PAGE });
+    const startedAt = Date.now();
+    const firstNotice = notices.values().next().value;
+    if (!firstNotice || firstNotice.notBefore > startedAt) return firstNotice?.notBefore ?? Infinity;
+    const id = await this.state.storage.get('account-id');
+    let next = Infinity;
+    for (const [storageKey, notice] of notices) {
+      if (notice.notBefore > startedAt) break;
+      const now = Date.now();
+      try {
+        if (now < notice.expiresAt) {
+          // Reuse the verified callback path against current Apple data and
+          // account ownership. A refund or deletion can arrive before the alarm.
+          const response = await this.handle(new Request('https://account.internal/_account/iap-event', {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-account-id': id },
+            body: JSON.stringify({ reference: notice.reference, key: notice.key, renewalEvent: true }),
+          }));
+          if (!response.ok && response.status !== 410 && response.status !== 403) {
+            throw new Error('Apple renewal check unavailable');
+          }
+        }
+        await this.state.storage.delete(storageKey);
+      } catch (error) {
+        if (localSqliteMemoryFailure(error)) throw error;
+        next = Math.min(next, Date.now() + 65000, notice.expiresAt);
+      }
+    }
+    // The Apple recheck can move the same transaction to a later purchase time.
+    const upcoming = await this.state.storage.list({ prefix: RENEWAL_NOTICE_PREFIX,
+      start: renewalNoticeTimeKey(startedAt + 1), limit: 1 });
+    const upcomingAt = upcoming.values().next().value?.notBefore ?? Infinity;
+    return Math.min(next, upcomingAt, notices.size === MAINTENANCE_PAGE ? Date.now() + 65000 : Infinity);
   }
   async expireRecords() {
     let next = Infinity;
@@ -380,7 +417,11 @@ export class AccountState {
           if (!noProjection(record.key)) await txn.put('projection:' + record.key, { key: record.key });
           if (record.key.startsWith('pay_order:') && record.value) await txn.put('index:' + record.key, parse(record.value));
         }
-        for (const effect of durableEffects) await txn.put('effect:' + crypto.randomUUID(), effect);
+        for (const effect of durableEffects) {
+          if (effect.kind === 'appstore-renewal-notice') {
+            await txn.put(renewalNoticeTimeKey(effect.notBefore) + effect.reference.transactionId, effect);
+          } else await txn.put('effect:' + crypto.randomUUID(), effect);
+        }
         for (const projection of projections.values()) await txn.put('projection:' + projection.key, projection);
       });
       durableEffects.length = 0;
