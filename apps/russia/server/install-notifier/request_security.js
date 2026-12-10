@@ -36,6 +36,15 @@ export function equal(a, b) {
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
   return diff === 0 && x.length > 0;
 }
+export function clientIp(request, env) {
+  const edgeIp = request.headers.get('cf-connecting-ip');
+  // Accept the address supplied by the website gateway only on its authenticated connection.
+  if (edgeIp && edgeIp === env.SITE_GATEWAY_IP && equal(request.headers.get('x-pdd-gateway-token'), env.SITE_GATEWAY_TOKEN)) {
+    const forwardedIp = request.headers.get('x-pdd-client-ip');
+    if (forwardedIp && /^[0-9a-f:.]{2,45}$/i.test(forwardedIp)) return forwardedIp;
+  }
+  return edgeIp || 'unknown';
+}
 const fixtures = new WeakMap();
 async function securityCall(env, body) {
   if (env.SECURITY) {
@@ -58,12 +67,12 @@ async function securityCall(env, body) {
   return response.json();
 }
 export async function abuseBudget(request, env, scope, { limit = 10, windowMs = 600000, globalLimit = 300, identity } = {}) {
-  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const ip = clientIp(request, env);
   const key = await digest((env.SESSION_SECRET || '') + ':' + scope + ':' + (identity || ip));
   await securityCall(env, { op: 'budget', scope, key, limit, globalLimit, windowMs });
 }
 export async function checkAdminCredential(request, env, credential) {
-  const key = await digest((env.SESSION_SECRET || '') + ':admin:' + (request.headers.get('cf-connecting-ip') || 'unknown'));
+  const key = await digest((env.SESSION_SECRET || '') + ':admin:' + clientIp(request, env));
   return (await securityCall(env, { op: 'admin', key, credential })).ok === true;
 }
 export class SecurityState {

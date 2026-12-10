@@ -1,4 +1,5 @@
 const editionPath = '/_internal/blog-edition';
+export const BLOG_ORIGIN_HOST = 'blog-origin.pdd-drive.app';
 const mediaOrigin = 'https://raw.githubusercontent.com/degtyarikup-ui/pdd-rossiya-2026/';
 const types = {jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', png:'image/png', gif:'image/gif', svg:'image/svg+xml', avif:'image/avif'};
 const documents = new Set(['/', '/index.html', '/blog', '/sitemap.xml', '/feed.xml', '/llms.txt', '/llms-full.txt']);
@@ -8,7 +9,7 @@ export function isBlogDocument(path) {
 }
 
 export function isEditionUpload(url) {
-  return url.origin === 'https://pdd-drive.app' && url.pathname === editionPath;
+  return (url.origin === 'https://pdd-drive.app' || url.origin === 'https://' + BLOG_ORIGIN_HOST) && url.pathname === editionPath;
 }
 
 export async function stageEdition(request, env) {

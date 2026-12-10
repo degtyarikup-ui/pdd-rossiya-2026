@@ -5,7 +5,8 @@ workers_dev = false
 routes = [
   { pattern = "pdd-drive.app", custom_domain = true },
   { pattern = "www.pdd-drive.app", custom_domain = true },
-  { pattern = "app.pdd-drive.app", custom_domain = true }
+  { pattern = "app.pdd-drive.app", custom_domain = true },
+  { pattern = "blog-origin.pdd-drive.app", custom_domain = true }
 ]
 
 [[services]]

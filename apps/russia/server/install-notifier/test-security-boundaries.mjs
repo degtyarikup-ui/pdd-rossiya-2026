@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { SecurityState, SupportThread } from './worker.js';
 import { signSession } from './user_auth.js';
-import { digest } from './request_security.js';
+import { clientIp, digest } from './request_security.js';
 class KV {
   data = new Map();
   async get(k, opts) { const value = this.data.get(k) ?? null; return opts?.type === 'json' && value !== null ? JSON.parse(value) : value; }
@@ -33,6 +33,19 @@ function env() {
 function req(path, body, headers = {}) {
   return new Request('https://fixture.test' + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 }
+test('only the authenticated site gateway can pass a visitor address to rate limits', () => {
+  const settings = { SITE_GATEWAY_IP: '192.0.2.10', SITE_GATEWAY_TOKEN: 'test-token' };
+  const headers = {
+    'cf-connecting-ip': '192.0.2.10',
+    'x-pdd-gateway-token': 'test-token',
+    'x-pdd-client-ip': '2001:db8::7',
+  };
+  assert.equal(clientIp(req('/', undefined, headers), settings), '2001:db8::7');
+  assert.equal(clientIp(req('/', undefined, { ...headers, 'cf-connecting-ip': '192.0.2.11' }), settings), '192.0.2.11');
+  assert.equal(clientIp(req('/', undefined, { ...headers, 'x-pdd-gateway-token': '' }), settings), '192.0.2.10');
+  assert.equal(clientIp(req('/', undefined, { ...headers, 'x-pdd-client-ip': '192.0.2.11, 192.0.2.12' }), settings), '192.0.2.10');
+  assert.equal(clientIp(req('/', undefined, headers), {}), '192.0.2.10');
+});
 async function session(e, id = 'google_fixture') {
   const token = await signSession(e, { user: { id, name: 'Fixture', provider: 'google' }, expiresAt: Date.now() + 3600000, generation: '' });
   return { authorization: 'Bearer ' + token };
