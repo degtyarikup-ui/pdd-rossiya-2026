@@ -2,8 +2,8 @@ name = "pdd-site-security-edge"
 main = "worker.js"
 compatibility_date = "2026-11-05"
 workers_dev = false
+# The apex is served directly by the production HTTPS server.
 routes = [
-  { pattern = "pdd-drive.app", custom_domain = true },
   { pattern = "www.pdd-drive.app", custom_domain = true },
   { pattern = "app.pdd-drive.app", custom_domain = true },
   { pattern = "blog-origin.pdd-drive.app", custom_domain = true }
