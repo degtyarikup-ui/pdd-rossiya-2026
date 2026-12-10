@@ -9603,6 +9603,150 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'6 лиг каждую неделю. Топ-5 месяца получает значок Зала славы и покраски в Гараж'**
   String get ratingRuleLeaguesDesc;
+
+  /// No description provided for @ratingMetricPlace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Место'**
+  String get ratingMetricPlace;
+
+  /// No description provided for @ratingMetricCombo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Комбо'**
+  String get ratingMetricCombo;
+
+  /// No description provided for @ratingMetricFuel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Топливо'**
+  String get ratingMetricFuel;
+
+  /// No description provided for @ratingMetricTimeLeft.
+  ///
+  /// In ru, this message translates to:
+  /// **'До итогов'**
+  String get ratingMetricTimeLeft;
+
+  /// No description provided for @ratingWeekScoreLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'за неделю'**
+  String get ratingWeekScoreLabel;
+
+  /// No description provided for @ratingSeasonScoreLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'за сезон'**
+  String get ratingSeasonScoreLabel;
+
+  /// No description provided for @ratingEndsInDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'{days} дн.'**
+  String ratingEndsInDays(int days);
+
+  /// No description provided for @ratingFuelBoostShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'{hours} ч'**
+  String ratingFuelBoostShort(int hours);
+
+  /// No description provided for @ratingLeagueOfTotal.
+  ///
+  /// In ru, this message translates to:
+  /// **'{tier} из {total}'**
+  String ratingLeagueOfTotal(int tier, int total);
+
+  /// No description provided for @ratingRuleNewQuestions.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новые вопросы'**
+  String get ratingRuleNewQuestions;
+
+  /// No description provided for @ratingRuleTicketsPass.
+  ///
+  /// In ru, this message translates to:
+  /// **'Билет / без ошибок'**
+  String get ratingRuleTicketsPass;
+
+  /// No description provided for @ratingRuleMistakeFix.
+  ///
+  /// In ru, this message translates to:
+  /// **'Работа над ошибками'**
+  String get ratingRuleMistakeFix;
+
+  /// No description provided for @ratingRuleExamPass.
+  ///
+  /// In ru, this message translates to:
+  /// **'Экзамен / без ошибок'**
+  String get ratingRuleExamPass;
+
+  /// No description provided for @ratingRuleGamesCap.
+  ///
+  /// In ru, this message translates to:
+  /// **'До 2 500 / день'**
+  String get ratingRuleGamesCap;
+
+  /// No description provided for @ratingRuleComboLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Учёба + игра'**
+  String get ratingRuleComboLabel;
+
+  /// No description provided for @ratingRuleStreakLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Серия дней'**
+  String get ratingRuleStreakLabel;
+
+  /// No description provided for @ratingRuleStreakValue.
+  ///
+  /// In ru, this message translates to:
+  /// **'до ×1.3'**
+  String get ratingRuleStreakValue;
+
+  /// No description provided for @ratingRuleLeaguesWeekly.
+  ///
+  /// In ru, this message translates to:
+  /// **'6 лиг'**
+  String get ratingRuleLeaguesWeekly;
+
+  /// No description provided for @ratingRuleLeaguesWeeklyValue.
+  ///
+  /// In ru, this message translates to:
+  /// **'раз в неделю'**
+  String get ratingRuleLeaguesWeeklyValue;
+
+  /// No description provided for @ratingRuleSeasonTop5.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон · Топ-5'**
+  String get ratingRuleSeasonTop5;
+
+  /// No description provided for @ratingRuleSeasonTop5Value.
+  ///
+  /// In ru, this message translates to:
+  /// **'значок и покраски'**
+  String get ratingRuleSeasonTop5Value;
+
+  /// No description provided for @ratingRewardTop3Badge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Значок Топ-3'**
+  String get ratingRewardTop3Badge;
+
+  /// No description provided for @ratingRewardTop5Badge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Значок Топ-5'**
+  String get ratingRewardTop5Badge;
+
+  /// No description provided for @ratingRuleGamesAndBonuses.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игры и бонусы'**
+  String get ratingRuleGamesAndBonuses;
 }
 
 class _AppLocalizationsDelegate

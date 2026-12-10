@@ -5827,4 +5827,82 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get ratingRuleLeaguesDesc =>
       '6 лиг каждую неделю. Топ-5 месяца получает значок Зала славы и покраски в Гараж';
+
+  @override
+  String get ratingMetricPlace => 'Место';
+
+  @override
+  String get ratingMetricCombo => 'Комбо';
+
+  @override
+  String get ratingMetricFuel => 'Топливо';
+
+  @override
+  String get ratingMetricTimeLeft => 'До итогов';
+
+  @override
+  String get ratingWeekScoreLabel => 'за неделю';
+
+  @override
+  String get ratingSeasonScoreLabel => 'за сезон';
+
+  @override
+  String ratingEndsInDays(int days) {
+    return '$days дн.';
+  }
+
+  @override
+  String ratingFuelBoostShort(int hours) {
+    return '$hours ч';
+  }
+
+  @override
+  String ratingLeagueOfTotal(int tier, int total) {
+    return '$tier из $total';
+  }
+
+  @override
+  String get ratingRuleNewQuestions => 'Новые вопросы';
+
+  @override
+  String get ratingRuleTicketsPass => 'Билет / без ошибок';
+
+  @override
+  String get ratingRuleMistakeFix => 'Работа над ошибками';
+
+  @override
+  String get ratingRuleExamPass => 'Экзамен / без ошибок';
+
+  @override
+  String get ratingRuleGamesCap => 'До 2 500 / день';
+
+  @override
+  String get ratingRuleComboLabel => 'Учёба + игра';
+
+  @override
+  String get ratingRuleStreakLabel => 'Серия дней';
+
+  @override
+  String get ratingRuleStreakValue => 'до ×1.3';
+
+  @override
+  String get ratingRuleLeaguesWeekly => '6 лиг';
+
+  @override
+  String get ratingRuleLeaguesWeeklyValue => 'раз в неделю';
+
+  @override
+  String get ratingRuleSeasonTop5 => 'Сезон · Топ-5';
+
+  @override
+  String get ratingRuleSeasonTop5Value => 'значок и покраски';
+
+  @override
+  String get ratingRewardTop3Badge => 'Значок Топ-3';
+
+  @override
+  String get ratingRewardTop5Badge => 'Значок Топ-5';
+
+  @override
+  String get ratingRuleGamesAndBonuses => 'Игры и бонусы';
 }

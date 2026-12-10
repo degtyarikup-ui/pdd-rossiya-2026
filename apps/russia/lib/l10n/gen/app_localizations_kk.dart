@@ -5768,4 +5768,82 @@ class AppLocalizationsKk extends AppLocalizations {
   @override
   String get ratingRuleLeaguesDesc =>
       'Апта сайын 6 лига. Айдың үздік 5-тігіне Даңқ залы белгісі мен Гараж түстері';
+
+  @override
+  String get ratingMetricPlace => 'Орын';
+
+  @override
+  String get ratingMetricCombo => 'Комбо';
+
+  @override
+  String get ratingMetricFuel => 'Отын';
+
+  @override
+  String get ratingMetricTimeLeft => 'Аяқталуы';
+
+  @override
+  String get ratingWeekScoreLabel => 'апта ішінде';
+
+  @override
+  String get ratingSeasonScoreLabel => 'маусымда';
+
+  @override
+  String ratingEndsInDays(int days) {
+    return '$days к.';
+  }
+
+  @override
+  String ratingFuelBoostShort(int hours) {
+    return '$hours с';
+  }
+
+  @override
+  String ratingLeagueOfTotal(int tier, int total) {
+    return '$tier / $total';
+  }
+
+  @override
+  String get ratingRuleNewQuestions => 'Жаңа сұрақтар';
+
+  @override
+  String get ratingRuleTicketsPass => 'Билет / қатесіз';
+
+  @override
+  String get ratingRuleMistakeFix => 'Қатемен жұмыс';
+
+  @override
+  String get ratingRuleExamPass => 'Емтихан / қатесіз';
+
+  @override
+  String get ratingRuleGamesCap => 'Күніне 2 500 дейін';
+
+  @override
+  String get ratingRuleComboLabel => 'Оқу + ойын';
+
+  @override
+  String get ratingRuleStreakLabel => 'Күндер сериясы';
+
+  @override
+  String get ratingRuleStreakValue => '×1.3 дейін';
+
+  @override
+  String get ratingRuleLeaguesWeekly => '6 лига';
+
+  @override
+  String get ratingRuleLeaguesWeeklyValue => 'апта сайын';
+
+  @override
+  String get ratingRuleSeasonTop5 => 'Маусым · Үздік 5';
+
+  @override
+  String get ratingRuleSeasonTop5Value => 'белгі мен түстер';
+
+  @override
+  String get ratingRewardTop3Badge => 'Үздік 3 белгісі';
+
+  @override
+  String get ratingRewardTop5Badge => 'Үздік 5 белгісі';
+
+  @override
+  String get ratingRuleGamesAndBonuses => 'Ойындар мен бонустар';
 }

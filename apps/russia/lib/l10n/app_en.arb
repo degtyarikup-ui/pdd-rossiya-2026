@@ -2060,5 +2060,45 @@
   "ratingRuleBonusTitle": "Combo & streak",
   "ratingRuleBonusDesc": "+150 for studying and playing on the same day, plus streak up to ×1.3",
   "ratingRuleLeaguesTitle": "Leagues & season",
-  "ratingRuleLeaguesDesc": "6 weekly leagues. Monthly Top 5 unlocks Hall of Fame badges and Garage paints"
+  "ratingRuleLeaguesDesc": "6 weekly leagues. Monthly Top 5 unlocks Hall of Fame badges and Garage paints",
+  "ratingMetricPlace": "Rank",
+  "ratingMetricCombo": "Combo",
+  "ratingMetricFuel": "Fuel",
+  "ratingMetricTimeLeft": "Ends in",
+  "ratingWeekScoreLabel": "this week",
+  "ratingSeasonScoreLabel": "this season",
+  "ratingEndsInDays": "{days}d",
+  "@ratingEndsInDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "ratingFuelBoostShort": "{hours}h",
+  "@ratingFuelBoostShort": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingLeagueOfTotal": "{tier} of {total}",
+  "@ratingLeagueOfTotal": {
+    "placeholders": {
+      "tier": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "ratingRuleNewQuestions": "New questions",
+  "ratingRuleTicketsPass": "Ticket / flawless",
+  "ratingRuleMistakeFix": "Mistake review",
+  "ratingRuleExamPass": "Exam / flawless",
+  "ratingRuleGamesCap": "Up to 2,500 / day",
+  "ratingRuleComboLabel": "Study + game",
+  "ratingRuleStreakLabel": "Daily streak",
+  "ratingRuleStreakValue": "up to ×1.3",
+  "ratingRuleLeaguesWeekly": "6 leagues",
+  "ratingRuleLeaguesWeeklyValue": "weekly",
+  "ratingRuleSeasonTop5": "Season · Top 5",
+  "ratingRuleSeasonTop5Value": "badge & paints",
+  "ratingRewardTop3Badge": "Top 3 badge",
+  "ratingRewardTop5Badge": "Top 5 badge",
+  "ratingRuleGamesAndBonuses": "Games & bonuses"
 }

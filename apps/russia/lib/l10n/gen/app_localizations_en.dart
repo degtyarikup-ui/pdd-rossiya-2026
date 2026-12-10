@@ -5780,4 +5780,82 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get ratingRuleLeaguesDesc =>
       '6 weekly leagues. Monthly Top 5 unlocks Hall of Fame badges and Garage paints';
+
+  @override
+  String get ratingMetricPlace => 'Rank';
+
+  @override
+  String get ratingMetricCombo => 'Combo';
+
+  @override
+  String get ratingMetricFuel => 'Fuel';
+
+  @override
+  String get ratingMetricTimeLeft => 'Ends in';
+
+  @override
+  String get ratingWeekScoreLabel => 'this week';
+
+  @override
+  String get ratingSeasonScoreLabel => 'this season';
+
+  @override
+  String ratingEndsInDays(int days) {
+    return '${days}d';
+  }
+
+  @override
+  String ratingFuelBoostShort(int hours) {
+    return '${hours}h';
+  }
+
+  @override
+  String ratingLeagueOfTotal(int tier, int total) {
+    return '$tier of $total';
+  }
+
+  @override
+  String get ratingRuleNewQuestions => 'New questions';
+
+  @override
+  String get ratingRuleTicketsPass => 'Ticket / flawless';
+
+  @override
+  String get ratingRuleMistakeFix => 'Mistake review';
+
+  @override
+  String get ratingRuleExamPass => 'Exam / flawless';
+
+  @override
+  String get ratingRuleGamesCap => 'Up to 2,500 / day';
+
+  @override
+  String get ratingRuleComboLabel => 'Study + game';
+
+  @override
+  String get ratingRuleStreakLabel => 'Daily streak';
+
+  @override
+  String get ratingRuleStreakValue => 'up to ×1.3';
+
+  @override
+  String get ratingRuleLeaguesWeekly => '6 leagues';
+
+  @override
+  String get ratingRuleLeaguesWeeklyValue => 'weekly';
+
+  @override
+  String get ratingRuleSeasonTop5 => 'Season · Top 5';
+
+  @override
+  String get ratingRuleSeasonTop5Value => 'badge & paints';
+
+  @override
+  String get ratingRewardTop3Badge => 'Top 3 badge';
+
+  @override
+  String get ratingRewardTop5Badge => 'Top 5 badge';
+
+  @override
+  String get ratingRuleGamesAndBonuses => 'Games & bonuses';
 }

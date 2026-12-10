@@ -2060,5 +2060,45 @@
   "ratingRuleBonusTitle": "Комбо мен серия",
   "ratingRuleBonusDesc": "Бір күнде оқу мен ойын үшін +150 және ×1.3 дейінгі серия бонусы",
   "ratingRuleLeaguesTitle": "Лигалар мен маусым",
-  "ratingRuleLeaguesDesc": "Апта сайын 6 лига. Айдың үздік 5-тігіне Даңқ залы белгісі мен Гараж түстері"
+  "ratingRuleLeaguesDesc": "Апта сайын 6 лига. Айдың үздік 5-тігіне Даңқ залы белгісі мен Гараж түстері",
+  "ratingMetricPlace": "Орын",
+  "ratingMetricCombo": "Комбо",
+  "ratingMetricFuel": "Отын",
+  "ratingMetricTimeLeft": "Аяқталуы",
+  "ratingWeekScoreLabel": "апта ішінде",
+  "ratingSeasonScoreLabel": "маусымда",
+  "ratingEndsInDays": "{days} к.",
+  "@ratingEndsInDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "ratingFuelBoostShort": "{hours} с",
+  "@ratingFuelBoostShort": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingLeagueOfTotal": "{tier} / {total}",
+  "@ratingLeagueOfTotal": {
+    "placeholders": {
+      "tier": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "ratingRuleNewQuestions": "Жаңа сұрақтар",
+  "ratingRuleTicketsPass": "Билет / қатесіз",
+  "ratingRuleMistakeFix": "Қатемен жұмыс",
+  "ratingRuleExamPass": "Емтихан / қатесіз",
+  "ratingRuleGamesCap": "Күніне 2 500 дейін",
+  "ratingRuleComboLabel": "Оқу + ойын",
+  "ratingRuleStreakLabel": "Күндер сериясы",
+  "ratingRuleStreakValue": "×1.3 дейін",
+  "ratingRuleLeaguesWeekly": "6 лига",
+  "ratingRuleLeaguesWeeklyValue": "апта сайын",
+  "ratingRuleSeasonTop5": "Маусым · Үздік 5",
+  "ratingRuleSeasonTop5Value": "белгі мен түстер",
+  "ratingRewardTop3Badge": "Үздік 3 белгісі",
+  "ratingRewardTop5Badge": "Үздік 5 белгісі",
+  "ratingRuleGamesAndBonuses": "Ойындар мен бонустар"
 }

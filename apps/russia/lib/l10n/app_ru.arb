@@ -2835,5 +2835,45 @@
   "ratingRuleBonusTitle": "Комбо и серия",
   "ratingRuleBonusDesc": "+150 за учёбу и игру в один день и бонус серии до ×1.3",
   "ratingRuleLeaguesTitle": "Лиги и сезон",
-  "ratingRuleLeaguesDesc": "6 лиг каждую неделю. Топ-5 месяца получает значок Зала славы и покраски в Гараж"
+  "ratingRuleLeaguesDesc": "6 лиг каждую неделю. Топ-5 месяца получает значок Зала славы и покраски в Гараж",
+  "ratingMetricPlace": "Место",
+  "ratingMetricCombo": "Комбо",
+  "ratingMetricFuel": "Топливо",
+  "ratingMetricTimeLeft": "До итогов",
+  "ratingWeekScoreLabel": "за неделю",
+  "ratingSeasonScoreLabel": "за сезон",
+  "ratingEndsInDays": "{days} дн.",
+  "@ratingEndsInDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "ratingFuelBoostShort": "{hours} ч",
+  "@ratingFuelBoostShort": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "ratingLeagueOfTotal": "{tier} из {total}",
+  "@ratingLeagueOfTotal": {
+    "placeholders": {
+      "tier": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "ratingRuleNewQuestions": "Новые вопросы",
+  "ratingRuleTicketsPass": "Билет / без ошибок",
+  "ratingRuleMistakeFix": "Работа над ошибками",
+  "ratingRuleExamPass": "Экзамен / без ошибок",
+  "ratingRuleGamesCap": "До 2 500 / день",
+  "ratingRuleComboLabel": "Учёба + игра",
+  "ratingRuleStreakLabel": "Серия дней",
+  "ratingRuleStreakValue": "до ×1.3",
+  "ratingRuleLeaguesWeekly": "6 лиг",
+  "ratingRuleLeaguesWeeklyValue": "раз в неделю",
+  "ratingRuleSeasonTop5": "Сезон · Топ-5",
+  "ratingRuleSeasonTop5Value": "значок и покраски",
+  "ratingRewardTop3Badge": "Значок Топ-3",
+  "ratingRewardTop5Badge": "Значок Топ-5",
+  "ratingRuleGamesAndBonuses": "Игры и бонусы"
 }
