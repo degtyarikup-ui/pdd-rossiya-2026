@@ -29,7 +29,7 @@ import { ECONOMY_NAV_HTML, ECONOMY_VIEW_HTML, ECONOMY_CLIENT_JS } from './econom
 import { getUsdRate } from './economy_fx.js';
 import { getCloudflareBilling } from './economy_cloudflare.js';
 import { handleEconomyAdmin } from './economy_admin.js';
-import { monitorVps } from './ops_vps_monitor.js';
+import { monitorVps, receiveVpsSnapshot } from './ops_vps_monitor.js';
 import { postNewExpenses } from './ops_expenses.js';
 import { mapAdminReads } from './admin_reads.js';
 import { observeSubscription } from './subscription_events.js';
@@ -3238,6 +3238,7 @@ const workerHandlers = {
     }
     const url = new URL(request.url);
 
+    if (url.pathname === '/_internal/vps-ops') return receiveVpsSnapshot(request, env);
     if (url.pathname === '/api/store/apple/notifications') return handleStoreNotification(request, env, 'appstore');
     if (url.pathname === '/api/store/google/notifications') return handleStoreNotification(request, env, 'googleplay');
     if (url.pathname === '/api/admin/store-webhooks' && request.method === 'GET') {

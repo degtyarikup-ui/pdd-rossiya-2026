@@ -5,4 +5,4 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/pdd-vps-health
-TimeoutStartSec=30
+TimeoutStartSec=45

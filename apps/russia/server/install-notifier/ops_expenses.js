@@ -1,27 +1,17 @@
 import { getCloudflareBilling, cloudflareExpenseLines } from './economy_cloudflare.js';
 import { getEconomyConfig } from './economy_admin.js';
+import { VPS_SNAPSHOT_KEY } from './ops_vps_monitor.js';
 
 const STATE_KEY = 'pdd:expense-notifications:v1';
-const MNOGOWEB_BILLS = 'https://vps30847.mnogoweb.in/_internal/vps-billing';
 const isDate = value => typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value);
 const moscowDay = time => new Date(time + 3 * 3600000).toISOString().slice(0, 10);
-const hasMnogoweb = env => Boolean(env.PDD_VPS_BILLING_PASSWORD && /^\d+$/.test(env.PDD_MNOGOWEB_SERVICE_ID || ''));
+const hasMnogoweb = env => /^\d+$/.test(env.PDD_MNOGOWEB_SERVICE_ID || '');
 
-async function getMnogowebBills(env, fetcher) {
+async function getMnogowebBills(env, now) {
   if (!hasMnogoweb(env)) return [];
-  const response = await fetcher(MNOGOWEB_BILLS, {
-    headers: { Authorization: 'Basic ' + btoa('pdd-billing:' + env.PDD_VPS_BILLING_PASSWORD) },
-    redirect: 'error',
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) throw new Error('Mnogoweb billing unavailable');
-  const data = await response.json();
-  if (data?.status !== true || !Array.isArray(data.response?.invoices)) throw new Error('Mnogoweb billing unavailable');
-  return data.response.invoices.filter(invoice =>
-    invoice.status === 1 && invoice.type === 'Services' && String(invoice.service_id) === env.PDD_MNOGOWEB_SERVICE_ID &&
-    Number.isSafeInteger(invoice.id) && isDate(invoice.paid_date) && Number.isFinite(invoice.amount_total) &&
-    invoice.amount_total > 0 && ['RUR', 'RUB', 'USD', 'EUR', 'BYN', 'KZT'].includes(invoice.curr)
-  ).map(invoice => ({
+  const snapshot = await env.INSTALLS.get(VPS_SNAPSHOT_KEY, 'json');
+  if (!snapshot?.billing || now - snapshot.billing.updatedAt > 60 * 60000) throw new Error('Mnogoweb billing unavailable');
+  return snapshot.billing.invoices.map(invoice => ({
     id: 'mnogoweb:' + invoice.id,
     title: 'Mnogoweb · оплачен счёт VPS',
     date: invoice.paid_date,
@@ -30,7 +20,7 @@ async function getMnogowebBills(env, fetcher) {
   }));
 }
 
-export async function postNewExpenses(env, notify, ensureTopic, { now = Date.now(), fetcher = fetch } = {}) {
+export async function postNewExpenses(env, notify, ensureTopic, { now = Date.now() } = {}) {
   if (env.PDD_EXPENSE_NOTIFICATIONS !== 'true' || !env.INSTALLS || !env.TELEGRAM || !env.BOT_TOKEN || !env.CHAT_ID) return;
   const record = await env.INSTALLS.get(STATE_KEY, 'json');
   const mnogowebEnabled = hasMnogoweb(env);
@@ -50,7 +40,7 @@ export async function postNewExpenses(env, notify, ensureTopic, { now = Date.now
   const [config, cloudflare, mnogoweb] = await Promise.allSettled([
     getEconomyConfig(env),
     getCloudflareBilling(env, { now }),
-    getMnogowebBills(env, fetcher),
+    getMnogowebBills(env, now),
   ]);
   const billing = cloudflare.status === 'fulfilled' ? cloudflare.value : null;
   const expenses = config.status === 'fulfilled' ? config.value.extraExpenses : [];

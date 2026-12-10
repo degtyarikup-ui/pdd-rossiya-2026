@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 status_directory=/var/lib/pdd-health
 certificate=/etc/letsencrypt/live/pdd-drive-direct/fullchain.pem
+settings=/etc/pdd-ops
+billing_cache="$status_directory/invoices.json"
 failures=()
 
 if ! systemctl is-active --quiet nginx; then
@@ -36,8 +39,42 @@ fi
 
 install -d -m 0755 "$status_directory"
 snapshot=$(mktemp "$status_directory/.status.XXXXXXXX")
-trap 'rm -f "$snapshot"' EXIT
+payload=$(mktemp "$status_directory/.ops.XXXXXXXX")
+trap 'rm -f "$snapshot" "$payload"' EXIT
 updated_at=$(( $(date +%s) * 1000 ))
 jq -cn --argjson updatedAt "$updated_at" '$ARGS.positional as $failures | {updatedAt: $updatedAt, failures: $failures}' --args "${failures[@]}" > "$snapshot"
 chmod 0644 "$snapshot"
 mv "$snapshot" "$status_directory/status.json"
+
+if [[ -s "$settings/billing-password" && -s "$settings/service-id" ]]; then
+    last_billing_update=$(stat -c %Y "$billing_cache" 2>/dev/null || printf 0)
+    if (( updated_at / 1000 - last_billing_update >= 900 )); then
+        read -r billing_password < "$settings/billing-password"
+        read -r service_id < "$settings/service-id"
+        if printf 'user = "pdd-billing:%s"\n' "$billing_password" |
+            curl -4 --config - --fail --silent --max-time 7 \
+                --resolve vps30847.mnogoweb.in:443:127.0.0.1 'https://vps30847.mnogoweb.in/_internal/vps-billing' |
+            jq -ce --arg service "$service_id" --argjson updatedAt "$updated_at" '
+                select(.status == true and (.response.invoices | type == "array"))
+                | {updatedAt: $updatedAt, invoices: [.response.invoices[] |
+                    select((.service_id | tostring) == $service and .status == 1 and .type == "Services" and .amount_total > 0) |
+                    {id, service_id, type, status, paid_date, amount_total, curr}]}
+            ' > "$payload"; then
+            install -m 0600 "$payload" "$billing_cache"
+        fi
+    fi
+fi
+
+if [[ -s "$billing_cache" ]]; then
+    jq --slurpfile billing "$billing_cache" '. + {billing: $billing[0]}' "$status_directory/status.json" > "$payload"
+else
+    cp "$status_directory/status.json" "$payload"
+fi
+
+if [[ -s "$settings/heartbeat-token" ]]; then
+    read -r token < "$settings/heartbeat-token"
+    printf 'header = "Authorization: Bearer %s"\n' "$token" |
+        curl -4 --config - --fail --silent --show-error --max-time 12 --output /dev/null \
+            --header 'Content-Type: application/json' --data-binary "@$payload" \
+            'https://edge.pdd-drive.app/_internal/vps-ops'
+fi
