@@ -101,8 +101,42 @@ test('new expenses include confirmed invoices and one-off entries, with one noti
   await postNewExpenses(env, notify, ensureTopic, { now: initial });
   await postNewExpenses(env, notify, ensureTopic, { now: initial + 3 * fiveMinutes });
   assert.equal(topicSetups, 1);
-  assert.deepEqual(Object.keys(sent), ['pdd-expense:cloudflare:cf-1', 'pdd-expense:mnogoweb:7', 'pdd-expense:manual:1']);
+  assert.deepEqual(Object.keys(sent), ['pdd-expense:cloudflare:cf-1', 'pdd-expense:manual:1']);
   assert.match(sent['pdd-expense:manual:1'], /&lt;ПДД&gt;/);
+});
+
+test('VPS reports once after 09:00 Moscow, groups paid invoices and waits for a fresh balance', async () => {
+  const balanceAt = Date.parse('2026-12-11T06:00:00Z');
+  const item = { id: 7, paid_date: '2026-12-10', amount_total: 0.78, curr: 'RUR' };
+  const env = {
+    BOT_TOKEN: 'test', CHAT_ID: '-100123', TELEGRAM: {}, PDD_EXPENSE_NOTIFICATIONS: 'true',
+    PDD_MNOGOWEB_SERVICE_ID: '123',
+    INSTALLS: memory({ 'pdd:expense-notifications:v1': JSON.stringify({
+      startedAt: initial, seen: { 'mnogoweb:7': true }, mnogowebEnabled: true,
+    }) }),
+  };
+  const sent = [];
+  const notify = async (text, key, options) => {
+    sent.push({ text, key, topic: options.topic });
+    return Response.json({ ok: true });
+  };
+  const tick = async (now, updatedAt = now) => {
+    await env.INSTALLS.put(VPS_SNAPSHOT_KEY, JSON.stringify({ billing: {
+      updatedAt: now, invoices: [item, item, { ...item, id: 8 }, { ...item, id: 9, paid_date: '2026-12-11' }],
+      balance: { amount: 798.44, currency: 'RUR', updatedAt },
+    } }));
+    await postNewExpenses(env, notify, async () => assert.fail('Topic already exists'), { now });
+  };
+  await tick(balanceAt - 15 * 60000);
+  await tick(balanceAt, balanceAt - 31 * 60000);
+  assert.deepEqual(sent, []);
+  await tick(balanceAt + 15 * 60000);
+  await tick(balanceAt + 30 * 60000);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].key, 'pdd-expense:mnogoweb:daily:2026-12-10');
+  assert.equal(sent[0].topic, 'expenses');
+  assert.match(sent[0].text, /Оплаченные счета: 1,56\s*₽/);
+  assert.match(sent[0].text, /Баланс Mnogoweb: 798,44\s*₽ на 09:15 МСК/);
 });
 
 test('a deleted financial topic does not send expenses to General', async t => {

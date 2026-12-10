@@ -19,6 +19,8 @@ const currencies = new Set(['RUR', 'RUB', 'USD', 'EUR', 'BYN', 'KZT']);
 const validInvoice = row => Number.isSafeInteger(row?.id) && /^\d+$/.test(String(row.service_id))
   && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(row.paid_date || '') && Number.isFinite(row.amount_total)
   && row.amount_total > 0 && row.status === 1 && row.type === 'Services' && currencies.has(row.curr);
+const validBalance = (balance, now) => Number.isSafeInteger(balance?.updatedAt) && balance.updatedAt <= now + 60000
+  && Number.isFinite(balance.amount) && currencies.has(balance.currency);
 
 export async function receiveVpsSnapshot(request, env, now = Date.now()) {
   if (request.method !== 'POST' || !env.PDD_VPS_HEALTH_PASSWORD || !env.SITE_GATEWAY_IP || !env.INSTALLS
@@ -33,7 +35,8 @@ export async function receiveVpsSnapshot(request, env, now = Date.now()) {
   const billing = body.billing;
   if (billing != null && (!Number.isSafeInteger(billing.updatedAt) || billing.updatedAt > now + 60000
     || !Array.isArray(billing.invoices) || billing.invoices.length > 100
-    || billing.invoices.some(row => !validInvoice(row) || String(row.service_id) !== env.PDD_MNOGOWEB_SERVICE_ID))) {
+    || billing.invoices.some(row => !validInvoice(row) || String(row.service_id) !== env.PDD_MNOGOWEB_SERVICE_ID)
+    || (billing.balance != null && !validBalance(billing.balance, now)))) {
     return new Response(null, { status: 400 });
   }
   await env.INSTALLS.put(VPS_SNAPSHOT_KEY, JSON.stringify({
@@ -42,6 +45,9 @@ export async function receiveVpsSnapshot(request, env, now = Date.now()) {
     billing: billing ? {
       updatedAt: billing.updatedAt,
       invoices: billing.invoices.map(({ id, paid_date, amount_total, curr }) => ({ id, paid_date, amount_total, curr })),
+      ...(billing.balance ? { balance: {
+        updatedAt: billing.balance.updatedAt, amount: billing.balance.amount, currency: billing.balance.currency,
+      } } : {}),
     } : null,
   }));
   return new Response(null, { status: 204 });
