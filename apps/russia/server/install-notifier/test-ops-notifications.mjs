@@ -105,8 +105,8 @@ test('new expenses include confirmed invoices and one-off entries, with one noti
   assert.match(sent['pdd-expense:manual:1'], /&lt;ПДД&gt;/);
 });
 
-test('VPS reports once after 09:00 Moscow, groups paid invoices and waits for a fresh balance', async () => {
-  const balanceAt = Date.parse('2026-12-11T06:00:00Z');
+test('VPS reports once from 22:00 Moscow, groups paid invoices and waits for a fresh balance', async () => {
+  const balanceAt = Date.parse('2026-12-11T19:00:00Z');
   const item = { id: 7, paid_date: '2026-12-10', amount_total: 0.78, curr: 'RUR' };
   const env = {
     BOT_TOKEN: 'test', CHAT_ID: '-100123', TELEGRAM: {}, PDD_EXPENSE_NOTIFICATIONS: 'true',
@@ -136,7 +136,7 @@ test('VPS reports once after 09:00 Moscow, groups paid invoices and waits for a 
   assert.equal(sent[0].key, 'pdd-expense:mnogoweb:daily:2026-12-10');
   assert.equal(sent[0].topic, 'expenses');
   assert.match(sent[0].text, /Оплаченные счета: 1,56\s*₽/);
-  assert.match(sent[0].text, /Баланс Mnogoweb: 798,44\s*₽ на 09:15 МСК/);
+  assert.match(sent[0].text, /Баланс Mnogoweb: 798,44\s*₽ на 22:15 МСК/);
 });
 
 test('a deleted financial topic does not send expenses to General', async t => {
