@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'network_errors_stub.dart' if (dart.library.io) 'network_errors_io.dart';
 
 bool isRetryableNetworkError(Object error) =>
@@ -169,6 +170,32 @@ Future<http.Response> sendWithRetry(
     finished = true;
   }
 }
+
+/// The notifier deduplicates install reports and usage events by their IDs.
+/// Try each configured route once without changing the request body. Permanent
+/// HTTP errors and server cooldowns are still handled by the caller.
+Future<http.Response> sendTelemetryWithFallback(
+  Future<http.Response> Function(String host) send, {
+  required List<String> hosts,
+}) => sendWithRetry(
+  send,
+  hosts: hosts,
+  attempts: List.filled(hosts.length, const Duration(seconds: 10)),
+  pause: Duration.zero,
+  retryStatusCodes: const {
+    500,
+    502,
+    503,
+    504,
+    520,
+    521,
+    522,
+    523,
+    524,
+    525,
+    526,
+  },
+);
 
 /// Какой адрес воркера сейчас работает лучше. Запоминается на неделю: в сети,
 /// где основной адрес заблокирован, каждый запуск иначе сначала ждал его

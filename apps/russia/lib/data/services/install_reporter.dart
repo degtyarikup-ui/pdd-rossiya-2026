@@ -1,4 +1,3 @@
-import 'package:pdd_app/data/services/acquisition_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -10,8 +9,10 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/core/config/country_config.dart';
+import 'package:pdd_app/data/services/acquisition_service.dart';
 import 'package:pdd_app/data/services/browser_info_stub.dart'
     if (dart.library.js_interop) 'package:pdd_app/data/services/browser_info_web.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Отправляет ОДНО уведомление в Telegram при первой установке приложения —
@@ -41,6 +42,7 @@ class InstallReporter {
   static const String _secret = BackendConfig.notifierSecret;
 
   static const String _keyInstallId = 'install_id';
+  static const String _keyPendingNew = 'install_pending_new_v1';
   static const String _keyReported = 'install_reported';
 
   static bool? _isExistingAtLaunch;
@@ -72,6 +74,11 @@ class InstallReporter {
       _isExistingAtLaunch = prefs.getKeys().any(
         (k) => k != _keyReported && k != _keyInstallId,
       );
+      // Сервисы запишут настройки и прогресс даже без сети. Сохраняем
+      // первоначальный тип отдельно от признака обновления для AppMetrica.
+      if (!isExistingInstallation) {
+        await prefs.setBool(_keyPendingNew, true);
+      }
     } catch (_) {}
   }
 
@@ -95,12 +102,12 @@ class InstallReporter {
       // последующих апдейтах пользователь повторно НЕ считается.
       if (prefs.getBool(_keyReported) == true) return;
 
-      // Свежая установка или обновившийся существующий пользователь — определяем
-      // по наличию данных приложения (прогресс/настройки/стрик) на момент
-      // первого отчёта. Считаем и тех, и других, но помечаем по-разному.
       final isExisting =
-          _isExistingAtLaunch ??
-          prefs.getKeys().any((k) => k != _keyReported && k != _keyInstallId);
+          prefs.getBool(_keyPendingNew) != true &&
+          (_isExistingAtLaunch ??
+              prefs.getKeys().any(
+                (k) => k != _keyReported && k != _keyInstallId,
+              ));
 
       final installId = await installationId();
 
@@ -112,19 +119,23 @@ class InstallReporter {
         ...await clientMetadata(),
       };
 
-      final resp = await http
-          .post(
-            Uri.parse(_endpoint),
-            headers: {
-              'content-type': 'application/json',
-              if (_secret.isNotEmpty) 'x-install-secret': _secret,
-            },
-            body: json.encode(payload),
-          )
-          .timeout(const Duration(seconds: 10));
+      final body = json.encode(payload);
+      final resp = await sendTelemetryWithFallback(
+        (host) => http.post(
+          Uri.parse(host),
+          headers: {
+            'content-type': 'application/json',
+            if (_secret.isNotEmpty) 'x-install-secret': _secret,
+          },
+          body: body,
+        ),
+        hosts: BackendConfig.telemetryHosts,
+      );
 
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
-        await prefs.setBool(_keyReported, true);
+        if (await prefs.setBool(_keyReported, true)) {
+          await prefs.remove(_keyPendingNew);
+        }
       }
     } catch (_) {
       // Оффлайн / ошибка сети / что угодно — молча игнорируем, повторим позже.

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pdd_app/core/config/backend_config.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/services/usage_reporter.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/sources/progress_data_source.dart';
@@ -12,10 +14,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
+    NotifierRoute.reset();
     SharedPreferences.setMockInitialValues({});
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
   });
-  tearDown(() => debugDefaultTargetPlatformOverride = null);
+  tearDown(() {
+    NotifierRoute.reset();
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   test(
     'app opens use the durable usage outbox without requiring an account',
@@ -35,6 +41,67 @@ void main() {
       expect(requests.first['events'].single['feature'], 'app_open');
       expect(requests.first['installId'], requests.last['installId']);
       expect(requests.last['events'].single['feature'], 'tickets');
+    },
+  );
+
+  test(
+    'usage fallback preserves the entire batch for server deduplication',
+    () async {
+      final requests = <http.Request>[];
+      final reporter = UsageReporter(
+        secret: 'test',
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response('{}', requests.length == 1 ? 503 : 200);
+        }),
+      );
+      await reporter.record(UsageFeature.appOpen);
+      expect(requests, hasLength(2));
+      expect(requests.map((r) => r.url.host), [
+        Uri.parse(BackendConfig.notifierFallbackUrl).host,
+        Uri.parse(BackendConfig.notifierUrl).host,
+      ]);
+      expect(requests.map((r) => r.url.path), everyElement('/api/usage'));
+      expect(requests.last.body, requests.first.body);
+      final event = (jsonDecode(requests.first.body) as Map)['events'].single;
+      expect(event['feature'], 'app_open');
+      expect(event['id'], isNotEmpty);
+      expect(event['ts'], isA<int>());
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString(UsageReporter.queueKey)!), isEmpty);
+    },
+  );
+
+  test(
+    'restored offline queue keeps the original day on a routing failure',
+    () async {
+      final event = {
+        'id': '0123456789abcdef0123456789abcdef',
+        'ts': DateTime.now()
+            .subtract(const Duration(days: 7))
+            .millisecondsSinceEpoch,
+        'feature': 'app_open',
+      };
+      SharedPreferences.setMockInitialValues({
+        UsageReporter.queueKey: jsonEncode([event]),
+      });
+      final requests = <http.Request>[];
+      final reporter = UsageReporter(
+        secret: 'test',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (requests.length == 1) throw http.ClientException('offline');
+          return http.Response('{"ok":true}', 200);
+        }),
+      );
+      await reporter.record(UsageFeature.appOpen);
+      expect(requests, hasLength(2));
+      expect(requests.first.body, requests.last.body);
+      final events = (jsonDecode(requests.last.body) as Map)['events'] as List;
+      expect(events, hasLength(2));
+      expect(events.first, event);
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString(UsageReporter.queueKey)!), isEmpty);
     },
   );
 

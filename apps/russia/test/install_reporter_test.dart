@@ -1,15 +1,19 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/data/services/install_reporter.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
+    NotifierRoute.reset();
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     PackageInfo.setMockInitialValues(
       appName: 'Test',
@@ -21,6 +25,7 @@ void main() {
     );
   });
   tearDown(() {
+    NotifierRoute.reset();
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -89,24 +94,70 @@ void main() {
   );
 
   test(
-    'failed first report retries the same ID and launch classification',
+    'first report uses the fallback without changing its payload or ID',
     () async {
       SharedPreferences.setMockInitialValues({});
       await InstallReporter.captureLaunchState();
-      final bodies = <Map<String, dynamic>>[];
+      final hosts = <String>[];
+      final bodies = <String>[];
       await http.runWithClient(
         () async {
           await InstallReporter.reportIfNeeded();
           await InstallReporter.reportIfNeeded();
         },
         () => MockClient((request) async {
-          bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
-          return http.Response('{}', bodies.length == 1 ? 503 : 200);
+          hosts.add(request.url.host);
+          bodies.add(request.body);
+          if (hosts.length == 1) {
+            throw http.ClientException(
+              'primary route unreachable',
+              request.url,
+            );
+          }
+          return http.Response('{"ok":true}', 200);
         }),
       );
-      expect(bodies.length, 2);
-      expect(bodies[0]['install_id'], bodies[1]['install_id']);
-      expect(bodies.map((b) => b['kind']), ['new', 'new']);
+      expect(hosts, [
+        Uri.parse(BackendConfig.notifierFallbackUrl).host,
+        Uri.parse(BackendConfig.notifierUrl).host,
+      ]);
+      expect(hosts, hasLength(2));
+      expect(bodies.last, bodies.first);
+      expect((jsonDecode(bodies.first) as Map)['kind'], 'new');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('install_reported'), isTrue);
+    },
+  );
+
+  test(
+    'a fresh install stays new after offline restart and saved progress',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      await InstallReporter.captureLaunchState();
+      final bodies = <String>[];
+      var online = false;
+      final prefs = await SharedPreferences.getInstance();
+      await http.runWithClient(
+        () async {
+          await InstallReporter.reportIfNeeded();
+          expect(bodies, hasLength(2));
+          expect(prefs.getBool('install_reported'), isNull);
+          await prefs.setBool('progress', true);
+          await InstallReporter.captureLaunchState();
+          expect(InstallReporter.isExistingInstallation, isTrue);
+          online = true;
+          await InstallReporter.reportIfNeeded();
+        },
+        () => MockClient((request) async {
+          bodies.add(request.body);
+          return http.Response('{}', online ? 200 : 503);
+        }),
+      );
+      expect(bodies, hasLength(3));
+      expect(bodies.toSet(), hasLength(1));
+      expect((jsonDecode(bodies.last) as Map)['kind'], 'new');
+      expect(prefs.containsKey('install_pending_new_v1'), isFalse);
+      expect(prefs.getBool('install_reported'), isTrue);
     },
   );
 }

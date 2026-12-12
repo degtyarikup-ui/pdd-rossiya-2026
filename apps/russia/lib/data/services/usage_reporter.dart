@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/install_reporter.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum UsageFeature {
@@ -175,20 +176,24 @@ class UsageReporter {
         final installId = await InstallReporter.installationId();
         while (events.isNotEmpty) {
           final batch = events.take(50).toList();
-          final response = await _client
-              .post(
-                Uri.parse(endpoint).replace(path: '/api/usage', query: ''),
-                headers: {
-                  'content-type': 'application/json',
-                  'x-install-secret': secret,
-                },
-                body: jsonEncode({
-                  'installId': installId,
-                  'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
-                  'events': batch,
-                }),
-              )
-              .timeout(const Duration(seconds: 10));
+          final body = jsonEncode({
+            'installId': installId,
+            'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
+            'events': batch,
+          });
+          final response = await sendTelemetryWithFallback(
+            (host) => _client.post(
+              Uri.parse(host).replace(path: '/api/usage', query: ''),
+              headers: {
+                'content-type': 'application/json',
+                'x-install-secret': secret,
+              },
+              body: body,
+            ),
+            hosts: endpoint == BackendConfig.notifierUrl
+                ? BackendConfig.telemetryHosts
+                : [endpoint],
+          );
           if (response.statusCode != 200) {
             _defer(response);
             return;
