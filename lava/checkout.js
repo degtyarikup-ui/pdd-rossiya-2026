@@ -4,7 +4,7 @@
   const show = (id, visible = true) => { $(id).hidden = !visible; };
   const set = (id, text) => { $(id).textContent = text; };
   const periods = {
-    MONTHLY: ['1 месяц', 'каждый месяц', 1],
+    MONTHLY: ['1 месяц', 'в месяц', 1],
     PERIOD_90_DAYS: ['3 месяца', 'каждые 90 дней', 3],
     PERIOD_180_DAYS: ['6 месяцев', 'каждые 180 дней', 6],
   };
@@ -100,7 +100,7 @@
   function select(plan) {
     $('consent').checked = false;
     set('pay', 'Оплатить ' + money(plan.amount));
-    set('recurring', 'Согласен на автосписание ' + money(plan.amount) + ' ' + periods[plan.period][1] + ' до отмены.');
+    set('recurring', 'Согласен на автосписание ' + money(plan.amount) + ' ' + periods[plan.period][1]);
     lock(busy);
   }
   function plans(list) {
@@ -213,6 +213,38 @@
       show('retry');
     });
   }
+  async function recoverCheckout(error, data) {
+    // Only a status read can recover a lost creation response. Never create
+    // another invoice automatically, or copy a receipt email across accounts.
+    if (['invalid_consent', 'invoice_rejected', 'buyer_email'].includes(error.message)) {
+      paymentInProgress(false);
+      $('consent').checked = false;
+      warn(error.message === 'invoice_rejected'
+        ? 'Lava.top не открыла оплату. Проверьте почту для чека или укажите другую.'
+        : 'Укажите другую почту для чека и подтвердите автосписание.');
+      $('email').disabled = false;
+      $('email').focus();
+      return;
+    }
+    screen('Открываем оплату…', '', ['account']);
+    try {
+      const result = await post('status');
+      render(result);
+      if (result.state !== 'ready' || result.session !== data.session) return;
+      $('email').value = data.email;
+      const chosen = result.plans.find(p => p.period === data.period);
+      if (chosen) {
+        $('plans').querySelector('input[value="' + chosen.period + '"]').checked = true;
+        select(chosen);
+      }
+      warn(error.message === 'price_changed' ? 'Тарифы обновились. Проверьте стоимость перед оплатой.'
+        : error.status === 429 ? 'Слишком много попыток. Попробуйте через несколько минут.'
+        : 'Не удалось открыть оплату. Попробуйте ещё раз чуть позже.');
+    } catch {
+      screen('Нет ответа об оплате', 'Если деньги уже списали, не оплачивайте повторно.', ['account','retry']);
+      set('retry', 'Проверить оплату');
+    }
+  }
   async function run(action = 'status', data = {}) {
     if (busy) return;
     stopRestore();
@@ -263,8 +295,8 @@
         warn('Не удалось подтвердить отмену. Обновите статус или отключите автопродление в Lava.top.');
         show('manual');
       } else if (action === 'create') {
-        show('checkout', false);
-        warn(e.message === 'price_changed' ? 'Цена изменилась. Обновите тарифы перед оплатой.' : 'Не удалось открыть оплату. Проверьте статус перед новой попыткой.');
+        await recoverCheckout(e, data);
+        return;
       } else {
         warn('Не получилось. Попробуйте ещё раз.');
       }
@@ -367,6 +399,7 @@
     const plan = active.plans.find(p => p.period === $('plans').querySelector(':checked')?.value);
     if (plan && $('consent').checked) run('create', { ...plan, email: $('email').value.trim(), consent: true, session: active.session });
   };
+  $('email').oninput = () => { $('consent').checked = false; warn(''); lock(busy); };
   $('consent').onchange = () => lock(busy);
   $('stop').onclick = () => { show('stop', false); show('confirm'); $('cancel').focus(); };
   $('keep').onclick = () => { show('confirm', false); show('stop'); $('stop').focus(); };

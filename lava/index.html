@@ -10,7 +10,7 @@
   <link rel="icon" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="checkout.css">
-  <script src="checkout.js?v=3" defer></script>
+  <script src="checkout.js?v=4" defer></script>
 </head>
 <body>
   <main>
@@ -38,10 +38,11 @@
       <form id="checkout" hidden>
         <fieldset id="plans" aria-label="Период подписки"></fieldset>
         <label for="email">Почта для чека</label>
-        <input type="email" autocomplete="email" id="email" maxlength="254" required placeholder="you@example.ru">
+        <input type="email" autocomplete="email" id="email" aria-describedby="receipt-hint" maxlength="254" required placeholder="you@example.ru">
+        <small id="receipt-hint">Можно указать другой адрес</small>
         <label class="consent"><input type="checkbox" id="consent" required><span id="recurring"></span></label>
         <button type="submit" id="pay" class="btn btn-primary"></button>
-        <small>Отключить автопродление можно здесь после оплаты.</small>
+        <small>Автопродление можно отключить после оплаты</small>
       </form>
       <section id="pending" hidden>
         <a id="continue" class="btn btn-primary" referrerpolicy="no-referrer">Продолжить оплату</a>
