@@ -207,22 +207,31 @@ void main() {
       int demote = 5,
       int tier = 3,
       int weekScore = 900,
-    }) => RatingOverview(
-      week: '2026-W50',
-      weekEndsAt: DateTime.utc(2026, 12, 13, 21, 0),
-      season: '2026-12',
-      league: RatingLeague.byTier(tier),
-      peakLeague: tier,
-      weekScore: weekScore,
-      cohort: RatingCohort(
+      DateTime? endsAt,
+    }) {
+      final weekEnd = (endsAt ?? DateTime(2026, 12, 13, 23, 59)).toUtc();
+      return RatingOverview(
         week: '2026-W50',
-        league: tier,
-        endsAt: DateTime.utc(2026, 12, 13, 21, 0),
-        total: total,
-        zones: RatingZones(promoteCount: promote, demoteCount: demote),
-        me: RatingEntry(rank: rank, name: 'Test', score: weekScore, isMe: true),
-      ),
-    );
+        weekEndsAt: weekEnd,
+        season: '2026-12',
+        league: RatingLeague.byTier(tier),
+        peakLeague: tier,
+        weekScore: weekScore,
+        cohort: RatingCohort(
+          week: '2026-W50',
+          league: tier,
+          endsAt: weekEnd,
+          total: total,
+          zones: RatingZones(promoteCount: promote, demoteCount: demote),
+          me: RatingEntry(
+            rank: rank,
+            name: 'Test',
+            score: weekScore,
+            isMe: true,
+          ),
+        ),
+      );
+    }
 
     test('plans reminder only when near promotion or demotion border', () {
       final friday = DateTime(2026, 12, 11, 14, 0);
@@ -264,6 +273,14 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('reminds earlier when the week ends before local evening', () {
+      final plan = computeRatingReminderPlan(
+        makeCohortOverview(rank: 7, endsAt: DateTime(2026, 12, 13, 16)),
+        DateTime(2026, 12, 11, 14),
+      );
+      expect(plan?.when, DateTime(2026, 12, 13, 13));
     });
   });
 
