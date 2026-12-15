@@ -1,11 +1,11 @@
 {
-    "name": "ПДД Россия 2026 — билеты и экзамен",
-    "short_name": "ПДД 2026",
+    "name": "ПДД Россия 2027 — билеты и экзамен",
+    "short_name": "ПДД 2027",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#0574F8",
-    "description": "ПДД Россия 2026 — билеты, темы, экзамен. 800 вопросов и 40 билетов, категории A/B и C/D.",
+    "description": "ПДД Россия 2027 — билеты, темы, экзамен. 800 вопросов и 40 билетов, категории A/B и C/D.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

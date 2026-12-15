@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Блог ПДД Россия 2026</title>
+    <title>Блог ПДД Россия 2027</title>
     <link>https://pdd-drive.app/blog/</link>
     <atom:link href="https://pdd-drive.app/feed.xml" rel="self" type="application/rss+xml"/>
     <description>Статьи о ПДД и подготовке к теоретическому экзамену в ГИБДД: знаки, разметка, регламент экзамена, методики подготовки.</description>
     <language>ru</language>
+    <item>
+      <title>«Остановка запрещена» со стрелками. Как понять, где заканчивается запрет?</title>
+      <link>https://pdd-drive.app/blog/ostanovka-zapreshchena-strelka-vverh-vniz/</link>
+      <guid isPermaLink="true">https://pdd-drive.app/blog/ostanovka-zapreshchena-strelka-vverh-vniz/</guid>
+      <pubDate>Tue, 15 Dec 2026 18:00:00 +0300</pubDate>
+      <description>Под знаком 3.27 стрелка объясняет, как место установки связано с зоной запрета.</description>
+      <enclosure url="https://pdd-drive.app/blog/ostanovka-zapreshchena-strelka-vverh-vniz/cover-evening.jpg" type="image/jpeg" length="0"/>
+    </item>
     <item>
       <title>Главная дорога поворачивает. Кто проедет первым?</title>
       <link>https://pdd-drive.app/blog/glavnaya-doroga-povorachivaet-kto-proedet/</link>
