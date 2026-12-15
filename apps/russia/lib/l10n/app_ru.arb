@@ -2559,7 +2559,7 @@
   "promoNotStarted": "Акция ещё не началась.",
   "promoExhausted": "Лимит активаций этого промокода исчерпан.",
   "promoAlreadyApplied": "Этот код уже был активирован. Повторно дни не начисляются.",
-  "appName": "ПДД Россия 2026",
+  "appName": "ПДД Россия 2027",
   "roadSignsFolkPrompt": "Какой знак в народе называют «{name}»?",
   "@roadSignsFolkPrompt": {
     "placeholders": {

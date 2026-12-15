@@ -153,7 +153,7 @@ node server/install-notifier/test-local.mjs
 curl -X POST https://pdd-install-notifier.<твой-субдомен>.workers.dev \
   -H 'content-type: application/json' \
   -H 'x-install-secret: <SHARED_SECRET, если задавал>' \
-  -d '{"country":"ru","app":"ПДД Россия 2026","device":"Test Phone","os":"Android 14","platform":"android","version":"1.0.5+16","locale":"ru-RU","install_id":"deadbeef"}'
+  -d '{"country":"ru","app":"ПДД Россия 2027","device":"Test Phone","os":"Android 14","platform":"android","version":"1.0.5+16","locale":"ru-RU","install_id":"deadbeef"}'
 ```
 
 → в чате должно появиться сообщение «🆕 Новая установка».

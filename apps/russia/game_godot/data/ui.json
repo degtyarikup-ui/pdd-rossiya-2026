@@ -1,6 +1,6 @@
 {
  "ru": {
-  "appName": "ПДД Россия 2026",
+  "appName": "ПДД Россия 2027",
   "violatorClassificationTitle": "Выберите нарушение",
   "violatorRedLight": "Проезд на красный сигнал",
   "violatorPedestrianYield": "Не уступил пешеходу на переходе",
@@ -281,7 +281,7 @@
   "gameParkingLevels": "Уровни"
  },
  "en": {
-  "appName": "Russian Traffic Rules 2026",
+  "appName": "Russian Traffic Rules 2027",
   "violatorClassificationTitle": "Choose the violation",
   "violatorRedLight": "Running a red light",
   "violatorPedestrianYield": "Failed to yield to pedestrian",
@@ -562,7 +562,7 @@
   "gameParkingLevels": "Levels"
  },
  "kk": {
-  "appName": "Ресей ЖҚЕ 2026",
+  "appName": "Ресей ЖҚЕ 2027",
   "violatorClassificationTitle": "Бұзушылықты таңдаңыз",
   "violatorRedLight": "Қызыл сигналға өту",
   "violatorPedestrianYield": "Жаяу жүргіншіге жол бермеу",

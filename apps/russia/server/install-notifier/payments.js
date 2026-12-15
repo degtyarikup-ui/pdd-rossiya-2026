@@ -252,7 +252,7 @@ export async function handlePayIntent(request, env, user, deps) {
       const tx = await platega(env, '/transaction/process', {
         paymentMethod: PLATEGA_METHODS[method],
         paymentDetails: { amount: tariff.priceRub, currency: 'RUB' },
-        description: `Премиум «ПДД Россия 2026» — ${tariff.title}`,
+        description: `Премиум «ПДД Россия 2027» — ${tariff.title}`,
         return: back.ok,
         failedUrl: back.fail,
         payload: orderId,

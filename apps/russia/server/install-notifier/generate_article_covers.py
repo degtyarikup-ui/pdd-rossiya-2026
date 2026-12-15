@@ -206,7 +206,7 @@ def generate_cover(cfg: dict):
 
     # D. Branded Footer
     footer_font = get_font(14, bold=True)
-    footer_text = "ПДД РОССИЯ 2026 · РАЗБОР БИЛЕТОВ И ПРАВИЛ"
+    footer_text = "ПДД РОССИЯ 2027 · РАЗБОР БИЛЕТОВ И ПРАВИЛ"
     footer_y = H - 70
     
     draw.ellipse([left_x, footer_y + 4, left_x + 8, footer_y + 12], fill=hex_to_rgb(accent_color))

@@ -1805,7 +1805,7 @@
   "promoNotStarted": "This promotion hasn’t started yet.",
   "promoExhausted": "This promo code has reached its redemption limit.",
   "promoAlreadyApplied": "This code has already been activated. No additional days were added.",
-  "appName": "Russian Traffic Rules 2026",
+  "appName": "Russian Traffic Rules 2027",
   "roadSignsFolkPrompt": "Which sign is commonly called “{name}”?",
   "roadSignsTitlePrompt": "Which of these signs is “{title}”?",
   "roadSignsMeaningPrompt": "Which sign means “{meaning}”?",

@@ -313,13 +313,13 @@ function onAccent(color){return luminance(color)>.179?'#000':'#fff';}
 function readableAccent(color,whiteMix){return (luminance(color,whiteMix)+.05)/(luminance(color)+.05)>=4.5?color:'#121212';}
 // iPhone (Notification Service Extension): a thumbnail on the right, the picture above the text when expanded.
 function pushIos(d){
- var title=d.title||'ПДД 2026',body=d.body,img=d.imageUrl&&https(d.imageUrl);
+ var title=d.title||'ПДД 2027',body=d.body,img=d.imageUrl&&https(d.imageUrl);
  var card=function(open){var text='<img class="ic" src="'+ICON+'" alt=""><div class="c"><div class="h"><b class="l1">'+esc(title)+'</b><span>сейчас</span></div>'+(body?'<p class="lc" style="-webkit-line-clamp:'+(open?30:4)+'">'+esc(body)+'</p>':'')+'</div>';
   return open&&img?'<div class="in big"><img class="pic" src="'+esc(d.imageUrl)+'" alt=""><div class="row">'+text+'</div></div>':'<div class="in">'+text+(img?'<span class="th" style="'+bg(d.imageUrl)+'"></span>':'')+'</div>';};
  return '<div class="lk">'+status(true)+'<div class="lk-date">'+esc(lockDate())+'</div><div class="lk-time">9:41</div>'+card(false)+'<div class="lk-cap">Раскрыто</div>'+card(true)+'</div>';
 }
 function pushAndroid(d){
- var c=d.accent||BLUE,img=d.imageUrl&&https(d.imageUrl),head=function(open){return '<div class="an-h"><i style="background:'+esc(c)+';color:'+(d.accent?onAccent(c):'#fff')+'">'+SVG.bell+'</i><span style="color:'+esc(d.accent?readableAccent(c,1):c)+'">ПДД Россия 2026</span>· сейчас<em>'+(open?'⌃':'⌄')+'</em></div>';};
+ var c=d.accent||BLUE,img=d.imageUrl&&https(d.imageUrl),head=function(open){return '<div class="an-h"><i style="background:'+esc(c)+';color:'+(d.accent?onAccent(c):'#fff')+'">'+SVG.bell+'</i><span style="color:'+esc(d.accent?readableAccent(c,1):c)+'">ПДД Россия 2027</span>· сейчас<em>'+(open?'⌃':'⌄')+'</em></div>';};
  var lines=function(open){return (d.title?'<b class="l1">'+esc(d.title)+'</b>':'')+(d.body?'<p class="'+(open&&!img?'lc':'l1')+'"'+(open&&!img?' style="-webkit-line-clamp:8"':'')+'>'+esc(d.body)+'</p>':'');};
  return '<div class="lk an">'+status(true)+'<div class="lk-date">'+esc(lockDate())+'</div><div class="lk-time">9:41</div>'
   +'<div class="an-n">'+head(false)+'<div class="an-b"><div>'+lines(false)+'</div>'+(img?'<span class="an-th" style="'+bg(d.imageUrl)+'"></span>':'')+'</div></div>'

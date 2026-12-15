@@ -51,8 +51,8 @@ RU_MONTHS = [
 HEADER = """<header class="site-header">
   <div class="container">
     <a class="logo" href="/">
-      <img src="/assets/icon-192.png" alt="ПДД Россия 2026 — логотип" width="32" height="32" loading="eager">
-      ПДД Россия 2026
+      <img src="/assets/icon-192.png" alt="ПДД Россия 2027 — логотип" width="32" height="32" loading="eager">
+      ПДД Россия 2027
     </a>
     <nav class="site-nav">
       <a href="/#features">Возможности</a>
@@ -83,7 +83,7 @@ FOOTER = """<footer class="site-footer">
       <a href="/contacts/#support-form">Поддержка</a>
     </nav>
     <div class="copy">
-      <span class="age-badge">16+</span> © 2026 ПДД Россия 2026
+      <span class="age-badge">16+</span> © 2026 ПДД Россия 2027
     </div>
     <div class="footer-disclaimer">
       Сайт pdd-drive.app носит исключительно информационно-справочный и образовательный характер и не является официальным сайтом ГУОБДД МВД России или портала Госуслуг. Официальная информация и первоисточники нормативно-правовых актов РФ публикуются на гибдд.рф и pravo.gov.ru.
@@ -122,8 +122,8 @@ HTTPS_ENFORCE_SNIPPET = """  <meta http-equiv="Content-Security-Policy" content=
 
 APP_CTA_BOX_HTML = """<div class="article-app-cta">
   <div class="article-app-cta-header">
-    <img class="article-app-cta-icon" src="/assets/icon-192.png" alt="Приложение ПДД Россия 2026" width="56" height="56" style="width:56px;height:56px;min-width:56px;max-width:56px;border-radius:12px;object-fit:cover;margin:0;display:block;flex-shrink:0;" loading="lazy">
-    <div class="article-app-cta-title">Тренируйте билеты ПДД 2026 бесплатно</div>
+    <img class="article-app-cta-icon" src="/assets/icon-192.png" alt="Приложение ПДД Россия 2027" width="56" height="56" style="width:56px;height:56px;min-width:56px;max-width:56px;border-radius:12px;object-fit:cover;margin:0;display:block;flex-shrink:0;" loading="lazy">
+    <div class="article-app-cta-title">Тренируйте билеты ПДД 2027 бесплатно</div>
   </div>
   <div class="article-app-cta-buttons">
     <a class="article-app-cta-btn" href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" target="_blank" rel="noopener" aria-label="Скачать в Google Play">
@@ -262,7 +262,7 @@ def _editorial_html(article):
 def _article_cta(article):
     cta = article.get("cta") or {}
     title = cta.get("title") or "Закрепите правило на вопросах из билетов"
-    text = cta.get("text") or "Откройте ПДД Россия 2026, выберите нужную тему и разберите ошибки. Билеты, темы и режим экзамена доступны бесплатно."
+    text = cta.get("text") or "Откройте ПДД Россия 2027, выберите нужную тему и разберите ошибки. Билеты, темы и режим экзамена доступны бесплатно."
     label = cta.get("label") or "Перейти к тренировке"
     href = cta.get("href") or "/app/"
     # Только существующие входы: приложение не поддерживает deep links к темам.
@@ -274,7 +274,7 @@ def _article_cta(article):
                '  <div class="article-app-cta-buttons">'
                % (html.escape(text), html.escape(href),
                   html.escape(article["slug"], quote=True), html.escape(label)))
-    return APP_CTA_BOX_HTML.replace("Тренируйте билеты ПДД 2026 бесплатно", html.escape(title)).replace(
+    return APP_CTA_BOX_HTML.replace("Тренируйте билеты ПДД 2027 бесплатно", html.escape(title)).replace(
         '<div class="article-app-cta-buttons">', content, 1)
 
 
@@ -301,10 +301,10 @@ def render_article(slug, all_published=None, *, source=None, public=None):
         "description": desc,
         "datePublished": a["datePublished"],
         "dateModified": a.get("dateModified", a["datePublished"]),
-        "author": {"@type": "Organization", "name": "Команда ПДД Россия 2026", "url": BASE + "/about/#redaktsiya"},
+        "author": {"@type": "Organization", "name": "Команда ПДД Россия 2027", "url": BASE + "/about/#redaktsiya"},
         "publisher": {
             "@type": "Organization",
-            "name": "ПДД Россия 2026",
+            "name": "ПДД Россия 2027",
             "logo": {"@type": "ImageObject", "url": "%s/assets/icon-192.png" % BASE},
         },
         "image": cover_url,
@@ -375,7 +375,7 @@ def render_article(slug, all_published=None, *, source=None, public=None):
   <meta name="description" content="{desc}">
   <link rel="canonical" href="{url}">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="ПДД Россия 2026">
+  <meta property="og:site_name" content="ПДД Россия 2027">
   <meta property="og:title" content="{title}">
   <meta property="og:description" content="{desc}">
   <meta property="og:url" content="{url}">
@@ -390,7 +390,7 @@ def render_article(slug, all_published=None, *, source=None, public=None):
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css?v=9">{lesson_style}
-  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
+  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2027" href="/feed.xml">
 {ld}
 </head>""".format(
         https=HTTPS_ENFORCE_SNIPPET,
@@ -457,7 +457,7 @@ def render_article(slug, all_published=None, *, source=None, public=None):
       <header>
         <h1>{h1}</h1>
         <p class="post-meta">
-          <time datetime="{iso}">{date}</time> · <a href="/about/#redaktsiya">Команда ПДД Россия 2026</a> · ~{mins} мин чтения
+          <time datetime="{iso}">{date}</time> · <a href="/about/#redaktsiya">Команда ПДД Россия 2027</a> · ~{mins} мин чтения
           <span class="post-views" data-slug="{slug}" hidden>· {eye} <span class="views-count"></span></span>
         </p>
       </header>
@@ -581,7 +581,7 @@ def render_cluster_hubs(arts=None):
                 {
                     "@type": "CollectionPage", "@id": url, "url": url,
                     "name": title, "description": lead, "inLanguage": "ru-RU",
-                    "isPartOf": {"@type": "WebSite", "name": "ПДД Россия 2026", "url": BASE + "/"},
+                    "isPartOf": {"@type": "WebSite", "name": "ПДД Россия 2027", "url": BASE + "/"},
                     "hasPart": haspart,
                 },
                 {
@@ -601,12 +601,12 @@ def render_cluster_hubs(arts=None):
   <meta charset="UTF-8">
 {https}
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{title} — блог ПДД Россия 2026</title>
+  <title>{title} — блог ПДД Россия 2027</title>
   <meta name="description" content="{desc}">
   <link rel="canonical" href="{url}">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="ПДД Россия 2026">
-  <meta property="og:title" content="{title} — блог ПДД Россия 2026">
+  <meta property="og:site_name" content="ПДД Россия 2027">
+  <meta property="og:title" content="{title} — блог ПДД Россия 2027">
   <meta property="og:description" content="{desc}">
   <meta property="og:url" content="{url}">
   <meta property="og:image" content="{base}/assets/og-image.png?v=2">
@@ -618,7 +618,7 @@ def render_cluster_hubs(arts=None):
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css?v=9">
-  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
+  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2027" href="/feed.xml">
 {ld}
 </head>
 <body>
@@ -679,7 +679,7 @@ def render_blog_index(arts=None):
                 "name": "Блог о ПДД и экзамене в ГИБДД",
                 "description": "Статьи о подготовке к теоретическому экзамену в ГИБДД: разборы правил дорожного движения, изменения законодательства и советы по обучению в автошколе.",
                 "inLanguage": "ru-RU",
-                "isPartOf": {"@type": "WebSite", "name": "ПДД Россия 2026", "url": BASE + "/"},
+                "isPartOf": {"@type": "WebSite", "name": "ПДД Россия 2027", "url": BASE + "/"},
                 "hasPart": haspart,
             },
             {
@@ -709,12 +709,12 @@ def render_blog_index(arts=None):
   <meta charset="UTF-8">
 {https}
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Блог о ПДД и экзамене в ГИБДД — ПДД Россия 2026</title>
+  <title>Блог о ПДД и экзамене в ГИБДД — ПДД Россия 2027</title>
   <meta name="description" content="Статьи о подготовке к теоретическому экзамену в ГИБДД: разборы правил дорожного движения, изменения законодательства и советы по обучению в автошколе.">
   <link rel="canonical" href="https://pdd-drive.app/blog/">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="ПДД Россия 2026">
-  <meta property="og:title" content="Блог о ПДД и экзамене в ГИБДД — ПДД Россия 2026">
+  <meta property="og:site_name" content="ПДД Россия 2027">
+  <meta property="og:title" content="Блог о ПДД и экзамене в ГИБДД — ПДД Россия 2027">
   <meta property="og:description" content="Статьи о подготовке к теоретическому экзамену в ГИБДД: разборы правил дорожного движения, изменения законодательства и советы по обучению в автошколе.">
   <meta property="og:url" content="https://pdd-drive.app/blog/">
   <meta property="og:image" content="https://pdd-drive.app/assets/og-image.png?v=2">
@@ -726,7 +726,7 @@ def render_blog_index(arts=None):
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css?v=9">
-  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
+  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2027" href="/feed.xml">
 {ld}
 </head>
 <body>
@@ -875,7 +875,7 @@ def render_rss(arts=None):
     feed = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Блог ПДД Россия 2026</title>
+    <title>Блог ПДД Россия 2027</title>
     <link>%s/blog/</link>
     <atom:link href="%s/feed.xml" rel="self" type="application/rss+xml"/>
     <description>Статьи о ПДД и подготовке к теоретическому экзамену в ГИБДД: знаки, разметка, регламент экзамена, методики подготовки.</description>
@@ -907,7 +907,7 @@ def _preamble():
         with open(PREAMBLE_PATH, encoding="utf-8") as f:
             return f.read().rstrip("\n")
     # запасной вариант — текущий llms.txt до раздела «## Ссылки»
-    return "# ПДД Россия 2026\n"
+    return "# ПДД Россия 2027\n"
 
 
 def render_llms(arts=None):
@@ -1241,7 +1241,7 @@ def render_glossary():
   <meta name="description" content="{desc}">
   <link rel="canonical" href="{url}">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="ПДД Россия 2026">
+  <meta property="og:site_name" content="ПДД Россия 2027">
   <meta property="og:title" content="{title}">
   <meta property="og:description" content="{desc}">
   <meta property="og:url" content="{url}">
@@ -1254,7 +1254,7 @@ def render_glossary():
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css?v=9">
-  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2026" href="/feed.xml">
+  <link rel="alternate" type="application/rss+xml" title="Блог ПДД Россия 2027" href="/feed.xml">
 {ld1}
 {ld2}
 </head>
@@ -1273,7 +1273,7 @@ def render_glossary():
       </div>
 {sections}
       <div class="note" style="margin-top:32px">
-        Тренируйте эти термины на практике в бесплатном приложении «<a href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" rel="noopener">ПДД Россия 2026</a>»: билеты с пояснением к каждому вопросу и справочник ПДД. Смотрите также <a href="/blog/">блог</a> — подробные разборы тем.
+        Тренируйте эти термины на практике в бесплатном приложении «<a href="https://play.google.com/store/apps/details?id=ru.pdd.pdd_app" rel="noopener">ПДД Россия 2027</a>»: билеты с пояснением к каждому вопросу и справочник ПДД. Смотрите также <a href="/blog/">блог</a> — подробные разборы тем.
       </div>
     </div>
   </section>

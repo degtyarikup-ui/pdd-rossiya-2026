@@ -283,7 +283,7 @@ export async function processTelegramAuthMessage(msg, env, verified = false) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             chat_id: msg.chat.id,
-            text: `✅ <b>Вход подтверждён!</b>\n\nВы успешно авторизовались в приложении <b>ПДД Россия 2026</b>.\n\nВернитесь в приложение — вход выполнится автоматически.`,
+            text: `✅ <b>Вход подтверждён!</b>\n\nВы успешно авторизовались в приложении <b>ПДД Россия 2027</b>.\n\nВернитесь в приложение — вход выполнится автоматически.`,
             parse_mode: 'HTML',
           }),
           signal: AbortSignal.timeout(5000),
@@ -315,7 +315,7 @@ export async function processTelegramAuthMessage(msg, env, verified = false) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         chat_id: msg.chat.id,
-        text: `👋 Здравствуйте, ${escapeHtml(msg.from?.first_name || 'водитель')}!\n\nЭто официальный бот приложения <b>ПДД Россия 2026</b>.\n\nЧтобы войти в свой аккаунт, откройте приложение на телефоне и нажмите <b>«Войти через Telegram»</b>.`,
+        text: `👋 Здравствуйте, ${escapeHtml(msg.from?.first_name || 'водитель')}!\n\nЭто официальный бот приложения <b>ПДД Россия 2027</b>.\n\nЧтобы войти в свой аккаунт, откройте приложение на телефоне и нажмите <b>«Войти через Telegram»</b>.`,
         parse_mode: 'HTML',
       }),
       signal: AbortSignal.timeout(5000),

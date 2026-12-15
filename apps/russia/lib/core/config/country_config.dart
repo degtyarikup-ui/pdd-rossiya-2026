@@ -245,7 +245,7 @@ class CountryConfig {
 
   static const CountryConfig russia = CountryConfig(
     code: 'ru',
-    appTitle: 'ПДД Россия 2026',
+    appTitle: 'ПДД Россия 2027',
     examOfficeName: 'ГИБДД',
     language: 'ru',
     assetsRoot: 'assets/countries/ru',

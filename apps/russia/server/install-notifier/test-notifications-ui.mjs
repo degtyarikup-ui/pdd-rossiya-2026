@@ -136,7 +136,7 @@ if (process.argv.includes('--serve')) {
       else assert.ok(preview.x >= editor.x + editor.width);
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
-    assert.match(await page.textContent('#nt-screen'), /ПДД Россия 2026/);
+    assert.match(await page.textContent('#nt-screen'), /ПДД Россия 2027/);
     assert.equal(await page.isDisabled('input[name="nt-platform"][value="web"]'), true);
     // Platforms are picked independently; a push never goes to the web.
     assert.equal(await page.isChecked('input[name="nt-platform"][value="web"]'), false);

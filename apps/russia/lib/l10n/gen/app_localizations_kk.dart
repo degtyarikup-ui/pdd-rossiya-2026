@@ -5216,7 +5216,7 @@ class AppLocalizationsKk extends AppLocalizations {
       'Бұл код бұрын белсендірілген. Қосымша күндер қайта есептелмейді.';
 
   @override
-  String get appName => 'Ресей ЖҚЕ 2026';
+  String get appName => 'Ресей ЖҚЕ 2027';
 
   @override
   String roadSignsFolkPrompt(String name) {

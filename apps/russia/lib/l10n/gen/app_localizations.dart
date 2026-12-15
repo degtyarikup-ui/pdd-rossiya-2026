@@ -8713,7 +8713,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In ru, this message translates to:
-  /// **'ПДД Россия 2026'**
+  /// **'ПДД Россия 2027'**
   String get appName;
 
   /// No description provided for @roadSignsFolkPrompt.

@@ -16,9 +16,9 @@ case "$COUNTRY" in
   ru)
     REMOTE_REPO="https://github.com/degtyarikup-ui/pdd-rossiya-2026.git"
     CNAME_DOMAIN="pdd-drive.ru"
-    TITLE="ПДД Россия 2026 — билеты и экзамен"
-    DESC="ПДД Россия 2026 — билеты, темы, экзамен. 800 вопросов, 40 билетов, категории A/B и C/D."
-    SHORT="ПДД 2026"
+    TITLE="ПДД Россия 2027 — билеты и экзамен"
+    DESC="ПДД Россия 2027 — билеты, темы, экзамен. 800 вопросов, 40 билетов, категории A/B и C/D."
+    SHORT="ПДД 2027"
     ;;
   *) echo "unknown country: $COUNTRY"; exit 1 ;;
 esac

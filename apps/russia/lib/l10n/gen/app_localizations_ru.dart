@@ -5274,7 +5274,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Этот код уже был активирован. Повторно дни не начисляются.';
 
   @override
-  String get appName => 'ПДД Россия 2026';
+  String get appName => 'ПДД Россия 2027';
 
   @override
   String roadSignsFolkPrompt(String name) {

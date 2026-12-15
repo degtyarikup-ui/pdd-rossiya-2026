@@ -33,7 +33,7 @@ WORK_DIR = Path(__file__).resolve().parent / ".work"
 # Кэш озвучки общий на все выпуски: имя файла уже содержит хэш текста и
 # голоса, поэтому одна и та же реплика не синтезируется дважды.
 TTS_DIR = WORK_DIR / "tts"
-BRAND = "ПДД РОССИЯ 2026"
+BRAND = "ПДД РОССИЯ 2027"
 
 
 def sec_to_frames(seconds: float) -> int:

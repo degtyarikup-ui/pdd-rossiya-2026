@@ -1,5 +1,5 @@
 name: pdd_app
-description: "ПДД Россия 2026 — билеты и экзамен"
+description: "ПДД Россия 2027 — билеты и экзамен"
 publish_to: 'none'
 resolution: workspace
 version: 2.2.15+78

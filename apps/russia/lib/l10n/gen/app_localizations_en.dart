@@ -5232,7 +5232,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This code has already been activated. No additional days were added.';
 
   @override
-  String get appName => 'Russian Traffic Rules 2026';
+  String get appName => 'Russian Traffic Rules 2027';
 
   @override
   String roadSignsFolkPrompt(String name) {

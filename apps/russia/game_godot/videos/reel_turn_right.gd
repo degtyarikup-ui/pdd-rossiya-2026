@@ -163,7 +163,7 @@ func _build_ui() -> void:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.size = Vector2(1080, 1920)
 	col.add_theme_constant_override("separation", 18)
-	col.add_child(_text("ПДД Россия 2026", 92, Color.WHITE, "Onest-ExtraBold"))
+	col.add_child(_text("ПДД Россия 2027", 92, Color.WHITE, "Onest-ExtraBold"))
 	col.add_child(_text("pdd-drive.ru", 46, Color(1, 1, 1, 0.8), "Onest-Medium"))
 	_end.add_child(col)
 	layer.add_child(_end)
