@@ -29,6 +29,8 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   const origin = 'https://pdd-drive.app';
   const contract = crypto.randomUUID(), email = 'pdd@example.org', amount = 370, currency = 'RUB';
   const datetime = new Date().toISOString(), expiredAt = new Date(Date.now() + 90 * 86400000).toISOString();
+  const receipt = 'receipt@example.org';
+  let loseResponse = false;
   let created, cancelled = 0, paid = false;
   const errors = [];
   let statusCount = 0, dropStatus = 0, invoicePosts = 0;
@@ -50,7 +52,7 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
       return Response.json({ id: contract, amountTotal: { amount, currency }, paymentUrl: 'https://app.lava.top/payment' });
     }
     if (options.method === 'DELETE') { cancelled++; return new Response(null, { status: 204 }); }
-    if (url.endsWith(contract)) return Response.json({ type: 'SUBSCRIPTION_FIRST_INVOICE', buyer: { email }, receipt: { amount, currency },
+    if (url.endsWith(contract)) return Response.json({ type: 'SUBSCRIPTION_FIRST_INVOICE', buyer: { email: receipt }, receipt: { amount, currency },
       status: paid ? 'COMPLETED' : 'NEW', id: contract, periodicity: 'PERIOD_90_DAYS', subscriptionStatus: 'ACTIVE',
       datetime, expiredAt });
     throw new Error('unexpected external request');
@@ -66,6 +68,10 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
         method: req.method(), headers: await req.allHeaders(),
         ...(req.postData() ? { body: req.postData() } : {}),
       }), env);
+      if (loseResponse && url.pathname === '/api/lava/create' && req.method() === 'POST') {
+        loseResponse = false;
+        return route.abort('failed');
+      }
       return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
     }
     if (url.host === 'oauth.yandex.ru') {
@@ -118,13 +124,31 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   assert.equal(page.url(), origin + '/lava/');
   assert.equal(await page.getByLabel('Почта для чека', { exact: true }).inputValue(), email);
   assert.equal(await page.locator('#pay').isEnabled(), false);
+  assert.equal(await page.locator('#recurring').textContent(), 'Согласен на автосписание 145 ₽ в месяц');
   await click('consent');
   await page.getByRole('radio', { name: /3 месяца/ }).click();
   assert.equal(await page.locator('#pay').isEnabled(), false);
   await click('consent');
-  await screen('plans');
+  assert.equal(await page.locator('#recurring').textContent(), 'Согласен на автосписание 370 ₽ каждые 90 дней');
+  await page.route('**/api/lava/create', route => route.fulfill({
+    status: 422, headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
+    json: { error: 'invoice_rejected' },
+  }), { times: 1 });
   await click('pay');
+  await shown('alert');
+  assert.equal(await page.locator('#checkout').isVisible(), true);
+  assert.equal(await page.locator('#consent').isChecked(), false);
+  await page.locator('#email').fill(receipt);
+  assert.equal(await page.locator('#address').innerText(), email);
+  await click('consent');
+  await screen('plans');
+  loseResponse = true;
+  await click('pay');
+  await shown('pending');
+  assert.equal(invoicePosts, 1);
+  await click('continue');
   await page.waitForURL('https://app.lava.top/payment');
+  assert.equal(created.email, receipt);
   assert.equal(created.periodicity, 'PERIOD_90_DAYS');
   await page.goto(origin + '/lava/?status=success&invoiceId=' + contract);
   await shown('pending');
