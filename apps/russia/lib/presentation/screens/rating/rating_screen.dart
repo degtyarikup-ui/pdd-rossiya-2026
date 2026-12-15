@@ -23,9 +23,8 @@ import 'package:pdd_app/presentation/widgets/result_share.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:share_plus/share_plus.dart';
 
-/// Экран рейтинга: единая лестница из 6 недельных лиг с пьедесталом Топ-3,
-/// списком группы и плавающей плашкой игрока. Вкладка «Моя группа» появляется
-/// только у учеников автошколы.
+/// Единая таблица мест за неделю. Вкладка «Моя группа» есть только у
+/// учеников автошколы, переход в лиги — только из общего рейтинга.
 class RatingScreen extends ConsumerStatefulWidget {
   const RatingScreen({
     super.key,
@@ -67,6 +66,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   bool _loadingOverview = false;
   bool _loadingSchool = false;
   String? _loadedForUserId;
+  bool _refreshScheduled = false;
+  Timer? _weekTimer;
+  DateTime? _weekEnd;
 
   @override
   void initState() {
@@ -77,13 +79,40 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
         service.overview?.schoolGroupId != null ||
         service.schoolBoard?.inGroup == true;
     _syncTabController(hasSchool: hasSchool, initialIndex: widget.initialTab);
+    if (_loadedForUserId != null) _scheduleRefresh();
+  }
+
+  void _scheduleRefresh() {
+    if (_refreshScheduled) return;
+    _refreshScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _refreshScheduled = false;
       unawaited(_refreshAll());
+    });
+  }
+
+  // Update the rounded countdown when the displayed hour changes. At rollover
+  // never leave the previous week's positions on screen as current results.
+  void _watchWeekEnd(DateTime? end) {
+    if (end == _weekEnd) return;
+    _weekEnd = end;
+    _weekTimer?.cancel();
+    if (end == null) return;
+    final remaining = end.difference(DateTime.now());
+    if (remaining <= Duration.zero) return;
+    final hours =
+        (remaining.inMicroseconds - 1) ~/ Duration.microsecondsPerHour;
+    _weekTimer = Timer(remaining - Duration(hours: hours), () {
+      if (!mounted) return;
+      setState(() => _weekEnd = null);
+      if (!end.isAfter(DateTime.now())) unawaited(_refreshAll());
     });
   }
 
   @override
   void dispose() {
+    _weekTimer?.cancel();
     _tabController?.dispose();
     super.dispose();
   }
@@ -199,9 +228,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   Future<void> _shareRating(RatingOverview overview) async {
     HapticFeedbackHelper.tap();
     final leagueName = LeagueStyle.localizedName(overview.league.tier);
-    final rank =
-        overview.cohort.me?.rank ??
-        overview.cohort.top.where((e) => e.isMe).firstOrNull?.rank;
+    final rank = _leagueMe(overview.cohort)?.rank;
     final url = CountryConfig.current.shareUrl;
     final text = rank != null && rank > 0
         ? appL10n.ratingShareRankText(rank, leagueName, appL10n.appName, url)
@@ -217,9 +244,8 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(appL10n.copiedToClipboard)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(appL10n.copiedToClipboard)));
   }
 
   void _showLeaguesScreen(RatingOverview overview) {
@@ -234,11 +260,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     final user = ref.watch(currentUserProvider);
     if (user?.id != _loadedForUserId) {
       _loadedForUserId = user?.id;
-      if (user != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) unawaited(_refreshAll());
-        });
-      }
+      if (user != null) _scheduleRefresh();
     }
     final ratingService = ref.watch(ratingServiceProvider);
     final overview = ratingService.overview;
@@ -248,6 +270,15 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
 
     _syncTabController(hasSchool: hasSchool);
     final tabController = _tabController!;
+    final end = overview?.cohort.endsAt ?? overview?.weekEndsAt;
+    _watchWeekEnd(user == null ? null : end);
+    final currentWeek =
+        overview != null &&
+        !overview.cohort.finalized &&
+        overview.isCurrentAt(DateTime.now()) &&
+        (end == null || end.isAfter(DateTime.now())) &&
+        (overview.cohort.week.isEmpty || overview.cohort.week == overview.week);
+    final leagueBoard = _leagueBoard(currentWeek ? overview : null);
 
     return AppContentFrame(
       maxWidth: AppContentFrame.readingWidth,
@@ -282,12 +313,16 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                   ),
                   child: Row(
                     children: [
-                      AppChromeIconButton(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        onTap: () {
-                          HapticFeedbackHelper.tap();
-                          Navigator.maybePop(context);
-                        },
+                      Tooltip(
+                        message: MaterialLocalizations.of(context)
+                            .backButtonTooltip,
+                        child: AppChromeIconButton(
+                          icon: Icons.arrow_back_ios_new_rounded,
+                          onTap: () {
+                            HapticFeedbackHelper.tap();
+                            Navigator.maybePop(context);
+                          },
+                        ),
                       ),
                       const SizedBox(width: AppDimensions.spacingS),
                       Expanded(
@@ -304,17 +339,26 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                         ),
                       ),
                       const SizedBox(width: AppDimensions.spacingS),
-                      if (user != null && overview != null)
-                        Tooltip(
-                          message: appL10n.share,
-                          child: AppChromeIconButton(
-                            key: const ValueKey('rating-share-button'),
-                            icon: Icons.ios_share_rounded,
-                            onTap: () => unawaited(_shareRating(overview)),
-                          ),
-                        )
-                      else
-                        const SizedBox(width: 40, height: 40),
+                      SizedBox.square(
+                        dimension: AppChromeIconButton.size,
+                        child: user != null && currentWeek && !overview.stale
+                            ? AnimatedBuilder(
+                                animation: tabController,
+                                builder: (_, share) => tabController.index == 0
+                                    ? share!
+                                    : const SizedBox.shrink(),
+                                child: Tooltip(
+                                  message: appL10n.share,
+                                  child: AppChromeIconButton(
+                                    key: const ValueKey('rating-share-button'),
+                                    icon: Icons.ios_share_rounded,
+                                    onTap: () =>
+                                        unawaited(_shareRating(overview)),
+                                  ),
+                                ),
+                              )
+                            : null,
+                      ),
                     ],
                   ),
                 ),
@@ -350,36 +394,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                     : hasSchool
                     ? TabBarView(
                         controller: tabController,
-                        children: [
-                          _LeagueBoardView(
-                            overview: overview,
-                            loading: _loadingOverview,
-                            onRefresh: _refreshOverview,
-                            onShowLeagues: () {
-                              if (overview != null) {
-                                _showLeaguesScreen(overview);
-                              }
-                            },
-                            onOpenTickets: _openTickets,
-                            onOpenGames: _openGames,
-                          ),
-                          _SchoolBoardView(
-                            board: schoolBoard,
-                            loading: _loadingSchool,
-                            onRefresh: _refreshSchool,
-                          ),
-                        ],
+                        children: [leagueBoard, _schoolBoard(schoolBoard)],
                       )
-                    : _LeagueBoardView(
-                        overview: overview,
-                        loading: _loadingOverview,
-                        onRefresh: _refreshOverview,
-                        onShowLeagues: () {
-                          if (overview != null) _showLeaguesScreen(overview);
-                        },
-                        onOpenTickets: _openTickets,
-                        onOpenGames: _openGames,
-                      ),
+                    : leagueBoard,
               ),
             ],
           ),
@@ -387,6 +404,69 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
       ),
     );
   }
+
+  Widget _leagueBoard(RatingOverview? data) {
+    final loading = _loadingOverview || _refreshScheduled;
+    if (data == null)
+      return _LoadState(loading: loading, onRetry: _refreshOverview);
+    final cohort = data.cohort;
+    final me = _leagueMe(cohort);
+    final hasScores =
+        data.weekScore > 0 ||
+        me != null ||
+        cohort.top.any((entry) => entry.score > 0);
+    final joining = !hasScores && (cohort.isEmpty || cohort.top.isNotEmpty);
+    return _RankedBoard(
+      key: ValueKey(data.week),
+      onRefresh: _refreshOverview,
+      header: _LeagueHeader(
+        overview: data,
+        me: me,
+        onTap: () => _showLeaguesScreen(data),
+      ),
+      overview: data,
+      entries: joining ? const [] : cohort.top,
+      me: me,
+      staleAt: data.stale ? data.fetchedAt : null,
+      // Fast responses can already have a score but no group. Don't ask an
+      // active player to earn their "first points" while fetching that group.
+      empty: joining
+          ? _StartWeekCard(onOpenTickets: _openTickets, onOpenGames: _openGames)
+          : _LoadState(loading: loading, onRetry: _refreshOverview),
+    );
+  }
+
+  Widget _schoolBoard(RatingSchoolBoard? school) {
+    final group = school?.group;
+    if (school == null || !school.inGroup || group == null) {
+      return _LoadState(
+        loading: _loadingSchool || _refreshScheduled,
+        onRetry: _refreshSchool,
+      );
+    }
+    return _RankedBoard(
+      key: ValueKey(group.id),
+      onRefresh: _refreshSchool,
+      header: _SchoolHeader(group: group),
+      entries: school.top,
+      me: school.me ?? school.top.where((e) => e.isMe).firstOrNull,
+      staleAt: school.stale ? school.fetchedAt : null,
+      empty: Padding(
+        padding: const EdgeInsets.all(AppDimensions.spacingXL),
+        child: Text(appL10n.ratingSchoolEmpty, textAlign: TextAlign.center),
+      ),
+    );
+  }
+}
+
+RatingEntry? _leagueMe(RatingCohort cohort) {
+  bool ranked(RatingEntry row) =>
+      row.rank > 0 &&
+      row.score > 0 &&
+      (cohort.total == 0 || row.rank <= cohort.total);
+  final me = cohort.me;
+  if (me != null && ranked(me)) return me;
+  return cohort.top.where((row) => row.isMe && ranked(row)).firstOrNull;
 }
 
 class _RatingSegmentedBar extends StatelessWidget {
@@ -415,33 +495,39 @@ class _RatingSegmentedBar extends StatelessWidget {
         children: [
           for (var i = 0; i < labels.length; i++)
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelected(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: i == selectedIndex
-                        ? colors.accent
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      labels[i],
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: i == selectedIndex
-                            ? AppColors.white
-                            : colors.secondaryText,
+              child: Semantics(
+                selected: i == selectedIndex,
+                button: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => onSelected(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    constraints: const BoxConstraints(minHeight: 44),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: i == selectedIndex
+                          ? colors.accent
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        labels[i],
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: i == selectedIndex
+                              ? AppColors.white
+                              : colors.secondaryText,
+                        ),
                       ),
                     ),
                   ),
@@ -474,13 +560,8 @@ class _GuestView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Image.asset(
-                  'assets/images/achievements/rank_3.webp',
-                  width: 128,
-                  height: 128,
-                  fit: BoxFit.contain,
-                ),
+              const Center(
+                child: LeagueEmblem(tier: 1, size: 112, highQuality: true),
               ),
               const SizedBox(height: 18),
               Text(
@@ -515,528 +596,47 @@ class _GuestView extends StatelessWidget {
   }
 }
 
-class _LeagueBoardView extends StatefulWidget {
-  const _LeagueBoardView({
+/// Сводка отвечает только на вопрос «где я сейчас?». Все правила и
+/// вознаграждения открываются одним нажатием на эту же карточку.
+class _LeagueHeader extends StatelessWidget {
+  const _LeagueHeader({
     required this.overview,
-    required this.loading,
-    required this.onRefresh,
-    required this.onShowLeagues,
-    required this.onOpenTickets,
-    required this.onOpenGames,
+    required this.me,
+    required this.onTap,
   });
-
-  final RatingOverview? overview;
-  final bool loading;
-  final Future<void> Function() onRefresh;
-  final VoidCallback onShowLeagues;
-  final VoidCallback onOpenTickets;
-  final VoidCallback onOpenGames;
-
-  @override
-  State<_LeagueBoardView> createState() => _LeagueBoardViewState();
-}
-
-class _LeagueBoardViewState extends State<_LeagueBoardView> {
-  final ScrollController _scrollController = ScrollController();
-  final GlobalKey _viewportKey = GlobalKey();
-  final GlobalKey _myRowKey = GlobalKey();
-  bool _showFloatingMe = false;
-  bool _visibilityCheckScheduled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_scheduleVisibilityCheck);
-    _scheduleVisibilityCheck();
-  }
-
-  @override
-  void didUpdateWidget(covariant _LeagueBoardView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.overview != widget.overview) {
-      _scheduleVisibilityCheck();
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.removeListener(_scheduleVisibilityCheck);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _scheduleVisibilityCheck() {
-    if (_visibilityCheckScheduled) return;
-    _visibilityCheckScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _visibilityCheckScheduled = false;
-      if (mounted) _updateFloatingMeVisibility();
-    });
-  }
-
-  void _updateFloatingMeVisibility() {
-    final cohort = widget.overview?.cohort;
-    final me = _resolveMe(cohort?.top ?? const [], cohort?.me);
-    if (me == null) {
-      _setFloatingVisible(false);
-      return;
-    }
-    final inList = cohort?.top.any((e) => e.isMe) == true;
-    if (!inList) {
-      _setFloatingVisible(true);
-      return;
-    }
-    final rowCtx = _myRowKey.currentContext;
-    final vpCtx = _viewportKey.currentContext;
-    if (rowCtx == null || vpCtx == null) {
-      _setFloatingVisible(true);
-      return;
-    }
-    final rowBox = rowCtx.findRenderObject() as RenderBox?;
-    final vpBox = vpCtx.findRenderObject() as RenderBox?;
-    if (rowBox == null || vpBox == null || !rowBox.hasSize || !vpBox.hasSize) {
-      return;
-    }
-    final topInVp = rowBox.localToGlobal(Offset.zero, ancestor: vpBox).dy;
-    final bottomInVp = topInVp + rowBox.size.height;
-    final safeBottom = vpBox.size.height - 76;
-    final visible = bottomInVp > 24 && topInVp < safeBottom;
-    _setFloatingVisible(!visible);
-  }
-
-  void _setFloatingVisible(bool next) {
-    if (_showFloatingMe == next || !mounted) return;
-    setState(() => _showFloatingMe = next);
-  }
-
-  Future<void> _scrollToMe() async {
-    HapticFeedbackHelper.tap();
-    final ctx = _myRowKey.currentContext;
-    if (ctx == null) return;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    await Scrollable.ensureVisible(
-      ctx,
-      alignment: 0.45,
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
-    _scheduleVisibilityCheck();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final data = widget.overview;
-    if (data == null && widget.loading) {
-      return const Center(child: AppLoadingIndicator());
-    }
-    if (data == null) {
-      return _EmptyStateCard(
-        icon: Icons.wifi_off_rounded,
-        message: appL10n.gameRatingUnavailable,
-        actionLabel: appL10n.gameRatingReload,
-        onAction: widget.onRefresh,
-      );
-    }
-
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final fmt = NumberFormat.decimalPattern(locale);
-    final cohort = data.cohort;
-    final tier = data.league.tier;
-    final me = _resolveMe(cohort.top, cohort.me);
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
-    final promoteCount = tier < RatingLeague.all.length
-        ? cohort.zones.promoteCount.clamp(0, cohort.top.length)
-        : 0;
-    final demoteCount = tier > 1 ? cohort.zones.demoteCount : 0;
-    final demoteStart = demoteCount > 0 && cohort.total > demoteCount
-        ? (cohort.total - demoteCount).clamp(promoteCount, cohort.top.length)
-        : cohort.top.length;
-
-    // Показываем пьедестал, когда в таблице минимум 3 участника и линия
-    // повышения не проходит внутри Топ-3 (в полных когортах порог >= 3).
-    final showPodium =
-        cohort.top.length >= 3 &&
-        !largeText &&
-        (promoteCount == 0 || promoteCount >= 3);
-    final listEntries = showPodium ? cohort.top.sublist(3) : cohort.top;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
-    return Stack(
-      key: _viewportKey,
-      children: [
-        RefreshIndicator(
-          onRefresh: widget.onRefresh,
-          child: ListView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              AppDimensions.screenPadding,
-              0,
-              AppDimensions.screenPadding,
-              (me != null ? 92.0 : AppDimensions.spacingXL) + bottomInset,
-            ),
-            children: [
-              _LeagueBannerCard(overview: data, onTap: widget.onShowLeagues),
-              if (data.stale && data.fetchedAt != null) ...[
-                const SizedBox(height: AppDimensions.spacingM),
-                _StaleBanner(
-                  fetchedAt: data.fetchedAt!,
-                  onReload: widget.onRefresh,
-                ),
-              ],
-              const SizedBox(height: AppDimensions.spacingM),
-              if (cohort.isEmpty)
-                _StartWeekCard(
-                  tier: tier,
-                  onOpenTickets: widget.onOpenTickets,
-                  onOpenGames: widget.onOpenGames,
-                )
-              else ...[
-                if (showPodium) ...[
-                  _RatingPodium(
-                    entries: cohort.top.take(3).toList(),
-                    fmt: fmt,
-                    myRowKey: _myRowKey,
-                  ),
-                  if (listEntries.isNotEmpty)
-                    const SizedBox(height: AppDimensions.spacingM),
-                ],
-                if (listEntries.isNotEmpty)
-                  _LeaderboardCard(
-                    entries: listEntries,
-                    fmt: fmt,
-                    myRowKey: _myRowKey,
-                    promoteCount: promoteCount,
-                    demoteStart: demoteStart,
-                    promoteLabel: tier < RatingLeague.all.length
-                        ? appL10n.ratingPromoteToLeague(
-                            LeagueStyle.localizedName(tier + 1),
-                          )
-                        : null,
-                    demoteLabel: tier > 1
-                        ? appL10n.ratingDemoteToLeague(
-                            LeagueStyle.localizedName(tier - 1),
-                          )
-                        : null,
-                    podiumOffset: showPodium ? 3 : 0,
-                  ),
-              ],
-            ],
-          ),
-        ),
-        if (me != null)
-          _FloatingMePill(
-            entry: me,
-            fmt: fmt,
-            visible: _showFloatingMe,
-            onTap: _scrollToMe,
-          ),
-      ],
-    );
-  }
-}
-
-class _SchoolBoardView extends StatefulWidget {
-  const _SchoolBoardView({
-    required this.board,
-    required this.loading,
-    required this.onRefresh,
-  });
-
-  final RatingSchoolBoard? board;
-  final bool loading;
-  final Future<void> Function() onRefresh;
-
-  @override
-  State<_SchoolBoardView> createState() => _SchoolBoardViewState();
-}
-
-class _SchoolBoardViewState extends State<_SchoolBoardView> {
-  final ScrollController _scrollController = ScrollController();
-  final GlobalKey _viewportKey = GlobalKey();
-  final GlobalKey _myRowKey = GlobalKey();
-  bool _showFloatingMe = false;
-  bool _visibilityCheckScheduled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_scheduleVisibilityCheck);
-    _scheduleVisibilityCheck();
-  }
-
-  @override
-  void didUpdateWidget(covariant _SchoolBoardView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.board != widget.board) {
-      _scheduleVisibilityCheck();
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.removeListener(_scheduleVisibilityCheck);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _scheduleVisibilityCheck() {
-    if (_visibilityCheckScheduled) return;
-    _visibilityCheckScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _visibilityCheckScheduled = false;
-      if (mounted) _updateFloatingMeVisibility();
-    });
-  }
-
-  void _updateFloatingMeVisibility() {
-    final board = widget.board;
-    final me = _resolveMe(board?.top ?? const [], board?.me);
-    if (me == null) {
-      _setFloatingVisible(false);
-      return;
-    }
-    final inList = board?.top.any((e) => e.isMe) == true;
-    if (!inList) {
-      _setFloatingVisible(true);
-      return;
-    }
-    final rowCtx = _myRowKey.currentContext;
-    final vpCtx = _viewportKey.currentContext;
-    if (rowCtx == null || vpCtx == null) {
-      _setFloatingVisible(true);
-      return;
-    }
-    final rowBox = rowCtx.findRenderObject() as RenderBox?;
-    final vpBox = vpCtx.findRenderObject() as RenderBox?;
-    if (rowBox == null || vpBox == null || !rowBox.hasSize || !vpBox.hasSize) {
-      return;
-    }
-    final topInVp = rowBox.localToGlobal(Offset.zero, ancestor: vpBox).dy;
-    final bottomInVp = topInVp + rowBox.size.height;
-    final safeBottom = vpBox.size.height - 76;
-    final visible = bottomInVp > 24 && topInVp < safeBottom;
-    _setFloatingVisible(!visible);
-  }
-
-  void _setFloatingVisible(bool next) {
-    if (_showFloatingMe == next || !mounted) return;
-    setState(() => _showFloatingMe = next);
-  }
-
-  Future<void> _scrollToMe() async {
-    HapticFeedbackHelper.tap();
-    final ctx = _myRowKey.currentContext;
-    if (ctx == null) return;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    await Scrollable.ensureVisible(
-      ctx,
-      alignment: 0.45,
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
-    _scheduleVisibilityCheck();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final board = widget.board;
-    if (board == null && widget.loading) {
-      return const Center(child: AppLoadingIndicator());
-    }
-    if (board == null) {
-      return _EmptyStateCard(
-        icon: Icons.wifi_off_rounded,
-        message: appL10n.gameRatingUnavailable,
-        actionLabel: appL10n.gameRatingReload,
-        onAction: widget.onRefresh,
-      );
-    }
-
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final fmt = NumberFormat.decimalPattern(locale);
-    final group = board.group;
-    final me = _resolveMe(board.top, board.me);
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
-    final showPodium = board.top.length >= 3 && !largeText;
-    final listEntries = showPodium ? board.top.sublist(3) : board.top;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
-    return Stack(
-      key: _viewportKey,
-      children: [
-        RefreshIndicator(
-          onRefresh: widget.onRefresh,
-          child: ListView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              AppDimensions.screenPadding,
-              0,
-              AppDimensions.screenPadding,
-              (me != null ? 92.0 : AppDimensions.spacingXL) + bottomInset,
-            ),
-            children: [
-              if (group != null) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.cardBackground,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: colors.accentSurface10,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.groups_rounded,
-                          size: 22,
-                          color: colors.accent,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (group.school.isNotEmpty)
-                              Text(
-                                group.school,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colors.secondaryText,
-                                ),
-                              ),
-                            Text(
-                              group.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w700,
-                                color: colors.primaryText,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.searchFieldFill,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          appL10n.ratingModeWeek,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: colors.secondaryText,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppDimensions.spacingM),
-              ],
-              if (board.top.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: colors.cardBackground,
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: Text(
-                    appL10n.ratingSchoolEmpty,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.secondaryText, fontSize: 14),
-                  ),
-                )
-              else ...[
-                if (showPodium) ...[
-                  _RatingPodium(
-                    entries: board.top.take(3).toList(),
-                    fmt: fmt,
-                    myRowKey: _myRowKey,
-                  ),
-                  if (listEntries.isNotEmpty)
-                    const SizedBox(height: AppDimensions.spacingM),
-                ],
-                if (listEntries.isNotEmpty)
-                  _LeaderboardCard(
-                    entries: listEntries,
-                    fmt: fmt,
-                    myRowKey: _myRowKey,
-                    podiumOffset: showPodium ? 3 : 0,
-                  ),
-              ],
-            ],
-          ),
-        ),
-        if (me != null)
-          _FloatingMePill(
-            entry: me,
-            fmt: fmt,
-            visible: _showFloatingMe,
-            onTap: _scrollToMe,
-          ),
-      ],
-    );
-  }
-}
-
-/// Компактная карточка текущей лиги вверху экрана (без повторения счёта и места).
-/// Тап открывает лист всех 6 лиг и наград в 1 клик.
-class _LeagueBannerCard extends StatelessWidget {
-  const _LeagueBannerCard({required this.overview, required this.onTap});
 
   final RatingOverview overview;
+  final RatingEntry? me;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
+    final colors = context.colors;
     final tier = overview.league.tier;
-    final end = overview.cohort.endsAt ?? overview.weekEndsAt;
-    final remaining = end?.difference(DateTime.now());
-    final hoursLeft = remaining == null
-        ? null
-        : remaining <= Duration.zero
-        ? 0
-        : ((remaining.inMinutes + 59) ~/ 60).clamp(1, 168);
-    final String? countdown = hoursLeft == null
-        ? null
-        : hoursLeft >= 24
-        ? appL10n.ratingEndsInDaysHours(hoursLeft ~/ 24, hoursLeft % 24)
-        : appL10n.ratingEndsInHours(hoursLeft);
-    final meta = countdown != null
-        ? appL10n.ratingLeagueBannerMeta(
-            tier,
-            RatingLeague.all.length,
-            countdown,
-          )
-        : appL10n.ratingLeagueOfTotal(tier, RatingLeague.all.length);
+    final rank = me?.rank;
+    final total = overview.cohort.total;
+    final standing = rank != null && rank <= total
+        ? appL10n.ratingResultPlace(rank, total)
+        : overview.weekScore > 0
+        ? appL10n.gamesWeeklyScore(overview.weekScore)
+        : appL10n.ratingLeagueStepOfTotal(tier, RatingLeague.all.length);
 
+    final action = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            appL10n.ratingLeaguesAction,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: colors.accent,
+            ),
+          ),
+        ),
+        Icon(Icons.chevron_right_rounded, size: 20, color: colors.accent),
+      ],
+    );
     return Material(
       color: colors.cardBackground,
       borderRadius: BorderRadius.circular(20),
@@ -1044,317 +644,449 @@ class _LeagueBannerCard extends StatelessWidget {
         key: const ValueKey('rating-leagues-card'),
         borderRadius: BorderRadius.circular(20),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              LeagueEmblem(tier: tier, size: 46),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.secondaryText,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stackAction =
+                constraints.maxWidth < 300 ||
+                MediaQuery.textScalerOf(context).scale(15) > 18;
+            return Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  LeagueEmblem(
+                    tier: tier,
+                    size: stackAction ? 56 : 64,
+                    highQuality: true,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          LeagueStyle.localizedName(tier),
+                          style: TextStyle(
+                            fontSize: 20,
+                            height: 1.18,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.35,
+                            color: colors.primaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          standing,
+                          style: TextStyle(
+                            color: colors.primaryText.withValues(alpha: .68),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            height: 1.3,
+                          ),
+                        ),
+                        if (stackAction) ...[const SizedBox(height: 8), action],
+                      ],
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      LeagueStyle.localizedName(tier),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        height: 1.15,
-                        color: colors.primaryText,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  if (!stackAction) ...[const SizedBox(width: 8), action],
+                ],
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.searchFieldFill,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      appL10n.ratingLeaguesAction,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.primaryText,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 16,
-                      color: colors.secondaryText,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// Пьедестал Топ-3: 2-е слева (белая карточка), 1-е в центре выше (чистая
-/// золотая карточка), 3-е справа (белая карточка).
-class _RatingPodium extends StatelessWidget {
-  const _RatingPodium({
-    required this.entries,
-    required this.fmt,
-    required this.myRowKey,
-  });
-
-  final List<RatingEntry> entries;
-  final NumberFormat fmt;
-  final GlobalKey myRowKey;
+class _SchoolHeader extends StatelessWidget {
+  const _SchoolHeader({required this.group});
+  final RatingSchoolGroupMeta group;
 
   @override
   Widget build(BuildContext context) {
-    final order = [entries[1], entries[0], entries[2]];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (var i = 0; i < order.length; i++) ...[
-          if (i > 0) const SizedBox(width: 10),
+    final colors = context.colors;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Icon(Icons.groups_rounded, size: 28, color: colors.accent),
+          const SizedBox(width: 12),
           Expanded(
-            child: _PodiumCard(
-              key: order[i].isMe ? myRowKey : null,
-              entry: order[i],
-              isFirst: i == 1,
-              fmt: fmt,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  group.name.isEmpty ? appL10n.ratingTabSchool : group.name,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (group.school.isNotEmpty)
+                  Text(
+                    group.school,
+                    style: TextStyle(
+                      color: colors.primaryText.withValues(alpha: .68),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RankedBoard extends StatefulWidget {
+  const _RankedBoard({
+    super.key,
+    required this.header,
+    required this.entries,
+    required this.me,
+    required this.empty,
+    required this.onRefresh,
+    this.overview,
+    this.staleAt,
+  });
+
+  final Widget header;
+  final List<RatingEntry> entries;
+  final RatingEntry? me;
+  final Widget empty;
+  final Future<void> Function() onRefresh;
+  final RatingOverview? overview;
+  final DateTime? staleAt;
+
+  @override
+  State<_RankedBoard> createState() => _RankedBoardState();
+}
+
+class _RankedBoardState extends State<_RankedBoard> {
+  final _viewport = GlobalKey();
+  final _myRow = GlobalKey();
+  AxisDirection? _direction;
+  bool _checkScheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scheduleCheck();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RankedBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scheduleCheck();
+  }
+
+  void _scheduleCheck() {
+    if (_checkScheduled) return;
+    _checkScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkScheduled = false;
+      if (!mounted) return;
+      final row = _myRow.currentContext?.findRenderObject() as RenderBox?;
+      final viewport =
+          _viewport.currentContext?.findRenderObject() as RenderBox?;
+      AxisDirection? next;
+      if (row != null && viewport != null && row.hasSize && viewport.hasSize) {
+        final middle = row
+            .localToGlobal(row.size.center(Offset.zero), ancestor: viewport)
+            .dy;
+        if (middle < 0) next = AxisDirection.up;
+        if (middle > viewport.size.height) next = AxisDirection.down;
+      }
+      if (_direction != next) setState(() => _direction = next);
+    });
+  }
+
+  void _jumpToMe() {
+    final row = _myRow.currentContext;
+    if (row == null) return;
+    HapticFeedbackHelper.tap();
+    unawaited(
+      Scrollable.ensureVisible(
+        row,
+        alignment: .45,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = widget.me;
+    final fmt = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toLanguageTag(),
+    );
+    final inTable = me != null && widget.entries.any((e) => e.rank == me.rank);
+    final staleAt = widget.staleAt;
+    final inset = MediaQuery.paddingOf(context).bottom;
+    final direction = _direction;
+    return Stack(
+      key: _viewport,
+      children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            _scheduleCheck();
+            return false;
+          },
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (_) {
+              _scheduleCheck();
+              return false;
+            },
+            child: RefreshIndicator(
+              onRefresh: widget.onRefresh,
+              // One finite board keeps the first three in the same scrollable
+              // as everyone else. Jumping to rank 1 also works from the end.
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  AppDimensions.screenPadding,
+                  0,
+                  AppDimensions.screenPadding,
+                  inset + (inTable ? 88 : AppDimensions.spacingXL),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    widget.header,
+                    if (staleAt != null) ...[
+                      const SizedBox(height: AppDimensions.spacingM),
+                      _StaleBanner(
+                        fetchedAt: staleAt,
+                        onReload: widget.onRefresh,
+                      ),
+                    ],
+                    const SizedBox(height: AppDimensions.spacingM),
+                    if (widget.entries.isNotEmpty)
+                      _Leaderboard(
+                        overview: widget.overview,
+                        entries: widget.entries,
+                        myRank: me?.rank,
+                        myRowKey: _myRow,
+                        fmt: fmt,
+                      ),
+                    // Partial responses sometimes include only a separate
+                    // personal result. Show it as information, not a dead link.
+                    if (me != null && !inTable) ...[
+                      if (widget.entries.isNotEmpty)
+                        const SizedBox(height: AppDimensions.spacingM),
+                      _RatingRow(key: _myRow, entry: me, fmt: fmt, isMe: true),
+                    ],
+                    if (widget.entries.isEmpty && me == null) widget.empty,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (me != null && inTable && direction != null)
+          Positioned(
+            bottom: inset + 12,
+            left: AppDimensions.screenPadding,
+            right: AppDimensions.screenPadding,
+            child: Material(
+              color: context.colors.accent,
+              borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+              child: InkWell(
+                key: const ValueKey('rating-floating-me'),
+                borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+                onTap: _jumpToMe,
+                child: _RatingRow(
+                  entry: me,
+                  fmt: fmt,
+                  isMe: true,
+                  jumpDirection: direction,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
 }
 
-class _PodiumCard extends StatelessWidget {
-  const _PodiumCard({
-    super.key,
-    required this.entry,
-    required this.isFirst,
+class _Leaderboard extends StatelessWidget {
+  const _Leaderboard({
+    required this.overview,
+    required this.entries,
+    required this.myRank,
+    required this.myRowKey,
     required this.fmt,
   });
 
-  final RatingEntry entry;
-  final bool isFirst;
+  final RatingOverview? overview;
+  final List<RatingEntry> entries;
+  final int? myRank;
+  final GlobalKey myRowKey;
   final NumberFormat fmt;
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final bgColor = isFirst ? colors.gold : colors.cardBackground;
-    final textColor = isFirst ? AppColors.white : colors.primaryText;
-
+    final colors = context.colors;
+    final data = overview;
+    final tier = data?.league.tier ?? 0;
+    final total = data?.cohort.total ?? 0;
+    // Only the live cohort defines the boundaries. In a small group the
+    // cutoff may be *inside* the first three, or there may be no changes.
+    final zones = data != null && !data.stale
+        ? data.cohort.zones
+        : const RatingZones();
+    final promote = tier < RatingLeague.all.length
+        ? zones.promoteCount.clamp(0, total)
+        : 0;
+    final demote = data != null && !data.league.safe && tier > 1
+        ? zones.demoteCount.clamp(0, total - promote)
+        : 0;
+    final dropFrom = total - demote + 1;
+    final end = data?.cohort.endsAt ?? data?.weekEndsAt;
+    final left = end?.difference(DateTime.now());
+    final headerStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: colors.primaryText.withValues(alpha: .65),
+    );
     return Container(
-      constraints: BoxConstraints(minHeight: isFirst ? 178 : 158),
       decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(22),
-        border: !isFirst && entry.isMe
-            ? Border.all(color: colors.accent, width: 2)
-            : null,
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(20),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          8,
-          isFirst ? 20 : 16,
-          8,
-          isFirst ? 16 : 14,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            UserAvatar(url: entry.avatarUrl, size: isFirst ? 56 : 48),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 34,
-              child: Center(
-                child: Text(
-                  entry.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    height: 1.2,
-                    color: textColor,
-                  ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runSpacing: 4,
+              spacing: 12,
+              children: [
+                Text(
+                  left != null && left > Duration.zero
+                      ? '${appL10n.ratingMetricTimeLeft}: ${_formatTimeLeft(left)}'
+                      : appL10n.ratingMetricPlace,
+                  style: headerStyle,
                 ),
-              ),
+                Text(appL10n.ratingWeeklyPointsHeader, style: headerStyle),
+              ],
             ),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                fmt.format(entry.score),
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: isFirst ? 16 : 15,
-                  fontWeight: FontWeight.w800,
-                  color: textColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          Divider(height: 1, thickness: .7, color: colors.divider),
+          for (final entry in entries) ...[
+            if (demote > 0 && entry.rank == dropFrom && entry.score > 0)
+              _ZoneDivider(
+                label: appL10n.ratingDemoteToLeague(
+                  LeagueStyle.localizedName(tier - 1),
                 ),
+                first: dropFrom,
+                last: total,
+                promote: false,
               ),
+            _RatingRow(
+              key: entry.rank == myRank ? myRowKey : null,
+              entry: entry,
+              fmt: fmt,
+              isMe: entry.rank == myRank,
             ),
-            if (entry.isMe) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
+            if (promote > 0 && entry.rank == promote && entry.score > 0)
+              _ZoneDivider(
+                label: appL10n.ratingPromoteToLeague(
+                  LeagueStyle.localizedName(tier + 1),
                 ),
-                decoration: BoxDecoration(
-                  color: isFirst
-                      ? AppColors.white.withValues(alpha: 0.24)
-                      : colors.accentSurface10,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  appL10n.gameRatingYou,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: isFirst ? AppColors.white : colors.accent,
-                  ),
-                ),
+                first: 1,
+                last: promote,
+                promote: true,
               ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-class _LeaderboardCard extends StatelessWidget {
-  const _LeaderboardCard({
-    required this.entries,
-    required this.fmt,
-    required this.myRowKey,
-    this.promoteCount = 0,
-    this.demoteStart = 999,
-    this.promoteLabel,
-    this.demoteLabel,
-    this.podiumOffset = 0,
-  });
+String _formatTimeLeft(Duration left) {
+  final hours = ((left.inMicroseconds - 1) ~/ Duration.microsecondsPerHour) + 1;
+  if (hours < 24) return appL10n.ratingEndsInHours(hours);
+  if (hours % 24 == 0) return appL10n.ratingEndsInDays(hours ~/ 24);
+  return appL10n.ratingEndsInDaysHours(hours ~/ 24, hours % 24);
+}
 
-  final List<RatingEntry> entries;
-  final NumberFormat fmt;
-  final GlobalKey myRowKey;
-  final int promoteCount;
-  final int demoteStart;
-  final String? promoteLabel;
-  final String? demoteLabel;
-  final int podiumOffset;
+class _ZoneDivider extends StatelessWidget {
+  const _ZoneDivider({
+    required this.label,
+    required this.first,
+    required this.last,
+    required this.promote,
+  });
+  final String label;
+  final int first;
+  final int last;
+  final bool promote;
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final totalDisplayed = podiumOffset + entries.length;
-    final children = <Widget>[];
-
-    if (promoteLabel != null &&
-        promoteCount > 0 &&
-        promoteCount == podiumOffset) {
-      children.add(
-        _ZoneThresholdRow(
-          label: promoteLabel!,
-          color: colors.green,
-          icon: Icons.arrow_upward_rounded,
-        ),
-      );
-    }
-
-    for (var i = 0; i < entries.length; i++) {
-      final globalIndex = podiumOffset + i;
-      if (promoteLabel != null &&
-          promoteCount > podiumOffset &&
-          globalIndex == promoteCount &&
-          promoteCount < totalDisplayed) {
-        children.add(
-          _ZoneThresholdRow(
-            label: promoteLabel!,
-            color: colors.green,
-            icon: Icons.arrow_upward_rounded,
+    final colors = context.colors;
+    final tint = promote ? colors.green : colors.red;
+    final ink = Color.lerp(
+      tint,
+      colors.primaryText,
+      colors.isDark ? .18 : .37,
+    )!;
+    final style = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: ink,
+      height: 1.3,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: ColoredBox(
+        color: tint.withValues(alpha: .08),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 28,
+                child: Icon(
+                  promote
+                      ? Icons.arrow_upward_rounded
+                      : Icons.arrow_downward_rounded,
+                  size: 17,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Text(label, style: style),
+                    Text(
+                      first == last ? '#$first' : '$first–$last',
+                      style: style,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        );
-      }
-      if (demoteLabel != null &&
-          globalIndex == demoteStart &&
-          demoteStart < totalDisplayed) {
-        children.add(
-          _ZoneThresholdRow(
-            label: demoteLabel!,
-            color: colors.red,
-            icon: Icons.arrow_downward_rounded,
-          ),
-        );
-      }
-
-      final entry = entries[i];
-      final Color? rankColorOverride = globalIndex < promoteCount
-          ? colors.green
-          : globalIndex >= demoteStart
-          ? colors.red
-          : null;
-
-      children.add(
-        _RatingRow(
-          key: entry.isMe ? myRowKey : null,
-          entry: entry,
-          fmt: fmt,
-          rankColorOverride: rankColorOverride,
         ),
-      );
-    }
-
-    if (promoteLabel != null &&
-        promoteCount >= totalDisplayed &&
-        promoteCount > 0) {
-      children.add(
-        _ZoneThresholdRow(
-          label: promoteLabel!,
-          color: colors.green,
-          icon: Icons.arrow_upward_rounded,
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(24),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
     );
   }
 }
@@ -1364,338 +1096,227 @@ class _RatingRow extends StatelessWidget {
     super.key,
     required this.entry,
     required this.fmt,
-    this.rankColorOverride,
+    required this.isMe,
+    this.jumpDirection,
   });
 
   final RatingEntry entry;
   final NumberFormat fmt;
-  final Color? rankColorOverride;
+  final bool isMe;
+  final AxisDirection? jumpDirection;
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final rankColor = entry.isMe
+    final colors = context.colors;
+    final pinned = jumpDirection != null;
+    final ink = pinned
+        ? colors.white
+        : isMe
         ? colors.accent
-        : (rankColorOverride ?? colors.secondaryText);
-
-    return Container(
-      color: entry.isMe ? colors.accentSurface10 : Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              entry.rank > 0 ? '${entry.rank}' : '—',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: rankColor,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          UserAvatar(url: entry.avatarUrl, size: 38),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              entry.name,
-              maxLines: 1,
+        : colors.primaryText;
+    final medal = pinned || entry.score <= 0
+        ? null
+        : switch (entry.rank) {
+            1 => colors.gold,
+            2 => colors.secondaryText,
+            3 => LeagueStyle.of(1).primary,
+            _ => null,
+          };
+    final score = fmt.format(entry.score);
+    final name = isMe ? appL10n.gameRatingYou : entry.name;
+    final rank = entry.rank > 0 ? '${entry.rank}' : '—';
+    final scoreStyle = TextStyle(
+      color: ink,
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label:
+          '${appL10n.ratingMetricPlace}: $rank, $name, ${appL10n.ratingWeeklyPointsHeader}: $score',
+      child: ColoredBox(
+        color: !pinned && isMe ? colors.accentSurface10 : Colors.transparent,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(15);
+            final compact = scale > 20 || constraints.maxWidth < 275;
+            final rankSize = compact ? 36.0 : 28.0;
+            final nameText = Text(
+              name,
+              maxLines: compact && !pinned ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: entry.isMe ? FontWeight.w700 : FontWeight.w500,
-                color: colors.primaryText,
+                height: 1.28,
+                fontWeight: isMe ? FontWeight.w700 : FontWeight.w500,
+                color: ink,
               ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            fmt.format(entry.score),
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: colors.primaryText,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ZoneThresholdRow extends StatelessWidget {
-  const _ZoneThresholdRow({
-    required this.label,
-    required this.color,
-    required this.icon,
-  });
-
-  final String label;
-  final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final lineColor = color.withValues(alpha: 0.28);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(child: Container(height: 1, color: lineColor)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 14, color: color),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(child: Container(height: 1, color: lineColor)),
-        ],
-      ),
-    );
-  }
-}
-
-/// Плавающая фирменная синяя плашка игрока: появляется, только когда его
-/// строка скрыта за границами экрана, и плавно прокручивает к нему по тапу.
-class _FloatingMePill extends StatelessWidget {
-  const _FloatingMePill({
-    required this.entry,
-    required this.fmt,
-    required this.visible,
-    required this.onTap,
-  });
-
-  final RatingEntry entry;
-  final NumberFormat fmt;
-  final bool visible;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 200);
-
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: AnimatedSlide(
-          offset: visible ? Offset.zero : const Offset(0, 0.35),
-          duration: duration,
-          curve: Curves.easeOutCubic,
-          child: AnimatedOpacity(
-            opacity: visible ? 1 : 0,
-            duration: duration,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(14, 8, 14, 12 + bottomInset),
-              child: Material(
-                key: const ValueKey('rating-floating-me'),
-                color: colors.accent,
-                borderRadius: BorderRadius.circular(28),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(28),
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 11,
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 30,
-                          child: Text(
-                            entry.rank > 0 ? '${entry.rank}' : '—',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.white,
-                              fontFeatures: [FontFeature.tabularFigures()],
+            );
+            final points = Text(score, style: scoreStyle, maxLines: 1);
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: rankSize,
+                    height: rankSize,
+                    alignment: Alignment.center,
+                    decoration: medal == null
+                        ? null
+                        : BoxDecoration(
+                            color: medal.withValues(
+                              alpha: colors.isDark ? .28 : .24,
                             ),
+                            shape: BoxShape.circle,
                           ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        rank,
+                        style: scoreStyle.copyWith(
+                          color: medal != null
+                              ? Color.lerp(
+                                  medal,
+                                  colors.primaryText,
+                                  colors.isDark ? .32 : .60,
+                                )
+                              : !isMe
+                              ? colors.primaryText.withValues(alpha: .65)
+                              : ink,
+                          fontWeight: medal != null
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                         ),
-                        const SizedBox(width: 10),
-                        UserAvatar(url: entry.avatarUrl, size: 36),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            entry.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          fmt.format(entry.score),
-                          textAlign: TextAlign.end,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.white,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  if (!compact) ...[
+                    UserAvatar(url: entry.avatarUrl, size: 34),
+                    const SizedBox(width: 10),
+                  ],
+                  if (compact)
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          nameText,
+                          FittedBox(fit: BoxFit.scaleDown, child: points),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    Expanded(child: nameText),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth * .32,
+                      ),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: points),
+                    ),
+                  ],
+                  if (pinned) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      jumpDirection == AxisDirection.up
+                          ? Icons.arrow_upward_rounded
+                          : Icons.arrow_downward_rounded,
+                      size: 18,
+                      color: ink,
+                    ),
+                  ],
+                ],
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// Экран при 0 очках на этой неделе: вместо тупиковой заглушки — сразу два
-/// действия в 1 клик (билеты или игры).
 class _StartWeekCard extends StatelessWidget {
   const _StartWeekCard({
-    required this.tier,
     required this.onOpenTickets,
     required this.onOpenGames,
   });
 
-  final int tier;
   final VoidCallback onOpenTickets;
   final VoidCallback onOpenGames;
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
-
-    final ticketBtn = ElevatedButton(
-      key: const ValueKey('rating-start-tickets'),
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-      ),
-      onPressed: onOpenTickets,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          appL10n.ratingActionSolveTicket,
-          maxLines: 1,
-          textAlign: TextAlign.center,
-        ),
-      ),
-    );
-    final gamesBtn = Material(
-      key: const ValueKey('rating-start-games'),
-      color: colors.searchFieldFill,
-      borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
-        onTap: onOpenGames,
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              appL10n.ratingActionPlay,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: colors.primaryText,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
+    final colors = context.colors;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 28, 20, 22),
       decoration: BoxDecoration(
         color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
       ),
+      padding: const EdgeInsets.all(AppDimensions.spacingXL),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LeagueEmblem(tier: tier, size: 84, highQuality: true),
-          const SizedBox(height: 16),
           Text(
             appL10n.ratingStartWeekTitle,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: colors.primaryText,
-            ),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 280),
-            child: Text(
-              appL10n.ratingCohortJoinHint,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.35,
-                color: colors.secondaryText,
-              ),
+          const SizedBox(height: 8),
+          Text(
+            appL10n.ratingCohortJoinHint,
+            style: TextStyle(
+              color: colors.primaryText.withValues(alpha: .7),
+              height: 1.4,
             ),
           ),
           const SizedBox(height: 20),
-          if (largeText)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [ticketBtn, const SizedBox(height: 10), gamesBtn],
-            )
-          else
-            Row(
-              children: [
-                Expanded(child: ticketBtn),
-                const SizedBox(width: 10),
-                Expanded(child: gamesBtn),
-              ],
+          ElevatedButton(
+            key: const ValueKey('rating-start-tickets'),
+            onPressed: onOpenTickets,
+            child: Text(
+              appL10n.ratingActionSolveTicket,
+              textAlign: TextAlign.center,
             ),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            key: const ValueKey('rating-start-games'),
+            onPressed: onOpenGames,
+            child: Text(appL10n.ratingActionPlay, textAlign: TextAlign.center),
+          ),
         ],
       ),
     );
   }
 }
 
-RatingEntry? _resolveMe(List<RatingEntry> top, RatingEntry? me) {
-  if (me != null) return me;
-  return top.where((e) => e.isMe).firstOrNull;
+class _LoadState extends StatelessWidget {
+  const _LoadState({required this.loading, required this.onRetry});
+
+  final bool loading;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: AppLoadingIndicator());
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppDimensions.spacingXL),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(appL10n.gameRatingUnavailable, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: onRetry,
+              child: Text(appL10n.gameRatingReload),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _StaleBanner extends StatelessWidget {
@@ -1706,86 +1327,37 @@ class _StaleBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
+    final colors = context.colors;
+    final time = fetchedAt.toLocal();
     final now = DateTime.now();
-    final today =
-        fetchedAt.year == now.year &&
-        fetchedAt.month == now.month &&
-        fetchedAt.day == now.day;
+    final today = DateUtils.isSameDay(time, now);
     final stamp = today
-        ? DateFormat.Hm(appL10n.localeName).format(fetchedAt)
-        : DateFormat.MMMd(appL10n.localeName).add_Hm().format(fetchedAt);
-
+        ? DateFormat.Hm(appL10n.localeName).format(time)
+        : DateFormat.MMMd(appL10n.localeName).add_Hm().format(time);
     return Material(
       color: colors.cardBackground,
-      borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
+      borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
         onTap: onReload,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
+          padding: const EdgeInsets.all(14),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
-              Icon(
-                Icons.wifi_off_rounded,
-                size: 16,
-                color: colors.secondaryText,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  appL10n.gameRatingStaleAt(stamp),
-                  style: TextStyle(fontSize: 13, color: colors.secondaryText),
-                ),
-              ),
+              Text(appL10n.gameRatingStaleAt(stamp)),
               Text(
                 appL10n.gameRatingReload,
                 style: TextStyle(
-                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: colors.accent,
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyStateCard extends StatelessWidget {
-  const _EmptyStateCard({
-    required this.icon,
-    required this.message,
-    required this.actionLabel,
-    required this.onAction,
-  });
-
-  final IconData icon;
-  final String message;
-  final String actionLabel;
-  final Future<void> Function() onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppDimensions.screenPadding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 44, color: colors.secondaryText),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: colors.secondaryText, fontSize: 14.5),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: onAction, child: Text(actionLabel)),
-          ],
         ),
       ),
     );
