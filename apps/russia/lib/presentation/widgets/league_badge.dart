@@ -27,7 +27,7 @@ class LeagueStyle {
   final IconData icon;
 
   static const List<LeagueStyle> _styles = [
-    // 1. Курсант — патинированная бронза (знак «У»)
+    // 1. Курсант — бронза и учебный конус
     LeagueStyle(
       tier: 1,
       primary: Color(0xFFC9834F),
@@ -35,9 +35,9 @@ class LeagueStyle {
       glow: Color(0xFFF0965A),
       softLight: Color(0xFFF6EBE2),
       softDark: Color(0xFF2D2118),
-      icon: Icons.change_history_rounded,
+      icon: Icons.traffic_rounded,
     ),
-    // 2. Водитель — шлифованное серебро (руль)
+    // 2. Водитель — шлифованное серебро и ключ
     LeagueStyle(
       tier: 2,
       primary: Color(0xFF8594A8),
@@ -45,9 +45,9 @@ class LeagueStyle {
       glow: Color(0xFF8CAAD6),
       softLight: Color(0xFFECF0F5),
       softDark: Color(0xFF242932),
-      icon: Icons.directions_car_rounded,
+      icon: Icons.vpn_key_rounded,
     ),
-    // 3. Уверенный — фирменное золото (знак 2.1 «Главная дорога»)
+    // 3. Уверенный — янтарная эмаль и вираж
     LeagueStyle(
       tier: 3,
       primary: Color(0xFFFFA53C),
@@ -55,9 +55,9 @@ class LeagueStyle {
       glow: Color(0xFFFFBE2E),
       softLight: Color(0xFFFFF4E5),
       softDark: Color(0xFF332615),
-      icon: Icons.workspace_premium_rounded,
+      icon: Icons.route_rounded,
     ),
-    // 4. Профи — синий титан и карбон (спидометр)
+    // 4. Профи — синий металл, графит и секундомер
     LeagueStyle(
       tier: 4,
       primary: Color(0xFF0574F8),
@@ -65,9 +65,9 @@ class LeagueStyle {
       glow: Color(0xFF3B8BFF),
       softLight: Color(0xFFE8F2FE),
       softDark: Color(0xFF17273C),
-      icon: Icons.speed_rounded,
+      icon: Icons.timer_rounded,
     ),
-    // 5. Инструктор — изумрудный металл (знак 5.1 «Автомагистраль»)
+    // 5. Инструктор — изумрудная эмаль и стрелка между полосами
     LeagueStyle(
       tier: 5,
       primary: Color(0xFF2BC280),
@@ -75,9 +75,9 @@ class LeagueStyle {
       glow: Color(0xFF3AD692),
       softLight: Color(0xFFE8F8F0),
       softDark: Color(0xFF162B20),
-      icon: Icons.star_rounded,
+      icon: Icons.north_rounded,
     ),
-    // 6. Легенда ПДД — золото и рубин (чемпионский кубок)
+    // 6. Легенда ПДД — золотая корона на рубиновой эмали
     LeagueStyle(
       tier: 6,
       primary: Color(0xFFE53946),
@@ -85,7 +85,7 @@ class LeagueStyle {
       glow: Color(0xFFFF5A67),
       softLight: Color(0xFFFDEAEB),
       softDark: Color(0xFF36181C),
-      icon: Icons.emoji_events_rounded,
+      icon: Icons.workspace_premium_rounded,
     ),
   ];
 
