@@ -126,6 +126,7 @@ void main() {
           }),
       ],
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         theme: theme ?? AppTheme.lightTheme,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,

@@ -6068,7 +6068,7 @@ class AppLocalizationsRu extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'удержитесь в топ‑$count',
+      other: 'удержитесь в топ-$count',
       one: 'сохраните лидерство',
     );
     return '$rank-е место. Для повышения $_temp0.';
@@ -6079,7 +6079,7 @@ class AppLocalizationsRu extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'войдите в топ‑$count',
+      other: 'войдите в топ-$count',
       one: 'займите первое место',
     );
     return '$rank-е место. Для повышения $_temp0.';
@@ -6087,7 +6087,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String ratingLeagueHeroDemote(int rank, int count) {
-    return '$rank-е место. Чтобы остаться в лиге, войдите в топ‑$count.';
+    return '$rank-е место. Чтобы остаться в лиге, войдите в топ-$count.';
   }
 
   @override

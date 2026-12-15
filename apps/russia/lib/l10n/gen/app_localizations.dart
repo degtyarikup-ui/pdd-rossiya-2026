@@ -10002,19 +10002,19 @@ abstract class AppLocalizations {
   /// No description provided for @ratingLeagueHeroHoldTop.
   ///
   /// In ru, this message translates to:
-  /// **'{rank}-е место. Для повышения {count, plural, =1{сохраните лидерство} other{удержитесь в топ‑{count}}}.'**
+  /// **'{rank}-е место. Для повышения {count, plural, =1{сохраните лидерство} other{удержитесь в топ-{count}}}.'**
   String ratingLeagueHeroHoldTop(int rank, int count);
 
   /// No description provided for @ratingLeagueHeroAimTop.
   ///
   /// In ru, this message translates to:
-  /// **'{rank}-е место. Для повышения {count, plural, =1{займите первое место} other{войдите в топ‑{count}}}.'**
+  /// **'{rank}-е место. Для повышения {count, plural, =1{займите первое место} other{войдите в топ-{count}}}.'**
   String ratingLeagueHeroAimTop(int rank, int count);
 
   /// No description provided for @ratingLeagueHeroDemote.
   ///
   /// In ru, this message translates to:
-  /// **'{rank}-е место. Чтобы остаться в лиге, войдите в топ‑{count}.'**
+  /// **'{rank}-е место. Чтобы остаться в лиге, войдите в топ-{count}.'**
   String ratingLeagueHeroDemote(int rank, int count);
 
   /// No description provided for @ratingLeagueHeroMaxSafe.

@@ -3035,7 +3035,7 @@
       }
     }
   },
-  "ratingLeagueHeroHoldTop": "{rank}-е место. Для повышения {count, plural, =1{сохраните лидерство} other{удержитесь в топ‑{count}}}.",
+  "ratingLeagueHeroHoldTop": "{rank}-е место. Для повышения {count, plural, =1{сохраните лидерство} other{удержитесь в топ-{count}}}.",
   "@ratingLeagueHeroHoldTop": {
     "placeholders": {
       "rank": {
@@ -3046,7 +3046,7 @@
       }
     }
   },
-  "ratingLeagueHeroAimTop": "{rank}-е место. Для повышения {count, plural, =1{займите первое место} other{войдите в топ‑{count}}}.",
+  "ratingLeagueHeroAimTop": "{rank}-е место. Для повышения {count, plural, =1{займите первое место} other{войдите в топ-{count}}}.",
   "@ratingLeagueHeroAimTop": {
     "placeholders": {
       "rank": {
@@ -3057,7 +3057,7 @@
       }
     }
   },
-  "ratingLeagueHeroDemote": "{rank}-е место. Чтобы остаться в лиге, войдите в топ‑{count}.",
+  "ratingLeagueHeroDemote": "{rank}-е место. Чтобы остаться в лиге, войдите в топ-{count}.",
   "@ratingLeagueHeroDemote": {
     "placeholders": {
       "rank": {
