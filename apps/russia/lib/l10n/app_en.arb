@@ -2118,5 +2118,11 @@
   "lavaUnconfirmed": "Cancellation not confirmed",
   "lavaRetry": "Check status",
   "lavaErrorTitle": "Subscription status unavailable",
-  "lavaManage": "Manage subscription"
+  "lavaManage": "Manage subscription",
+  "subscriptionStatusActive": "Active",
+  "subscriptionUntilDate": "Until {date}",
+  "subscriptionNoRenewalTitle": "No auto-renewal",
+  "subscriptionNoRenewalNote": "No further charges",
+  "subscriptionStoreHintApple": "Manage or cancel your subscription in Apple ID settings",
+  "subscriptionStoreHintGoogle": "Manage or cancel your subscription in Google Play"
 }

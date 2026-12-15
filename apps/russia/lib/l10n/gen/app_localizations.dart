@@ -9855,6 +9855,42 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Управлять подпиской'**
   String get lavaManage;
+
+  /// No description provided for @subscriptionStatusActive.
+  ///
+  /// In ru, this message translates to:
+  /// **'Активен'**
+  String get subscriptionStatusActive;
+
+  /// No description provided for @subscriptionUntilDate.
+  ///
+  /// In ru, this message translates to:
+  /// **'До {date}'**
+  String subscriptionUntilDate(String date);
+
+  /// No description provided for @subscriptionNoRenewalTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Без автопродления'**
+  String get subscriptionNoRenewalTitle;
+
+  /// No description provided for @subscriptionNoRenewalNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новых списаний не будет'**
+  String get subscriptionNoRenewalNote;
+
+  /// No description provided for @subscriptionStoreHintApple.
+  ///
+  /// In ru, this message translates to:
+  /// **'Управление и отмена подписки — в настройках Apple ID'**
+  String get subscriptionStoreHintApple;
+
+  /// No description provided for @subscriptionStoreHintGoogle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Управление и отмена подписки — в Google Play'**
+  String get subscriptionStoreHintGoogle;
 }
 
 class _AppLocalizationsDelegate

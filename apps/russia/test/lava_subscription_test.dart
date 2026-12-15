@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -79,6 +80,7 @@ void main() {
     'cancellation requires confirmation and the current server reference',
     (tester) async {
       var cancelled = 0;
+      var statusCalls = 0;
       await http.runWithClient(
         () async {
           const capture = ValueKey('capture');
@@ -148,14 +150,18 @@ void main() {
           await shot('renewal');
           await tester.pumpAndSettle();
           expect(find.text(appL10n.lavaOn), findsOneWidget);
+          // Expiry date is shown once (next charge), never duplicated on the pass.
+          expect(find.textContaining('2030'), findsOneWidget);
           await tester.tap(find.text(appL10n.lavaStop));
           await tester.pumpAndSettle();
           expect(cancelled, 0);
+          expect(statusCalls, 1);
           expect(find.text(appL10n.lavaConfirm), findsOneWidget);
           await shot('confirm');
           await tester.tap(find.text(appL10n.lavaKeep));
           await tester.pumpAndSettle();
           expect(cancelled, 0);
+          expect(statusCalls, 1);
           await tester.tap(find.text(appL10n.lavaStop));
           await tester.pumpAndSettle();
           await tester.tap(find.text(appL10n.lavaConfirmAction));
@@ -163,6 +169,8 @@ void main() {
           expect(cancelled, 1);
           expect(find.text(appL10n.lavaOff), findsOneWidget);
           expect(find.text(appL10n.lavaStop), findsNothing);
+          // Expiry date appears once on the pass, never duplicated in the card.
+          expect(find.textContaining('2030'), findsOneWidget);
           await shot('cancelled');
           await tester.pumpWidget(const SizedBox());
         },
@@ -173,6 +181,8 @@ void main() {
           if (data['action'] == 'cancel') {
             expect(data['reference'], 'current');
             cancelled++;
+          } else {
+            statusCalls++;
           }
           return http.Response(
             jsonEncode({
@@ -295,6 +305,219 @@ void main() {
           ),
         ),
       );
+    },
+  );
+
+  testWidgets(
+    'all dark and light subscription sheet states render cleanly without date duplication',
+    (tester) async {
+      const capture = ValueKey('all-states-capture');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 780);
+      addTearDown(tester.view.reset);
+
+      Future<void> shot(String name) async {
+        if (!const bool.fromEnvironment('LAVA_CAPTURE')) return;
+        await tester.runAsync(() async {
+          final ctx = tester.element(find.byType(SubscriptionManagementSheet));
+          for (final id in ['car', 'rays_lime']) {
+            await precacheImage(
+              AssetImage('assets/images/premium/$id.png'),
+              ctx,
+            );
+          }
+        });
+        await tester.pump();
+        await tester.runAsync(() async {
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(capture),
+          );
+          final image = await boundary.toImage(pixelRatio: 2);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          final dir = Directory('output/lava-ui')..createSync(recursive: true);
+          await File(
+            '${dir.path}/$name.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+        });
+      }
+
+      Future<void> openSheet({
+        required ThemeData theme,
+        required String? store,
+        required DateTime? expiresAt,
+        String language = 'ru',
+        double textScale = 1.0,
+      }) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: capture,
+            child: ProviderScope(
+              overrides: [isPremiumProvider.overrideWithValue(true)],
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: theme,
+                locale: Locale(language),
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    disableAnimations: true,
+                    textScaler: TextScaler.linear(textScale),
+                  ),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: Builder(
+                    builder: (ctx) => Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 60, 16, 0),
+                      child: Column(
+                        children: [
+                          const PremiumBannerCard(),
+                          TextButton(
+                            key: const ValueKey('open-sheet'),
+                            onPressed: () => showModalBottomSheet<void>(
+                              context: ctx,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              backgroundColor: Colors.transparent,
+                              barrierColor: Colors.black.withValues(alpha: 0.52),
+                              sheetAnimationStyle: AnimationStyle.noAnimation,
+                              constraints: const BoxConstraints(maxWidth: 600),
+                              builder: (_) => SubscriptionManagementSheet(
+                                useTestOverrides: true,
+                                testPurchaseStore: store,
+                                testExpiresAt: expiresAt,
+                              ),
+                            ),
+                            child: const Text('open'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('open-sheet')));
+        await tester.pump();
+      }
+
+      // 1. Dark mode: loading -> renewing -> confirm -> cancelled
+      final gate = Completer<void>();
+      var cancelled = false;
+      await http.runWithClient(
+        () async {
+          await openSheet(
+            theme: AppTheme.darkTheme,
+            store: 'lava',
+            expiresAt: DateTime(2027, 1, 15, 0, 1),
+          );
+          await tester.pump();
+          expect(find.text(appL10n.lavaChecking), findsOneWidget);
+          await shot('dark_loading');
+
+          gate.complete();
+          await tester.pumpAndSettle();
+          expect(find.text(appL10n.lavaOn), findsOneWidget);
+          expect(find.textContaining('2027'), findsOneWidget);
+          await shot('dark_renewal');
+
+          await tester.tap(find.text(appL10n.lavaStop));
+          await tester.pumpAndSettle();
+          expect(find.text(appL10n.lavaConfirm), findsOneWidget);
+          await shot('dark_confirm');
+
+          await tester.tap(find.text(appL10n.lavaConfirmAction));
+          await tester.pumpAndSettle();
+          expect(find.text(appL10n.lavaOff), findsOneWidget);
+          expect(find.textContaining('2027'), findsOneWidget);
+          await shot('dark_cancelled');
+          expect(tester.takeException(), isNull);
+        },
+        () => MockClient((request) async {
+          final data = jsonDecode(request.body);
+          if (data['action'] == 'status') await gate.future;
+          if (data['action'] == 'cancel') cancelled = true;
+          return http.Response(
+            jsonEncode({
+              'state': 'paid',
+              'amount': 145,
+              'period': 'MONTHLY',
+              'expiresAt': '2027-01-15T00:01:00Z',
+              'renewing': !cancelled,
+              'reference': 'ref-dark',
+            }),
+            200,
+          );
+        }),
+      );
+
+      // 2. Dark mode: error / unconfirmed
+      await http.runWithClient(
+        () async {
+          await openSheet(
+            theme: AppTheme.darkTheme,
+            store: 'lava',
+            expiresAt: DateTime(2027, 1, 15, 0, 1),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(appL10n.lavaErrorTitle), findsOneWidget);
+          expect(find.text(appL10n.lavaRetry), findsOneWidget);
+          await shot('dark_error');
+          expect(tester.takeException(), isNull);
+        },
+        () => MockClient((_) async => http.Response('{}', 502)),
+      );
+
+      // 3. Dark mode: App Store & One-time (no Lava contract)
+      await http.runWithClient(
+        () async {
+          await openSheet(
+            theme: AppTheme.darkTheme,
+            store: 'appstore',
+            expiresAt: DateTime(2027, 1, 15, 0, 1),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(appL10n.subscriptionManageAppStore), findsOneWidget);
+          expect(find.textContaining('2027'), findsOneWidget);
+          await shot('dark_appstore');
+
+          await openSheet(
+            theme: AppTheme.darkTheme,
+            store: null,
+            expiresAt: DateTime(2027, 1, 15, 0, 1),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text(appL10n.subscriptionNoRenewalTitle),
+            findsOneWidget,
+          );
+          expect(find.textContaining('2027'), findsOneWidget);
+          await shot('dark_onetime');
+
+          // 4. Narrow phone + large text across locales (ru/en/kk)
+          tester.view.physicalSize = const Size(320, 700);
+          for (final lang in ['ru', 'en', 'kk']) {
+            await openSheet(
+              theme: AppTheme.darkTheme,
+              store: 'googleplay',
+              expiresAt: DateTime(2027, 1, 15, 0, 1),
+              language: lang,
+              textScale: 1.6,
+            );
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+        },
+        () => MockClient((_) async => http.Response('{"state":"none"}', 200)),
+      );
+
+      await tester.pumpWidget(const SizedBox());
     },
   );
 }

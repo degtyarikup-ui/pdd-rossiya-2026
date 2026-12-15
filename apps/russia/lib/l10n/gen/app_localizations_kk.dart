@@ -5910,4 +5910,26 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get lavaManage => 'Жазылымды басқару';
+
+  @override
+  String get subscriptionStatusActive => 'Белсенді';
+
+  @override
+  String subscriptionUntilDate(String date) {
+    return '$date дейін';
+  }
+
+  @override
+  String get subscriptionNoRenewalTitle => 'Автоматты ұзарту жоқ';
+
+  @override
+  String get subscriptionNoRenewalNote => 'Бұдан былай төлем алынбайды';
+
+  @override
+  String get subscriptionStoreHintApple =>
+      'Жазылымды Apple ID баптауларында басқаруға болады';
+
+  @override
+  String get subscriptionStoreHintGoogle =>
+      'Жазылымды Google Play ішінде басқаруға болады';
 }

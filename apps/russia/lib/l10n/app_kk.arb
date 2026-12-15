@@ -2118,5 +2118,11 @@
   "lavaUnconfirmed": "Өшіру расталмады",
   "lavaRetry": "Күйін тексеру",
   "lavaErrorTitle": "Жазылым күйі қолжетімсіз",
-  "lavaManage": "Жазылымды басқару"
+  "lavaManage": "Жазылымды басқару",
+  "subscriptionStatusActive": "Белсенді",
+  "subscriptionUntilDate": "{date} дейін",
+  "subscriptionNoRenewalTitle": "Автоматты ұзарту жоқ",
+  "subscriptionNoRenewalNote": "Бұдан былай төлем алынбайды",
+  "subscriptionStoreHintApple": "Жазылымды Apple ID баптауларында басқаруға болады",
+  "subscriptionStoreHintGoogle": "Жазылымды Google Play ішінде басқаруға болады"
 }

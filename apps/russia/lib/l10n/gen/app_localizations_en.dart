@@ -5921,4 +5921,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lavaManage => 'Manage subscription';
+
+  @override
+  String get subscriptionStatusActive => 'Active';
+
+  @override
+  String subscriptionUntilDate(String date) {
+    return 'Until $date';
+  }
+
+  @override
+  String get subscriptionNoRenewalTitle => 'No auto-renewal';
+
+  @override
+  String get subscriptionNoRenewalNote => 'No further charges';
+
+  @override
+  String get subscriptionStoreHintApple =>
+      'Manage or cancel your subscription in Apple ID settings';
+
+  @override
+  String get subscriptionStoreHintGoogle =>
+      'Manage or cancel your subscription in Google Play';
 }

@@ -2894,6 +2894,19 @@
   "lavaRetry": "Проверить статус",
   "lavaErrorTitle": "Статус подписки недоступен",
   "lavaManage": "Управлять подпиской",
+  "subscriptionStatusActive": "Активен",
+  "subscriptionUntilDate": "До {date}",
+  "@subscriptionUntilDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "subscriptionNoRenewalTitle": "Без автопродления",
+  "subscriptionNoRenewalNote": "Новых списаний не будет",
+  "subscriptionStoreHintApple": "Управление и отмена подписки — в настройках Apple ID",
+  "subscriptionStoreHintGoogle": "Управление и отмена подписки — в Google Play",
   "@lavaRetain": {
     "placeholders": {
       "date": {

@@ -5968,4 +5968,26 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get lavaManage => 'Управлять подпиской';
+
+  @override
+  String get subscriptionStatusActive => 'Активен';
+
+  @override
+  String subscriptionUntilDate(String date) {
+    return 'До $date';
+  }
+
+  @override
+  String get subscriptionNoRenewalTitle => 'Без автопродления';
+
+  @override
+  String get subscriptionNoRenewalNote => 'Новых списаний не будет';
+
+  @override
+  String get subscriptionStoreHintApple =>
+      'Управление и отмена подписки — в настройках Apple ID';
+
+  @override
+  String get subscriptionStoreHintGoogle =>
+      'Управление и отмена подписки — в Google Play';
 }

@@ -1,24 +1,90 @@
 import 'package:flutter/material.dart';
-import 'package:pdd_app/data/services/auth_service.dart';
-import 'package:pdd_app/data/services/lava_subscription.dart';
-import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
-import 'package:pdd_app/presentation/widgets/premium_banner_card.dart'
-    show PremiumBannerArtwork;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
+import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/iap_service.dart';
+import 'package:pdd_app/data/services/lava_subscription.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
+import 'package:pdd_app/presentation/widgets/premium_banner_card.dart'
+    show PremiumBannerArtwork;
+import 'package:pdd_app/presentation/widgets/premium_motion.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+String _formatSubscriptionDate(
+  DateTime date,
+  String locale, {
+  bool localeReady = true,
+}) {
+  if (!localeReady && !DateFormat.localeExists(locale)) {
+    return DateFormat('dd.MM.yyyy').format(date);
+  }
+  final formatted = DateFormat(
+    locale == 'en' ? 'MMM d, yyyy' : 'd MMMM yyyy',
+    locale,
+  ).format(date);
+  // Keep day and month together when wrapping inside narrow cards.
+  return formatted.replaceFirst(' ', '\u00A0');
+}
+
+String _formatLavaRate(LavaPlan plan, String locale) {
+  final price = NumberFormat.currency(
+    locale: locale,
+    symbol: '₽',
+    decimalDigits: plan.amount % 1 == 0 ? 0 : 2,
+  ).format(plan.amount);
+  return plan.period == 'MONTHLY'
+      ? appL10n.lavaMonthly(price)
+      : appL10n.lavaPeriod(price, plan.period == 'PERIOD_90_DAYS' ? 90 : 180);
+}
+
+AnimationStyle _sheetMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: PremiumMotion.sheetOpen,
+        reverseDuration: PremiumMotion.sheetClose,
+      );
+
 class LavaManagement extends StatefulWidget {
-  const LavaManagement({super.key, this.fallback});
+  const LavaManagement({
+    super.key,
+    this.fallback,
+    this.showRateWhenRenewing = true,
+    this.showDateWhenOff = true,
+    this.onPlanChanged,
+    this.onConfirmingChanged,
+    this.onCloseSheet,
+  });
+
   // A grant or store purchase may extend access beyond a renewing contract.
   // In that case the main Premium source alone cannot tell us who bills it.
   final Widget? fallback;
+
+  /// When embedded below the Premium pass card showing the rate, avoid
+  /// repeating the tariff line inside the status card.
+  final bool showRateWhenRenewing;
+
+  /// When embedded below the Premium pass card showing the expiry date, avoid
+  /// repeating the same date inside the cancelled status card.
+  final bool showDateWhenOff;
+
+  /// Notifies an enclosing sheet when the verified Lava plan or loading state
+  /// changes so the header pass stays in sync without duplicating details.
+  final void Function(LavaPlan? plan, bool loading)? onPlanChanged;
+
+  /// Notifies an enclosing sheet when the user enters or leaves the inline
+  /// cancellation confirmation step.
+  final ValueChanged<bool>? onConfirmingChanged;
+
+  /// Optional close callback when embedded inside a modal bottom sheet.
+  final VoidCallback? onCloseSheet;
 
   @override
   State<LavaManagement> createState() => _LavaManagementState();
@@ -30,22 +96,58 @@ class _LavaManagementState extends State<LavaManagement> {
   bool _stopping = false;
   bool _discovered = false;
   bool _unconfirmed = false;
+  bool _dateLocaleReady = false;
   LavaPlan? _plan;
+  LavaPlan? _confirmingPlan;
 
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _refresh(initial: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = appL10n.localeName;
+    if (DateFormat.localeExists(locale)) {
+      _dateLocaleReady = true;
+    } else {
+      initializeDateFormatting(locale).then((_) {
+        if (mounted && !_dateLocaleReady) {
+          setState(() => _dateLocaleReady = true);
+        }
+      });
+    }
   }
 
   bool get _sameOwner => _owner == AuthService.instance.accountRevision;
 
-  Future<void> _refresh({String? cancel}) async {
+  void _notifyParent() {
+    widget.onPlanChanged?.call(_sameOwner ? _plan : null, _loading);
+  }
+
+  void _setConfirming(LavaPlan? plan) {
+    final wasConfirming = _confirmingPlan != null;
+    final isConfirming = plan != null;
+    setState(() => _confirmingPlan = plan);
+    if (wasConfirming != isConfirming) {
+      widget.onConfirmingChanged?.call(isConfirming);
+    }
+  }
+
+  Future<void> _refresh({String? cancel, bool initial = false}) async {
     if (!_sameOwner || _stopping) return;
-    setState(() {
-      _loading = true;
-      _stopping = cancel != null;
-    });
+    final wasConfirming = _confirmingPlan != null;
+    if (!initial) {
+      setState(() {
+        _loading = true;
+        _stopping = cancel != null;
+        _confirmingPlan = null;
+      });
+      if (wasConfirming) widget.onConfirmingChanged?.call(false);
+      _notifyParent();
+    }
     LavaPlan? result;
     try {
       result = await LavaSubscription.manage(cancel: cancel);
@@ -67,52 +169,36 @@ class _LavaManagementState extends State<LavaManagement> {
         _unconfirmed = true;
       }
     });
+    _notifyParent();
     if (cancel != null && _plan?.renewing == false) {
       HapticFeedbackHelper.success();
     }
   }
 
-  String _date(DateTime date) {
-    final locale = appL10n.localeName;
-    return DateFormat(
-      locale == 'en' ? 'MMM d, yyyy' : 'd MMMM yyyy',
-      locale,
-    ).format(date);
-  }
+  String _date(DateTime date) => _formatSubscriptionDate(
+    date,
+    appL10n.localeName,
+    localeReady: _dateLocaleReady,
+  );
 
-  Future<void> _confirm(LavaPlan plan) async {
+  void _openConfirm(LavaPlan plan) {
     if (_loading || !_sameOwner) return;
     HapticFeedbackHelper.select();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.of(ctx).cardBackground,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          appL10n.lavaConfirm,
-          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
-        ),
-        content: Text(appL10n.lavaRetain(_date(plan.expiresAt))),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(appL10n.lavaKeep),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppColors.of(ctx).red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(appL10n.lavaConfirmAction),
-          ),
-        ],
-      ),
-    );
-    if (!mounted ||
-        !_sameOwner ||
-        confirmed != true ||
-        _loading ||
-        _plan != plan) {
+    _setConfirming(plan);
+  }
+
+  void _dismissConfirm() {
+    if (_confirmingPlan == null) return;
+    HapticFeedbackHelper.tap();
+    _setConfirming(null);
+  }
+
+  Future<void> _confirmCancel(LavaPlan plan) async {
+    if (!_sameOwner || _loading || _plan != plan) {
+      _setConfirming(null);
       return;
     }
+    HapticFeedbackHelper.select();
     await _refresh(cancel: plan.reference);
   }
 
@@ -123,6 +209,27 @@ class _LavaManagementState extends State<LavaManagement> {
     if (widget.fallback != null && !_discovered && plan == null) {
       return widget.fallback!;
     }
+
+    final confirmingPlan =
+        !_loading && plan != null && _confirmingPlan == plan && plan.renewing
+        ? plan
+        : null;
+    if (confirmingPlan != null) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _dismissConfirm();
+        },
+        child: _LavaCancelConfirmView(
+          expiryDate: _date(confirmingPlan.expiresAt),
+          embeddedInSheet: widget.onConfirmingChanged != null,
+          onKeep: _dismissConfirm,
+          onConfirm: () => _confirmCancel(confirmingPlan),
+          onClose: widget.onCloseSheet ?? _dismissConfirm,
+        ),
+      );
+    }
+
     final renewing = plan?.renewing == true;
     final title = _loading
         ? (_stopping ? appL10n.lavaStopping : appL10n.lavaChecking)
@@ -131,152 +238,89 @@ class _LavaManagementState extends State<LavaManagement> {
         : renewing
         ? appL10n.lavaOn
         : appL10n.lavaOff;
-    final rate = plan == null
-        ? ''
-        : NumberFormat.currency(
-            locale: appL10n.localeName,
-            symbol: '₽',
-            decimalDigits: plan.amount % 1 == 0 ? 0 : 2,
-          ).format(plan.amount);
-    final description = plan == null
-        ? appL10n.lavaUnknown
-        : !renewing
-        ? appL10n.lavaRetain(_date(plan.expiresAt))
-        : [
-            plan.period == 'MONTHLY'
-                ? appL10n.lavaMonthly(rate)
-                : appL10n.lavaPeriod(
-                    rate,
-                    plan.period == 'PERIOD_90_DAYS' ? 90 : 180,
-                  ),
-            if (plan.expiresAt.isAfter(DateTime.now()))
-              appL10n.lavaNext(
-                DateFormat.yMd(appL10n.localeName).format(plan.expiresAt),
-              ),
-          ].join('\n');
+
+    final String? description;
+    if (_loading) {
+      description = null;
+    } else if (plan == null) {
+      description = appL10n.lavaUnknown;
+    } else if (!renewing) {
+      description = widget.showDateWhenOff
+          ? appL10n.lavaRetain(_date(plan.expiresAt))
+          : appL10n.subscriptionNoRenewalNote;
+    } else {
+      final parts = <String>[
+        if (widget.showRateWhenRenewing)
+          _formatLavaRate(plan, appL10n.localeName),
+        if (plan.expiresAt.isAfter(DateTime.now()))
+          appL10n.lavaNext(_date(plan.expiresAt)),
+      ];
+      description = parts.isEmpty ? null : parts.join('\n');
+    }
+
+    final statusColor = plan == null && !_loading
+        ? colors.red
+        : renewing
+        ? colors.accent
+        : colors.green;
+
     return Semantics(
       liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.cardBackground,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: plan == null && !_loading
-                        ? colors.redLight
-                        : renewing
-                        ? colors.accentSurface10
-                        : colors.homeGreenSurface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: _loading
-                      ? const SizedBox.square(
-                          dimension: 19,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          plan == null
-                              ? Icons.info_outline_rounded
-                              : renewing
-                              ? Icons.autorenew_rounded
-                              : Icons.check_rounded,
-                          size: 23,
-                          color: plan == null
-                              ? colors.red
-                              : renewing
-                              ? colors.accent
-                              : colors.green,
-                        ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: colors.primaryText,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          height: 1.25,
-                        ),
-                      ),
-                      if (!_loading) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          description,
-                          style: TextStyle(
-                            color: colors.primaryText.withValues(alpha: .74),
-                            fontSize: 14,
-                            height: 1.45,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _StatusSurface(
+            loading: _loading,
+            indicatorColor: statusColor,
+            title: title,
+            description: description,
+          ),
+          if (!_loading && (plan == null || renewing)) ...[
+            const SizedBox(height: AppDimensions.spacingM),
+            _SheetActionButton(
+              label: plan == null ? appL10n.lavaRetry : appL10n.lavaStop,
+              tone: plan == null
+                  ? _SheetButtonTone.primary
+                  : _SheetButtonTone.neutral,
+              onPressed: !_sameOwner
+                  ? null
+                  : plan == null
+                  ? _refresh
+                  : () => _openConfirm(plan),
             ),
-            if (!_loading && (plan == null || renewing)) ...[
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: !_sameOwner
-                    ? null
-                    : plan == null
-                    ? _refresh
-                    : () => _confirm(plan),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  backgroundColor: colors.background,
-                  foregroundColor: plan == null
-                      ? colors.accent
-                      : colors.primaryText,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: const TextStyle(
-                    fontFamily: 'Onest',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                child: Text(
-                  plan == null ? appL10n.lavaRetry : appL10n.lavaStop,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
 class SubscriptionManagementSheet extends StatefulWidget {
-  const SubscriptionManagementSheet({super.key});
+  const SubscriptionManagementSheet({
+    super.key,
+    @visibleForTesting this.testPurchaseStore,
+    @visibleForTesting this.testExpiresAt,
+    @visibleForTesting this.useTestOverrides = false,
+  });
+
+  final String? testPurchaseStore;
+  final DateTime? testExpiresAt;
+  final bool useTestOverrides;
 
   static Future<void> show(BuildContext context) {
     HapticFeedbackHelper.tap();
-    return showModalBottomSheet(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppColors.of(context).background,
       useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      sheetAnimationStyle: _sheetMotion(context),
+      constraints: BoxConstraints(
+        maxWidth: 600,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
       builder: (_) => const SubscriptionManagementSheet(),
     );
   }
@@ -288,52 +332,67 @@ class SubscriptionManagementSheet extends StatefulWidget {
 
 class _SubscriptionManagementSheetState
     extends State<SubscriptionManagementSheet> {
-  bool _isRestoring = false;
-  bool get _lava => PremiumService.instance.purchaseStore == 'lava';
+  static const _lavaKey = ValueKey('subscription-lava-management');
 
-  /// Данные форматирования дат для языка приложения: до загрузки дату
-  /// показываем цифрами (это работает без локальных данных).
+  bool _isRestoring = false;
   bool _dateLocaleReady = false;
+  LavaPlan? _lavaPlan;
+  bool _lavaLoading = true;
+  bool _confirmingLava = false;
+
+  String? get _purchaseStore => widget.useTestOverrides
+      ? widget.testPurchaseStore
+      : PremiumService.instance.purchaseStore;
+
+  DateTime? get _expiresAt => widget.useTestOverrides
+      ? widget.testExpiresAt
+      : PremiumService.instance.expiresAt;
+
+  bool get _lava => _purchaseStore == 'lava';
+
+  /// Стор, где оформлена подписка (по данным сервера, а не по платформе:
+  /// премиум из App Store виден и на Android, и на сайте). Lava ведётся отдельно.
+  String? get _store {
+    final source = _purchaseStore;
+    return source == 'appstore' || source == 'googleplay' ? source : null;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final language = Localizations.localeOf(context).languageCode;
-    initializeDateFormatting(language).then((_) {
-      if (mounted && !_dateLocaleReady) {
-        setState(() => _dateLocaleReady = true);
-      }
+    if (DateFormat.localeExists(language)) {
+      _dateLocaleReady = true;
+    } else {
+      initializeDateFormatting(language).then((_) {
+        if (mounted && !_dateLocaleReady) {
+          setState(() => _dateLocaleReady = true);
+        }
+      });
+    }
+  }
+
+  void _onLavaStateChanged(LavaPlan? plan, bool loading) {
+    if (!mounted) return;
+    if (_lavaPlan == plan && _lavaLoading == loading) return;
+    setState(() {
+      _lavaPlan = plan;
+      _lavaLoading = loading;
     });
   }
 
-  String _formatExpiry(DateTime expiresAt) {
-    final language = Localizations.localeOf(context).languageCode;
-    if (!_dateLocaleReady) {
-      return DateFormat('dd.MM.yyyy HH:mm').format(expiresAt);
-    }
-    return DateFormat('d MMMM yyyy, HH:mm', language).format(expiresAt);
-  }
-
-  /// Стор, где оформлена подписка (по данным сервера, а не по платформе:
-  /// премиум из App Store виден и на Android, и на сайте). Lava ведётся отдельно.
-  String? get _store {
-    final source = PremiumService.instance.purchaseStore;
-    return source == 'appstore' || source == 'googleplay' ? source : null;
+  void _onConfirmingChanged(bool confirming) {
+    if (!mounted || _confirmingLava == confirming) return;
+    setState(() => _confirmingLava = confirming);
   }
 
   Future<void> _openStoreSubscriptionSettings() async {
     HapticFeedbackHelper.select();
-    Uri uri;
-
-    if (_store == 'appstore') {
-      // Apple Subscriptions management deep-link
-      uri = Uri.parse('https://apps.apple.com/account/subscriptions');
-    } else {
-      // Google Play Subscriptions management deep-link
-      uri = Uri.parse(
-        'https://play.google.com/store/account/subscriptions?package=ru.pdd.pdd_app',
-      );
-    }
+    final uri = _store == 'appstore'
+        ? Uri.parse('https://apps.apple.com/account/subscriptions')
+        : Uri.parse(
+            'https://play.google.com/store/account/subscriptions?package=ru.pdd.pdd_app',
+          );
 
     try {
       final launched = await launchUrl(
@@ -341,7 +400,6 @@ class _SubscriptionManagementSheetState
         mode: LaunchMode.externalApplication,
       );
       if (!launched) {
-        // Fallback for Google Play web
         await launchUrl(
           Uri.parse('https://play.google.com/store/account/subscriptions'),
           mode: LaunchMode.externalApplication,
@@ -389,305 +447,569 @@ class _SubscriptionManagementSheetState
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final expiresAt = PremiumService.instance.expiresAt;
+    final locale = Localizations.localeOf(context).languageCode;
+    final expiresAt = _expiresAt?.toLocal();
     final store = _store;
     final isIOS = store == 'appstore';
 
     final dateStr = expiresAt != null
-        ? _formatExpiry(expiresAt.toLocal())
+        ? _formatSubscriptionDate(
+            expiresAt,
+            locale,
+            localeReady: _dateLocaleReady,
+          )
+        : null;
+
+    final activeLavaPlan = _lava && !_lavaLoading ? _lavaPlan : null;
+    final lavaRenewingSameExpiry =
+        activeLavaPlan != null &&
+        activeLavaPlan.renewing &&
+        (expiresAt == null ||
+            DateUtils.isSameDay(expiresAt, activeLavaPlan.expiresAt));
+
+    final passHeadline = lavaRenewingSameExpiry
+        ? _formatLavaRate(activeLavaPlan, appL10n.localeName)
+        : dateStr != null
+        ? appL10n.subscriptionUntilDate(dateStr)
         : appL10n.subscriptionNoExpiry;
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    const greenAccent = Color(0xFF2BC280);
-    final greenSurface = isDark
-        ? const Color(0xFF162B1D)
-        : const Color(0xFFE8F8F0);
+    final showDoneButton =
+        !_confirmingLava &&
+        ((_lava && !_lavaLoading && _lavaPlan != null && !_lavaPlan!.renewing) ||
+            (!_lava &&
+                store == null &&
+                (_lavaPlan == null || !_lavaPlan!.renewing)));
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.background,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+    final lavaWidget = _lava
+        ? LavaManagement(
+            key: _lavaKey,
+            showRateWhenRenewing: !lavaRenewingSameExpiry,
+            showDateWhenOff: false,
+            onPlanChanged: _onLavaStateChanged,
+            onConfirmingChanged: _onConfirmingChanged,
+            onCloseSheet: () => Navigator.of(context).pop(),
+          )
+        : LavaManagement(
+            key: _lavaKey,
+            showRateWhenRenewing: true,
+            showDateWhenOff: false,
+            onPlanChanged: _onLavaStateChanged,
+            onConfirmingChanged: _onConfirmingChanged,
+            onCloseSheet: () => Navigator.of(context).pop(),
+            fallback: _StatusSurface(
+              indicatorColor: store == null ? colors.green : colors.accent,
+              leadingIcon: store == null
+                  ? null
+                  : (isIOS ? Icons.apple_rounded : Icons.shop_rounded),
+              title: store == null
+                  ? appL10n.subscriptionNoRenewalTitle
+                  : (isIOS ? 'App Store' : 'Google Play'),
+              description: store == null
+                  ? appL10n.subscriptionNoRenewalNote
+                  : isIOS
+                  ? appL10n.subscriptionStoreHintApple
+                  : appL10n.subscriptionStoreHintGoogle,
+            ),
+          );
+
+    return _SheetContainer(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_confirmingLava) ...[
+            _SheetHeader(
+              title: appL10n.premiumAccessTitle,
+              onClose: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(height: AppDimensions.spacingL),
+            _PremiumPassCard(headline: passHeadline),
+            const SizedBox(height: AppDimensions.spacingM),
+          ],
+          lavaWidget,
+          if (!_confirmingLava && !_lava && store != null) ...[
+            const SizedBox(height: AppDimensions.spacingM),
+            _SheetActionButton(
+              label: isIOS
+                  ? appL10n.subscriptionManageAppStore
+                  : appL10n.subscriptionManageGooglePlay,
+              icon: isIOS ? Icons.apple_rounded : Icons.shop_rounded,
+              tone: _SheetButtonTone.primary,
+              onPressed: _openStoreSubscriptionSettings,
+            ),
+          ],
+          if (showDoneButton) ...[
+            const SizedBox(height: AppDimensions.spacingM),
+            _SheetActionButton(
+              label: appL10n.done,
+              tone: _SheetButtonTone.neutral,
+              onPressed: () {
+                HapticFeedbackHelper.tap();
+                Navigator.of(context).pop();
+              },
+            ),
+          ],
+          if (!_confirmingLava &&
+              !_lava &&
+              IapService.instance.supportsStoreBilling) ...[
+            const SizedBox(height: AppDimensions.spacingS),
+            Center(
+              child: TextButton(
+                onPressed: _isRestoring ? null : _handleRestore,
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.secondaryText,
+                  minimumSize: const Size(48, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      AppDimensions.buttonRadius,
+                    ),
+                  ),
+                  textStyle: const TextStyle(
+                    fontFamily: 'Onest',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                child: _isRestoring
+                    ? SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: colors.secondaryText,
+                        ),
+                      )
+                    : Text(appL10n.restorePurchases),
+              ),
+            ),
+          ],
+        ],
       ),
-      padding: EdgeInsets.only(left: 20, right: 20, top: 12, bottom: 20),
+    );
+  }
+}
+
+class _LavaCancelConfirmView extends StatelessWidget {
+  const _LavaCancelConfirmView({
+    required this.expiryDate,
+    required this.embeddedInSheet,
+    required this.onKeep,
+    required this.onConfirm,
+    required this.onClose,
+  });
+
+  final String expiryDate;
+  final bool embeddedInSheet;
+  final VoidCallback onKeep;
+  final VoidCallback onConfirm;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (embeddedInSheet)
+          _SheetHeader(title: appL10n.lavaConfirm, onClose: onClose)
+        else
+          Semantics(
+            header: true,
+            child: Text(
+              appL10n.lavaConfirm,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                height: 1.25,
+                letterSpacing: -0.3,
+                color: colors.primaryText,
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        Text(
+          appL10n.lavaRetain(expiryDate),
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.45,
+            color: colors.primaryText.withValues(alpha: 0.72),
+          ),
+        ),
+        SizedBox(height: embeddedInSheet ? AppDimensions.spacingXXL : 18),
+        _SheetActionButton(
+          label: appL10n.lavaKeep,
+          tone: _SheetButtonTone.primary,
+          onPressed: onKeep,
+        ),
+        const SizedBox(height: 10),
+        _SheetActionButton(
+          label: appL10n.lavaConfirmAction,
+          tone: _SheetButtonTone.destructive,
+          onPressed: onConfirm,
+        ),
+      ],
+    );
+
+    if (embeddedInSheet) return Semantics(liveRegion: true, child: content);
+
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppDimensions.spacingL),
+        decoration: BoxDecoration(
+          color: colors.cardBackground,
+          borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+          border: Border.all(
+            color: colors.divider.withValues(alpha: colors.isDark ? 0.9 : 0.7),
+          ),
+        ),
+        child: content,
+      ),
+    );
+  }
+}
+
+class _SheetContainer extends StatelessWidget {
+  const _SheetContainer({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Material(
+      color: colors.cardBackground,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppDimensions.radiusExtraLarge),
+      ),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.screenPadding,
+            10,
+            AppDimensions.screenPadding,
+            AppDimensions.spacingXL,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_lava)
-                Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    const ExcludeSemantics(
-                      child: SizedBox(
-                        width: 164,
-                        height: 100,
-                        child: PremiumBannerArtwork(
-                          isPremium: true,
-                          centered: true,
-                        ),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.topRight,
-                      child: Tooltip(
-                        message: appL10n.close,
-                        child: AppChromeIconButton(
-                          icon: Icons.close_rounded,
-                          onTap: () => Navigator.pop(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Center(
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: greenSurface,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.verified_rounded,
-                      size: 32,
-                      color: greenAccent,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 14),
-
-              // 3. Title & Expiration Info
-              Text(
-                appL10n.subscriptionActiveTitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: colors.primaryText,
-                  fontFamily: 'Onest',
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                appL10n.subscriptionValidUntil(dateStr),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: colors.primaryText.withValues(alpha: .68),
-                  fontFamily: 'Onest',
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              if (_lava)
-                const LavaManagement()
-              else ...[
-                // 4. Features Status Card
-                Container(
-                  padding: const EdgeInsets.all(16),
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: colors.cardBackground,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: colors.divider.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildFeatureItem(
-                        icon: Icons.all_inclusive_rounded,
-                        title: appL10n.subscriptionPerkFeedTitle,
-                        description: appL10n.subscriptionPerkFeedDescription,
-                        accentColor: greenAccent,
-                        surfaceColor: greenSurface,
-                        colors: colors,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildFeatureItem(
-                        icon: Icons.auto_awesome_rounded,
-                        title: appL10n.subscriptionPerkAiTitle,
-                        description: appL10n.subscriptionPerkAiDescription,
-                        accentColor: greenAccent,
-                        surfaceColor: greenSurface,
-                        colors: colors,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildFeatureItem(
-                        icon: Icons.record_voice_over_rounded,
-                        title: appL10n.subscriptionPerkVoiceTitle,
-                        description: appL10n.subscriptionPerkVoiceDescription,
-                        accentColor: greenAccent,
-                        surfaceColor: greenSurface,
-                        colors: colors,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildFeatureItem(
-                        icon: Icons.sports_esports_rounded,
-                        title: appL10n.paywallFeatureGame,
-                        description: appL10n.subscriptionPerkGameDescription,
-                        accentColor: greenAccent,
-                        surfaceColor: greenSurface,
-                        colors: colors,
-                      ),
-                    ],
+                    color: colors.primaryText.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(height: 16),
-
-                // 5. How to cancel explanation
-                LavaManagement(
-                  fallback: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.cardBackground,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: colors.divider.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline_rounded,
-                          size: 20,
-                          color: colors.secondaryText,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            store == null
-                                ? appL10n.premiumOneTimeInfo(dateStr)
-                                : isIOS
-                                ? appL10n.subscriptionCancelInfoApple(dateStr)
-                                : appL10n.subscriptionCancelInfoGoogle(dateStr),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.35,
-                              color: colors.secondaryText,
-                              fontFamily: 'Onest',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 6. Action Button: Manage in App Store / Google Play
-                if (store != null)
-                  SizedBox(
-                    height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: _openStoreSubscriptionSettings,
-                      icon: Icon(
-                        isIOS ? Icons.apple_rounded : Icons.shop_rounded,
-                        size: 20,
-                      ),
-                      label: Text(
-                        isIOS
-                            ? appL10n.subscriptionManageAppStore
-                            : appL10n.subscriptionManageGooglePlay,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          height: 1.15,
-                          fontFamily: 'Onest',
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: greenAccent,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 0,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-              if (!_lava) const SizedBox(height: 12),
-
-              // 7. Restore & Support (покупки магазинов восстанавливаются
-              // только в приложениях; на сайте статус приходит с аккаунтом).
-              if (!_lava && IapService.instance.supportsStoreBilling)
-                Center(
-                  child: TextButton(
-                    onPressed: _isRestoring ? null : _handleRestore,
-                    child: _isRestoring
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            appL10n.restorePurchases,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: colors.secondaryText,
-                              decoration: TextDecoration.underline,
-                            ),
-                          ),
-                  ),
-                ),
+              ),
+              const SizedBox(height: 14),
+              child,
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildFeatureItem({
-    required IconData icon,
-    required String title,
-    required String description,
-    required Color accentColor,
-    required Color surfaceColor,
-    required AppThemeColors colors,
-  }) {
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({required this.title, required this.onClose});
+
+  final String title;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: surfaceColor,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, color: accentColor, size: 17),
-        ),
-        const SizedBox(width: 12),
         Expanded(
-          child: Column(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+                letterSpacing: -0.4,
+                color: colors.primaryText,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: AppDimensions.spacingM),
+        Tooltip(
+          message: appL10n.close,
+          child: AppChromeIconButton(
+            icon: Icons.close_rounded,
+            backgroundColor: colors.gray,
+            onTap: onClose,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PremiumPassCard extends StatelessWidget {
+  const _PremiumPassCard({required this.headline});
+
+  final String headline;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: ColoredBox(
+        color: AppColors.premiumLime,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final expandedText = MediaQuery.textScalerOf(context).scale(16) > 21;
+            final showArt = !expandedText && width >= 280;
+            final artWidth = (width * 0.35).clamp(92.0, 140.0);
+            final textBlock = Padding(
+              padding: EdgeInsets.fromLTRB(18, 18, showArt ? 8 : 18, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SvgPicture.asset(
+                        'assets/images/premium/verified_lime.svg',
+                        width: 17,
+                        height: 17,
+                        excludeFromSemantics: true,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          appL10n.subscriptionStatusActive,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                            color: AppColors.primaryText.withValues(
+                              alpha: 0.72,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    headline,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                      letterSpacing: -0.35,
+                      color: AppColors.primaryText,
+                    ),
+                  ),
+                ],
+              ),
+            );
+
+            if (!showArt) return textBlock;
+            return Row(
+              children: [
+                Expanded(child: textBlock),
+                SizedBox(
+                  width: artWidth,
+                  height: artWidth * 0.72,
+                  child: const ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: PremiumBannerArtwork(isPremium: true),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusSurface extends StatelessWidget {
+  const _StatusSurface({
+    required this.indicatorColor,
+    required this.title,
+    this.description,
+    this.loading = false,
+    this.leadingIcon,
+  });
+
+  final Color indicatorColor;
+  final String title;
+  final String? description;
+  final bool loading;
+  final IconData? leadingIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final Widget leading;
+    if (loading) {
+      leading = SizedBox.square(
+        dimension: 18,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          value: MediaQuery.disableAnimationsOf(context) ? 0.32 : null,
+          color: colors.accent,
+        ),
+      );
+    } else if (leadingIcon != null) {
+      leading = Icon(leadingIcon, size: 19, color: colors.secondaryText);
+    } else {
+      leading = Container(
+        width: 18,
+        height: 18,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: indicatorColor.withValues(alpha: colors.isDark ? 0.2 : 0.16),
+          shape: BoxShape.circle,
+        ),
+        child: Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: indicatorColor,
+            shape: BoxShape.circle,
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppDimensions.spacingL),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        border: Border.all(
+          color: colors.divider.withValues(alpha: colors.isDark ? 0.9 : 0.65),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: colors.primaryText,
+              Padding(padding: const EdgeInsets.only(top: 1), child: leading),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                    color: colors.primaryText,
+                  ),
                 ),
-              ),
-              Text(
-                description,
-                style: TextStyle(fontSize: 11.5, color: colors.secondaryText),
               ),
             ],
           ),
+          if (description != null && description!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(left: 28),
+              child: Text(
+                description!,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.42,
+                  color: colors.primaryText.withValues(alpha: 0.68),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+enum _SheetButtonTone { primary, neutral, destructive }
+
+class _SheetActionButton extends StatelessWidget {
+  const _SheetActionButton({
+    required this.label,
+    required this.tone,
+    required this.onPressed,
+    this.icon,
+  });
+
+  final String label;
+  final _SheetButtonTone tone;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final (background, foreground) = switch (tone) {
+      _SheetButtonTone.primary => (colors.accent, AppColors.white),
+      _SheetButtonTone.neutral => (colors.gray, colors.primaryText),
+      _SheetButtonTone.destructive => (
+        colors.redLight,
+        Color.lerp(
+          colors.red,
+          colors.isDark ? AppColors.white : AppColors.black,
+          colors.isDark ? 0.18 : 0.10,
+        )!,
+      ),
+    };
+
+    return PremiumPressFeedback(
+      enabled: onPressed != null,
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          elevation: 0,
+          minimumSize: const Size(double.infinity, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Onest',
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            height: 1.2,
+          ),
         ),
-        Icon(Icons.check_circle_rounded, color: colors.green, size: 18),
-      ],
+        child: icon == null
+            ? Text(label, textAlign: TextAlign.center)
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 19),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(label, textAlign: TextAlign.center)),
+                ],
+              ),
+      ),
     );
   }
 }
