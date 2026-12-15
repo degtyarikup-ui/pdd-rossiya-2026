@@ -8,7 +8,7 @@
     PERIOD_90_DAYS: ['3 месяца', 'каждые 90 дней', 3],
     PERIOD_180_DAYS: ['6 месяцев', 'каждые 180 дней', 6],
   };
-  const money = n => n.toLocaleString('ru-RU') + ' ₽';
+  const money = n => n.toLocaleString('ru-RU') + '\u00a0₽';
   const date = s => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
   const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, '0')).join('');
   const providers = { google: 'Google', yandex: 'Яндекс', apple: 'Apple', telegram: 'Telegram' };
@@ -40,7 +40,6 @@
   function lock(value) {
     busy = value;
     document.querySelectorAll('button,input').forEach(el => { el.disabled = value; });
-    $('pay').disabled = value || !$('consent').checked;
     $('google').disabled = value || !window.google?.accounts?.oauth2;
   }
   function screen(title, text, parts) {
@@ -98,9 +97,8 @@
     }
   }
   function select(plan) {
-    $('consent').checked = false;
-    set('pay', 'Оплатить ' + money(plan.amount));
-    set('recurring', 'Согласен на автосписание ' + money(plan.amount) + ' ' + periods[plan.period][1]);
+    set('pay', 'Подписаться за ' + money(plan.amount) + ' ' + periods[plan.period][1]);
+    warn('');
     lock(busy);
   }
   function plans(list) {
@@ -218,12 +216,13 @@
     // another invoice automatically, or copy a receipt email across accounts.
     if (['invalid_consent', 'invoice_rejected', 'buyer_email'].includes(error.message)) {
       paymentInProgress(false);
-      $('consent').checked = false;
-      warn(error.message === 'invoice_rejected'
-        ? 'Lava.top не открыла оплату. Проверьте почту для чека или укажите другую.'
-        : 'Укажите другую почту для чека и подтвердите автосписание.');
-      $('email').disabled = false;
-      $('email').focus();
+      if (error.message === 'invoice_rejected') {
+        warn('Lava.top отклонила запрос на оплату. Попробуйте позже или обратитесь в поддержку.');
+      } else {
+        warn('Проверьте адрес почты для чека.');
+        $('email').disabled = false;
+        $('email').focus();
+      }
       return;
     }
     screen('Открываем оплату…', '', ['account']);
@@ -397,10 +396,10 @@
   $('checkout').onsubmit = event => {
     event.preventDefault();
     const plan = active.plans.find(p => p.period === $('plans').querySelector(':checked')?.value);
-    if (plan && $('consent').checked) run('create', { ...plan, email: $('email').value.trim(), consent: true, session: active.session });
+    // The selected price and billing interval are on the submit button.
+    if (plan && !busy && event.submitter === $('pay')) run('create', { ...plan, email: $('email').value.trim(), consent: true, session: active.session });
   };
-  $('email').oninput = () => { $('consent').checked = false; warn(''); lock(busy); };
-  $('consent').onchange = () => lock(busy);
+  $('email').oninput = () => warn('');
   $('stop').onclick = () => { show('stop', false); show('confirm'); $('cancel').focus(); };
   $('keep').onclick = () => { show('confirm', false); show('stop'); $('stop').focus(); };
   $('cancel').onclick = () => run('cancel', { session: active.session, reference: active.reference });

@@ -123,13 +123,16 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   assert.equal(statusCount, afterWeb + 2, 'transient failure after login retried once');
   assert.equal(page.url(), origin + '/lava/');
   assert.equal(await page.getByLabel('Почта для чека', { exact: true }).inputValue(), email);
-  assert.equal(await page.locator('#pay').isEnabled(), false);
-  assert.equal(await page.locator('#recurring').textContent(), 'Согласен на автосписание 145 ₽ в месяц');
-  await click('consent');
+  assert.equal(await page.locator('input[type=checkbox], #receipt-hint').count(), 0);
+  assert.equal(await page.locator('#pay').isEnabled(), true);
+  assert.equal((await page.locator('#pay').innerText()).replaceAll('\u00a0', ' '), 'Подписаться за 145 ₽ в месяц');
+  assert.equal(await page.locator('#renewal-info').isVisible(), true);
+  await screen('monthly');
+  await page.getByRole('radio', { name: /6 месяцев/ }).click();
+  assert.equal((await page.locator('#pay').innerText()).replaceAll('\u00a0', ' '), 'Подписаться за 690 ₽ каждые 180 дней');
   await page.getByRole('radio', { name: /3 месяца/ }).click();
-  assert.equal(await page.locator('#pay').isEnabled(), false);
-  await click('consent');
-  assert.equal(await page.locator('#recurring').textContent(), 'Согласен на автосписание 370 ₽ каждые 90 дней');
+  assert.equal((await page.locator('#pay').innerText()).replaceAll('\u00a0', ' '), 'Подписаться за 370 ₽ каждые 90 дней');
+  assert.equal(invoicePosts, 0);
   await page.route('**/api/lava/create', route => route.fulfill({
     status: 422, headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
     json: { error: 'invoice_rejected' },
@@ -137,10 +140,9 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   await click('pay');
   await shown('alert');
   assert.equal(await page.locator('#checkout').isVisible(), true);
-  assert.equal(await page.locator('#consent').isChecked(), false);
+  assert.doesNotMatch(await page.locator('#alert').innerText(), /почт/i);
   await page.locator('#email').fill(receipt);
   assert.equal(await page.locator('#address').innerText(), email);
-  await click('consent');
   await screen('plans');
   loseResponse = true;
   await click('pay');
