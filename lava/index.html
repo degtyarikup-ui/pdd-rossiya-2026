@@ -10,7 +10,7 @@
   <link rel="icon" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="checkout.css">
-  <script src="checkout.js" defer></script>
+  <script src="checkout.js?v=2" defer></script>
 </head>
 <body>
   <main>
@@ -21,12 +21,12 @@
         <div><strong id="name"></strong><small id="address"></small></div>
         <button type="button" class="text" id="logout">Сменить</button>
       </div>
-      <div id="hero" hidden><img width="180" src="car.webp" alt=""></div>
-      <h1 id="title" tabindex="-1">Премиум</h1>
-      <p id="intro" role="status">Проверяем подписку…</p>
+      <div id="hero"><img width="180" src="car.webp" alt=""></div>
+      <h1 id="title" tabindex="-1">Войдите в аккаунт</h1>
+      <p id="intro" role="status">Выберите тот же способ входа и аккаунт, что в приложении ПДД.</p>
       <noscript>Включите JavaScript в браузере, чтобы войти и оплатить подписку.</noscript>
-      <section hidden id="login">
-        <button class="btn btn-ghost" id="google"><img src="google.svg" alt="">Войти через Google</button>
+      <section id="login">
+        <button class="btn btn-ghost" id="google" disabled><img src="google.svg" alt="">Войти через Google</button>
         <button class="btn btn-ghost" id="yandex"><img src="yandex.svg" alt="">Войти через Яндекс</button>
         <button class="btn btn-ghost" id="apple"><img src="apple.svg" alt="">Войти через Apple</button>
         <button class="btn btn-ghost" id="telegram"><img src="telegram.svg" alt="">Войти через Telegram</button>
@@ -58,7 +58,7 @@
       </section>
       <p id="alert" role="alert" hidden></p>
       <button type="button" class="text" id="retry" hidden>Проверить ещё раз</button>
-      <a class="text" id="once" href="/pay/" hidden>Разовая оплата через СБП</a>
+      <a class="text" id="once" href="/pay/">Разовая оплата через СБП</a>
       <a class="text" id="manual" href="https://faq.lava.top/article/60619" target="_blank" rel="noreferrer noopener" hidden>Как отменить подписку в Lava.top</a>
     </article>
     <footer><a href="/contacts/">Поддержка</a><a href="/terms.html">Условия</a><a href="/privacy.html">Конфиденциальность</a></footer>

@@ -29,6 +29,7 @@
     if (saved && Date.now() - saved.at < 3600000) expected = saved;
   } catch {
     if (source.has('match')) {
+      show('login', false);
       set('intro', 'Разрешите хранение данных сайта и откройте оплату из приложения ещё раз.');
       return;
     }
@@ -48,16 +49,53 @@
     set('intro', text);
     show('intro', !!text);
     warn('');
+    set('retry', 'Повторить');
   }
-  async function post(action, data = {}) {
-    const response = await fetch('https://api.pdd-drive.app/api/lava/' + action, {
-      method: 'POST', credentials: 'include', cache: 'no-store', redirect: 'error',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, match: expected?.match }),
-      signal: AbortSignal.timeout(25000),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    return result;
+  // A hint for this tab only. Never store an identity or use it as proof of login.
+  function rememberLogin(enabled) {
+    try {
+      if (enabled) sessionStorage.setItem('lava_until', String(Date.now() + 3600000));
+      else sessionStorage.removeItem('lava_until');
+    } catch { /* The server cookie remains authoritative. */ }
+  }
+  function paymentInProgress(pending) {
+    try {
+      if (pending === true) sessionStorage.setItem('lava_pending', '1');
+      if (pending === false) sessionStorage.removeItem('lava_pending');
+      return sessionStorage.getItem('lava_pending') === '1';
+    } catch { return false; }
+  }
+  function hasLoginHint() {
+    try { return Number(sessionStorage.getItem('lava_until')) > Date.now(); }
+    catch { return false; }
+  }
+  async function post(action, data = {}, signal) {
+    // Only retry reads. A new invoice, cancellation or OAuth exchange must
+    // never be repeated automatically after an ambiguous response.
+    const retries = action === 'status' ? 1 : 0;
+    for (let attempt = 0; ; attempt++) {
+      const request = new AbortController();
+      const abort = () => request.abort();
+      signal?.addEventListener('abort', abort);
+      const timeout = setTimeout(abort, action === 'status' ? (attempt ? 16000 : 8000) : 25000);
+      try {
+        const response = await fetch('https://api.pdd-drive.app/api/lava/' + action, {
+          method: 'POST', credentials: 'include', cache: 'no-store', redirect: 'error',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, match: expected?.match }),
+          signal: request.signal,
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw Object.assign(new Error(body.error || 'request_failed'), { status: response.status });
+        }
+        return await response.json();
+      } catch (error) {
+        if (signal?.aborted || attempt >= retries || (error.status && error.status < 500)) throw error;
+      } finally {
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', abort);
+      }
+    }
   }
   function select(plan) {
     $('consent').checked = false;
@@ -94,6 +132,8 @@
   function render(result) {
     active = result;
     const { account, state, amount, period, expiresAt, renewing } = result;
+    if (['creating','pending'].includes(state)) paymentInProgress(true);
+    if (['signed_out','ready','paid','existing'].includes(state)) paymentInProgress(false);
     if (account && Object.hasOwn(providers, account.provider)) {
       $('provider').src = account.provider + '.svg';
       $('provider').alt = providers[account.provider];
@@ -103,6 +143,7 @@
       set('name', ''); set('address', ''); $('email').value = '';
     }
     if (state === 'signed_out') {
+      rememberLogin(false);
       screen('Войдите в аккаунт', 'Выберите тот же способ входа и аккаунт, что в приложении ПДД.', ['hero','login','once']);
       loadGoogle();
     } else if (state === 'ready') {
@@ -128,6 +169,7 @@
       screen('Проверяем оплату', state === 'pending'
         ? 'Подписка на ' + periods[period][0] + ' за ' + money(amount) + ' с автопродлением. Если вы уже оплатили, дождитесь подтверждения.'
         : 'Уточняем, создался ли счёт. Не оплачивайте повторно.', ['account','retry', ...(result.paymentUrl ? ['pending'] : [])]);
+      set('retry', 'Проверить оплату');
       if (result.paymentUrl) $('continue').href = result.paymentUrl;
       if (attempts++ < 12 && !document.hidden) timer = setTimeout(() => run('status'), attempts < 6 ? 5000 : 15000);
     } else if (state === 'existing') {
@@ -140,41 +182,97 @@
       screen('Подписка пока недоступна', 'Разовая оплата через СБП работает без автопродления.', ['hero','once','retry','manual']);
     }
   }
+  let restoring;
+  function stopRestore() {
+    restoring?.abort();
+    restoring = null;
+  }
+  function start() {
+    stopRestore();
+    const resume = hasLoginHint();
+    if (resume && paymentInProgress()) {
+      active = { state: 'pending' };
+      screen('Возвращаемся с оплаты…', '', ['hero']);
+      run('status');
+      return;
+    }
+    // HTML already contains the login controls. A first visit makes no API
+    // request. Returning buyers may start a different login at any moment.
+    active = { state: 'signed_out' };
+    screen('Войдите в аккаунт', 'Выберите тот же способ входа и аккаунт, что в приложении ПДД.', ['hero','login','once']);
+    loadGoogle();
+    lock(false);
+    if (!resume) return;
+    const controller = new AbortController();
+    restoring = controller;
+    post('status', {}, controller.signal).then(result => {
+      if (!controller.signal.aborted) render(result);
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      set('retry', 'Восстановить вход');
+      show('retry');
+    });
+  }
   async function run(action = 'status', data = {}) {
     if (busy) return;
+    stopRestore();
     clearTimeout(timer);
     lock(true);
     warn('');
+    if (action === 'create') paymentInProgress(true);
+    if (action === 'login') screen('Входим в аккаунт…', '', ['hero']);
+    let signedIn = false;
     try {
       let result = await post(action, data);
       if (result.state === 'signed_in') {
+        signedIn = true;
+        rememberLogin(true);
+        screen('Открываем Премиум…', '', ['hero']);
         result = await post('status');
         if (result.state === 'signed_out') throw new Error('cookies');
       }
-      render(result);
       if (action === 'create' && result.created && result.state === 'pending' && result.paymentUrl) {
         const url = new URL(result.paymentUrl);
-        if (url.protocol === 'https:' && (url.hostname === 'lava.top' || url.hostname.endsWith('.lava.top'))) location.assign(url.href);
-      } else if (action === 'cancel' && result.renewing !== false) {
+        if (url.protocol === 'https:' && (url.hostname === 'lava.top' || url.hostname.endsWith('.lava.top'))) {
+          screen('Открываем оплату…', '', ['account','pending']);
+          $('continue').href = url.href;
+          location.assign(url.href);
+          return;
+        }
+        throw new Error('invalid_url');
+      }
+      render(result);
+      if (action === 'cancel' && result.renewing !== false) {
         warn('Отключение не подтверждено. Проверьте подписку в Lava.top.');
         show('manual');
       }
     } catch (e) {
-      if (action === 'login') render({ state: 'signed_out' });
-      if (!active || action === 'status') screen('Проверим ещё раз', 'Не удалось получить статус подписки.', ['retry','manual', ...(active?.account ? ['account'] : [])]);
+      if (action === 'login' && (!signedIn || e.message === 'cookies')) {
+        render({ state: 'signed_out' });
+        warn(e.message === 'cookies' ? 'Разрешите cookie для сайта ПДД и войдите ещё раз.' : 'Не удалось войти. Попробуйте ещё раз.');
+        return;
+      }
+      if (signedIn || action === 'status') {
+        const paying = paymentInProgress() || ['pending','creating','paid'].includes(active?.state);
+        screen(paying ? 'Нет ответа об оплате' : 'Не удалось открыть Премиум',
+          paying ? 'Если деньги уже списали, не оплачивайте повторно.' : 'Проверьте соединение и попробуйте ещё раз.',
+          ['retry', ...(paying ? ['manual'] : ['once']), ...(active?.account ? ['account'] : [])]);
+        return;
+      }
       if (action === 'cancel') {
         warn('Не удалось подтвердить отмену. Обновите статус или отключите автопродление в Lava.top.');
         show('manual');
       } else if (action === 'create') {
         show('checkout', false);
         warn(e.message === 'price_changed' ? 'Цена изменилась. Обновите тарифы перед оплатой.' : 'Не удалось открыть оплату. Проверьте статус перед новой попыткой.');
-      } else if (action !== 'status') {
-        warn(e.message === 'cookies' ? 'Разрешите cookie для сайта ПДД и войдите ещё раз.' : 'Не получилось. Попробуйте ещё раз.');
+      } else {
+        warn('Не получилось. Попробуйте ещё раз.');
       }
       show('retry');
     } finally { lock(false); }
   }
   function redirect(provider) {
+    stopRestore();
     const state = 'lava_' + random(), nonce = random();
     try { sessionStorage.setItem(oauthKey, JSON.stringify({ state, provider, nonce, at: Date.now() })); }
     catch { warn('Для входа разрешите хранение данных сайта в браузере.'); return; }
@@ -216,10 +314,11 @@
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
     script.onload = () => lock(busy);
-    script.onerror = () => { $('google').disabled = true; googleLoaded = false; warn('Google недоступен. Обновите страницу или выберите другой способ.'); };
+    script.onerror = () => { $('google').disabled = true; googleLoaded = false; if (!$('login').hidden) warn('Google недоступен. Обновите страницу или выберите другой способ.'); };
     document.head.append(script);
   }
   $('google').onclick = () => {
+    stopRestore();
     const state = random(), version = ++authRevision;
     const error = () => { if (version === authRevision) warn('Вход через Google не завершён.'); };
     window.google.accounts.oauth2.initTokenClient({
@@ -233,6 +332,7 @@
     }).requestAccessToken();
   };
   $('telegram').onclick = async () => {
+    stopRestore();
     const version = ++authRevision;
     lock(true);
     try {
@@ -246,7 +346,7 @@
         if (version !== authRevision) return;
         const result = await post('telegram/check', { nonce, verifier });
         if (version !== authRevision) return;
-        if (result.state === 'signed_in') { await run('status'); return; }
+        if (result.state === 'signed_in') { rememberLogin(true); await run('status'); return; }
         if (result.state !== 'waiting') break;
       }
       throw new Error();
@@ -275,6 +375,6 @@
     if (document.hidden) clearTimeout(timer);
     else if (['pending','creating'].includes(active?.state)) run('status');
   });
-  window.addEventListener('pageshow', event => { if (event.persisted) run('status'); });
-  if (hash.startsWith('#pdd-oauth=')) finishRedirect(); else run('status');
+  window.addEventListener('pageshow', event => { if (event.persisted) { clearTimeout(timer); start(); } });
+  if (hash.startsWith('#pdd-oauth=')) finishRedirect(); else start();
 })();
