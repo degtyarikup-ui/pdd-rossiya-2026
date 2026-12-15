@@ -454,31 +454,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Rating shows only the score and no card shows a record', (
-    tester,
-  ) async {
-    for (final locale in [
-      const Locale('ru'),
-      const Locale('en'),
-      const Locale('kk'),
-    ]) {
-      var leaderboardOpens = 0;
-      await open(
-        tester,
-        locale: locale,
-        weekScore: 978,
-        onLeaderboard: () => leaderboardOpens++,
-      );
-      expect(find.text(appL10n.gamesWeeklyScoreLabel), findsNothing);
-      expect(find.text('978'), findsOneWidget);
-      expect(find.textContaining(appL10n.gamesRecordScore('')), findsNothing);
-      expect(find.byIcon(Icons.emoji_events_rounded), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('games-leaderboard')));
-      expect(leaderboardOpens, 1);
-      expect(tester.takeException(), isNull);
-    }
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'Header keeps compact 40x40 rating button and no card shows a record',
+    (tester) async {
+      for (final locale in [
+        const Locale('ru'),
+        const Locale('en'),
+        const Locale('kk'),
+      ]) {
+        var leaderboardOpens = 0;
+        await open(
+          tester,
+          locale: locale,
+          weekScore: 978,
+          onLeaderboard: () => leaderboardOpens++,
+        );
+        expect(find.text(appL10n.gamesWeeklyScoreLabel), findsNothing);
+        expect(find.textContaining(appL10n.gamesRecordScore('')), findsNothing);
+        expect(find.byIcon(Icons.emoji_events_outlined), findsOneWidget);
+        final rating = find.byKey(const ValueKey('games-leaderboard'));
+        expect(tester.getSize(rating), const Size(40, 40));
+        await tester.tap(rating);
+        expect(leaderboardOpens, 1);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('A new player sees neither play captions nor zero records', (
     tester,
@@ -486,7 +488,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await open(tester, weekScore: null);
     expect(find.byKey(const ValueKey('games-garage')), findsOneWidget);
-    expect(find.byKey(const ValueKey('games-leaderboard')), findsNothing);
+    expect(find.byKey(const ValueKey('games-leaderboard')), findsOneWidget);
     expect(find.text(appL10n.gamesPlay), findsNothing);
     expect(find.bySemanticsLabel(appL10n.gamesRecordScore('0')), findsNothing);
     expect(find.text(appL10n.gameSoonBadge), findsNothing);
@@ -494,27 +496,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('An earned rating stays as a trophy when the score resets', (
-    tester,
-  ) async {
-    await open(tester, weekScore: 0);
-    final rating = find.byKey(const ValueKey('games-leaderboard'));
-    expect(rating, findsOneWidget);
-    expect(tester.widget(rating), isA<IconButton>());
-    final garage = find.byKey(const ValueKey('games-garage'));
-    expect(tester.getSize(rating), tester.getSize(garage));
-    expect(
-      find.descendant(of: rating, matching: find.byType(Text)),
-      findsNothing,
-    );
-    await open(tester, weekScore: 12345);
-    expect(tester.getSize(rating).height, tester.getSize(garage).height);
-    expect(
-      tester.getSize(rating).width,
-      greaterThan(tester.getSize(garage).width),
-    );
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'Rating button stays compact 40x40 and Garage sits inside the city card',
+    (tester) async {
+      await open(tester, weekScore: 0);
+      final rating = find.byKey(const ValueKey('games-leaderboard'));
+      expect(rating, findsOneWidget);
+      expect(tester.getSize(rating), const Size(40, 40));
+      expect(
+        find.descendant(of: rating, matching: find.byType(Text)),
+        findsNothing,
+      );
+      final cityRect = tester.getRect(
+        find.byKey(const ValueKey('games-card-city')),
+      );
+      final garageRect = tester.getRect(
+        find.byKey(const ValueKey('games-garage')),
+      );
+      expect(cityRect.contains(garageRect.topLeft), isTrue);
+      expect(cityRect.contains(garageRect.bottomRight), isTrue);
+      expect(garageRect.height, 40);
+
+      await open(tester, weekScore: 12345);
+      expect(tester.getSize(rating), const Size(40, 40));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('Mini-games use localized names and release availability', (
     tester,

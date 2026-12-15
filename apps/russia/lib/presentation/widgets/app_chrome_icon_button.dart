@@ -16,6 +16,9 @@ class AppChromeIconButton extends StatelessWidget {
     this.iconColor,
   });
 
+  static const double size = 40;
+  static const double radius = 12;
+
   final IconData icon;
   final VoidCallback? onTap;
   final Color? backgroundColor;
@@ -27,15 +30,15 @@ class AppChromeIconButton extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(radius),
         onTap: onTap,
         child: Container(
-          width: 40,
-          height: 40,
+          width: size,
+          height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: backgroundColor ?? colors.cardBackground,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(radius),
           ),
           child: Icon(icon, size: 18, color: iconColor ?? colors.primaryText),
         ),

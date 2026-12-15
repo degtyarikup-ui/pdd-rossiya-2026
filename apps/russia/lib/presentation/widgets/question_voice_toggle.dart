@@ -8,6 +8,7 @@ import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/app_settings.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
+import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
@@ -23,9 +24,11 @@ class QuestionVoiceToggle extends ConsumerStatefulWidget {
     super.key,
     this.onSheetVisibilityChanged,
     this.compact = false,
+    this.minHeight,
   });
 
   final bool compact;
+  final double? minHeight;
 
   final ValueChanged<bool>? onSheetVisibilityChanged;
 
@@ -175,17 +178,21 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
                       : const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,
                   constraints: BoxConstraints(
-                    minHeight: widget.compact ? 28 : 32,
-                    minWidth: 56,
+                    minHeight: widget.minHeight ?? (widget.compact ? 28 : 32),
+                    minWidth: widget.minHeight != null ? 52 : 56,
                   ),
                   decoration: BoxDecoration(
                     color: background,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(
+                      AppChromeIconButton.radius,
+                    ),
                   ),
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(
+                        AppChromeIconButton.radius,
+                      ),
                       onTap: _interact,
                       onLongPress: () => _interact(speed: true),
                       onSecondaryTap: () => _interact(speed: true),
@@ -201,7 +208,12 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
                               enabled || locked
                                   ? Icons.record_voice_over_rounded
                                   : Icons.voice_over_off_rounded,
-                              size: widget.compact ? 16 : 20,
+                              size:
+                                  widget.minHeight != null &&
+                                      widget.minHeight! >=
+                                          AppChromeIconButton.size
+                                  ? 18
+                                  : (widget.compact ? 16 : 20),
                               color: foreground,
                             ),
                             const SizedBox(width: 5),

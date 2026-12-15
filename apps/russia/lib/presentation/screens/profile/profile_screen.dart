@@ -23,9 +23,9 @@ import 'package:pdd_app/presentation/widgets/achievement_labels.dart';
 import 'package:pdd_app/presentation/screens/profile/widgets/achievement_badge.dart';
 import 'package:pdd_app/presentation/screens/profile/widgets/achievement_tier_style.dart';
 import 'package:pdd_app/presentation/screens/settings/settings_screen.dart';
-import 'package:pdd_app/presentation/screens/support/support_chat_screen.dart';
 import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/premium_banner_card.dart';
 import 'package:pdd_app/presentation/widgets/profile_notice_banner.dart';
@@ -161,44 +161,37 @@ class ProfileScreen extends ConsumerWidget {
               32,
             ),
             children: [
-              // Шапка: заголовок слева, кнопка-шестерёнка справа
+              // Шапка: заголовок слева, кнопки уведомлений, поддержки и настроек справа
               Padding(
                 padding: const EdgeInsets.only(bottom: AppDimensions.spacingL),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        appL10n.profile,
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: colors.primaryText,
-                        ),
-                      ),
-                    ),
+                child: AppTabHeader(
+                  title: appL10n.profile,
+                  actions: [
                     const NotificationsBellButton(),
-                    const SizedBox(width: AppDimensions.spacingS),
-                    AppChromeIconButton(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      onTap: () {
-                        HapticFeedbackHelper.tap();
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SupportChatScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: AppDimensions.spacingS),
-                    AppChromeIconButton(
-                      icon: Icons.settings_outlined,
-                      onTap: () {
-                        HapticFeedbackHelper.tap();
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SettingsScreen(),
+                    const SupportChatChromeButton(),
+                    Builder(
+                      builder: (context) {
+                        void openSettings() {
+                          HapticFeedbackHelper.tap();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SettingsScreen(),
+                            ),
+                          );
+                        }
+
+                        return Semantics(
+                          button: true,
+                          label: appL10n.settings,
+                          onTap: openSettings,
+                          excludeSemantics: true,
+                          child: Tooltip(
+                            message: appL10n.settings,
+                            child: AppChromeIconButton(
+                              icon: Icons.settings_outlined,
+                              onTap: openSettings,
+                            ),
                           ),
                         );
                       },

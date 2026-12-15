@@ -13,7 +13,6 @@ import 'package:pdd_app/presentation/screens/training/marathon_entry.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdd_app/presentation/widgets/notification_prompt_sheet.dart';
 import 'package:flutter/material.dart';
@@ -33,7 +32,8 @@ import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/services/app_update_service.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_results_sheet.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
-import 'package:pdd_app/presentation/widgets/league_badge.dart';
+import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
 import 'package:pdd_app/presentation/widgets/app_update_dialog.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/data/services/remote_notifications_service.dart';
@@ -638,8 +638,10 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
         builder: (context, constraints) {
           final totalH = constraints.maxHeight;
           final double topInset = MediaQuery.paddingOf(context).top;
-          const double topPadding = AppDimensions.screenPadding;
-          const double bottomPadding = AppDimensions.screenPadding;
+          const double topPadding = AppDimensions.spacingL;
+          const double headerHeight =
+              AppChromeIconButton.size + AppDimensions.spacingL;
+          const double bottomPadding = AppDimensions.spacingL;
           const double gap = 12.0;
 
           // Gauge, padding, divider and the two scaled statistic labels.
@@ -664,6 +666,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               totalH -
               topInset -
               topPadding -
+              headerHeight -
               bottomPadding -
               topPanelHeight -
               continueCardH -
@@ -690,8 +693,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           if (wide && totalH >= 550) {
             examHeight = 220;
             buttonHeight = math.max(minButtonHeight, 128);
-          } else if (availableH > 430) {
-            examHeight = (availableH * 0.32).clamp(130.0, 220.0);
+          } else if (availableH >= 390) {
+            examHeight = (availableH * 0.31).clamp(124.0, 220.0);
             final double remainingForButtons = availableH - examHeight;
             buttonHeight = math.max(minButtonHeight, remainingForButtons / 3);
           } else {
@@ -759,41 +762,44 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           );
           final ratingOverview = ref.watch(ratingOverviewProvider);
           final ratingUser = ref.watch(currentUserProvider);
-          final locale = Localizations.localeOf(context).toLanguageTag();
-          final leagueTier = ratingOverview?.league.tier ?? 1;
-          final leagueName = LeagueStyle.localizedName(leagueTier);
           final rank = ratingOverview?.cohort.me?.rank;
-          final ratingPill = LeaguePill(
-            key: const ValueKey('home-rating-pill'),
-            tier: ratingUser == null ? 3 : leagueTier,
-            label: ratingUser == null
-                ? appL10n.ratingGuestTitle
-                : rank != null && rank > 0
-                ? appL10n.ratingHomeLeaguePlace(leagueName, rank)
-                : appL10n.ratingHomeLeagueStart(leagueName),
-            trailing: ratingOverview != null && ratingOverview.weekScore > 0
-                ? NumberFormat.decimalPattern(
-                    locale,
-                  ).format(ratingOverview.weekScore)
-                : null,
-            onTap: () {
-              HapticFeedbackHelper.tap();
-              unawaited(
-                RatingScreen.show(context, onOpenGames: widget.onOpenGames),
-              );
-            },
+          final ratingLabel = ratingUser != null && rank != null && rank > 0
+              ? '${appL10n.ratingTitle}, #$rank'
+              : appL10n.ratingTitle;
+          void openRating() {
+            HapticFeedbackHelper.tap();
+            unawaited(
+              RatingScreen.show(context, onOpenGames: widget.onOpenGames),
+            );
+          }
+
+          final header = AppTabHeader(
+            title: appL10n.training,
+            actions: [
+              const NotificationsBellButton(),
+              const SupportChatChromeButton(),
+              RatingChromeButton(
+                key: const ValueKey('home-rating-button'),
+                semanticsLabel: ratingLabel,
+                onTap: openRating,
+              ),
+            ],
           );
           if (desktop) {
             final settings = ref.watch(appSettingsProvider);
             return DesktopStudyDashboard(
-              progress: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  progressSection,
-                  const SizedBox(height: 12),
-                  ratingPill,
+              header: AppTabHeader(
+                title: appL10n.training,
+                actions: [
+                  const SupportChatChromeButton(),
+                  RatingChromeButton(
+                    key: const ValueKey('home-rating-button'),
+                    semanticsLabel: ratingLabel,
+                    onTap: openRating,
+                  ),
                 ],
               ),
+              progress: progressSection,
               category: settings.ticketCategory == TicketCategory.cd
                   ? 'C/D'
                   : 'A/B',
@@ -822,8 +828,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               const SizedBox(height: gap),
             ],
             progressSection,
-            const SizedBox(height: gap),
-            ratingPill,
             const SizedBox(height: gap),
             unfinishedSession.maybeWhen(
               data: (session) => session == null
@@ -952,8 +956,13 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               AppDimensions.screenPadding,
               bottomPadding,
             ),
-            child: wide
-                ? Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                const SizedBox(height: AppDimensions.spacingL),
+                if (wide)
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
@@ -971,14 +980,13 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                       ),
                     ],
                   )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ...primarySections,
-                      const SizedBox(height: gap),
-                      ...modeSections,
-                    ],
-                  ),
+                else ...[
+                  ...primarySections,
+                  const SizedBox(height: gap),
+                  ...modeSections,
+                ],
+              ],
+            ),
           );
         },
       ),

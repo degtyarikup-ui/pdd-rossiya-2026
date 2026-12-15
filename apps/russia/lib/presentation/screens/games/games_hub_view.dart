@@ -2,14 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/data/services/game_runs_service.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_fuel_widgets.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
-import 'package:pdd_app/presentation/widgets/league_badge.dart';
+import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
+import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 
 /// Mini games that are not ready for release: their cards are not shown. The screens,
 /// progress and leaderboards stay in the code; add a card id here to hide a game.
@@ -71,6 +71,12 @@ class GamesHubView extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final shortScreen = MediaQuery.sizeOf(context).height < 650;
+    final ratingSemanticsLabel = [
+      appL10n.ratingTitle,
+      if (cohortRank != null && cohortRank! > 0) '#$cohortRank',
+      if (weekScore != null && weekScore! > 0)
+        appL10n.gamesWeeklyScore(weekScore!),
+    ].join(', ');
     return Scaffold(
       backgroundColor: colors.background,
       body: SafeArea(
@@ -81,50 +87,22 @@ class GamesHubView extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 AppDimensions.screenPadding,
-                shortScreen ? AppDimensions.spacingS : AppDimensions.spacingM,
+                shortScreen ? AppDimensions.spacingS : AppDimensions.spacingL,
                 AppDimensions.screenPadding,
                 shortScreen ? AppDimensions.spacingS : AppDimensions.spacingL,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          appL10n.navGames,
-                          style: TextStyle(
-                            fontSize: 26,
-                            height: 1.15,
-                            fontWeight: FontWeight.w700,
-                            color: colors.primaryText,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppDimensions.spacingM),
-                      if (weekScore case final score?) ...[
-                        _RatingButton(
-                          score: score,
-                          leagueTier: leagueTier,
-                          rank: cohortRank,
-                          onPressed: onLeaderboard,
-                        ),
-                        const SizedBox(width: AppDimensions.spacingS),
-                      ],
-                      SizedBox(
-                        height: 48,
-                        child: Center(
-                          child: Tooltip(
-                            message: appL10n.gamesGarageTitle,
-                            child: AppChromeIconButton(
-                              key: const ValueKey('games-garage'),
-                              icon: Icons.directions_car_rounded,
-                              backgroundColor: AppColors.accent,
-                              iconColor: AppColors.white,
-                              onTap: onGarage,
-                            ),
-                          ),
-                        ),
+                  AppTabHeader(
+                    title: appL10n.navGames,
+                    actions: [
+                      const NotificationsBellButton(),
+                      const SupportChatChromeButton(),
+                      RatingChromeButton(
+                        key: const ValueKey('games-leaderboard'),
+                        semanticsLabel: ratingSemanticsLabel,
+                        onTap: onLeaderboard,
                       ),
                     ],
                   ),
@@ -142,10 +120,19 @@ class GamesHubView extends StatelessWidget {
                         final wide =
                             box.maxWidth >= 480 &&
                             box.maxWidth > box.maxHeight * 1.15;
+                        final textScaler = MediaQuery.textScalerOf(context);
                         final compactCity =
                             wide &&
                             box.maxHeight < 280 &&
-                            MediaQuery.textScalerOf(context).scale(24) > 28;
+                            textScaler.scale(24) > 28;
+                        final cityWidth = wide
+                            ? (box.maxWidth - gap) *
+                                  (compactCity ? 7 / 11 : 5 / 11)
+                            : box.maxWidth;
+                        final compactGarageButton =
+                            compactCity ||
+                            cityWidth < 310 ||
+                            textScaler.scale(14) > 18;
                         final now = DateTime.now();
                         final fuelBoost =
                             fuelBoostUntil != null &&
@@ -213,6 +200,16 @@ class GamesHubView extends StatelessWidget {
                                         onRefilled: onRefilled,
                                       )
                               : null,
+                          trailingAction: _CityGarageButton(
+                            compact: compactGarageButton,
+                            onTap: onGarage,
+                          ),
+                          trailingReserveWidth: compactCity
+                              ? 0
+                              : (compactGarageButton
+                                    ? AppChromeIconButton.size +
+                                          AppDimensions.spacingM
+                                    : 120),
                         );
                         Widget catalogue() => _MiniGamesCatalogue(
                           gap: gap,
@@ -268,85 +265,81 @@ class GamesHubView extends StatelessWidget {
   }
 }
 
-class _RatingButton extends StatelessWidget {
-  const _RatingButton({
-    required this.score,
-    this.leagueTier,
-    this.rank,
-    required this.onPressed,
-  });
+/// Кнопка Гаража внутри карточки «Живой город»: та же высота 40 и скругление 12,
+/// что у кнопок шапки. На узких экранах и при крупном шрифте сворачивается в иконку 40×40.
+class _CityGarageButton extends StatelessWidget {
+  const _CityGarageButton({required this.onTap, this.compact = false});
 
-  final int score;
-  final int? leagueTier;
-  final int? rank;
-  final VoidCallback onPressed;
+  final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    const key = ValueKey('games-leaderboard');
-    final tierStyle = leagueTier != null ? LeagueStyle.of(leagueTier!) : null;
-    final bgColor = tierStyle?.primary ?? colors.gold;
-    final icon = Icon(
-      tierStyle?.icon ?? Icons.emoji_events_outlined,
-      size: 18,
-    );
-    final scoreText = _number(context, score);
-    final labelText = rank != null && rank! > 0
-        ? '#$rank · $scoreText'
-        : scoreText;
-    return Tooltip(
-      message: appL10n.gameLeaderboard,
-      child: score <= 0
-          ? IconButton.filled(
-              key: key,
-              onPressed: onPressed,
-              style: IconButton.styleFrom(
-                backgroundColor: bgColor,
-                foregroundColor: AppColors.white,
-                fixedSize: const Size.square(40),
-                shape: const CircleBorder(),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background = isDark ? colors.gray : colors.cardBackground;
+    final foreground = colors.primaryText;
+    final borderRadius = BorderRadius.circular(AppChromeIconButton.radius);
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: appL10n.gamesGarageTitle,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: appL10n.gamesGarageTitle,
+        child: Material(
+          key: const ValueKey('games-garage'),
+          color: background,
+          shape: RoundedRectangleBorder(
+            borderRadius: borderRadius,
+            side: isDark
+                ? BorderSide(color: AppColors.white.withValues(alpha: 0.14))
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: AppChromeIconButton.size,
+                minHeight: AppChromeIconButton.size,
               ),
-              icon: icon,
-            )
-          : ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: math.min(240, MediaQuery.sizeOf(context).width * .45),
-              ),
-              child: Semantics(
-                label: appL10n.gamesWeeklyScore(score),
-                child: FilledButton.icon(
-                  key: key,
-                  onPressed: onPressed,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: bgColor,
-                    foregroundColor: AppColors.white,
-                    minimumSize: const Size(40, 40),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  icon: icon,
-                  label: Text(
-                    labelText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.directions_car_rounded,
+                      size: 18,
+                      color: foreground,
                     ),
-                  ),
+                    if (!compact) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        appL10n.gamesGarageTitle,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.0,
+                          fontWeight: FontWeight.w600,
+                          color: foreground,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
+          ),
+        ),
+      ),
     );
   }
 }
-
-String _number(BuildContext context, int score) => NumberFormat.decimalPattern(
-  Localizations.localeOf(context).toLanguageTag(),
-).format(score);
 
 /// The mini-game catalogue scrolls without displacing the city.
 class _MiniGamesCatalogue extends StatelessWidget {
@@ -501,6 +494,8 @@ class _HubCard extends StatelessWidget {
     this.semanticDetails = '',
     this.titleSize = 18,
     this.footer,
+    this.trailingAction,
+    this.trailingReserveWidth = 0,
   });
 
   final String id, title;
@@ -510,6 +505,8 @@ class _HubCard extends StatelessWidget {
   final String semanticDetails;
   final double titleSize;
   final Widget? footer;
+  final Widget? trailingAction;
+  final double trailingReserveWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -523,144 +520,162 @@ class _HubCard extends StatelessWidget {
         ? Duration.zero
         : const Duration(milliseconds: 260);
     final radius = BorderRadius.circular(AppDimensions.cardRadius);
-    return RepaintBoundary(
-      child: Semantics(
-        key: ValueKey('games-card-$id'),
-        button: true,
-        enabled: enabled,
-        label: [
-          title,
-          if (premiumOnly) appL10n.gamesPremiumBadge,
-          ?status,
-          if (semanticDetails.isNotEmpty) semanticDetails,
-        ].join(', '),
-        hint: premiumOnly ? appL10n.gamesPremiumHint : null,
-        excludeSemantics: true,
-        onTap: launch,
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Stack(
-            alignment: Alignment.bottomLeft,
-            fit: featured ? StackFit.loose : StackFit.expand,
-            children: [
-              Positioned.fill(
-                // Closed games are black and white; colour returns with Premium
-                // (or refilled runs) in the same fade as the badge.
-                child: _Desaturated(
-                  amount: premiumOnly ? 1 : 0,
-                  duration: animation,
-                  child: _HubCover(id: id),
-                ),
+    final horizontalPadding = featured
+        ? AppDimensions.spacingL
+        : titleSize < 18
+        ? AppDimensions.spacingS
+        : AppDimensions.spacingM;
+    final verticalPadding = compact
+        ? AppDimensions.spacingS
+        : featured
+        ? AppDimensions.spacingL
+        : AppDimensions.spacingM;
+    final cardBody = Semantics(
+      key: ValueKey('games-card-$id'),
+      button: true,
+      enabled: enabled,
+      label: [
+        title,
+        if (premiumOnly) appL10n.gamesPremiumBadge,
+        ?status,
+        if (semanticDetails.isNotEmpty) semanticDetails,
+      ].join(', '),
+      hint: premiumOnly ? appL10n.gamesPremiumHint : null,
+      excludeSemantics: true,
+      onTap: launch,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          alignment: Alignment.bottomLeft,
+          fit: featured ? StackFit.loose : StackFit.expand,
+          children: [
+            Positioned.fill(
+              // Closed games are black and white; colour returns with Premium
+              // (or refilled runs) in the same fade as the badge.
+              child: _Desaturated(
+                amount: premiumOnly ? 1 : 0,
+                duration: animation,
+                child: _HubCover(id: id),
               ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0, .4, 1],
-                      colors: [
-                        Colors.transparent,
-                        featured
-                            ? const Color(0x4D000A15)
-                            : const Color(0x10000A15),
-                        const Color(0xCC000A15),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: AppDimensions.spacingS,
-                right: AppDimensions.spacingS,
-                child: IgnorePointer(
-                  // The badge leaves with a short fade once Premium arrives.
-                  child: AnimatedSwitcher(
-                    duration: animation,
-                    switchInCurve: Curves.easeOutBack,
-                    switchOutCurve: Curves.easeIn,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(scale: animation, child: child),
-                    ),
-                    child: premiumOnly
-                        ? const _PremiumBadge()
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-              ),
-              if (enabled)
-                Positioned.fill(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: launch,
-                      excludeFromSemantics: true,
-                      splashColor: Colors.white24,
-                      highlightColor: Colors.white10,
-                    ),
-                  ),
-                ),
-              IgnorePointer(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: featured
-                        ? AppDimensions.spacingL
-                        : titleSize < 18
-                        ? AppDimensions.spacingS
-                        : AppDimensions.spacingM,
-                    vertical: compact
-                        ? AppDimensions.spacingS
-                        : featured
-                        ? AppDimensions.spacingL
-                        : AppDimensions.spacingM,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: featured
-                        ? MainAxisSize.min
-                        : MainAxisSize.max,
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      ExcludeSemantics(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              title,
-                              style: TextStyle(
-                                fontSize: featured
-                                    ? (compact ? 20 : 24)
-                                    : titleSize,
-                                height: 1.15,
-                                fontWeight: FontWeight.w700,
-                                color: foreground,
-                              ),
-                            ),
-                            if (status != null) ...[
-                              const SizedBox(height: AppDimensions.spacingXS),
-                              Text(
-                                status,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w600,
-                                  color: waiting ? colors.gold : foreground,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (!compact) ?footer,
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, .4, 1],
+                    colors: [
+                      Colors.transparent,
+                      featured
+                          ? const Color(0x4D000A15)
+                          : const Color(0x10000A15),
+                      const Color(0xCC000A15),
                     ],
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+            Positioned(
+              top: AppDimensions.spacingS,
+              right: AppDimensions.spacingS,
+              child: IgnorePointer(
+                // The badge leaves with a short fade once Premium arrives.
+                child: AnimatedSwitcher(
+                  duration: animation,
+                  switchInCurve: Curves.easeOutBack,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(scale: animation, child: child),
+                  ),
+                  child: premiumOnly
+                      ? const _PremiumBadge()
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            if (enabled)
+              Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: launch,
+                    excludeFromSemantics: true,
+                    splashColor: Colors.white24,
+                    highlightColor: Colors.white10,
+                  ),
+                ),
+              ),
+            IgnorePointer(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  verticalPadding,
+                  horizontalPadding + trailingReserveWidth,
+                  verticalPadding,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: featured ? MainAxisSize.min : MainAxisSize.max,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    ExcludeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: featured
+                                  ? (compact ? 20 : 24)
+                                  : titleSize,
+                              height: 1.15,
+                              fontWeight: FontWeight.w700,
+                              color: foreground,
+                            ),
+                          ),
+                          if (status != null) ...[
+                            const SizedBox(height: AppDimensions.spacingXS),
+                            Text(
+                              status,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.25,
+                                fontWeight: FontWeight.w600,
+                                color: waiting ? colors.gold : foreground,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (!compact) ?footer,
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
+      ),
+    );
+    if (trailingAction == null) {
+      return RepaintBoundary(child: cardBody);
+    }
+    return RepaintBoundary(
+      child: Stack(
+        fit: featured ? StackFit.passthrough : StackFit.expand,
+        children: [
+          cardBody,
+          Positioned(
+            top: compact ? AppDimensions.spacingS : null,
+            left: compact ? AppDimensions.spacingS : null,
+            right: compact ? null : AppDimensions.spacingL,
+            bottom: compact ? null : AppDimensions.spacingL,
+            child: trailingAction!,
+          ),
+        ],
       ),
     );
   }

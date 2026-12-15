@@ -11,6 +11,7 @@ import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
+import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_app/presentation/widgets/question_image.dart';
 import 'package:pdd_app/l10n/l10n.dart';
@@ -460,7 +461,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
         padding: EdgeInsets.only(
           left: AppDimensions.screenPadding,
           right: AppDimensions.screenPadding,
-          top: MediaQuery.paddingOf(context).top + 10,
+          top: MediaQuery.paddingOf(context).top + AppDimensions.spacingL,
           bottom: 84,
         ),
         child: Column(
@@ -468,7 +469,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
           children: [
             // 1. Top Controls Header Row (Swipes with the card)
             _buildTopHeaderRow(colors),
-            const SizedBox(height: AppDimensions.spacingM),
+            const SizedBox(height: AppDimensions.spacingL),
 
             // 2. Question / Sign Image (Clean, no card background)
             if (widget.item.imagePath != null) ...[
@@ -520,25 +521,29 @@ class _FeedCardState extends ConsumerState<FeedCard>
   }
 
   Widget _buildTopHeaderRow(AppThemeColors colors) {
+    final pillRadius = BorderRadius.circular(AppChromeIconButton.radius);
+    const pillConstraints = BoxConstraints(minHeight: AppChromeIconButton.size);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: AppDimensions.spacingS,
+            runSpacing: AppDimensions.spacingS,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (widget.item.badgeText != null) ...[
                 Container(
+                  constraints: pillConstraints,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 6,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
                     color: widget.item.isAiSmart
                         ? colors.cardBackground
                         : colors.lightAccent,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: pillRadius,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -546,7 +551,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
                       if (widget.item.isAiSmart) ...[
                         Icon(
                           Icons.auto_awesome_rounded,
-                          size: 13,
+                          size: 14,
                           color: colors.premiumAmber,
                         ),
                         const SizedBox(width: 4),
@@ -568,16 +573,17 @@ class _FeedCardState extends ConsumerState<FeedCard>
 
               if (_isAnswered) ...[
                 Container(
+                  constraints: pillConstraints,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
+                    horizontal: 10,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
                     color:
                         _selectedAnswerIndex == widget.item.correctAnswerIndex
                         ? colors.greenLight
                         : colors.redLight,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: pillRadius,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -586,7 +592,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
                         _selectedAnswerIndex == widget.item.correctAnswerIndex
                             ? Icons.check_circle_rounded
                             : Icons.cancel_rounded,
-                        size: 13,
+                        size: 15,
                         color:
                             _selectedAnswerIndex ==
                                 widget.item.correctAnswerIndex
@@ -599,7 +605,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
                             ? appL10n.gameCorrectShort
                             : appL10n.mistakeLabel,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color:
                               _selectedAnswerIndex ==
@@ -633,26 +639,27 @@ class _FeedCardState extends ConsumerState<FeedCard>
                         progress: progress,
                         color: fg,
                         strokeWidth: 2.0,
-                        radius: 10.0,
+                        radius: AppChromeIconButton.radius,
                       ),
                       child: Container(
+                        constraints: pillConstraints,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                          horizontal: 9,
+                          vertical: 8,
                         ),
                         decoration: BoxDecoration(
                           color: bg,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: pillRadius,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.timer_outlined, size: 13, color: fg),
+                            Icon(Icons.timer_outlined, size: 14, color: fg),
                             const SizedBox(width: 4),
                             Text(
                               appL10n.gameSecondsLeft(remaining),
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: fg,
                                 fontFamily: 'Onest',
@@ -669,10 +676,10 @@ class _FeedCardState extends ConsumerState<FeedCard>
           ),
         ),
         if (widget.voiceControl != null) ...[
-          const SizedBox(width: 8),
+          const SizedBox(width: AppDimensions.spacingS),
           widget.voiceControl!,
         ],
-        const SizedBox(width: 8),
+        const SizedBox(width: AppDimensions.spacingS),
 
         ListenableBuilder(
           listenable: PremiumService.instance,
@@ -686,35 +693,43 @@ class _FeedCardState extends ConsumerState<FeedCard>
             final String badgeText;
 
             if (isPrem) {
-              badgeBg = const Color(0xFF2BC280);
+              badgeBg = colors.green;
               badgeTextColor = Colors.white;
               badgeText = 'PRO';
             } else if (remaining > 0) {
-              badgeBg = const Color(0xFFFFA53C);
+              badgeBg = colors.gold;
               badgeTextColor = Colors.white;
               badgeText = appL10n.feedLimitRemaining(remaining, limit);
             } else {
-              badgeBg = const Color(0xFFED4621);
+              badgeBg = colors.red;
               badgeTextColor = Colors.white;
               badgeText = appL10n.feedLimitRemaining(0, limit);
             }
 
-            return GestureDetector(
-              onTap: () =>
-                  PremiumPaywallSheet.show(context, source: 'feed_badge'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Text(
-                  badgeText,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: badgeTextColor,
-                    fontFamily: 'Onest',
+            return Material(
+              color: badgeBg,
+              borderRadius: pillRadius,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () =>
+                    PremiumPaywallSheet.show(context, source: 'feed_badge'),
+                child: Container(
+                  constraints: pillConstraints,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: badgeTextColor,
+                        fontFamily: 'Onest',
+                      ),
+                    ),
                   ),
                 ),
               ),

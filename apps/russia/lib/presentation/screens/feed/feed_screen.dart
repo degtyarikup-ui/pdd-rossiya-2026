@@ -16,6 +16,7 @@ import 'package:pdd_app/presentation/screens/feed/widgets/feed_card.dart';
 import 'package:pdd_app/presentation/screens/feed/widgets/feed_streak_dialog.dart';
 import 'package:pdd_app/presentation/screens/feed/widgets/tip_feed_card.dart';
 import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
+import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_app/presentation/widgets/question_voice_toggle.dart';
@@ -399,6 +400,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
 
   Widget _buildVoiceControl() => QuestionVoiceToggle(
     compact: true,
+    minHeight: AppChromeIconButton.size,
     onSheetVisibilityChanged: (visible) {
       if (mounted) setState(() => _isVoiceSheetOpen = visible);
     },

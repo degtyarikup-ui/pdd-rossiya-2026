@@ -6,6 +6,7 @@ import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
 import 'package:pdd_app/data/sources/driver_tips_data.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 
 class TipFeedCard extends StatefulWidget {
   final FeedItem item;
@@ -230,7 +231,7 @@ class _TipFeedCardState extends State<TipFeedCard>
         padding: EdgeInsets.only(
           left: AppDimensions.screenPadding,
           right: AppDimensions.screenPadding,
-          top: MediaQuery.paddingOf(context).top + 10,
+          top: MediaQuery.paddingOf(context).top + AppDimensions.spacingL,
           bottom: 84,
         ),
         child: Column(
@@ -255,26 +256,31 @@ class _TipFeedCardState extends State<TipFeedCard>
                         progress: progress,
                         color: fg,
                         strokeWidth: 2.0,
-                        radius: 10.0,
+                        radius: AppChromeIconButton.radius,
                       ),
                       child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: AppChromeIconButton.size,
+                        ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
-                          vertical: 6,
+                          vertical: 8,
                         ),
                         decoration: BoxDecoration(
                           color: bg,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            AppChromeIconButton.radius,
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.timer_outlined, size: 13, color: fg),
+                            Icon(Icons.timer_outlined, size: 14, color: fg),
                             const SizedBox(width: 4),
                             Text(
                               appL10n.gameSecondsLeft(remaining),
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: fg,
                                 fontFamily: 'Onest',
@@ -289,30 +295,35 @@ class _TipFeedCardState extends State<TipFeedCard>
                 const Spacer(),
                 if (widget.voiceControl != null) ...[
                   widget.voiceControl!,
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppDimensions.spacingS),
                 ],
                 Container(
+                  constraints: const BoxConstraints(
+                    minHeight: AppChromeIconButton.size,
+                  ),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                    horizontal: 12,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
                     color: colors.accent,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(
+                      AppChromeIconButton.radius,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.lightbulb_rounded,
-                        size: 14,
+                        size: 16,
                         color: Colors.white,
                       ),
-                      SizedBox(width: 5),
+                      const SizedBox(width: 5),
                       Text(
                         appL10n.feedTipLabel,
-                        style: TextStyle(
-                          fontSize: 12,
+                        style: const TextStyle(
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
                           letterSpacing: 0.3,
@@ -323,7 +334,7 @@ class _TipFeedCardState extends State<TipFeedCard>
                 ),
               ],
             ),
-            const SizedBox(height: AppDimensions.spacingM),
+            const SizedBox(height: AppDimensions.spacingL),
 
             // Single Unified Card Container (No shadows, image + text combined on one card)
             Container(

@@ -21,6 +21,7 @@ class DesktopStudyDashboard extends StatelessWidget {
     required this.onFavorites,
     required this.onMarathon,
     required this.onRate,
+    this.header,
     this.resume,
     this.inboxAlert,
     this.marathonBusy = false,
@@ -28,7 +29,7 @@ class DesktopStudyDashboard extends StatelessWidget {
     this.favoriteCount = 0,
   });
   final Widget progress;
-  final Widget? resume, inboxAlert;
+  final Widget? header, resume, inboxAlert;
   final String category;
   final VoidCallback onExam,
       onTopics,
@@ -75,6 +76,10 @@ class DesktopStudyDashboard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (header != null) ...[
+                header!,
+                const SizedBox(height: 20),
+              ],
               if (inboxAlert != null) ...[
                 inboxAlert!,
                 const SizedBox(height: 20),

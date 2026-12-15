@@ -577,8 +577,9 @@ void main() {
   );
 
   testWidgets(
-    'GamesHubView unlocks City with fuelBoostUntil and displays rank in rating button',
+    'GamesHubView unlocks City with fuelBoostUntil and exposes rank semantics in rating button',
     (tester) async {
+      final handle = tester.ensureSemantics();
       updateAppLocale(const Locale('ru'));
       await tester.pumpWidget(
         MaterialApp(
@@ -608,9 +609,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('#3'), findsOneWidget);
+      final rating = find.byKey(const ValueKey('games-leaderboard'));
+      expect(rating, findsOneWidget);
+      expect(tester.getSemantics(rating).label, contains('#3'));
       expect(find.text(appL10n.gamesUnlimitedAction), findsNothing);
       expect(find.text(appL10n.ratingFuelBoostBadge(12)), findsOneWidget);
+      handle.dispose();
     },
   );
 
