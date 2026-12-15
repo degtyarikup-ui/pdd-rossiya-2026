@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Премиум · ПДД Россия</title>
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="checkout.css">
+  <script src="checkout.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="brand"><img src="/assets/icon-192.png" width="36" height="36" alt="">ПДД Россия <span>Премиум</span></header>
+    <article>
+      <div id="account" hidden>
+        <img id="provider" width="26" height="26" alt="">
+        <div><strong id="name"></strong><small id="address"></small></div>
+        <button type="button" class="text" id="logout">Сменить</button>
+      </div>
+      <div id="hero" hidden><img width="180" src="car.webp" alt=""></div>
+      <h1 id="title" tabindex="-1">Премиум</h1>
+      <p id="intro" role="status">Проверяем подписку…</p>
+      <noscript>Включите JavaScript в браузере, чтобы войти и оплатить подписку.</noscript>
+      <section hidden id="login">
+        <button class="btn btn-ghost" id="google"><img src="google.svg" alt="">Войти через Google</button>
+        <button class="btn btn-ghost" id="yandex"><img src="yandex.svg" alt="">Войти через Яндекс</button>
+        <button class="btn btn-ghost" id="apple"><img src="apple.svg" alt="">Войти через Apple</button>
+        <button class="btn btn-ghost" id="telegram"><img src="telegram.svg" alt="">Войти через Telegram</button>
+      </section>
+      <section id="tg" hidden>
+        <a id="bot" class="btn btn-primary" rel="noopener noreferrer" target="_blank">Открыть Telegram</a>
+        <button type="button" class="text" id="back">Выбрать другой способ входа</button>
+      </section>
+      <form id="checkout" hidden>
+        <fieldset id="plans" aria-label="Период подписки"></fieldset>
+        <label for="email">Почта для Lava.top</label>
+        <input type="email" autocomplete="email" id="email" maxlength="254" required placeholder="you@example.ru">
+        <label class="consent"><input type="checkbox" id="consent" required><span id="recurring"></span></label>
+        <button type="submit" id="pay" class="btn btn-primary"></button>
+        <small>Отключить автопродление можно здесь после оплаты.</small>
+      </form>
+      <section id="pending" hidden>
+        <a id="continue" class="btn btn-primary" referrerpolicy="no-referrer">Продолжить оплату</a>
+      </section>
+      <section id="success" hidden>
+        <div class="summary" id="renewal"></div>
+        <a id="open" class="btn btn-primary" href="/app/">Открыть веб-приложение</a>
+        <button id="stop" class="text">Отключить автопродление</button>
+        <div id="confirm" hidden>
+          <p id="remains"></p>
+          <button class="btn btn-ghost" id="cancel">Отключить списания</button>
+          <button class="text" id="keep">Оставить как есть</button>
+        </div>
+      </section>
+      <p id="alert" role="alert" hidden></p>
+      <button type="button" class="text" id="retry" hidden>Проверить ещё раз</button>
+      <a class="text" id="once" href="/pay/" hidden>Разовая оплата через СБП</a>
+      <a class="text" id="manual" href="https://faq.lava.top/article/60619" target="_blank" rel="noreferrer noopener" hidden>Как отменить подписку в Lava.top</a>
+    </article>
+    <footer><a href="/contacts/">Поддержка</a><a href="/terms.html">Условия</a><a href="/privacy.html">Конфиденциальность</a></footer>
+  </main>
+</body>
+</html>
