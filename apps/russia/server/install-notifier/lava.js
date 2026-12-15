@@ -18,24 +18,27 @@ const normalize = s => String(s || '').trim().toLowerCase();
 const validEmail = s => s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && !s.endsWith('.local');
 
 class ProviderError extends Error {
-  constructor(code = 0) { super('Lava unavailable'); this.code = code; }
+  constructor(code = 0, reason = 'invalid_response') { super('Lava unavailable'); this.code = code; this.reason = reason; }
 }
 function requireMatch(ok) { if (!ok) throw new ProviderError(); }
 
 async function api(env, path, method = 'GET', body) {
   if (!env.LAVA_API_KEY?.trim()) throw new ProviderError();
   let res;
+  const signal = AbortSignal.timeout(path === 'v3/invoice' ? 25000 : 7500);
   try {
     res = await fetch('https://gate.lava.top/api/' + path, {
       // workerd accepts only manual or follow. A redirect is a failed API
       // call below and must never take the merchant key to another host.
-      method, redirect: 'manual', signal: AbortSignal.timeout(7500),
+      method, redirect: 'manual', signal,
       headers: { 'X-Api-Key': env.LAVA_API_KEY.trim(), Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch { throw new ProviderError(); }
-  if (!res.ok) throw new ProviderError(res.status);
+  } catch {
+    throw new ProviderError(0, signal.aborted ? 'timeout' : 'network');
+  }
+  if (!res.ok) throw new ProviderError(res.status, 'http');
   if (method === 'DELETE') { requireMatch(res.status === 204); return; }
   try { return await res.json(); } catch { throw new ProviderError(); }
 }
@@ -74,10 +77,12 @@ function paymentLink(raw) {
   return null;
 }
 
-function view(order) {
+function view(order, attempt) {
   const { state, period, amount, expiresAt, renewing, reference } = order;
   return { state, period, amount, expiresAt, renewing, reference,
-    ...(state === 'pending' ? { paymentUrl: order.url } : {}) };
+    ...(state === 'creating' ? { retryAfterMs: Math.max(0, order.next - Date.now()) } : {}),
+    ...(state === 'pending' && !order.processing ? { paymentUrl: order.url } : {}),
+    ...(state === 'pending' && !order.processing && order.attempt && order.attempt === attempt ? { resume: true } : {}) };
 }
 
 async function create(env, data, plans) {
@@ -87,6 +92,7 @@ async function create(env, data, plans) {
   if (!validEmail(email) || data.consent !== true) return reply({ error: 'invalid_consent' }, 400);
   const order = { ...plan, email, created: Date.now(), consentAt: new Date().toISOString(), reference: crypto.randomUUID(),
     state: 'creating', next: Date.now() + MIN };
+  if (typeof data.attempt === 'string' && /^[a-f0-9]{64}$/.test(data.attempt)) order.attempt = data.attempt;
   await save(env, order);
   // Persist before the non-idempotent call. Even a lost response can never
   // result in an automatic second invoice for this account.
@@ -97,21 +103,25 @@ async function create(env, data, plans) {
       clientUtm: { utm_source: 'pdd', utm_content: order.reference },
       successful_return_url: RETURN, failure_return_url: RETURN, cancel_return_url: RETURN,
     });
-    requireMatch(UUID.test(invoice?.id) && rub(invoice.amountTotal, order));
+    if (!UUID.test(invoice?.id)) throw new ProviderError(0, 'invoice_id');
+    if (!rub(invoice.amountTotal, order)) throw new ProviderError(0, 'invoice_amount');
     order.url = paymentLink(invoice.paymentUrl);
-    requireMatch(order.url);
+    if (!order.url) throw new ProviderError(0, 'payment_url');
     order.contract = invoice.id;
     order.state = 'pending';
     order.next = Date.now() + 20000;
   } catch (e) {
     if (!(e instanceof ProviderError)) throw e;
+    console.warn('lava_invoice_unavailable', { status: e.code, reason: e.reason });
     if ([400, 401, 403, 404, 422, 429].includes(e.code)) {
       await env.INSTALLS.delete(privateKey(env));
       return reply({ error: 'invoice_rejected' }, 422);
     }
     // The URL has never left this server, so no buyer could have opened
     // this attempt. Keep a cooling-off window and require a fresh explicit click.
-    return reply({ state: 'creating' });
+    order.next = Date.now() + 10000;
+    await save(env, order);
+    return reply(view(order));
   }
   await save(env, order);
   return reply({ ...view(order), created: true });
@@ -138,6 +148,7 @@ async function settlement(env, order, user) {
       return;
     }
     if (['NEW', 'IN_PROGRESS'].includes(bill.status)) {
+      order.processing = bill.status === 'IN_PROGRESS';
       order.next = Date.now() + pollingDelay(order);
       return;
     }
@@ -239,7 +250,7 @@ export async function lavaAction(env, identity, action, data) {
   if (!env.__ACCOUNT_CHECKPOINT || identity?.id !== env.__ACCOUNT_ID || !env.LAVA_API_KEY?.trim()) return reply({ state: 'unavailable' });
   const user = await read(env, 'user:' + identity.id);
   if (!user || user.id !== identity.id) return reply({ state: 'missing' });
-  const order = await read(env, privateKey(env));
+  let order = await read(env, privateKey(env));
   if (order?.deleting) return reply({ state: 'review' });
   if (action === 'manage' && order?.state !== 'paid') return reply({ state: 'none' });
   try {
@@ -251,13 +262,18 @@ export async function lavaAction(env, identity, action, data) {
       }
       return reply(view(order));
     }
+    // A delayed alarm must not strand a checkout that never received a URL.
+    if (order?.state === 'creating' && order.next <= Date.now()) {
+      await env.INSTALLS.delete(privateKey(env));
+      order = null;
+    }
     if (order?.next && !order.cancelled && order.state !== 'creating') {
       await settlement(env, order, user);
       await save(env, order);
     }
     if (action === 'manage') return reply(view(order));
     if (order && (order.state === 'pending' || order.state === 'creating' || order.renewing ||
-      Date.parse(order.expiresAt) > Date.now())) return reply(view(order));
+      Date.parse(order.expiresAt) > Date.now())) return reply(view(order, action === 'status' ? data.attempt : undefined));
     // A Lava contract starts immediately. Do not overlap or replace paid time.
     if (Object.values(entitlementsOf(user)).some(e => e && (e.expiresAt == null || Date.parse(e.expiresAt) > Date.now()))) {
       return reply({ state: 'existing', expiresAt: user.premiumExpiresAt });

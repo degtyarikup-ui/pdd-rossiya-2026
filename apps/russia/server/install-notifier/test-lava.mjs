@@ -194,6 +194,43 @@ test('pending debit after account deletion is cancelled without re-creating the 
   assert.equal(mock.calls.at(-1).method, 'DELETE');
 });
 
+test('only the initiating checkout can resume a NEW invoice automatically', async t => {
+  const { login, create, mock, call } = setup(t);
+  await login();
+  const deadlines = t.mock.method(AbortSignal, 'timeout');
+  const attempt = 'a'.repeat(64);
+  assert.equal((await create({ attempt })).data.created, true);
+  assert.ok(deadlines.mock.calls.some(c => c.arguments[0] === 25000));
+  assert.equal((await call('status')).data.resume, undefined);
+  assert.equal((await call('status', { attempt: 'b'.repeat(64) })).data.resume, undefined);
+  const resumed = (await call('status', { attempt })).data;
+  assert.equal(resumed.resume, true);
+  assert.equal(resumed.paymentUrl, mock.paymentUrl);
+  mock.bill.status = 'IN_PROGRESS';
+  const processing = (await call('status', { attempt })).data;
+  assert.equal(processing.state, 'pending');
+  assert.equal(processing.resume, undefined);
+  assert.equal(processing.paymentUrl, undefined);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('missing provider link expires even when the scheduled cleanup is late', async t => {
+  const { login, create, mock, call, states, stored } = setup(t);
+  await login();
+  mock.paymentUrl = 'https://lava.top.invalid/link';
+  const result = (await create()).data;
+  assert.equal(result.state, 'creating');
+  assert.ok(result.retryAfterMs > 0 && result.retryAfterMs <= 10000);
+  assert.equal(result.paymentUrl, undefined);
+  const store = states.get(id);
+  const doc = await store.get('doc:lava:' + id);
+  const value = JSON.stringify({ ...JSON.parse(doc.value), next: Date.now() - 1 });
+  await store.put('doc:lava:' + id, { ...doc, value });
+  assert.equal((await call('status')).data.state, 'ready');
+  assert.equal(await stored('lava:' + id), null);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
+
 test('lost creation response does not repeat a POST; Apple returns to the fixed page', async t => {
   const { login, create, mock } = setup(t);
   await login();

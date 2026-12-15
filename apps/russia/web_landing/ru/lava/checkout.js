@@ -13,7 +13,7 @@
   const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, '0')).join('');
   const providers = { google: 'Google', yandex: 'Яндекс', apple: 'Apple', telegram: 'Telegram' };
   const oauthKey = 'pdd_lava_oauth';
-  let active, busy = false, timer, attempts = 0, googleLoaded = false, authRevision = 0;
+  let active, draft, busy = false, timer, attempts = 0, googleLoaded = false, authRevision = 0;
   // Discard payment status, invoice and any other parameters before loading
   // third-party code. Only an authenticated server lookup can show success.
   const hash = location.hash;
@@ -76,7 +76,7 @@
       const request = new AbortController();
       const abort = () => request.abort();
       signal?.addEventListener('abort', abort);
-      const timeout = setTimeout(abort, action === 'status' ? (attempt ? 16000 : 8000) : 25000);
+      const timeout = setTimeout(abort, action === 'status' ? (attempt ? 16000 : 8000) : action === 'create' ? 40000 : 25000);
       try {
         const response = await fetch('https://api.pdd-drive.app/api/lava/' + action, {
           method: 'POST', credentials: 'include', cache: 'no-store', redirect: 'error',
@@ -127,10 +127,21 @@
     }
     select(list[0]);
   }
+  function restoreChoice(result, data) {
+    if (!data || result.state !== 'ready' || result.session !== data.session) return;
+    $('email').value = data.email;
+    const chosen = result.plans.find(p => p.period === data.period);
+    if (chosen) {
+      $('plans').querySelector('input[value="' + chosen.period + '"]').checked = true;
+      select(chosen);
+    }
+  }
   function render(result) {
+    const previous = draft;
     active = result;
     const { account, state, amount, period, expiresAt, renewing } = result;
-    if (['creating','pending'].includes(state)) paymentInProgress(true);
+    if (state === 'pending') paymentInProgress(true);
+    if (state !== 'creating' || result.session !== draft?.session) draft = undefined;
     if (['signed_out','ready','paid','existing'].includes(state)) paymentInProgress(false);
     if (account && Object.hasOwn(providers, account.provider)) {
       $('provider').src = account.provider + '.svg';
@@ -149,6 +160,7 @@
       if (result.failed) warn('Оплата не прошла. Можно попробовать ещё раз.');
       $('email').value = account.email && !account.email.endsWith('.local') ? account.email : '';
       plans(result.plans);
+      restoreChoice(result, previous);
     } else if (state === 'paid') {
       const valid = Date.parse(expiresAt) > Date.now();
       screen(valid ? 'Премиум подключён' : 'Проверяем продление', valid
@@ -163,10 +175,14 @@
         set('open', 'Вернуться в приложение');
       }
       set('remains', 'Отключить автопродление?' + (valid ? ' Доступ сохранится до ' + date(expiresAt) + '.' : ''));
-    } else if (state === 'pending' || state === 'creating') {
-      screen('Проверяем оплату', state === 'pending'
-        ? 'Подписка на ' + periods[period][0] + ' за ' + money(amount) + ' с автопродлением. Если вы уже оплатили, дождитесь подтверждения.'
-        : 'Уточняем, создался ли счёт. Не оплачивайте повторно.', ['account','retry', ...(result.paymentUrl ? ['pending'] : [])]);
+    } else if (state === 'creating') {
+      paymentInProgress(false);
+      screen('Не удалось открыть оплату', 'Ссылка от Lava.top пока недоступна. Через несколько секунд вы снова сможете выбрать тариф.', ['account']);
+      timer = setTimeout(() => run('status'), Math.min(60000, Math.max(1000, result.retryAfterMs || 10000)) + 200);
+    } else if (state === 'pending') {
+      screen(result.paymentUrl ? 'Счёт на оплату' : 'Ждём подтверждения',
+        result.paymentUrl ? 'Подписка на ' + periods[period][0] + ' за ' + money(amount) + ' с автопродлением. Если вы уже оплатили, дождитесь подтверждения.'
+          : 'Lava.top обрабатывает платёж. Мы обновим статус автоматически.', ['account','retry', ...(result.paymentUrl ? ['pending'] : [])]);
       set('retry', 'Проверить оплату');
       if (result.paymentUrl) $('continue').href = result.paymentUrl;
       if (attempts++ < 12 && !document.hidden) timer = setTimeout(() => run('status'), attempts < 6 ? 5000 : 15000);
@@ -211,11 +227,29 @@
       show('retry');
     });
   }
+  function openPayment(result, data) {
+    // Only the current button press can navigate. Returning from Lava or
+    // finding another tab's invoice must not send the buyer back there.
+    if (result.state !== 'pending' || (!result.created && !result.resume) ||
+        result.session !== data.session || result.period !== data.period || result.amount !== data.amount) return false;
+    const url = new URL(result.paymentUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        !(url.hostname === 'lava.top' || url.hostname.endsWith('.lava.top'))) throw new Error('invalid_url');
+    draft = undefined;
+    active = result;
+    paymentInProgress(true);
+    screen('Открываем оплату…', '', ['account','pending']);
+    $('continue').href = url.href;
+    location.assign(url.href);
+    return true;
+  }
   async function recoverCheckout(error, data) {
     // Only a status read can recover a lost creation response. Never create
     // another invoice automatically, or copy a receipt email across accounts.
     if (['invalid_consent', 'invoice_rejected', 'buyer_email'].includes(error.message)) {
       paymentInProgress(false);
+      draft = undefined;
+      screen('Выберите срок', '', ['account','checkout']);
       if (error.message === 'invoice_rejected') {
         warn('Lava.top отклонила запрос на оплату. Попробуйте позже или обратитесь в поддержку.');
       } else {
@@ -227,21 +261,16 @@
     }
     screen('Открываем оплату…', '', ['account']);
     try {
-      const result = await post('status');
+      const result = await post('status', { attempt: data.attempt });
+      if (openPayment(result, data)) return;
       render(result);
       if (result.state !== 'ready' || result.session !== data.session) return;
-      $('email').value = data.email;
-      const chosen = result.plans.find(p => p.period === data.period);
-      if (chosen) {
-        $('plans').querySelector('input[value="' + chosen.period + '"]').checked = true;
-        select(chosen);
-      }
       warn(error.message === 'price_changed' ? 'Тарифы обновились. Проверьте стоимость перед оплатой.'
         : error.status === 429 ? 'Слишком много попыток. Попробуйте через несколько минут.'
         : 'Не удалось открыть оплату. Попробуйте ещё раз чуть позже.');
     } catch {
-      screen('Нет ответа об оплате', 'Если деньги уже списали, не оплачивайте повторно.', ['account','retry']);
-      set('retry', 'Проверить оплату');
+      screen('Не удалось открыть оплату', 'Проверьте соединение. Мы попробуем найти ссылку на ваш счёт.', ['account','retry']);
+      set('retry', 'Найти счёт');
     }
   }
   async function run(action = 'status', data = {}) {
@@ -250,7 +279,10 @@
     clearTimeout(timer);
     lock(true);
     warn('');
-    if (action === 'create') paymentInProgress(true);
+    if (action === 'create') {
+      draft = data;
+      screen('Открываем оплату…', '', ['account']);
+    }
     if (action === 'login') screen('Входим в аккаунт…', '', ['hero']);
     let signedIn = false;
     try {
@@ -262,16 +294,7 @@
         result = await post('status');
         if (result.state === 'signed_out') throw new Error('cookies');
       }
-      if (action === 'create' && result.created && result.state === 'pending' && result.paymentUrl) {
-        const url = new URL(result.paymentUrl);
-        if (url.protocol === 'https:' && (url.hostname === 'lava.top' || url.hostname.endsWith('.lava.top'))) {
-          screen('Открываем оплату…', '', ['account','pending']);
-          $('continue').href = url.href;
-          location.assign(url.href);
-          return;
-        }
-        throw new Error('invalid_url');
-      }
+      if (action === 'create' && openPayment(result, data)) return;
       render(result);
       if (action === 'cancel' && result.renewing !== false) {
         warn('Отключение не подтверждено. Проверьте подписку в Lava.top.');
@@ -284,7 +307,7 @@
         return;
       }
       if (signedIn || action === 'status') {
-        const paying = paymentInProgress() || ['pending','creating','paid'].includes(active?.state);
+        const paying = paymentInProgress() || ['pending','paid'].includes(active?.state);
         screen(paying ? 'Нет ответа об оплате' : 'Не удалось открыть Премиум',
           paying ? 'Если деньги уже списали, не оплачивайте повторно.' : 'Проверьте соединение и попробуйте ещё раз.',
           ['retry', ...(paying ? ['manual'] : []), ...(active?.account ? ['account'] : [])]);
@@ -397,7 +420,7 @@
     event.preventDefault();
     const plan = active.plans.find(p => p.period === $('plans').querySelector(':checked')?.value);
     // The selected price and billing interval are on the submit button.
-    if (plan && !busy && event.submitter === $('pay')) run('create', { ...plan, email: $('email').value.trim(), consent: true, session: active.session });
+    if (plan && !busy && event.submitter === $('pay')) run('create', { ...plan, attempt: random(), email: $('email').value.trim(), consent: true, session: active.session });
   };
   $('email').oninput = () => warn('');
   $('stop').onclick = () => { show('stop', false); show('confirm'); $('cancel').focus(); };

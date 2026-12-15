@@ -144,12 +144,24 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   await page.locator('#email').fill(receipt);
   assert.equal(await page.locator('#address').innerText(), email);
   await screen('plans');
+  const session = await page.evaluate(() => fetch('https://api.pdd-drive.app/api/lava/status', {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  }).then(r => r.json()).then(r => r.session));
+  await page.route('**/api/lava/create', route => route.fulfill({
+    status: 200, headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
+    json: { state: 'creating', session, account: profile, retryAfterMs: 1000 },
+  }), { times: 1 });
+  await click('pay');
+  await page.getByText('Не удалось открыть оплату', { exact: true }).waitFor();
+  assert.equal(await page.locator('#retry').isVisible(), false);
+  await shown('checkout');
+  assert.equal(await page.locator('#email').inputValue(), receipt);
+  assert.equal(await page.locator('input:checked').inputValue(), 'PERIOD_90_DAYS');
+  assert.equal(invoicePosts, 0);
   loseResponse = true;
   await click('pay');
-  await shown('pending');
-  assert.equal(invoicePosts, 1);
-  await click('continue');
   await page.waitForURL('https://app.lava.top/payment');
+  assert.equal(invoicePosts, 1);
   assert.equal(created.email, receipt);
   assert.equal(created.periodicity, 'PERIOD_90_DAYS');
   await page.goto(origin + '/lava/?status=success&invoiceId=' + contract);
