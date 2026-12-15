@@ -247,3 +247,27 @@ test('account owner can manage from the app and a simultaneous renewal survives 
   assert.equal((await stored()).premiumExpiresAt, mock.sub.expiredAt);
   assert.equal((await stored('lava:' + id)).renewing, false);
 });
+
+test('Lava reads the RUB subscription from flat and nested products and rejects foreign or ambiguous prices', async t => {
+  const { lavaPlans } = await import('./lava.js');
+  const env = { LAVA_API_KEY: crypto.randomUUID() };
+  const plans = [{ period, amount }, { period: 'PERIOD_90_DAYS', amount: 370 }, { period: 'PERIOD_180_DAYS', amount: 690 }];
+  const prices = plans.flatMap(({ period: periodicity, amount }) =>
+    ['EUR', 'USD', 'RUB'].map(currency => ({ currency, periodicity, amount: currency === 'RUB' ? amount : 1 })));
+  const premium = { id: product, type: 'SUBSCRIPTION', offers: [{ id: offer, prices }] };
+  let items = [premium];
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ items, nextPage: null }));
+  assert.deepEqual(await lavaPlans(env), plans);
+  items = [{ type: 'PRODUCT', data: premium }];
+  assert.deepEqual(await lavaPlans(env), plans);
+  for (const other of [
+    { ...premium, id: crypto.randomUUID() },
+    { ...premium, type: 'COURSE' },
+    { ...premium, offers: [{ id: crypto.randomUUID(), prices }] },
+    { ...premium, offers: [{ id: offer, prices: [...prices, prices[2]] }] },
+    { ...premium, offers: [{ id: offer, prices: prices.filter(p => p.currency !== 'RUB') }] },
+  ]) {
+    items = [other];
+    await assert.rejects(lavaPlans(env), /Lava unavailable/);
+  }
+});

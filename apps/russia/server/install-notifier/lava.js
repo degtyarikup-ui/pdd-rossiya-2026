@@ -42,12 +42,18 @@ async function api(env, path, method = 'GET', body) {
 // longer periods which Lava omits by default. Never substitute another offer.
 export async function lavaPlans(env) {
   const result = await api(env, 'v2/products?productTypes=SUBSCRIPTION&showAllSubscriptionPeriods=true');
-  const product = result?.items?.find(item => item.data?.id === PRODUCT)?.data;
-  const offer = product?.type === 'SUBSCRIPTION' && product.offers?.find(o => o.id === OFFER);
+  // Some seller catalogs return the product directly in items[]. Other
+  // responses wrap it in items[].data. Apply the same identity checks to both.
+  requireMatch(Array.isArray(result?.items));
+  const products = result.items.map(item => item?.data ?? item).filter(p => p?.id === PRODUCT);
+  requireMatch(products.length === 1 && products[0].type === 'SUBSCRIPTION' && Array.isArray(products[0].offers));
+  const offers = products[0].offers.filter(o => o?.id === OFFER);
+  requireMatch(offers.length === 1);
+  const [offer] = offers;
   requireMatch(Array.isArray(offer?.prices));
   const plans = [];
   for (const period of PERIODS) {
-    const prices = offer.prices.filter(p => p.currency === 'RUB' && p.periodicity === period);
+    const prices = offer.prices.filter(p => p?.currency === 'RUB' && p.periodicity === period);
     if (!prices.length) continue;
     const amount = prices[0].amount;
     requireMatch(prices.length === 1 && Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) / 100 === amount);
