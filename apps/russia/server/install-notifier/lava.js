@@ -27,7 +27,9 @@ async function api(env, path, method = 'GET', body) {
   let res;
   try {
     res = await fetch('https://gate.lava.top/api/' + path, {
-      method, redirect: 'error', signal: AbortSignal.timeout(7500),
+      // workerd accepts only manual or follow. A redirect is a failed API
+      // call below and must never take the merchant key to another host.
+      method, redirect: 'manual', signal: AbortSignal.timeout(7500),
       headers: { 'X-Api-Key': env.LAVA_API_KEY.trim(), Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,

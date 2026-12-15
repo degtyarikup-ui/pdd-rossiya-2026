@@ -23,7 +23,7 @@ function setup(t) {
     }
     if (!url.startsWith('https://gate.lava.top/api/')) throw new Error('unexpected request');
     assert.equal(init.headers['X-Api-Key'], env.LAVA_API_KEY);
-    assert.equal(init.redirect, 'error');
+    assert.equal(init.redirect, 'manual', 'workerd must not follow a redirect with the merchant key');
     const path = url.split('/api/')[1];
     const body = init.body && JSON.parse(init.body);
     mock.calls.push({ path, method: init.method, body });
@@ -270,4 +270,26 @@ test('Lava reads the RUB subscription from flat and nested products and rejects 
     items = [other];
     await assert.rejects(lavaPlans(env), /Lava unavailable/);
   }
+});
+
+test('Lava availability reads real catalog shape and never follows a merchant-key redirect', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls++;
+    assert.equal(new URL(url).origin, 'https://gate.lava.top');
+    assert.equal(init.redirect, 'manual');
+    if (calls === 1) return Response.redirect('https://example.invalid/emulate-redirect', 302);
+    return Response.json({ items: [{ id: product, type: 'SUBSCRIPTION', offers: [
+      { id: offer, prices: [{ currency, amount, periodicity: period }] },
+    ] }] });
+  });
+  const get = async () => {
+    const { env } = fixture();
+    env.LAVA_API_KEY = crypto.randomUUID();
+    return (await worker.fetch(request('/api/lava/available'), env)).json();
+  };
+  assert.deepEqual(await get(), { available: false });
+  assert.equal(calls, 1);
+  assert.deepEqual(await get(), { available: true });
+  assert.equal(calls, 2);
 });
