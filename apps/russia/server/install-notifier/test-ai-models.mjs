@@ -34,7 +34,7 @@ test('retired settings migrate to the latest default while the legacy setting st
   const env = environment();
   assert.equal(AI_DEFAULT_MODEL, 'gemini-4-hydrogen');
   assert.equal(await getActiveAiModel({}), AI_DEFAULT_MODEL);
-  for (const model of ['gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.6-flash', 'gemini-3.8-flash', 'unknown', '__proto__', 'constructor']) {
+  for (const model of ['gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.7-flash', 'unknown', '__proto__', 'constructor']) {
     await env.INSTALLS.put('ai_config_model', model);
     assert.equal(await getActiveAiModel(env), AI_DEFAULT_MODEL, model);
     assert.equal(isSupportedAiModel(model), false, model);
@@ -44,11 +44,19 @@ test('retired settings migrate to the latest default while the legacy setting st
   assert.equal(await getActiveAiModel(env), 'gemini-3.5-flash-lite');
   await env.INSTALLS.put('ai_config_model', AI_DEFAULT_MODEL);
   assert.equal(await getActiveAiModel(env), AI_DEFAULT_MODEL);
-  assert.deepEqual(Object.keys(AI_MODELS).sort(), ['gemini-3.5-flash-lite', 'gemini-4-hydrogen']);
+  for (const model of ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon']) {
+    assert.equal(AI_MODELS[model].provider, 'gemini');
+  }
 });
 
-test('admin list and persistence accept only the two current models and require authentication', async () => {
-  const env = environment();
+test('admin requires auth and accepts a supported model only after a successful probe', async t => {
+  const { env } = fixture();
+  env.GEMINI_API_KEY = randomUUID();
+  env.OPENAI_API_KEY = randomUUID();
+  t.mock.method(globalThis, 'fetch', async url => String(url).includes('api.openai.com')
+    ? Response.json({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [
+      { type: 'output_text', text: '{"scope":"pdd","reply":"OK"}' }] }] })
+    : Response.json(success()));
   await env.INSTALLS.put('ai_config_model', 'gemini-2.5-pro');
   const statsResponse = await admin(env, 'stats');
   assert.equal(statsResponse.status, 200);
@@ -57,14 +65,17 @@ test('admin list and persistence accept only the two current models and require 
   assert.deepEqual(stats.availableModels.map(model => model.id).sort(), Object.keys(AI_MODELS).sort());
   for (const suffix of ['config', 'test']) assert.equal((await admin(env, suffix, { model: AI_DEFAULT_MODEL }, false)).status, 401);
   assert.equal((await admin(env, 'stats', undefined, false)).status, 401);
-  for (const model of ['gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.6-flash', '__proto__', 'constructor', 'toString', '']) {
+  for (const model of ['gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.7-flash', '__proto__', 'constructor', 'toString', '']) {
     assert.equal((await admin(env, 'config', { model })).status, 400, model);
     assert.equal(await env.INSTALLS.get('ai_config_model'), 'gemini-2.5-pro');
   }
+  let revision = stats.revision;
   for (const model of Object.keys(AI_MODELS)) {
-    const response = await admin(env, 'config', { model });
+    const response = await admin(env, 'config', { model, revision });
     assert.equal(response.status, 200);
-    assert.equal(await env.INSTALLS.get('ai_config_model'), model);
+    const after = (await (await admin(env, 'stats')).json()).stats;
+    assert.equal(after.activeModel, model);
+    assert.equal(after.revision, ++revision);
   }
 });
 
@@ -80,6 +91,8 @@ test('Hydrogen pricing is flat and buffered requests keep their request-time pri
   assert.equal(first.outputPerM, 3.75);
   assert.equal(second.inputPerM, 1.5);
   assert.equal(second.outputPerM, 7.5);
+  assert.deepEqual(aiModelPricing('gemini-3.6-flash', before), first);
+  assert.deepEqual(aiModelPricing('gemini-3.6-flash', after), second);
   const lite = aiModelPricing('gemini-3.5-flash-lite', after);
   assert.equal(lite.inputPerM, 0.3);
   assert.equal(lite.outputPerM, 2.5);
@@ -92,7 +105,7 @@ test('Hydrogen pricing is flat and buffered requests keep their request-time pri
   ]);
   assert.equal(Number(await env.INSTALLS.get('ai_stats_cost_usd')), 16.3);
   assert.equal(Number(await env.INSTALLS.get('ai_stats_total_req')), 3);
-  await flushBufferedStats(env, [{ kind: 'ai', model: 'gemini-3.6-flash', ts: before, promptTokens: 1_000_000, candidateTokens: 1_000_000 }]);
+  await flushBufferedStats(env, [{ kind: 'ai', model: 'gemini-3.6-flash', ts: Date.parse('2026-12-01T00:00:00Z'), promptTokens: 1_000_000, candidateTokens: 1_000_000 }]);
   assert.equal(Number(await env.INSTALLS.get('ai_stats_cost_usd')), 16.8, 'already queued legacy events retain their historical rates');
   assert.equal(aiModelName('gemini-4-hydrogen'), 'Gemini 4 Hydrogen');
   assert.equal(aiModelName('gemini-3.8-flash'), 'Gemini 3.8 Flash');
@@ -100,6 +113,7 @@ test('Hydrogen pricing is flat and buffered requests keep their request-time pri
 
 test('new models use low thinking without deprecated temperature and bill thoughts as output', () => {
   for (const model of Object.keys(AI_MODELS)) {
+    if (AI_MODELS[model].provider !== 'gemini') continue;
     const config = aiGenerationConfig(model, 2048);
     assert.equal(config.maxOutputTokens, 2048);
     assert.equal(config.thinkingConfig.thinkingLevel, 'low');
@@ -233,19 +247,21 @@ test('assembled admin has only current model options, expense logs section witho
   const response = await worker.fetch(new Request('https://test.invalid/admin'), environment());
   assert.equal(response.status, 200);
   const html = await response.text();
-  const select = html.match(/<select\b[^>]*\bid="ai-model-select"[^>]*>([\s\S]*?)<\/select>/)?.[1];
-  assert.ok(select, 'AI model selector must be present');
-  const models = [...select.matchAll(/<option\b[^>]*\bvalue="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(models.sort(), Object.keys(AI_MODELS).sort());
+  assert.match(html, /id="ai-model-select"/);
+  assert.match(html, /id="ai-provider-select"/);
+  assert.match(html, /type="password"[^>]*id="ai-key-input"[^>]*autocomplete="off"/);
+  const filter = html.match(/<select\b[^>]*\bid="ai-logs-model"[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  const models = [...filter.matchAll(/<option\b[^>]*\bvalue="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(models.sort(), ['all', ...Object.keys(AI_MODELS)].sort());
   assert.match(html, /id="ai-logs-body"/);
   assert.doesNotMatch(html, /Доступ старых версий|ai-legacy-toggle/);
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(match => match[1]);
   assert.ok(scripts.length > 0);
   for (const script of scripts) assert.doesNotThrow(() => new Function(script));
   const client = scripts.join('\n');
-  assert.match(client, /\/api\/admin\/ai\/test/);
+  assert.match(client, /aiPost\('test'/);
   assert.match(client, /\/api\/admin\/ai\/logs/);
-  assert.doesNotMatch(client, /gemini-3\.6-flash/);
+  assert.match(client, /aiPickProvider/);
   assert.doesNotMatch(client, /Доступ старых версий|ai-legacy-toggle/);
 });
 

@@ -13,16 +13,19 @@ export const AI_PROVIDER_TIMEOUT_MS = 9000;
 // Only these static causes can reach admin diagnostics. Provider messages can
 // contain IDs, URLs and fragments of request data.
 export const AI_FAILURE_REASONS = Object.freeze({
-  ai_billing: 'Google приостановил запросы из-за проблемы с оплатой. Проверьте платёжный аккаунт проекта в Google Cloud Billing.',
-  ai_access_denied: 'Google отклонил доступ к модели. Проверьте ключ и доступ проекта к Gemini API.',
-  ai_quota: 'Google ограничил запросы. Проверьте квоту Gemini API.',
-  ai_timeout: 'Модель не успела ответить. Повторите запрос позже.',
-  ai_invalid_reply: 'Gemini не вернул читаемый ответ.',
-  ai_upstream_unavailable: 'Сервис Gemini временно недоступен.',
-  ai_request_rejected: 'Gemini отклонил запрос к модели.',
+  ai_no_key: 'Сначала добавьте API-ключ этого провайдера.',
+  ai_billing: 'Проверьте баланс и оплату API у провайдера.',
+  ai_access_denied: 'Проверьте API-ключ и доступ проекта к выбранной модели.',
+  ai_quota: 'Провайдер ограничил запросы. Проверьте квоту API.',
+  ai_timeout: 'Модель не успела ответить за 9 секунд. Попробуйте ещё раз.',
+  ai_invalid_reply: 'Модель не вернула подходящий ответ.',
+  ai_upstream_unavailable: 'Сервис провайдера временно недоступен.',
+  ai_request_rejected: 'Провайдер отклонил запрос. Проверьте доступ к модели.',
 });
 
 export function aiHttpFailure(status, error) {
+  if (error?.code === 'insufficient_quota' || status === 402) return 'ai_billing';
+  if (status === 404 || error?.code === 'invalid_api_key' || error?.code === 'model_not_found') return 'ai_access_denied';
   if ([400, 402, 403].includes(status) && ((Array.isArray(error?.details) && error.details.some(item =>
     ['BILLING_DISABLED', 'BILLING_NOT_ACTIVE'].includes(item?.reason))) ||
     /issues with your billing account|pay your outstanding balance|billing (?:is )?disabled/i.test(String(error?.message || '')))) {

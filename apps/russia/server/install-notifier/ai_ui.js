@@ -1,4 +1,4 @@
-import { AI_MODELS, AI_DEFAULT_MODEL } from './ai_models.js';
+import { AI_MODELS } from './ai_models.js';
 
 // Раздел «ИИ»: разметка и клиент поверх исторической оболочки админки.
 export const AI_VIEW_HTML = String.raw`
@@ -13,7 +13,7 @@ export const AI_VIEW_HTML = String.raw`
 .ai-kpi-footer{font-size:11px;line-height:1.7;color:var(--text-muted,#747B88);margin-top:auto;display:flex;flex-wrap:wrap;gap:4px 10px}
 .ai-kpi-footer b{font-weight:550;color:var(--text,#17191E);font-variant-numeric:tabular-nums}
 .ai-kpi-highlight{background:#0574F8}.ai-kpi-highlight .ai-kpi-value,.ai-kpi-highlight .ai-kpi-footer b{color:white}.ai-kpi-highlight .ai-kpi-label,.ai-kpi-highlight .ai-kpi-footer{color:#d4e8ff}
-.ai-workspace{display:grid;grid-template-columns:minmax(280px,.7fr) minmax(0,1.3fr);gap:18px;align-items:start}
+.ai-workspace{display:grid;grid-template-columns:minmax(305px,.85fr) minmax(0,1.25fr);gap:18px;align-items:start}
 .ai-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
 .ai-card-title{font-size:16px;font-weight:650;letter-spacing:-.35px;color:var(--text,#17191E);margin:0}
 .ai-field{display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -52,6 +52,23 @@ export const AI_VIEW_HTML = String.raw`
 .ai-logs-empty{text-align:center;padding:34px 12px!important;color:var(--text-muted,#747B88);font-size:13px}
 .ai-logs-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;flex-wrap:wrap}
 .ai-logs-pager{display:flex;gap:8px;align-items:center}
+.ai-side{display:grid;gap:18px;min-width:0}
+.ai-workspace .ai-field+.ai-field{margin-top:18px}
+.ai-hint,.ai-feedback,.ai-link-action,.ai-key-state{font-size:12px;line-height:1.55}
+.ai-hint{color:var(--text-muted,#626975);margin:0}
+.ai-key-row{display:flex;align-items:center;gap:10px}
+.ai-key-row button{flex-shrink:0;min-height:45px}
+.ai-key-state{padding:5px 10px;border-radius:10px;background:#F4F5F7;color:#565F6C;text-align:center}
+.ai-key-state.ready{background:#E8F8F0;color:#087447}
+.ai-workspace p.ai-hint,.ai-feedback:not(:empty){margin-top:12px}
+.ai-workspace .ai-card-head{margin-bottom:16px}
+.ai-feedback{color:#087447;overflow-wrap:anywhere}
+.ai-feedback.error{color:#b3261e}
+.ai-link-action{color:#b3261e;background:none;border:0;cursor:pointer;margin-top:10px;padding:4px 0}
+.ai-workspace button:disabled{opacity:.55;cursor:default}
+.ai-workspace .ai-response{min-height:84px}
+.ai-workspace .ai-model-actions button{width:100%;justify-content:center}
+@media(max-width:640px){.ai-key-row{flex-direction:column;align-items:stretch}.ai-key-row button{justify-content:center}.ai-workspace .ai-card-head{flex-wrap:wrap}}
 @media(max-width:1120px){.ai-kpi{padding:20px}.ai-kpi-value{font-size:32px}.ai-kpi-model{font-size:21px}.ai-workspace{grid-template-columns:1fr}.ai-model-actions{justify-content:flex-start}}
 @media(max-width:900px){.ai-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
 @media(max-width:760px){
@@ -66,7 +83,7 @@ export const AI_VIEW_HTML = String.raw`
  .ai-logs-table td[data-label]:before{content:attr(data-label);display:block;font-size:10px;font-weight:550;text-transform:uppercase;letter-spacing:.35px;color:var(--text-muted,#747B88);margin-bottom:3px}
 }
 @media(max-width:640px){.ai-kpi,.ai-card{padding:20px;border-radius:18px}.ai-test-inputs{flex-direction:column;align-items:stretch}.ai-test-inputs button{align-self:flex-start}.ai-test-inputs .ai-field{width:100%}.ai-kpi-value{font-size:30px}.ai-kpi-model{font-size:21px}.ai-card-head{margin-bottom:20px}}
-@media(max-width:420px){.ai-kpis{grid-template-columns:1fr}.ai-kpi{min-height:145px}.ai-model-actions button,.ai-test-inputs button{width:100%;justify-content:center}.ai-model-actions{display:block}}
+@media(max-width:420px){.ai-kpi{min-height:120px;padding:14px;gap:9px}.ai-kpi-model{font-size:17px}.ai-kpi-footer{line-height:1.4}.ai-model-actions button,.ai-test-inputs button{width:100%;justify-content:center}.ai-model-actions{display:block}}
 </style>
 <div class="ai-kpis">
  <div class="ai-kpi ai-kpi-highlight">
@@ -77,7 +94,7 @@ export const AI_VIEW_HTML = String.raw`
  <div class="ai-kpi">
   <span class="ai-kpi-label">Расходы</span>
   <div class="ai-kpi-value" id="ai-m-cost-usd">$0.00000</div>
-  <div class="ai-kpi-footer"><span>USD · по токенам</span></div>
+  <div class="ai-kpi-footer"><span>Оценка в USD по базовым тарифам</span></div>
  </div>
  <div class="ai-kpi">
   <span class="ai-kpi-label">Токены</span>
@@ -85,43 +102,55 @@ export const AI_VIEW_HTML = String.raw`
   <div class="ai-kpi-footer"><span>Всего <b id="ai-m-tokens-total">0</b></span><span>Вход <b id="ai-m-tokens-prompt">0</b></span><span>Выход <b id="ai-m-tokens-cand">0</b></span></div>
  </div>
  <div class="ai-kpi">
-  <div style="display:flex;align-items:center;justify-content:space-between">
-   <span class="ai-kpi-label">Текущая модель</span>
-   <span style="display:inline-flex;align-items:center;opacity:0.9" title="Google Gemini">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/></svg>
-   </span>
-  </div>
+  <span class="ai-kpi-label">Текущая модель</span>
   <div class="ai-kpi-value ai-kpi-model" id="ai-m-model">—</div>
-  <div class="ai-kpi-footer"><span>Провайдер: <b>Google AI Studio</b></span></div>
+  <div class="ai-kpi-footer"><span id="ai-m-provider">—</span></div>
  </div>
 </div>
 <div class="ai-workspace">
  <section class="ai-card" aria-labelledby="ai-model-title">
-  <div class="ai-card-head">
-   <h2 class="ai-card-title" id="ai-model-title" style="display:flex;align-items:center;gap:8px">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/></svg>
-    Google Gemini
-   </h2>
-   <span style="font-size:11px;font-weight:600;color:var(--text-muted);background:#F4F5F7;padding:4px 9px;border-radius:8px">Google AI</span>
+  <div class="ai-card-head"><h2 class="ai-card-title" id="ai-model-title">Модель приложения</h2></div>
+  <div class="ai-field">
+   <label class="ai-field-label" for="ai-provider-select">Провайдер</label>
+   <select id="ai-provider-select" class="ai-input" disabled>
+    <option value="gemini">Google Gemini</option>
+    <option value="openai">OpenAI (GPT)</option>
+   </select>
   </div>
   <div class="ai-field">
    <label class="ai-field-label" for="ai-model-select">Модель для разбора вопросов</label>
-   <select id="ai-model-select" class="ai-input">
-    ${Object.entries(AI_MODELS).map(([id, model]) => `<option value="${id}">${model.name}</option>`).join('\n    ')}
-   </select>
-   <div class="ai-scope" id="ai-model-description" aria-live="polite">${AI_MODELS[AI_DEFAULT_MODEL].description}</div>
+   <select id="ai-model-select" class="ai-input" disabled></select>
+   <div class="ai-hint" id="ai-model-description" aria-live="polite"></div>
   </div>
-  <div class="ai-model-actions"><button type="button" class="btn-action btn-primary" id="save-ai-model-btn">Применить модель</button></div>
-  <details class="ai-scope admin-disclosure"><summary>Область применения</summary><p>Выбранная модель применяется сразу для всех пользователей приложения.</p></details>
+  <div class="ai-model-actions"><button type="button" class="btn-action btn-primary" id="save-ai-model-btn" disabled>Применить модель</button></div>
+  <p class="ai-hint">Перед переключением сервер проверит ответ. После успешной проверки модель изменится у всех пользователей.</p>
+  <div class="ai-feedback" id="ai-config-status" role="status"></div>
+ </section>
+ <div class="ai-side">
+ <section class="ai-card" aria-labelledby="ai-key-title">
+  <div class="ai-card-head">
+   <h2 class="ai-card-title" id="ai-key-title">Ключ API</h2>
+   <span id="ai-key-state" class="ai-key-state">Загрузка…</span>
+  </div>
+  <div class="ai-key-row">
+   <input type="password" aria-label="Новый API-ключ" class="ai-input" id="ai-key-input" maxlength="512" placeholder="Вставьте новый API-ключ" autocomplete="off" autocapitalize="none" spellcheck="false" disabled>
+   <button type="button" class="btn-action" id="ai-key-save" disabled>Проверить и сохранить</button>
+  </div>
+  <p class="ai-hint" id="ai-key-hint"></p>
+  <button type="button" class="ai-link-action" id="ai-key-remove" hidden>Удалить ключ</button>
+  <div class="ai-feedback" id="ai-key-status" role="status"></div>
  </section>
  <section class="ai-card" aria-labelledby="ai-test-title">
-  <div class="ai-card-head"><h2 class="ai-card-title" id="ai-test-title">Проверка ответа</h2></div>
-  <div class="ai-test-inputs">
-   <div class="ai-field"><label class="ai-field-label" for="ai-test-prompt">Вопрос</label><input type="text" id="ai-test-prompt" class="ai-input" placeholder="Вопрос по ПДД" value="Разрешен ли разворот на пешеходном переходе?"></div>
-   <button type="button" class="btn-action btn-primary" id="ai-test-send-btn">Проверить модель</button>
+  <div class="ai-card-head">
+   <h2 class="ai-card-title" id="ai-test-title">Проверка ответа</h2><span class="ai-hint" id="ai-test-name"></span>
   </div>
-  <div id="ai-test-result-box" class="ai-response" role="status" aria-live="polite">Проверка использует выбранную модель. Для всех пользователей она изменится после нажатия «Применить модель».</div>
+  <div class="ai-test-inputs">
+   <div class="ai-field"><label class="ai-field-label" for="ai-test-prompt">Вопрос</label><input type="text" id="ai-test-prompt" maxlength="4000" class="ai-input" placeholder="Вопрос по ПДД" value="Разрешен ли разворот на пешеходном переходе?"></div>
+   <button type="button" class="btn-action btn-primary" id="ai-test-send-btn" disabled>Проверить модель</button>
+  </div>
+  <div id="ai-test-result-box" class="ai-response" role="status" aria-live="polite">Проверка не меняет модель приложения.</div>
  </section>
+ </div>
 </div>
 <section class="ai-card ai-logs-card" aria-labelledby="ai-logs-title">
  <div class="ai-logs-head">
@@ -299,11 +328,6 @@ async function loadAiLogs(force) {
     }
   }
 }
-function updateAiModelDescription() {
-  const model = aiAvailableModels.find(m => m.id === document.getElementById('ai-model-select').value);
-  document.getElementById('ai-model-description').textContent = model
-    ? model.description + '. Вход: ' + model.inputPrice + ', выход (включая размышления): ' + model.outputPrice + ' токенов.' : '';
-}
 async function loadAiStats(force) {
   const id = ++aiLoadId;
   loadAiLogs(force);
@@ -319,9 +343,7 @@ async function loadAiStats(force) {
     document.getElementById('ai-m-tokens-prompt').innerText = (s.promptTokens || 0).toLocaleString();
     document.getElementById('ai-m-tokens-cand').innerText = (s.candidateTokens || 0).toLocaleString();
     document.getElementById('ai-m-model').innerText = s.activeModelName || s.activeModel;
-    aiAvailableModels = s.availableModels || [];
-    if (!aiModelDirty) document.getElementById('ai-model-select').value = s.activeModel;
-    updateAiModelDescription();
+    aiAcceptSettings(s);
     aiSyncModelFilterOptions();
   };
   try {
@@ -358,48 +380,143 @@ document.getElementById('ai-logs-body').addEventListener('click', function(e) {
   if (typeof uvOpen === 'function' && userId) { uvOpen(userId); window.scrollTo(0, 0); }
   else location.hash = link.getAttribute('href');
 });
-document.getElementById('ai-model-select').addEventListener('change', function(){aiModelDirty=true;updateAiModelDescription();});
-document.getElementById('save-ai-model-btn').addEventListener('click', async function() {
-  this.disabled = true;
-  this.innerText = 'Сохранение...';
-  try {
-    const res = await fetch('/api/admin/ai/config', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: document.getElementById('ai-model-select').value })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || 'Не удалось сохранить модель');
-    aiModelDirty=false; await loadAiStats(true);
-    this.innerText = 'Применено!';
-  } catch (error) {
-    alert('Ошибка сохранения: ' + error.message);
-  } finally {
-    this.disabled = false;
-    setTimeout(() => { this.innerText = 'Применить модель'; }, 2000);
+const aiEl = id => document.getElementById(id);
+const aiProviderSelect = aiEl('ai-provider-select'), aiModelSelect = aiEl('ai-model-select');
+const aiKeyInput = aiEl('ai-key-input');
+const aiProviders = { gemini: 'Google Gemini', openai: 'OpenAI' };
+let aiSettings = null, aiBusy = false;
+function aiMessage(id, text, error) {
+  const el = aiEl('ai-' + id + '-status');
+  el.textContent = text;
+  el.classList.toggle('error', !!error);
+}
+function aiResetFeedback() {
+  aiMessage('config', '');
+  aiMessage('key', '');
+  aiEl('ai-test-result-box').textContent = 'Проверка не меняет модель приложения.';
+}
+function aiPickProvider(selected) {
+  const models = aiAvailableModels.filter(m => m.provider === aiProviderSelect.value);
+  aiModelSelect.replaceChildren(...models.map(m => new Option(m.name, m.id)));
+  if (models.some(m => m.id === selected)) aiModelSelect.value = selected;
+  aiResetFeedback();
+}
+function aiRenderControls() {
+  if (!aiSettings) return;
+  const id = aiProviderSelect.value, provider = aiProviders[id];
+  const key = aiSettings.keys[id], hasKey = key.custom || key.server;
+  const active = id === aiSettings.activeProvider;
+  const model = aiAvailableModels.find(m => m.id === aiModelSelect.value);
+  const pending = !!aiKeyInput.value.trim();
+  const writable = aiSettings.vaultEnabled && location.protocol === 'https:';
+  aiEl('ai-key-title').textContent = 'Ключ API · ' + provider;
+  aiEl('ai-key-state').textContent = key.custom ? 'Ключ сохранён' : key.server ? 'Ключ сервера' : 'Нет ключа';
+  aiEl('ai-key-state').classList.toggle('ready', hasKey);
+  aiEl('ai-key-hint').textContent = !writable ? 'Для сохранения ключей нужны HTTPS и настроенное хранилище.' :
+    (id === 'openai' ? 'Нужен ключ OpenAI API. API оплачивается отдельно от ChatGPT. ' : '') +
+    'Ключ хранится в зашифрованном виде. Прочитать его в панели нельзя. ' +
+    (active ? 'После проверки на текущей модели новый ключ сразу начнёт работать для всех.' : 'Сохранение ключа не переключает приложение.');
+  aiEl('ai-key-remove').hidden = !key.custom || !writable || (active && !key.server);
+  aiEl('ai-key-remove').textContent = active ? 'Вернуть ключ сервера' : 'Удалить сохранённый ключ';
+  if (active && key.custom && !key.server) aiEl('ai-key-hint').textContent += ' Для удаления сначала смените провайдера.';
+  aiEl('ai-model-description').textContent = model ? model.description + '. За 1 млн токенов — ' +
+    model.inputPrice.split(' ')[0] + ' на входе и ' + model.outputPrice.split(' ')[0] + ' на выходе.' : '';
+  aiEl('ai-test-name').textContent = model?.name || '';
+  aiProviderSelect.disabled = aiModelSelect.disabled = aiEl('ai-test-prompt').disabled = aiBusy;
+  aiKeyInput.disabled = aiBusy || !writable;
+  aiEl('ai-key-save').disabled = aiBusy || !writable || !pending;
+  aiEl('ai-key-remove').disabled = aiBusy || pending;
+  aiEl('ai-test-send-btn').disabled = aiBusy || pending || !hasKey || !model;
+  aiEl('save-ai-model-btn').disabled = aiBusy || pending || !hasKey || !model || model.id === aiSettings.activeModel;
+  aiEl('save-ai-model-btn').textContent = model?.id === aiSettings.activeModel ? 'Модель активна' : 'Применить модель';
+}
+function aiAcceptSettings(s) {
+  aiEl('ai-m-provider').textContent = aiProviders[s.activeProvider];
+  aiAvailableModels = s.availableModels;
+  if (!aiModelDirty && !aiKeyInput.value) {
+    aiProviderSelect.value = s.activeProvider;
+    aiPickProvider(s.activeModel);
   }
+  if (aiSettings && !aiBusy && aiSettings.revision !== s.revision && aiKeyInput.value) {
+    aiKeyInput.value = '';
+    aiMessage('key', 'Настройки изменились в другой вкладке. Проверьте модель и введите ключ заново.', true);
+  }
+  aiSettings = s;
+  aiRenderControls();
+}
+function aiClearKey() {
+  aiKeyInput.value = '';
+  aiRenderControls();
+}
+window.addEventListener('pagehide', aiClearKey);
+window.addEventListener('hashchange', aiClearKey);
+aiKeyInput.addEventListener('input', () => { aiMessage('key', ''); aiRenderControls(); });
+aiProviderSelect.addEventListener('change', () => {
+  aiModelDirty = true;
+  aiKeyInput.value = '';
+  aiPickProvider(aiSettings.activeModel);
+  aiRenderControls();
 });
-document.getElementById('ai-test-send-btn').addEventListener('click', async function() {
-  const prompt = document.getElementById('ai-test-prompt').value.trim();
-  if (!prompt) return;
-  const model = document.getElementById('ai-model-select').value;
-  const name = aiAvailableModels.find(m => m.id === model)?.name || model;
-  const box = document.getElementById('ai-test-result-box');
-  this.disabled = true;
-  this.innerText = 'Думает...';
-  box.innerText = 'Проверяем ' + name + '…';
+aiModelSelect.addEventListener('change', () => {
+  aiModelDirty = true;
+  aiResetFeedback();
+  aiRenderControls();
+});
+async function aiPost(action, input) {
+  const res = await fetch('/api/admin/ai/' + action, {
+    method: 'POST', redirect: 'error', cache: 'no-store', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.message || data.error || 'Не удалось выполнить запрос.');
+  return data;
+}
+async function aiChange(action) {
+  if (aiBusy || !aiSettings) return;
+  const provider = aiProviderSelect.value, model = aiModelSelect.value;
+  const editingKey = action !== 'config', target = editingKey ? 'key' : 'config';
+  const activeKey = editingKey && provider === aiSettings.activeProvider;
+  if (action === 'remove' && !confirm(activeKey ? 'Удалить свой ключ и вернуться к ключу сервера?' : 'Удалить ключ ' + aiProviders[provider] + '?')) return;
+  if (action === 'save' && (activeKey || aiSettings.keys[provider].custom) &&
+      !confirm('Заменить ключ ' + aiProviders[provider] + ' после проверки?' +
+      (activeKey ? ' Новый ключ сразу начнёт работать для всех пользователей.' : ''))) return;
+  const body = { revision: aiSettings.revision, model: activeKey ? aiSettings.activeModel : model };
+  if (editingKey) { body.provider = provider; body.action = action; }
+  if (action === 'save') body.key = aiKeyInput.value.trim();
+  aiBusy = true;
+  aiClearKey();
+  aiResetFeedback();
+  aiMessage(target, action === 'remove' && !activeKey ? 'Удаляем ключ…' : 'Проверяем подключение…');
   try {
-    const res = await fetch('/api/admin/ai/test', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt, model })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error === 'ai_unavailable'
-      ? data.message || 'Модель сейчас недоступна или не успела ответить. Попробуйте ещё раз.'
-      : data.error || 'Не удалось получить ответ');
-    box.innerText = name + '\n\n' + data.reply;
+    const request = aiPost(editingKey ? 'keys' : 'config', body);
+    delete body.key;
+    await request;
+    aiModelDirty = editingKey;
+    await loadAiStats(true);
+    aiMessage(target, action === 'remove' ? 'Сохранённый ключ удалён.' : editingKey ? 'Ключ проверен и сохранён.' : 'Модель применена для всех пользователей.');
+  } catch (error) { aiMessage(target, error.message, true); }
+  finally { aiBusy = false; aiRenderControls(); }
+}
+aiEl('ai-key-save').addEventListener('click', () => aiChange('save'));
+aiEl('ai-key-remove').addEventListener('click', () => aiChange('remove'));
+aiEl('save-ai-model-btn').addEventListener('click', () => aiChange('config'));
+aiEl('ai-test-send-btn').addEventListener('click', async () => {
+  const prompt = aiEl('ai-test-prompt').value.trim();
+  if (!prompt || aiBusy) return;
+  const model = aiModelSelect.value;
+  const name = aiEl('ai-test-name').textContent, box = aiEl('ai-test-result-box');
+  aiBusy = true;
+  aiRenderControls();
+  box.textContent = 'Проверяем ' + name + '…';
+  const start = performance.now();
+  try {
+    const data = await aiPost('test', { prompt, model });
+    const seconds = ((performance.now() - start) / 1000).toFixed(1).replace('.', ',');
+    box.textContent = name + ' · ' + seconds + ' с\n\n' + data.reply;
+    aiModelDirty = true;
     loadAiStats(true);
-  } catch (error) { box.innerText = 'Ошибка: ' + error.message; }
-  finally { this.disabled = false; this.innerText = 'Проверить модель'; }
+  } catch (error) { box.textContent = error.message; }
+  finally { aiBusy = false; aiRenderControls(); }
 });
 `;
 

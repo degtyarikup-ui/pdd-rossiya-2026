@@ -81,8 +81,8 @@ import { deleteAccountDocuments, executeAppleRevocation } from './apple_account.
 import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, refreshPaymentOrder } from './payments.js';
 import { accountLookupCode, handleAuth, authorizeUserRequest, revokeUserSessions, readSession, sessionAccountId } from './user_auth.js';
 import { refreshProviderKeyCaches } from './provider_keys.js';
-import { readAiRequest, AiRequestError, AI_PROVIDER_TIMEOUT_MS, AI_FAILURE_REASONS, aiHttpFailure } from './ai_request.js';
-import { aiScopePrompt, aiScopeContents, AI_SCOPE_SCHEMA, aiScopeRefusal, isExplicitCodeRequest, parseScopedAiReply } from './ai_scope.js';
+import { readAiRequest, AiRequestError, AI_FAILURE_REASONS } from './ai_request.js';
+import { aiScopeRefusal, isExplicitCodeRequest, parseScopedAiReply } from './ai_scope.js';
 import { routeAccountRequest, accountRead, accountWrite, accountRpc } from './account_state.js';
 export { AccountState } from './account_state.js';
 export { AiQuotaState } from './ai_quota.js';
@@ -104,7 +104,10 @@ import { BLOG_VIEW_HTML, BLOG_CLIENT_JS } from './blog_ui.js';
 import { PUBLICATIONS_VIEW_HTML, PUBLICATIONS_CLIENT_JS, enhancePublicationsHtml } from './publications_ui.js';
 import { ADMIN_THEME_HTML, ADMIN_THEME_CLIENT_JS } from './admin_theme.js';
 import { AI_VIEW_HTML, enhanceAiClientJs } from './ai_ui.js';
-import { AI_MODELS, getActiveAiModel, isSupportedAiModel, aiModelPricing, aiModelName, aiGenerationConfig, aiReply, aiUsage } from './ai_models.js';
+import { AI_MODELS, aiModelPricing, aiModelName, aiProvider } from './ai_models.js';
+import { generateAi } from './ai_providers.js';
+import { handleAiAdmin } from './ai_admin.js';
+import { readAiSettings, keySummary, hasVault, resolveAiKey } from './ai_settings.js';
 import { LINKS_VIEW_HTML, LINKS_CLIENT_JS } from './links_ui.js';
 import { enhanceAdminHtml, enhanceAdminClientJs, ADMIN_UI_CLIENT_JS } from './admin_ui.js';
 import { ADMIN_DATA_STYLES, ADMIN_DATA_CLIENT_JS } from './admin_data.js';
@@ -3000,7 +3003,7 @@ function renderAdminPage() {
 
 // ────────────────────── AI Model Pricing & Analytics ──────────────────────
 async function getAiAnalyticsStats(env) {
-  const activeModelPromise = getActiveAiModel(env);
+  const settingsPromise = readAiSettings(env).catch(() => null);
   const pendingPromise = readPendingAiItems(env);
   const today = mskDayKey(new Date());
   let totalRequests = 0;
@@ -3042,13 +3045,15 @@ async function getAiAnalyticsStats(env) {
     costUsd += entry.costUsd;
   }
 
-  const activeModel = await activeModelPromise;
+  const settings = await settingsPromise;
+  if (!settings) throw new HttpFailure(503, 'Не удалось загрузить настройки ИИ.');
+  const activeModel = settings.model;
   const totalTokens = promptTokens + candidateTokens;
   const costRub = (costUsd * 92.5).toFixed(2);
 
   const availableModels = Object.entries(AI_MODELS).map(([id, model]) => {
     const pricing = aiModelPricing(id);
-    return { id, name: model.name, description: model.description,
+    return { id, provider: model.provider, name: model.name, description: model.description,
       inputPrice: '$' + pricing.inputPerM + ' / 1M',
       outputPrice: '$' + pricing.outputPerM + ' / 1M', active: id === activeModel };
   });
@@ -3064,6 +3069,10 @@ async function getAiAnalyticsStats(env) {
       costUsd: Number(costUsd.toFixed(5)),
       costRub: Number(costRub),
       activeModel,
+      activeProvider: aiProvider(activeModel),
+      revision: settings.revision,
+      keys: keySummary(env, settings),
+      vaultEnabled: hasVault(env),
       activeModelName: AI_MODELS[activeModel]?.name || activeModel,
       availableModels
     }
@@ -4437,15 +4446,6 @@ const workerHandlers = {
       catch (error) { return jsonResponse({ error: error instanceof AiRequestError ? error.message : 'invalid json' }, error instanceof AiRequestError ? error.status : 400); }
       const { questionText, officialExplanation, messages, userMessage } = body;
 
-      // Эндпоинт ходит в Gemini по нашему ключу, то есть за наши деньги.
-      // Свежие сборки приложения подписывают запрос заголовком x-install-secret
-      // (значение задаётся секретом SHARED_SECRET и --dart-define при сборке).
-      //
-      // Версии, выпущенные до появления ключа, подписывать нечем, поэтому им
-      // оставлен узкий проход: только разбор конкретного вопроса, без
-      // свободного чата и с дневным потолком по адресу. Как только обновление
-      // разойдётся по магазинам, проход выключается тумблером в разделе «ИИ»
-      // (ai_legacy_open = off) — и посторонним не остаётся ничего.
       const appAuthorized = Boolean(env.SHARED_SECRET) &&
         safeEquals(request.headers.get('x-install-secret') || '', env.SHARED_SECRET);
 
@@ -4462,55 +4462,20 @@ const workerHandlers = {
         // is true. scopeBlocked identifies this server-owned refusal separately.
         return jsonResponse({ ok: true, reply: aiScopeRefusal(body.locale), generated: true, scopeBlocked: true, ...access.quota });
       }
-      const systemPrompt = aiScopePrompt(body.locale);
-
-      let reply = '';
-      const geminiKey = env.GEMINI_API_KEY || env.AI_API_KEY;
-      const activeModel = await getActiveAiModel(env);
-
-      if (geminiKey) {
-        try {
-          const contents = aiScopeContents(body);
-
-          const geminiResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-            signal: AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS),
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemPrompt }]
-              },
-              contents,
-              generationConfig: { ...aiGenerationConfig(activeModel), responseMimeType: 'application/json', responseSchema: AI_SCOPE_SCHEMA }
-            })
-          });
-
-          const data = await geminiResp.json();
-          if (geminiResp.ok) {
-            reply = aiReply(data);
-            if (data?.usageMetadata) {
-              await trackStats(env, ctx, {
-                kind: 'ai',
-                model: activeModel,
-                ...aiUsage(data),
-                requestKind: (userMessage || messages.length) ? 'chat' : 'explain',
-                ...(access.actor ? {
-                  userType: access.actor.userType,
-                  ...(access.actor.userId ? { userId: access.actor.userId } : {}),
-                  ...(access.actor.userName ? { userName: access.actor.userName } : {}),
-                  ...(access.actor.userEmail ? { userEmail: access.actor.userEmail } : {}),
-                  ...(access.actor.provider ? { provider: access.actor.provider } : {}),
-                  ...(access.actor.installationId ? { installationId: access.actor.installationId } : {}),
-                  isPremium: access.actor.isPremium,
-                } : {}),
-              });
-            }
-          } else {
-            console.error('Gemini API error', geminiResp.status, aiHttpFailure(geminiResp.status, data?.error));
-          }
-        } catch (e) {
-          console.error('Gemini request failed', e?.name === 'TimeoutError' ? 'ai_timeout' : 'ai_unavailable');
-        }
+      let reply = '', activeModel;
+      try {
+        const settings = await readAiSettings(env);
+        activeModel = settings.model;
+        const result = await generateAi(activeModel, await resolveAiKey(env, settings, activeModel), body);
+        reply = result.reply;
+        if (result.reason) console.error('AI request failed', activeModel, result.reason);
+        if (result.usage) await trackStats(env, ctx, {
+          kind: 'ai', model: activeModel, ...result.usage,
+          requestKind: (userMessage || messages.length) ? 'chat' : 'explain',
+          ...(access.actor || {}),
+        });
+      } catch {
+        console.error('AI settings or usage unavailable');
       }
 
       if (!reply) {
@@ -4544,7 +4509,7 @@ const workerHandlers = {
     if (url.pathname === '/api/admin/ai/stats' && request.method === 'GET') {
       if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
       const data = await getAiAnalyticsStats(env);
-      return jsonResponse(data);
+      return jsonResponse(data, 200, { 'Cache-Control': 'no-store' });
     }
 
     if (url.pathname === '/api/admin/ai/logs' && request.method === 'GET') {
@@ -4559,70 +4524,9 @@ const workerHandlers = {
       return jsonResponse({ ok: true, flushed });
     }
 
-    if (url.pathname === '/api/admin/ai/config' && request.method === 'POST') {
+    if (request.method === 'POST' && ['/api/admin/ai/config', '/api/admin/ai/test', '/api/admin/ai/keys'].includes(url.pathname)) {
       if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
-      let body;
-      try { body = await request.json(); } catch (_) { return jsonResponse({ error: 'invalid json' }, 400); }
-      const model = String(body.model || '').trim();
-      if (!model || !isSupportedAiModel(model)) {
-        return jsonResponse({ error: 'unsupported model' }, 400);
-      }
-      if (env.INSTALLS) {
-        await env.INSTALLS.put('ai_config_model', model);
-      }
-      return jsonResponse({ ok: true, model });
-    }
-
-    if (url.pathname === '/api/admin/ai/test' && request.method === 'POST') {
-      if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
-      let body;
-      try { body = await request.json(); } catch (_) { return jsonResponse({ error: 'bad json' }, 400); }
-      if (!body || typeof body !== 'object' || Array.isArray(body) || (body.prompt != null && typeof body.prompt !== 'string')) return jsonResponse({ error: 'invalid prompt' }, 400);
-      const prompt = (body.prompt || 'Объясни в 2 строках знак 3.20 Обгон запрещен').slice(0, 4000);
-      if (body.model !== undefined && !isSupportedAiModel(body.model)) return jsonResponse({ error: 'unsupported model' }, 400);
-      const activeModel = body.model || await getActiveAiModel(env);
-      const geminiKey = env.GEMINI_API_KEY || env.AI_API_KEY;
-      if (!geminiKey) return jsonResponse({ error: 'no gemini key configured in env' }, 400);
-      if (isExplicitCodeRequest(prompt)) return jsonResponse({ ok: true, model: activeModel, reply: aiScopeRefusal('ru'), scopeBlocked: true });
-
-      const failed = reason => jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable',
-        reason, message: AI_FAILURE_REASONS[reason] }, 503);
-
-      try {
-        const geminiResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-          signal: AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS),
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: aiScopePrompt('ru') }] },
-            contents: aiScopeContents({ questionText: '', answers: [], officialExplanation: '', messages: [], userMessage: prompt }),
-            generationConfig: { ...aiGenerationConfig(activeModel), responseMimeType: 'application/json', responseSchema: AI_SCOPE_SCHEMA }
-          })
-        });
-        if (!geminiResp.ok) {
-          const data = await geminiResp.json().catch(() => null);
-          return failed(aiHttpFailure(geminiResp.status, data?.error));
-        }
-        const data = await geminiResp.json();
-        if (data?.usageMetadata) {
-          await trackStats(env, ctx, {
-            kind: 'ai',
-            model: activeModel,
-            ...aiUsage(data),
-            requestKind: 'admin_test',
-            userType: 'admin',
-            userId: 'admin',
-            userName: 'Администратор (тест)',
-          });
-        }
-        const reply = aiReply(data);
-        if (!reply) return failed('ai_invalid_reply');
-        return jsonResponse({ ok: true, model: activeModel, ...parseScopedAiReply(reply, 'ru') });
-      } catch (error) {
-        if (error?.name === 'TimeoutError') return failed('ai_timeout');
-        if (error instanceof SyntaxError) return failed('ai_invalid_reply');
-        return jsonResponse({ ok: false, model: activeModel, error: 'ai_unavailable' }, 503);
-      }
+      return handleAiAdmin(request, env, url.pathname.split('/').pop(), item => trackStats(env, ctx, item));
     }
 
     if (url.pathname.startsWith('/go/')) {

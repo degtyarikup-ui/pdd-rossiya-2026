@@ -1,3 +1,4 @@
+import { aiSettingsRequest } from './ai_settings.js';
 import { readSession, tokenHash } from './user_auth.js';
 import { accountRead, accountStateRequired } from './account_state.js';
 import { applyEntitlements } from './entitlements.js';
@@ -54,6 +55,7 @@ export async function aiQuota(request, env, body = {}, reserve = true) {
 export class AiQuotaState {
   constructor(state) { this.state = state; }
   async fetch(request) {
+    if (new URL(request.url).pathname === '/settings') return aiSettingsRequest(this.state.storage, request);
     const body = await request.json();
     if (!/^[a-f0-9]{64}$/.test(body.id || '') || !/^[a-f0-9]{64}$/.test(body.ip || '')) return reply({ error: 'invalid quota identity' }, 400);
     const now = Date.now(), day = new Date(now).toISOString().slice(0, 10), minute = Math.floor(now / 60000);
