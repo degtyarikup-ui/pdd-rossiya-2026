@@ -13,6 +13,8 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(6000);
   const screen = async name => {
+    assert.equal(await page.locator('a[href^="/pay/"]').count(), 0, name);
+    assert.doesNotMatch(await page.locator('article').innerText(), /СБП|Platega/i, name);
     await page.evaluate(() => document.fonts.ready);
     if (process.env.LAVA_SHOTS) await page.screenshot({ path: process.env.LAVA_SHOTS + '/' + name + '.png', fullPage: true });
     for (const width of [320, 390, 768, 1440, 390]) {
@@ -89,7 +91,6 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   assert.equal(statusCount, 0, 'no subscription request before login from a direct link');
   assert.equal(await page.locator('#login button:enabled').count(), 4);
   assert.equal(await page.locator('#manual').isVisible(), false);
-  assert.equal(await page.locator('#once').isVisible(), true);
   await screen('login');
   // An old login and an unreachable API must leave the login controls usable.
   await page.evaluate(() => sessionStorage.setItem('lava_until', String(Date.now() + 60000)));
@@ -99,6 +100,7 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   assert.equal(statusCount, 2);
   assert.equal(await page.locator('#login button:enabled').count(), 4);
   assert.equal(await page.locator('#manual').isVisible(), false);
+  await screen('restore-error');
   // The browser-only route also reaches checkout without a mobile match.
   await click('yandex');
   await shown('checkout');
