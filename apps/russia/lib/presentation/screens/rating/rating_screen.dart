@@ -483,6 +483,13 @@ RatingEntry? _leagueMe(RatingCohort cohort) {
   return cohort.top.where((row) => row.isMe && ranked(row)).firstOrNull;
 }
 
+// Keep the app accent, with a small local adjustment for 14–16 px labels.
+// White on the raw dark-theme blue is only 3.4:1.
+extension _RatingContrast on AppThemeColors {
+  Color get ratingFill => Color.lerp(accent, black, isDark ? .2 : .08)!;
+  Color get ratingInk => Color.lerp(accent, primaryText, isDark ? .16 : .10)!;
+}
+
 class _RatingSegmentedBar extends StatelessWidget {
   const _RatingSegmentedBar({
     required this.labels,
@@ -526,7 +533,7 @@ class _RatingSegmentedBar extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: i == selectedIndex
-                          ? colors.accent
+                          ? colors.ratingFill
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -540,7 +547,7 @@ class _RatingSegmentedBar extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                           color: i == selectedIndex
                               ? AppColors.white
-                              : colors.secondaryText,
+                              : colors.primaryText.withValues(alpha: .68),
                         ),
                       ),
                     ),
@@ -594,11 +601,14 @@ class _GuestView extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.35,
-                  color: colors.secondaryText,
+                  color: colors.primaryText.withValues(alpha: .68),
                 ),
               ),
               const SizedBox(height: 22),
               ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: context.colors.ratingFill,
+                ),
                 onPressed: () => AuthModalSheet.show(context),
                 child: Text(appL10n.ratingSignInAction),
               ),
@@ -646,11 +656,11 @@ class _LeagueHeader extends StatelessWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: colors.accent,
+              color: colors.ratingInk,
             ),
           ),
         ),
-        Icon(Icons.chevron_right_rounded, size: 20, color: colors.accent),
+        Icon(Icons.chevron_right_rounded, size: 20, color: colors.ratingInk),
       ],
     );
     return Material(
@@ -912,7 +922,7 @@ class _RankedBoardState extends State<_RankedBoard> {
             left: AppDimensions.screenPadding,
             right: AppDimensions.screenPadding,
             child: Material(
-              color: context.colors.accent,
+              color: context.colors.ratingFill,
               borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
               child: InkWell(
                 key: const ValueKey('rating-floating-me'),
@@ -1130,11 +1140,7 @@ class _RatingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final pinned = jumpDirection != null;
-    final ink = pinned
-        ? colors.white
-        : isMe
-        ? colors.accent
-        : colors.primaryText;
+    final ink = pinned ? colors.white : colors.primaryText;
     final medal = pinned || entry.score <= 0
         ? null
         : switch (entry.rank) {
@@ -1293,6 +1299,9 @@ class _StartWeekCard extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.colors.ratingFill,
+            ),
             key: const ValueKey('rating-start-tickets'),
             onPressed: onOpenTickets,
             child: Text(
@@ -1302,6 +1311,7 @@ class _StartWeekCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           TextButton(
+            style: TextButton.styleFrom(foregroundColor: colors.ratingInk),
             key: const ValueKey('rating-start-games'),
             onPressed: onOpenGames,
             child: Text(appL10n.ratingActionPlay, textAlign: TextAlign.center),
@@ -1330,6 +1340,9 @@ class _LoadState extends StatelessWidget {
             Text(appL10n.gameRatingUnavailable, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.colors.ratingFill,
+              ),
               onPressed: onRetry,
               child: Text(appL10n.gameRatingReload),
             ),
@@ -1374,7 +1387,7 @@ class _StaleBanner extends StatelessWidget {
                 appL10n.gameRatingReload,
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: colors.accent,
+                  color: colors.ratingInk,
                 ),
               ),
             ],
