@@ -244,8 +244,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(appL10n.copiedToClipboard)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(appL10n.copiedToClipboard)));
   }
 
   void _showLeaguesScreen(RatingOverview overview) {
@@ -272,13 +273,16 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     final tabController = _tabController!;
     final end = overview?.cohort.endsAt ?? overview?.weekEndsAt;
     _watchWeekEnd(user == null ? null : end);
+    final now = DateTime.now();
     final currentWeek =
         overview != null &&
         !overview.cohort.finalized &&
-        overview.isCurrentAt(DateTime.now()) &&
-        (end == null || end.isAfter(DateTime.now())) &&
+        overview.isCurrentAt(now) &&
+        (end == null || end.isAfter(now)) &&
+        (overview.cohort.isEmpty ||
+            overview.cohort.league == overview.league.tier) &&
         (overview.cohort.week.isEmpty || overview.cohort.week == overview.week);
-    final leagueBoard = _leagueBoard(currentWeek ? overview : null);
+    final leagueBoard = _leagueBoard(overview, currentWeek: currentWeek);
 
     return AppContentFrame(
       maxWidth: AppContentFrame.readingWidth,
@@ -314,8 +318,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                   child: Row(
                     children: [
                       Tooltip(
-                        message: MaterialLocalizations.of(context)
-                            .backButtonTooltip,
+                        message: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
                         child: AppChromeIconButton(
                           icon: Icons.arrow_back_ios_new_rounded,
                           onTap: () {
@@ -405,34 +410,43 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     );
   }
 
-  Widget _leagueBoard(RatingOverview? data) {
+  Widget _leagueBoard(RatingOverview? data, {required bool currentWeek}) {
     final loading = _loadingOverview || _refreshScheduled;
-    if (data == null)
-      return _LoadState(loading: loading, onRetry: _refreshOverview);
-    final cohort = data.cohort;
+    final unavailable = _LoadState(loading: loading, onRetry: _refreshOverview);
+    if (data == null) return unavailable;
+    // A previous week's scores are no longer actionable, but league details
+    // and lifetime rewards remain available from the cached snapshot.
+    final cohort = currentWeek ? data.cohort : const RatingCohort();
     final me = _leagueMe(cohort);
     final hasScores =
         data.weekScore > 0 ||
         me != null ||
         cohort.top.any((entry) => entry.score > 0);
-    final joining = !hasScores && (cohort.isEmpty || cohort.top.isNotEmpty);
+    final joining =
+        currentWeek && !hasScores && (cohort.isEmpty || cohort.top.isNotEmpty);
     return _RankedBoard(
       key: ValueKey(data.week),
       onRefresh: _refreshOverview,
       header: _LeagueHeader(
         overview: data,
+        showStanding: currentWeek && !data.stale,
         me: me,
         onTap: () => _showLeaguesScreen(data),
       ),
       overview: data,
       entries: joining ? const [] : cohort.top,
       me: me,
-      staleAt: data.stale ? data.fetchedAt : null,
+      staleAt:
+          currentWeek &&
+              data.stale &&
+              (cohort.top.isNotEmpty || me != null || joining)
+          ? data.fetchedAt
+          : null,
       // Fast responses can already have a score but no group. Don't ask an
       // active player to earn their "first points" while fetching that group.
       empty: joining
           ? _StartWeekCard(onOpenTickets: _openTickets, onOpenGames: _openGames)
-          : _LoadState(loading: loading, onRetry: _refreshOverview),
+          : unavailable,
     );
   }
 
@@ -601,11 +615,13 @@ class _GuestView extends StatelessWidget {
 class _LeagueHeader extends StatelessWidget {
   const _LeagueHeader({
     required this.overview,
+    required this.showStanding,
     required this.me,
     required this.onTap,
   });
 
   final RatingOverview overview;
+  final bool showStanding;
   final RatingEntry? me;
   final VoidCallback onTap;
 
@@ -615,9 +631,9 @@ class _LeagueHeader extends StatelessWidget {
     final tier = overview.league.tier;
     final rank = me?.rank;
     final total = overview.cohort.total;
-    final standing = rank != null && rank <= total
+    final standing = showStanding && rank != null && rank <= total
         ? appL10n.ratingResultPlace(rank, total)
-        : overview.weekScore > 0
+        : showStanding && overview.weekScore > 0
         ? appL10n.gamesWeeklyScore(overview.weekScore)
         : appL10n.ratingLeagueStepOfTotal(tier, RatingLeague.all.length);
 
@@ -936,16 +952,21 @@ class _Leaderboard extends StatelessWidget {
     final colors = context.colors;
     final data = overview;
     final tier = data?.league.tier ?? 0;
-    final total = data?.cohort.total ?? 0;
+    final size = data?.cohort.total ?? 0;
+    final total = size < 0 ? 0 : size;
     // Only the live cohort defines the boundaries. In a small group the
     // cutoff may be *inside* the first three, or there may be no changes.
     final zones = data != null && !data.stale
         ? data.cohort.zones
         : const RatingZones();
-    final promote = tier < RatingLeague.all.length
+    final promote = tier < RatingLeague.all.length && zones.promoteCount < total
         ? zones.promoteCount.clamp(0, total)
         : 0;
-    final demote = data != null && !data.league.safe && tier > 1
+    final demote =
+        data != null &&
+            !data.league.safe &&
+            tier > 1 &&
+            zones.demoteCount < total
         ? zones.demoteCount.clamp(0, total - promote)
         : 0;
     final dropFrom = total - demote + 1;

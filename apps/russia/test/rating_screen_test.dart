@@ -117,7 +117,13 @@ void main() {
       overrides: [
         currentUserProvider.overrideWith((ref) => user),
         if (ratingService != null)
-          ratingServiceProvider.overrideWith((ref) => ratingService),
+          ratingServiceProvider.overrideWith((ref) {
+            ratingService.addListener(ref.notifyListeners);
+            ref.onDispose(
+              () => ratingService.removeListener(ref.notifyListeners),
+            );
+            return ratingService;
+          }),
       ],
       child: MaterialApp(
         theme: theme ?? AppTheme.lightTheme,
@@ -230,12 +236,10 @@ void main() {
       await tester.tap(find.text(appL10n.ratingTabLeague));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('rating-share-button')), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-
       // Legacy initialTab: 2 safely opens My Group (clamped to index 1).
       await tester.pumpWidget(
         wrapApp(
-          const RatingScreen(initialTab: 2),
+          const RatingScreen(key: ValueKey('legacy'), initialTab: 2),
           user: testUser,
           ratingService: service,
         ),
@@ -596,6 +600,8 @@ void main() {
         league: sample.league,
         peakLeague: sample.peakLeague,
         cohort: sample.cohort,
+        unlockedPaints: sample.unlockedPaints,
+        stale: true,
       ),
     );
     await tester.pumpAndSettle();
@@ -603,6 +609,15 @@ void main() {
     expect(find.text(appL10n.gameRatingUnavailable), findsOneWidget);
     expect(find.byKey(const ValueKey('rating-share-button')), findsNothing);
     expect(find.text(appL10n.ratingStartWeekTitle), findsNothing);
+    expect(find.text(appL10n.ratingResultPlace(2, 12)), findsNothing);
+    await tester.tap(find.text(appL10n.ratingLeaguesAction));
+    await tester.pumpAndSettle();
+    expect(find.byType(LeaguesScreen), findsOneWidget);
+    expect(find.text(appL10n.ratingLeagueRankUnavailable), findsOneWidget);
+    expect(
+      find.text(appL10n.ratingLeagueGarageReward(appL10n.gamePaintCarbon)),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
