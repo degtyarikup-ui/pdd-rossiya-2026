@@ -5935,4 +5935,66 @@ class AppLocalizationsKk extends AppLocalizations {
   @override
   String get subscriptionStoreHintGoogle =>
       'Жазылымды Google Play ішінде басқаруға болады';
+
+  @override
+  String gameGaragePaintLeagueHint(String league) {
+    return '«$league» лигасында ашылады';
+  }
+
+  @override
+  String get ratingLeaguesAction => 'Лигалар';
+
+  @override
+  String get ratingLeaguesSheetTitle => 'Лигалар мен сыйлықтар';
+
+  @override
+  String ratingLeagueBannerMeta(int tier, int total, String timeLeft) {
+    return '$tier/$total лига · $timeLeft';
+  }
+
+  @override
+  String ratingLeagueStep(int tier) {
+    return '$tier-лига';
+  }
+
+  @override
+  String get ratingLeagueCurrentBadge => 'Қазір';
+
+  @override
+  String get ratingLeaguesResetNote =>
+      'Апта қорытындысы — әр жексенбі 23:59 МСК';
+
+  @override
+  String ratingPromoteToLeague(String league) {
+    return '«$league» лигасына';
+  }
+
+  @override
+  String ratingDemoteToLeague(String league) {
+    return '«$league» лигасына түсу';
+  }
+
+  @override
+  String get ratingStartWeekTitle => 'Аптаны лигада бастаңыз';
+
+  @override
+  String get ratingActionSolveTicket => 'Билет шешу';
+
+  @override
+  String get ratingActionPlay => 'Ойнау';
+
+  @override
+  String ratingShareRankText(
+    int rank,
+    String league,
+    String appName,
+    String url,
+  ) {
+    return 'Мен $appName қолданбасында «$league» лигасында $rank-орындамын! Басып озып көр: $url';
+  }
+
+  @override
+  String ratingShareLeagueText(String league, String appName, String url) {
+    return '$appName қолданбасында «$league» лигасында жарысамын! Қосыл: $url';
+  }
 }

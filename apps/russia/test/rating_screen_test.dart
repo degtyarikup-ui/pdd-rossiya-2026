@@ -1,4 +1,9 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
@@ -29,84 +34,49 @@ void main() {
     createdAt: DateTime(2026, 12, 1),
   );
 
-  RatingOverview sampleOverview({String? schoolGroupId}) => RatingOverview(
+  RatingOverview sampleOverview({
+    String? schoolGroupId,
+    int total = 12,
+    int myRank = 2,
+    int tier = 3,
+    int peakLeague = 4,
+    int promoteCount = 3,
+    int demoteCount = 2,
+  }) => RatingOverview(
     week: '2026-W50',
     weekEndsAt: DateTime.now().add(const Duration(days: 2, hours: 5)),
     season: '2026-12',
     seasonEndsAt: DateTime.now().add(const Duration(days: 20)),
-    league: RatingLeague.byTier(3),
-    peakLeague: 4,
-    bestSeasonRank: 7,
-    weekScore: 1420,
-    seasonScore: 5300,
-    medals: const RatingMedals(gold: 2, silver: 1, bronze: 1),
-    unlockedPaints: const ['gold_metallic', 'carbon'],
-    fuelBoostUntil: DateTime.now().add(const Duration(hours: 18)),
-    daily: const RatingDailySummary(
-      day: '2026-12-07',
-      totalPoints: 720,
-      gamePoints: 500,
-      studyPoints: 220,
-      gameRunsToday: 2,
-      currentRunMultiplier: 1.0,
-      comboDone: true,
-    ),
+    league: RatingLeague.byTier(tier),
+    peakLeague: peakLeague,
+    weekScore: 3000 - myRank * 100,
+    unlockedPaints: peakLeague >= 4 ? const ['carbon'] : const [],
     cohort: RatingCohort(
       week: '2026-W50',
-      league: 3,
+      league: tier,
       endsAt: DateTime.now().add(const Duration(days: 2, hours: 5)),
-      total: 12,
-      zones: const RatingZones(promoteCount: 3, demoteCount: 2),
+      total: total,
+      zones: RatingZones(promoteCount: promoteCount, demoteCount: demoteCount),
       top: [
-        for (var i = 1; i <= 12; i++)
+        for (var i = 1; i <= total; i++)
           RatingEntry(
             rank: i,
-            name: i == 2 ? 'Никита' : 'Участник $i',
-            score: 2000 - i * 100,
-            league: 3,
-            isMe: i == 2,
+            name: i == myRank ? 'Никита' : 'Участник $i',
+            score: 3000 - i * 100,
+            league: tier,
+            isMe: i == myRank,
             isPremium: i == 1,
           ),
       ],
-      me: const RatingEntry(
-        rank: 2,
+      me: RatingEntry(
+        rank: myRank,
         name: 'Никита',
-        score: 1800,
-        league: 3,
+        score: 3000 - myRank * 100,
+        league: tier,
         isMe: true,
       ),
     ),
     schoolGroupId: schoolGroupId,
-  );
-
-  RatingSeasonBoard sampleSeason() => RatingSeasonBoard(
-    season: '2026-12',
-    total: 120,
-    top: const [
-      RatingEntry(
-        rank: 1,
-        name: 'Лидер сезона',
-        score: 9500,
-        league: 6,
-        isPremium: true,
-      ),
-    ],
-    me: const RatingEntry(
-      rank: 105,
-      name: 'Никита',
-      score: 5300,
-      league: 3,
-      isMe: true,
-    ),
-    hallOfFame: const [
-      RatingHallOfFameEntry(
-        season: '2026-11',
-        total: 400,
-        podium: [
-          RatingEntry(rank: 1, name: 'Чемпион', score: 14000, league: 6),
-        ],
-      ),
-    ],
   );
 
   RatingSchoolBoard sampleSchool() => const RatingSchoolBoard(
@@ -117,11 +87,20 @@ void main() {
       school: 'Автошкола Старт',
       instructor: 'Иван Петров',
     ),
-    total: 2,
+    total: 4,
     top: [
       RatingEntry(rank: 1, name: 'Никита', score: 1420, league: 3, isMe: true),
-      RatingEntry(rank: 2, name: 'Олег', score: 850, league: 2),
+      RatingEntry(rank: 2, name: 'Олег', score: 1120, league: 2),
+      RatingEntry(rank: 3, name: 'Алина', score: 940, league: 2),
+      RatingEntry(rank: 4, name: 'Илья', score: 610, league: 1),
     ],
+    me: RatingEntry(
+      rank: 1,
+      name: 'Никита',
+      score: 1420,
+      league: 3,
+      isMe: true,
+    ),
   );
 
   Widget wrapApp(
@@ -130,6 +109,7 @@ void main() {
     RatingService? ratingService,
     Locale locale = const Locale('ru'),
     double textScale = 1.0,
+    ThemeData? theme,
   }) {
     updateAppLocale(locale);
     return ProviderScope(
@@ -139,7 +119,7 @@ void main() {
           ratingServiceProvider.overrideWith((ref) => ratingService),
       ],
       child: MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: theme ?? AppTheme.lightTheme,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -161,7 +141,7 @@ void main() {
 
   tearDown(() => updateAppLocale(const Locale('ru')));
 
-  testWidgets('Guest sees sign-in invitation and opens rules sheet', (
+  testWidgets('Guest sees clean sign-in invitation with no rules or tabs', (
     tester,
   ) async {
     await tester.pumpWidget(wrapApp(const RatingScreen(), user: null));
@@ -169,41 +149,18 @@ void main() {
 
     expect(find.text(appL10n.ratingGuestTitle), findsOneWidget);
     expect(find.text(appL10n.ratingSignInAction), findsOneWidget);
+    expect(find.byIcon(Icons.help_outline_rounded), findsNothing);
+    expect(find.text(appL10n.ratingRulesTitle), findsNothing);
     expect(find.text(appL10n.ratingTabLeague), findsNothing);
-
-    await tester.tap(find.byIcon(Icons.help_outline_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text(appL10n.ratingRulesTitle), findsOneWidget);
-    expect(find.text(appL10n.ratingRuleStudyTitle), findsOneWidget);
-    expect(find.text(appL10n.ratingRuleNewQuestions), findsOneWidget);
-    expect(find.text(appL10n.ratingRuleGamesCap), findsOneWidget);
-    expect(find.text(appL10n.ratingRuleLeaguesTitle), findsOneWidget);
-    expect(find.text(appL10n.ratingRuleSeasonTop5), findsOneWidget);
-    for (final locale in const [Locale('ru'), Locale('en'), Locale('kk')]) {
-      updateAppLocale(locale);
-      for (final copy in [
-        appL10n.ratingRulesBody,
-        appL10n.ratingRuleStudyDesc,
-        appL10n.ratingRuleGamesDesc,
-        appL10n.ratingRuleBonusDesc,
-        appL10n.ratingRuleLeaguesDesc,
-        appL10n.ratingSeasonRewardsTop3Desc,
-        appL10n.ratingSeasonRewardsTop5Desc,
-      ]) {
-        expect(copy, isNot(contains('Free')));
-        expect(copy, isNot(contains('Premium')));
-      }
-    }
-    updateAppLocale(const Locale('ru'));
+    expect(find.text(appL10n.ratingTabSeason), findsNothing);
   });
 
   testWidgets(
-    'Signed-in RatingScreen renders League zones, Season and School tab',
+    'Signed-in RatingScreen has no Season/Rules/duplicates, opens Leagues sheet, and supports School tab',
     (tester) async {
       final service = RatingService.forTesting()
         ..setBoardsForTest(
           overview: sampleOverview(schoolGroupId: 'grp_1'),
-          season: sampleSeason(),
           school: sampleSchool(),
         );
       addTearDown(service.disposeService);
@@ -213,60 +170,50 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Only League & School tabs exist; Season tab and Rules button are gone.
       expect(find.text(appL10n.ratingTabLeague), findsOneWidget);
-      expect(find.text(appL10n.ratingTabSeason), findsOneWidget);
       expect(find.text(appL10n.ratingTabSchool), findsOneWidget);
+      expect(find.text(appL10n.ratingTabSeason), findsNothing);
+      expect(find.byIcon(Icons.help_outline_rounded), findsNothing);
+      expect(find.byKey(const ValueKey('rating-share-button')), findsOneWidget);
 
-      expect(find.text('#2'), findsOneWidget);
-      expect(find.text(appL10n.ratingMetricCombo), findsOneWidget);
-      expect(find.text('✓'), findsOneWidget);
-      expect(find.text(appL10n.ratingZonePromote), findsOneWidget);
-      expect(find.text(appL10n.ratingZoneDemote), findsOneWidget);
-      expect(find.text(appL10n.ratingZoneStay), findsNothing);
+      // No duplicated stats bar (no "Сегодня", "Комбо", "за неделю").
+      expect(find.text(appL10n.ratingMetricCombo), findsNothing);
+      expect(find.text(appL10n.ratingWeekScoreLabel), findsNothing);
+      expect(find.text(appL10n.streakCalendarToday), findsNothing);
+
+      // Self-explanatory league zones naming destination leagues.
+      expect(
+        find.text(appL10n.ratingPromoteToLeague(LeagueStyle.localizedName(4))),
+        findsOneWidget,
+      );
+      expect(
+        find.text(appL10n.ratingDemoteToLeague(LeagueStyle.localizedName(2))),
+        findsOneWidget,
+      );
       expect(find.text('Участник 1'), findsOneWidget);
       expect(find.byIcon(Icons.verified_rounded), findsNothing);
-      expect(find.byType(OutlinedButton), findsNothing);
 
-      // Tapping another league emblem previews its name, tapping again resets.
-      await tester.tap(find.bySemanticsLabel(LeagueStyle.localizedName(6)));
+      // Tapping compact League card opens the 1-tap Leagues & rewards sheet.
+      await tester.tap(find.byKey(const ValueKey('rating-leagues-card')));
       await tester.pumpAndSettle();
+      expect(find.text(appL10n.ratingLeaguesSheetTitle), findsOneWidget);
       expect(find.text(LeagueStyle.localizedName(6)), findsOneWidget);
-      expect(find.text(appL10n.ratingLeagueOfTotal(6, 6)), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel(LeagueStyle.localizedName(6)));
-      await tester.pumpAndSettle();
-      expect(find.text(LeagueStyle.localizedName(3)), findsOneWidget);
-
-      // Switch to Season tab: leaderboard is visible right away, prizes and Hall of Fame open cleanly.
-      await tester.tap(find.text(appL10n.ratingTabSeason));
-      await tester.pumpAndSettle();
-      expect(find.text('Лидер сезона'), findsOneWidget);
-      expect(find.text('105'), findsOneWidget);
-      expect(find.text(appL10n.ratingTop5Prizes), findsOneWidget);
-      expect(find.text(appL10n.ratingHallOfFame), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('season-rewards-row')));
-      await tester.pumpAndSettle();
-      expect(find.text(appL10n.ratingSeasonRewardsTitle), findsOneWidget);
-      expect(find.text(appL10n.ratingSeasonRewardsTop3Places), findsOneWidget);
-      expect(find.text(appL10n.ratingSeasonRewardsTop5Places), findsOneWidget);
-      expect(find.text(appL10n.ratingRewardTop3Badge), findsOneWidget);
-      expect(find.text(appL10n.ratingRewardTop5Badge), findsOneWidget);
-      await tester.tap(find.text(appL10n.done));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('season-hall-of-fame-row')));
-      await tester.pumpAndSettle();
-      expect(find.text('Чемпион'), findsWidgets);
+      expect(find.text('Карбон'), findsOneWidget);
+      expect(find.text('Золотой металлик'), findsOneWidget);
+      expect(find.text('Рубиновый'), findsOneWidget);
+      expect(find.text(appL10n.ratingLeagueCurrentBadge), findsOneWidget);
       Navigator.of(tester.element(find.byType(RatingScreen))).pop();
       await tester.pumpAndSettle();
 
-      // Switch to My Group tab and verify school group standings.
+      // Switch to My Group tab: no nested week/month toggle, podium + list render cleanly.
       await tester.tap(find.text(appL10n.ratingTabSchool));
       await tester.pumpAndSettle();
       expect(find.text('Группа 12-А'), findsOneWidget);
       expect(find.text('Олег'), findsOneWidget);
+      expect(find.text(appL10n.ratingModeMonth), findsNothing);
 
-      // Direct initialTab: 2 opens My Group without clamping to Season.
+      // Legacy initialTab: 2 safely opens My Group (clamped to index 1).
       await tester.pumpWidget(
         wrapApp(
           const RatingScreen(initialTab: 2),
@@ -280,13 +227,102 @@ void main() {
   );
 
   testWidgets(
-    'RatingScreen hides school tab when not in a school group and handles large fonts',
+    'Floating self pill appears when user row is off-screen and hides after jumping to self',
+    (tester) async {
+      final service = RatingService.forTesting()
+        ..setBoardsForTest(
+          overview: sampleOverview(
+            total: 25,
+            myRank: 20,
+            tier: 2,
+            peakLeague: 2,
+            promoteCount: 8,
+            demoteCount: 0,
+          ),
+        );
+      addTearDown(service.disposeService);
+
+      await tester.pumpWidget(
+        wrapApp(const RatingScreen(), user: testUser, ratingService: service),
+      );
+      await tester.pumpAndSettle();
+
+      // No tab bar when user is not in a driving school.
+      expect(find.text(appL10n.ratingTabLeague), findsNothing);
+      expect(find.text(appL10n.ratingTabSchool), findsNothing);
+
+      // Row #20 is below the fold -> floating pill is visible (opacity == 1).
+      AnimatedOpacity floatingOpacity() => tester.widget<AnimatedOpacity>(
+        find.ancestor(
+          of: find.byKey(const ValueKey('rating-floating-me')),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      );
+      expect(floatingOpacity().opacity, 1.0);
+
+      // Tapping floating pill scrolls smoothly to row #20 and hides the pill (no duplication).
+      await tester.tap(find.byKey(const ValueKey('rating-floating-me')));
+      await tester.pumpAndSettle();
+      expect(floatingOpacity().opacity, 0.0);
+    },
+  );
+
+  testWidgets(
+    'Empty week state provides 1-tap Solve a ticket and Play actions',
+    (tester) async {
+      var openedTickets = false;
+      var openedGames = false;
+      final emptyService = RatingService.forTesting()
+        ..setBoardsForTest(
+          overview: RatingOverview(
+            week: '2026-W50',
+            season: '2026-12',
+            league: RatingLeague.byTier(1),
+            peakLeague: 1,
+            cohort: const RatingCohort(week: '2026-W50', league: 1, total: 0),
+          ),
+        );
+      addTearDown(emptyService.disposeService);
+
+      await tester.pumpWidget(
+        wrapApp(
+          RatingScreen(
+            onOpenTickets: () => openedTickets = true,
+            onOpenGames: () => openedGames = true,
+          ),
+          user: testUser,
+          ratingService: emptyService,
+          theme: AppTheme.darkTheme,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(appL10n.ratingStartWeekTitle), findsOneWidget);
+      expect(find.text(appL10n.ratingCohortJoinHint), findsOneWidget);
+      expect(find.byKey(const ValueKey('rating-floating-me')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('rating-start-tickets')));
+      await tester.pumpAndSettle();
+      expect(openedTickets, isTrue);
+
+      await tester.tap(find.byKey(const ValueKey('rating-start-games')));
+      await tester.pumpAndSettle();
+      expect(openedGames, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'RatingScreen and Leagues sheet handle 2.0x text scale across ru, en, kk without overflow',
     (tester) async {
       for (final locale in const [Locale('ru'), Locale('en'), Locale('kk')]) {
         final service = RatingService.forTesting()
           ..setBoardsForTest(
-            overview: sampleOverview(schoolGroupId: null),
-            season: sampleSeason(),
+            overview: sampleOverview(
+              schoolGroupId: null,
+              tier: 5,
+              peakLeague: 5,
+            ),
           );
         addTearDown(service.disposeService);
 
@@ -296,69 +332,72 @@ void main() {
             user: testUser,
             ratingService: service,
             locale: locale,
-            textScale: 1.8,
+            textScale: 2.0,
           ),
         );
         await tester.pumpAndSettle();
         expect(find.text(appL10n.ratingTabSchool), findsNothing);
         expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byKey(const ValueKey('rating-leagues-card')));
+        await tester.pumpAndSettle();
+        expect(find.text(appL10n.ratingLeaguesSheetTitle), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        Navigator.of(tester.element(find.byType(RatingScreen))).pop();
+        await tester.pumpAndSettle();
       }
     },
   );
 
   testWidgets(
-    'Season tab Hall of Fame renders without overflow at 2.0x text scale',
+    'RatingScreen handles small cohort with adjacent promote/demote zones',
     (tester) async {
-      final hallService = RatingService.forTesting()
+      final adjacentService = RatingService.forTesting()
         ..setBoardsForTest(
-          overview: sampleOverview(schoolGroupId: null),
-          season: const RatingSeasonBoard(
+          overview: RatingOverview(
+            week: '2026-W50',
             season: '2026-12',
-            total: 2,
-            top: [
-              RatingEntry(
-                rank: 1,
-                name: 'Первый',
-                score: 12000,
-                league: 6,
-                isMe: true,
-              ),
-              RatingEntry(rank: 2, name: 'Второй', score: 11000, league: 5),
-            ],
-            hallOfFame: [
-              RatingHallOfFameEntry(
-                season: '2026-11',
-                total: 500,
-                podium: [
-                  RatingEntry(rank: 1, name: 'Анна', score: 15000, league: 6),
-                  RatingEntry(rank: 2, name: 'Борис', score: 14000, league: 6),
-                  RatingEntry(rank: 3, name: 'Вера', score: 13000, league: 5),
-                ],
-              ),
-            ],
+            league: RatingLeague.byTier(3),
+            peakLeague: 3,
+            cohort: const RatingCohort(
+              week: '2026-W50',
+              league: 3,
+              total: 4,
+              zones: RatingZones(promoteCount: 2, demoteCount: 2),
+              top: [
+                RatingEntry(rank: 1, name: 'Первый', score: 900, league: 3),
+                RatingEntry(rank: 2, name: 'Второй', score: 800, league: 3),
+                RatingEntry(rank: 3, name: 'Третий', score: 200, league: 3),
+                RatingEntry(rank: 4, name: 'Четвёртый', score: 100, league: 3),
+              ],
+            ),
           ),
         );
-      addTearDown(hallService.disposeService);
+      addTearDown(adjacentService.disposeService);
+
       await tester.pumpWidget(
         wrapApp(
-          const RatingScreen(initialTab: 1),
+          const RatingScreen(),
           user: testUser,
-          ratingService: hallService,
-          locale: const Locale('ru'),
-          textScale: 2.0,
+          ratingService: adjacentService,
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(appL10n.ratingTop5Prizes), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('season-hall-of-fame-row')));
-      await tester.pumpAndSettle();
-      expect(find.text('Анна'), findsWidgets);
+
+      expect(
+        find.text(appL10n.ratingPromoteToLeague(LeagueStyle.localizedName(4))),
+        findsOneWidget,
+      );
+      expect(
+        find.text(appL10n.ratingDemoteToLeague(LeagueStyle.localizedName(2))),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'RatingResultsSheet shows Season Top-5 rewards and omits prizes on weekly promotion',
+    'RatingResultsSheet shows newly unlocked league Garage paints on weekly promotion',
     (tester) async {
       updateAppLocale(const Locale('ru'));
       var acked = <String>[];
@@ -373,32 +412,34 @@ void main() {
           rank: 1,
           total: 30,
           score: 1540,
-          unlockedPaints: ['gold_metallic'],
+          unlockedPaints: [],
+          newPaints: [],
         ),
         RatingPendingResult(
-          id: 'season:2026-12',
-          kind: 'season',
-          season: '2026-12',
-          oldLeague: 4,
+          id: 'week:2026-W50',
+          kind: 'week',
+          week: '2026-W50',
+          oldLeague: 3,
           newLeague: 4,
+          outcome: 'promoted',
           rank: 2,
-          total: 120,
-          score: 9500,
-          badge: 'top3',
-          unlockedPaints: ['gold_metallic', 'carbon', 'ruby'],
+          total: 30,
+          score: 2100,
+          unlockedPaints: ['carbon'],
+          newPaints: ['carbon'],
         ),
         RatingPendingResult(
-          id: 'season:2027-01',
-          kind: 'season',
-          season: '2027-01',
+          id: 'week:2026-W51',
+          kind: 'week',
+          week: '2026-W51',
           oldLeague: 4,
-          newLeague: 4,
+          newLeague: 5,
+          outcome: 'promoted',
           rank: 1,
-          total: 120,
-          score: 9900,
-          badge: 'top3',
-          unlockedPaints: ['gold_metallic', 'carbon', 'ruby'],
-          newPaints: ['ruby'],
+          total: 30,
+          score: 2900,
+          unlockedPaints: ['gold_metallic', 'carbon'],
+          newPaints: ['gold_metallic'],
         ),
       ];
 
@@ -420,34 +461,23 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Slide 0: weekly promotion has no medals/fuel/Premium/paint prizes.
+      // Slide 0: promotion 2 -> 3 has no paint yet.
       expect(find.text(appL10n.ratingResultWeekTitle), findsOneWidget);
       expect(
         find.text(appL10n.ratingResultPromoted(appL10n.ratingLeagueConfident)),
         findsOneWidget,
       );
       expect(
-        find.text(
-          appL10n.ratingResultPaintUnlocked(appL10n.gamePaintGoldMetallic),
-        ),
+        find.text(appL10n.ratingResultPaintUnlocked(appL10n.gamePaintCarbon)),
         findsNothing,
       );
 
       await tester.tap(find.text(appL10n.ratingResultContinue));
       await tester.pumpAndSettle();
 
-      // Slide 1: Season Top-3 uses season headline even without tier change, displays badge & all 3 paints.
-      expect(find.text(appL10n.ratingResultSeasonTitle), findsOneWidget);
+      // Slide 1: promotion 3 -> 4 unlocks Carbon.
       expect(
-        find.text(appL10n.ratingResultSoftReset(appL10n.ratingLeaguePro)),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Premium'), findsNothing);
-      expect(find.text(appL10n.ratingResultSeasonBadgeTop3), findsOneWidget);
-      expect(
-        find.text(
-          appL10n.ratingResultPaintUnlocked(appL10n.gamePaintGoldMetallic),
-        ),
+        find.text(appL10n.ratingResultPromoted(appL10n.ratingLeaguePro)),
         findsOneWidget,
       );
       expect(
@@ -455,32 +485,30 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(appL10n.ratingResultPaintUnlocked(appL10n.gamePaintRuby)),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text(appL10n.ratingResultContinue));
-      await tester.pumpAndSettle();
-
-      // Slide 2: explicit newPaints avoids repeating already-unlocked paints.
-      expect(
         find.text(
           appL10n.ratingResultPaintUnlocked(appL10n.gamePaintGoldMetallic),
         ),
         findsNothing,
       );
+
+      await tester.tap(find.text(appL10n.ratingResultContinue));
+      await tester.pumpAndSettle();
+
+      // Slide 2: promotion 4 -> 5 shows only the new paint (Gold Metallic), not Carbon again.
       expect(
         find.text(appL10n.ratingResultPaintUnlocked(appL10n.gamePaintCarbon)),
         findsNothing,
       );
       expect(
-        find.text(appL10n.ratingResultPaintUnlocked(appL10n.gamePaintRuby)),
+        find.text(
+          appL10n.ratingResultPaintUnlocked(appL10n.gamePaintGoldMetallic),
+        ),
         findsOneWidget,
       );
 
       await tester.tap(find.text(appL10n.ratingResultContinue));
       await tester.pumpAndSettle();
-      expect(acked, ['week:2026-W49', 'season:2026-12', 'season:2027-01']);
+      expect(acked, ['week:2026-W49', 'week:2026-W50', 'week:2026-W51']);
     },
   );
 
@@ -502,14 +530,15 @@ void main() {
           score: 1800,
         ),
         RatingPendingResult(
-          id: 'season:2026-11',
-          kind: 'season',
-          season: '2026-11',
+          id: 'week:2026-W50',
+          kind: 'week',
+          week: '2026-W50',
           oldLeague: 5,
-          newLeague: 4,
-          rank: 12,
-          total: 100,
-          score: 4200,
+          newLeague: 6,
+          outcome: 'promoted',
+          rank: 1,
+          total: 30,
+          score: 2600,
         ),
       ];
 
@@ -539,7 +568,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(appL10n.ratingResultWeekTitle), findsOneWidget);
 
-      // Close on slide 0 before seeing slide 1: only week result should be acked.
+      // Close on slide 0 before seeing slide 1: only first result should be acked.
       Navigator.of(rootContext).pop();
       await showFuture;
       await tester.pumpAndSettle();
@@ -649,77 +678,171 @@ void main() {
     await tester.pump();
   });
 
+  const capturePreview = bool.fromEnvironment('PDD_CAPTURE_RATING');
   testWidgets(
-    'RatingScreen handles dark theme, empty cohort, and adjacent promote/demote zones',
+    'Capture real Flutter rating previews when PDD_CAPTURE_RATING=true',
     (tester) async {
-      final emptyCohortOverview = RatingOverview(
-        week: '2026-W50',
-        season: '2026-12',
-        league: RatingLeague.byTier(1),
-        peakLeague: 1,
-        cohort: const RatingCohort(week: '2026-W50', league: 1, total: 0),
-      );
-      final emptyService = RatingService.forTesting()
-        ..setBoardsForTest(overview: emptyCohortOverview);
-      addTearDown(emptyService.disposeService);
+      if (!capturePreview) return;
+      final onest = FontLoader(AppTheme.fontFamily);
+      for (final file in const [
+        'assets/fonts/Onest-Regular.ttf',
+        'assets/fonts/Onest-Medium.ttf',
+        'assets/fonts/Onest-SemiBold.ttf',
+        'assets/fonts/Onest-Bold.ttf',
+        'assets/fonts/Onest-ExtraBold.ttf',
+      ]) {
+        onest.addFont(rootBundle.load(file));
+      }
+      await onest.load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            currentUserProvider.overrideWith((ref) => testUser),
-            ratingServiceProvider.overrideWith((ref) => emptyService),
+      tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      Future<void> snap(GlobalKey key, String name) async {
+        await tester.runAsync(() async {
+          final boundary =
+              key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          final file = File('output/rating-preview/$name.png');
+          file.parent.createSync(recursive: true);
+          file.writeAsBytesSync(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+
+      const names = [
+        'Александр Хохлов',
+        'Виолетта Морс',
+        'Михаил Соколов',
+        'Антон Иванов',
+        'Анна Смирнова',
+        'Алексей Курочкин',
+        'Андрей Волков',
+        'Дарья Козлова',
+        'Сергей Петров',
+        'Елена Морозова',
+        'Дмитрий Новиков',
+        'Ольга Фёдорова',
+        'Максим Егоров',
+        'Полина Орлова',
+        'Артём Павлов',
+        'Никита Семёнов',
+        'Ирина Шах',
+        'Кирилл Захаров',
+        'Мария Васильева',
+        'Илья Макаров',
+      ];
+      final midOverview = RatingOverview(
+        week: '2026-W50',
+        weekEndsAt: DateTime.now().add(const Duration(days: 3, hours: 14)),
+        season: '2026-12',
+        league: RatingLeague.byTier(2),
+        peakLeague: 2,
+        weekScore: 420,
+        cohort: RatingCohort(
+          week: '2026-W50',
+          league: 2,
+          endsAt: DateTime.now().add(const Duration(days: 3, hours: 14)),
+          total: names.length,
+          zones: const RatingZones(promoteCount: 8, demoteCount: 0),
+          top: [
+            for (var i = 0; i < names.length; i++)
+              RatingEntry(
+                rank: i + 1,
+                name: names[i],
+                score: 2420 - i * 115,
+                league: 2,
+                isMe: i == 16,
+              ),
           ],
-          child: MaterialApp(
-            theme: AppTheme.darkTheme,
-            locale: const Locale('ru'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const RatingScreen(),
+          me: RatingEntry(
+            rank: 17,
+            name: names[16],
+            score: 2420 - 16 * 115,
+            league: 2,
+            isMe: true,
           ),
         ),
       );
-      await tester.pumpAndSettle();
-      expect(find.text(appL10n.ratingCohortJoinHint), findsOneWidget);
-      expect(find.text('—'), findsOneWidget);
-      expect(tester.takeException(), isNull);
 
-      final adjacentService = RatingService.forTesting()
-        ..setBoardsForTest(
-          overview: RatingOverview(
-            week: '2026-W50',
-            season: '2026-12',
-            league: RatingLeague.byTier(3),
-            peakLeague: 3,
-            cohort: const RatingCohort(
-              week: '2026-W50',
-              league: 3,
-              total: 4,
-              zones: RatingZones(promoteCount: 2, demoteCount: 2),
-              top: [
-                RatingEntry(rank: 1, name: 'Первый', score: 900, league: 3),
-                RatingEntry(rank: 2, name: 'Второй', score: 800, league: 3),
-                RatingEntry(rank: 3, name: 'Третий', score: 200, league: 3),
-                RatingEntry(rank: 4, name: 'Четвёртый', score: 100, league: 3),
-              ],
-            ),
-          ),
-        );
-      addTearDown(adjacentService.disposeService);
+      final service = RatingService.forTesting()
+        ..setBoardsForTest(overview: midOverview);
+      addTearDown(service.disposeService);
 
+      // 1. Light theme with floating "You" pill
+      final k1 = GlobalKey();
       await tester.pumpWidget(
-        KeyedSubtree(
-          key: const ValueKey('adjacent-zones'),
+        RepaintBoundary(
+          key: k1,
           child: wrapApp(
             const RatingScreen(),
             user: testUser,
-            ratingService: adjacentService,
+            ratingService: service,
+            theme: AppTheme.lightTheme,
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(appL10n.ratingZonePromote), findsOneWidget);
-      expect(find.text(appL10n.ratingZoneDemote), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      await snap(k1, 'rating_light_mid');
+
+      // 2. Leagues & rewards sheet
+      await tester.tap(find.byKey(const ValueKey('rating-leagues-card')));
+      await tester.pumpAndSettle();
+      await snap(k1, 'rating_light_leagues');
+      Navigator.of(tester.element(find.byType(RatingScreen))).pop();
+      await tester.pumpAndSettle();
+
+      // 3. Dark theme with floating "You" pill
+      final k2 = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: k2,
+          child: wrapApp(
+            const RatingScreen(),
+            user: testUser,
+            ratingService: service,
+            theme: AppTheme.darkTheme,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await snap(k2, 'rating_dark_mid');
+
+      // 4. Empty week state
+      final emptySvc = RatingService.forTesting()
+        ..setBoardsForTest(
+          overview: RatingOverview(
+            week: '2026-W50',
+            weekEndsAt: DateTime.now().add(const Duration(days: 5, hours: 2)),
+            season: '2026-12',
+            league: RatingLeague.byTier(1),
+            peakLeague: 1,
+            cohort: const RatingCohort(week: '2026-W50', league: 1, total: 0),
+          ),
+        );
+      addTearDown(emptySvc.disposeService);
+      final k3 = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: k3,
+          child: wrapApp(
+            const RatingScreen(),
+            user: testUser,
+            ratingService: emptySvc,
+            theme: AppTheme.lightTheme,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await snap(k3, 'rating_light_empty');
     },
   );
 }

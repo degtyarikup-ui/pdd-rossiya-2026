@@ -425,13 +425,21 @@ class DevMockEndpoint {
       'seasonScore': seasonScore,
       'medals': {'gold': 0, 'silver': 0, 'bronze': 0},
       'unlockedPaints': [
-        if (bestSeasonRank != null &&
-            bestSeasonRank >= 1 &&
-            bestSeasonRank <= 5) ...[
+        if (tier >= 5 ||
+            (bestSeasonRank != null &&
+                bestSeasonRank >= 1 &&
+                bestSeasonRank <= 5))
           'gold_metallic',
+        if (tier >= 4 ||
+            (bestSeasonRank != null &&
+                bestSeasonRank >= 1 &&
+                bestSeasonRank <= 5))
           'carbon',
-          if (bestSeasonRank <= 3) 'ruby',
-        ],
+        if (tier >= 6 ||
+            (bestSeasonRank != null &&
+                bestSeasonRank >= 1 &&
+                bestSeasonRank <= 3))
+          'ruby',
       ],
       'fuelBoostUntil': saved['fuelBoostUntil'],
       'daily': {

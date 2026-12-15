@@ -41,7 +41,9 @@ String _rankLevelLabel(int levelIndex) => switch (levelIndex) {
 };
 
 class ProfileScreen extends ConsumerWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.onOpenGames});
+
+  final VoidCallback? onOpenGames;
 
   void _showAchievementDetails(
     BuildContext context,
@@ -240,6 +242,7 @@ class ProfileScreen extends ConsumerWidget {
               _RatingProfileCard(
                 overview: ref.watch(ratingOverviewProvider),
                 isSignedIn: currentUser != null,
+                onOpenGames: onOpenGames,
               ),
               const SizedBox(height: AppDimensions.spacingXL),
 
@@ -472,10 +475,15 @@ class _SignInCard extends StatelessWidget {
 }
 
 class _RatingProfileCard extends StatelessWidget {
-  const _RatingProfileCard({required this.overview, required this.isSignedIn});
+  const _RatingProfileCard({
+    required this.overview,
+    required this.isSignedIn,
+    this.onOpenGames,
+  });
 
   final RatingOverview? overview;
   final bool isSignedIn;
+  final VoidCallback? onOpenGames;
 
   @override
   Widget build(BuildContext context) {
@@ -498,7 +506,7 @@ class _RatingProfileCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
         onTap: () {
           HapticFeedbackHelper.tap();
-          unawaited(RatingScreen.show(context));
+          unawaited(RatingScreen.show(context, onOpenGames: onOpenGames));
         },
         child: Padding(
           padding: const EdgeInsets.all(14),

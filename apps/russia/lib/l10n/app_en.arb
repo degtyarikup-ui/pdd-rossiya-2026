@@ -2125,5 +2125,19 @@
   "subscriptionNoRenewalTitle": "No auto-renewal",
   "subscriptionNoRenewalNote": "No further charges",
   "subscriptionStoreHintApple": "Manage or cancel your subscription in Apple ID settings",
-  "subscriptionStoreHintGoogle": "Manage or cancel your subscription in Google Play"
+  "subscriptionStoreHintGoogle": "Manage or cancel your subscription in Google Play",
+  "gameGaragePaintLeagueHint": "Unlocks in {league} league",
+  "ratingLeaguesAction": "Leagues",
+  "ratingLeaguesSheetTitle": "Leagues & rewards",
+  "ratingLeagueBannerMeta": "League {tier} of {total} · {timeLeft}",
+  "ratingLeagueStep": "League {tier}",
+  "ratingLeagueCurrentBadge": "Current",
+  "ratingLeaguesResetNote": "Weekly results every Sunday at 23:59 MSK",
+  "ratingPromoteToLeague": "To {league}",
+  "ratingDemoteToLeague": "Drop to {league}",
+  "ratingStartWeekTitle": "Start your week",
+  "ratingActionSolveTicket": "Solve a ticket",
+  "ratingActionPlay": "Play",
+  "ratingShareRankText": "I'm #{rank} in the {league} league on {appName}! Try to beat me: {url}",
+  "ratingShareLeagueText": "Competing in the {league} league on {appName}! Join me: {url}"
 }

@@ -11,8 +11,9 @@ import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart';
 import 'package:pdd_app/presentation/widgets/league_badge.dart';
 
-/// Итоговый лист недели или сезона: показывает переход между лигами и награды
-/// Топ-5 сезона, подтверждая только просмотренные итоги при закрытии.
+/// Итоговый лист недели: показывает переход между лигами и открытые покраски
+/// Гаража (а также корректно отображает старые неподтверждённые итоги сезона),
+/// подтверждая только просмотренные слайды при закрытии.
 class RatingResultsSheet extends StatefulWidget {
   const RatingResultsSheet({
     super.key,
@@ -250,8 +251,16 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
   }
 
   List<String> _newlyUnlockedPaints(RatingPendingResult result) {
-    if (!result.isSeason) return const [];
     if (result.newPaints != null) return result.newPaints!;
+    if (!result.isSeason) {
+      if (result.newLeague <= result.oldLeague) return const [];
+      return [
+        for (final paint in result.unlockedPaints)
+          if (GameGarageService.ratingPaintLeagueTier[paint] case final reqTier?
+              when reqTier > result.oldLeague && reqTier <= result.newLeague)
+            paint,
+      ];
+    }
     final rank = result.rank;
     if (rank == null || rank < 1 || rank > 5) return const [];
     return [

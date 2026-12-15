@@ -12,6 +12,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/league_badge.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 
 /// Every model the engine can build (used to validate ids from the bridge).
@@ -1192,11 +1193,13 @@ class _GaragePaintPicker extends StatelessWidget {
                       paint,
                     ),
                     onLockedRatingTap: () {
-                      final maxRank =
-                          GameGarageService.ratingPaintSeasonRank[paint] ?? 3;
+                      final tier =
+                          GameGarageService.ratingPaintLeagueTier[paint] ?? 6;
                       _showGarageSnackBar(
                         context,
-                        appL10n.gameGaragePaintSeasonHint(maxRank),
+                        appL10n.gameGaragePaintLeagueHint(
+                          LeagueStyle.localizedName(tier),
+                        ),
                         duration: const Duration(seconds: 3),
                       );
                     },

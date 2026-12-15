@@ -2125,5 +2125,19 @@
   "subscriptionNoRenewalTitle": "Автоматты ұзарту жоқ",
   "subscriptionNoRenewalNote": "Бұдан былай төлем алынбайды",
   "subscriptionStoreHintApple": "Жазылымды Apple ID баптауларында басқаруға болады",
-  "subscriptionStoreHintGoogle": "Жазылымды Google Play ішінде басқаруға болады"
+  "subscriptionStoreHintGoogle": "Жазылымды Google Play ішінде басқаруға болады",
+  "gameGaragePaintLeagueHint": "«{league}» лигасында ашылады",
+  "ratingLeaguesAction": "Лигалар",
+  "ratingLeaguesSheetTitle": "Лигалар мен сыйлықтар",
+  "ratingLeagueBannerMeta": "{tier}/{total} лига · {timeLeft}",
+  "ratingLeagueStep": "{tier}-лига",
+  "ratingLeagueCurrentBadge": "Қазір",
+  "ratingLeaguesResetNote": "Апта қорытындысы — әр жексенбі 23:59 МСК",
+  "ratingPromoteToLeague": "«{league}» лигасына",
+  "ratingDemoteToLeague": "«{league}» лигасына түсу",
+  "ratingStartWeekTitle": "Аптаны лигада бастаңыз",
+  "ratingActionSolveTicket": "Билет шешу",
+  "ratingActionPlay": "Ойнау",
+  "ratingShareRankText": "Мен {appName} қолданбасында «{league}» лигасында {rank}-орындамын! Басып озып көр: {url}",
+  "ratingShareLeagueText": "{appName} қолданбасында «{league}» лигасында жарысамын! Қосыл: {url}"
 }

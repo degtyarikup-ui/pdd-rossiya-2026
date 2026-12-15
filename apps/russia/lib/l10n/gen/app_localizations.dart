@@ -9897,6 +9897,95 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Управление и отмена подписки — в Google Play'**
   String get subscriptionStoreHintGoogle;
+
+  /// No description provided for @gameGaragePaintLeagueHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Откроется в лиге «{league}»'**
+  String gameGaragePaintLeagueHint(String league);
+
+  /// No description provided for @ratingLeaguesAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лиги'**
+  String get ratingLeaguesAction;
+
+  /// No description provided for @ratingLeaguesSheetTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лиги и награды'**
+  String get ratingLeaguesSheetTitle;
+
+  /// No description provided for @ratingLeagueBannerMeta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лига {tier} из {total} · {timeLeft}'**
+  String ratingLeagueBannerMeta(int tier, int total, String timeLeft);
+
+  /// No description provided for @ratingLeagueStep.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лига {tier}'**
+  String ratingLeagueStep(int tier);
+
+  /// No description provided for @ratingLeagueCurrentBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сейчас'**
+  String get ratingLeagueCurrentBadge;
+
+  /// No description provided for @ratingLeaguesResetNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Итоги недели — каждое воскресенье в 23:59 МСК'**
+  String get ratingLeaguesResetNote;
+
+  /// No description provided for @ratingPromoteToLeague.
+  ///
+  /// In ru, this message translates to:
+  /// **'В лигу «{league}»'**
+  String ratingPromoteToLeague(String league);
+
+  /// No description provided for @ratingDemoteToLeague.
+  ///
+  /// In ru, this message translates to:
+  /// **'Понижение в «{league}»'**
+  String ratingDemoteToLeague(String league);
+
+  /// No description provided for @ratingStartWeekTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начните неделю в лиге'**
+  String get ratingStartWeekTitle;
+
+  /// No description provided for @ratingActionSolveTicket.
+  ///
+  /// In ru, this message translates to:
+  /// **'Решить билет'**
+  String get ratingActionSolveTicket;
+
+  /// No description provided for @ratingActionPlay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Играть'**
+  String get ratingActionPlay;
+
+  /// No description provided for @ratingShareRankText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Я на {rank}-м месте в лиге «{league}» в {appName}! Попробуй обогнать: {url}'**
+  String ratingShareRankText(
+    int rank,
+    String league,
+    String appName,
+    String url,
+  );
+
+  /// No description provided for @ratingShareLeagueText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Соревнуюсь в лиге «{league}» в {appName}! Присоединяйся: {url}'**
+  String ratingShareLeagueText(String league, String appName, String url);
 }
 
 class _AppLocalizationsDelegate

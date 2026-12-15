@@ -2938,5 +2938,89 @@
         "type": "int"
       }
     }
+  },
+  "gameGaragePaintLeagueHint": "Откроется в лиге «{league}»",
+  "@gameGaragePaintLeagueHint": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingLeaguesAction": "Лиги",
+  "ratingLeaguesSheetTitle": "Лиги и награды",
+  "ratingLeagueBannerMeta": "Лига {tier} из {total} · {timeLeft}",
+  "@ratingLeagueBannerMeta": {
+    "placeholders": {
+      "tier": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "timeLeft": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingLeagueStep": "Лига {tier}",
+  "@ratingLeagueStep": {
+    "placeholders": {
+      "tier": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueCurrentBadge": "Сейчас",
+  "ratingLeaguesResetNote": "Итоги недели — каждое воскресенье в 23:59 МСК",
+  "ratingPromoteToLeague": "В лигу «{league}»",
+  "@ratingPromoteToLeague": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingDemoteToLeague": "Понижение в «{league}»",
+  "@ratingDemoteToLeague": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingStartWeekTitle": "Начните неделю в лиге",
+  "ratingActionSolveTicket": "Решить билет",
+  "ratingActionPlay": "Играть",
+  "ratingShareRankText": "Я на {rank}-м месте в лиге «{league}» в {appName}! Попробуй обогнать: {url}",
+  "@ratingShareRankText": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "league": {
+        "type": "String"
+      },
+      "appName": {
+        "type": "String"
+      },
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingShareLeagueText": "Соревнуюсь в лиге «{league}» в {appName}! Присоединяйся: {url}",
+  "@ratingShareLeagueText": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      },
+      "appName": {
+        "type": "String"
+      },
+      "url": {
+        "type": "String"
+      }
+    }
   }
 }

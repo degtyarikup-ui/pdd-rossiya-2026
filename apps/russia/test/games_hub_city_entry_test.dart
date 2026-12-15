@@ -307,18 +307,22 @@ void main() {
       final ruby = find.byTooltip(
         '${appL10n.gamePaintRuby} · ${appL10n.gamesGarageLocked}',
       );
-      final top5Hint = appL10n.gameGaragePaintSeasonHint(5);
-      final top3Hint = appL10n.gameGaragePaintSeasonHint(3);
+      final goldHint = appL10n.gameGaragePaintLeagueHint(
+        appL10n.ratingLeagueInstructor,
+      );
+      final rubyHint = appL10n.gameGaragePaintLeagueHint(
+        appL10n.ratingLeagueLegend,
+      );
 
       // Tapping another locked paint immediately replaces the previous hint.
       await tester.tap(gold);
       await pumpFrames(const Duration(milliseconds: 300));
-      expect(find.text(top5Hint), findsOneWidget);
+      expect(find.text(goldHint), findsOneWidget);
 
       await tester.tap(ruby);
       await pumpFrames(const Duration(milliseconds: 300));
-      expect(find.text(top5Hint), findsNothing);
-      expect(find.text(top3Hint), findsOneWidget);
+      expect(find.text(goldHint), findsNothing);
+      expect(find.text(rubyHint), findsOneWidget);
 
       // Rapid switching does not build up a backlog of queued SnackBars.
       for (final target in [gold, carbon, ruby, gold, ruby]) {
@@ -326,30 +330,30 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await pumpFrames(const Duration(milliseconds: 300));
-      expect(find.text(top3Hint), findsOneWidget);
-      expect(find.text(top5Hint), findsNothing);
+      expect(find.text(rubyHint), findsOneWidget);
+      expect(find.text(goldHint), findsNothing);
 
       // Once the single 3s hint dismisses, no queued SnackBars replay.
       await pumpFrames(const Duration(milliseconds: 3500));
-      expect(find.text(top3Hint), findsNothing);
-      expect(find.text(top5Hint), findsNothing);
+      expect(find.text(rubyHint), findsNothing);
+      expect(find.text(goldHint), findsNothing);
 
       // Selecting an unlocked paint or leaving the car screen dismisses the hint.
       await tester.tap(ruby);
       await pumpFrames(const Duration(milliseconds: 300));
-      expect(find.text(top3Hint), findsOneWidget);
+      expect(find.text(rubyHint), findsOneWidget);
       await tester.tap(find.byTooltip(appL10n.gamePaintRed));
       await pumpFrames(const Duration(milliseconds: 350));
-      expect(find.text(top3Hint), findsNothing);
+      expect(find.text(rubyHint), findsNothing);
 
       await tester.tap(gold);
       await pumpFrames(const Duration(milliseconds: 300));
-      expect(find.text(top5Hint), findsOneWidget);
+      expect(find.text(goldHint), findsOneWidget);
       await tester.tap(find.byTooltip(appL10n.back));
       await tester.pumpAndSettle();
       await pumpFrames(const Duration(seconds: 4));
       expect(find.byType(GameGarage), findsOneWidget);
-      expect(find.text(top5Hint), findsNothing);
+      expect(find.text(goldHint), findsNothing);
       expect(tester.takeException(), isNull);
       await close(tester);
     },

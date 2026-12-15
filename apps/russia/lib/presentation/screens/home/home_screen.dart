@@ -421,7 +421,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   bool _gameVisited = false;
 
   List<Widget> get _screens => [
-    _HomeTab(onNoticeTap: _runNoticeTap),
+    _HomeTab(
+      onNoticeTap: _runNoticeTap,
+      onOpenGames: () => _selectTab(_gameTab),
+    ),
     const GamesHubScreen(),
     if (ref.watch(isAuthenticatedProvider))
       const FeedScreen()
@@ -431,7 +434,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         title: appL10n.feedLockedTitle,
         body: appL10n.feedLockedBody,
       ),
-    const ProfileScreen(),
+    ProfileScreen(onOpenGames: () => _selectTab(_gameTab)),
   ];
 
   void _selectTab(int index) {
@@ -516,7 +519,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 /// стоит самого возврата.
 class _HomeTab extends ConsumerStatefulWidget {
   final Future<void> Function(NoticeTap tap) onNoticeTap;
-  const _HomeTab({required this.onNoticeTap});
+  final VoidCallback onOpenGames;
+  const _HomeTab({required this.onNoticeTap, required this.onOpenGames});
 
   @override
   ConsumerState<_HomeTab> createState() => _HomeTabState();
@@ -768,13 +772,15 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                 ? appL10n.ratingHomeLeaguePlace(leagueName, rank)
                 : appL10n.ratingHomeLeagueStart(leagueName),
             trailing: ratingOverview != null && ratingOverview.weekScore > 0
-                ? NumberFormat.decimalPattern(locale).format(
-                    ratingOverview.weekScore,
-                  )
+                ? NumberFormat.decimalPattern(
+                    locale,
+                  ).format(ratingOverview.weekScore)
                 : null,
             onTap: () {
               HapticFeedbackHelper.tap();
-              unawaited(RatingScreen.show(context));
+              unawaited(
+                RatingScreen.show(context, onOpenGames: widget.onOpenGames),
+              );
             },
           );
           if (desktop) {

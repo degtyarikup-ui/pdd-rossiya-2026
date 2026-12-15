@@ -204,9 +204,9 @@ export function weeklyOutcomeRewards(leagueTier, rank, totalPlayers, score = 0) 
 }
 
 export function softResetLeague(leagueTier) {
-  const tier = leagueByTier(leagueTier).tier;
-  if (tier >= 5) return 4;
-  return tier;
+  // Leagues are no longer reset monthly: weekly demotion zones in upper leagues
+  // keep top tiers competitive without surprising monthly rollbacks.
+  return leagueByTier(leagueTier).tier;
 }
 
 export function seasonalRewards(rank) {
@@ -216,11 +216,26 @@ export function seasonalRewards(rank) {
   return { badge: 'top5', premiumDays: 0 };
 }
 
-export function unlockedGaragePaints(_peakLeague, bestSeasonRank = null) {
+export const LEAGUE_PAINT_REWARDS = Object.freeze({
+  4: 'carbon',
+  5: 'gold_metallic',
+  6: 'ruby',
+});
+
+export function unlockedGaragePaints(peakLeague, bestSeasonRank = null) {
+  const peak = whole(peakLeague);
   const bestSeason = bestSeasonRank ? whole(bestSeasonRank) : 0;
-  if (bestSeason < 1 || bestSeason > 5) return [];
-  if (bestSeason <= 3) return ['gold_metallic', 'carbon', 'ruby'];
-  return ['gold_metallic', 'carbon'];
+  const paints = new Set();
+  if (peak >= 4) paints.add('carbon');
+  if (peak >= 5) paints.add('gold_metallic');
+  if (peak >= 6) paints.add('ruby');
+  // Preserve paints already granted under the legacy monthly Top-5 season system.
+  if (bestSeason >= 1 && bestSeason <= 5) {
+    paints.add('gold_metallic');
+    paints.add('carbon');
+    if (bestSeason <= 3) paints.add('ruby');
+  }
+  return ['gold_metallic', 'carbon', 'ruby'].filter(p => paints.has(p));
 }
 
 function countPassedTickets(progress) {

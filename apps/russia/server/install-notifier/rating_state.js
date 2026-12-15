@@ -581,6 +581,7 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
     const alreadySettled = rating.settledWeeks.includes(weekKey);
     if (claimed?.found && !alreadySettled) {
       const oldLeague = rating.league;
+      const prevPaints = new Set(unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank));
       const outcome = claimed.outcome || 'stayed';
       const nextLeague = cohortSoftResetApplied
         ? (outcome === 'promoted'
@@ -591,6 +592,8 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
         : (claimed.newLeague || oldLeague);
       rating.league = nextLeague;
       rating.peakLeague = Math.max(rating.peakLeague, nextLeague);
+      const unlockedPaints = unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank);
+      const newPaints = unlockedPaints.filter(p => !prevPaints.has(p));
       const resultId = `week:${weekKey}`;
       if (!rating.pendingResults.some(item => item?.id === resultId)) {
         rating.pendingResults.push({
@@ -606,8 +609,10 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
           medal: null,
           fuelBoostHours: 0,
           premiumDays: 0,
-          unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
+          unlockedPaints,
+          newPaints,
         });
+        if (rating.pendingResults.length > 10) rating.pendingResults = rating.pendingResults.slice(-10);
       }
     }
     if (!alreadySettled) rating.settledWeeks = [...rating.settledWeeks, weekKey].slice(-12);
@@ -682,14 +687,7 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
         }
       }
       rating.league = resetLeague;
-      const resultId = `season:${seasonKey}`;
       if (claimed?.found) {
-        const prevPaints = new Set(unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank));
-        if (claimed.rank > 0 && (!rating.bestSeasonRank || claimed.rank < rating.bestSeasonRank)) {
-          rating.bestSeasonRank = claimed.rank;
-        }
-        const unlockedPaints = unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank);
-        const newPaints = unlockedPaints.filter(p => !prevPaints.has(p));
         if (!rating.seasonHistory.some(item => item?.season === seasonKey)) {
           rating.seasonHistory.push({
             season: seasonKey,
@@ -700,38 +698,7 @@ export async function settleUserPeriods(env, userId, userRecord, rating, now = D
           });
           if (rating.seasonHistory.length > 24) rating.seasonHistory = rating.seasonHistory.slice(-24);
         }
-        if (!rating.pendingResults.some(item => item?.id === resultId)) {
-          rating.pendingResults.push({
-            id: resultId,
-            kind: 'season',
-            season: seasonKey,
-            rank: claimed.rank,
-            total: claimed.total,
-            score: claimed.score,
-            badge: claimed.badge || null,
-            premiumDays: 0,
-            oldLeague,
-            newLeague: resetLeague,
-            unlockedPaints,
-            newPaints,
-          });
-        }
-      } else if (oldLeague !== resetLeague && !rating.pendingResults.some(item => item?.id === resultId)) {
-        rating.pendingResults.push({
-          id: resultId,
-          kind: 'season',
-          season: seasonKey,
-          rank: null,
-          total: 0,
-          score: 0,
-          badge: null,
-          premiumDays: 0,
-          oldLeague,
-          newLeague: resetLeague,
-          unlockedPaints: unlockedGaragePaints(rating.peakLeague, rating.bestSeasonRank),
-        });
       }
-      if (rating.pendingResults.length > 10) rating.pendingResults = rating.pendingResults.slice(-10);
       rating.settledSeasons = [...rating.settledSeasons, seasonKey].slice(-24);
     }
     rating.activeSeason = null;

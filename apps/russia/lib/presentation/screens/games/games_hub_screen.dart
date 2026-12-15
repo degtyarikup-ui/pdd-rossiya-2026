@@ -352,8 +352,8 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
       weekScore: displayScore,
       leagueTier: overview?.league.tier,
       cohortRank: overview?.cohort.me?.rank,
-      fuelBoostUntil: overview?.fuelBoostUntil ??
-          GameRunsService.instance.fuelBoostUntil,
+      fuelBoostUntil:
+          overview?.fuelBoostUntil ?? GameRunsService.instance.fuelBoostUntil,
       premium: ref.watch(isPremiumProvider),
       runsLoaded: _runsLoaded,
       hasPendingRun: _hasPendingRun,
@@ -368,7 +368,7 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
       onRoadSigns: _openRoadSigns,
       onViolator: _openViolator,
       onLeaderboard: () async {
-        await RatingScreen.show(context);
+        await RatingScreen.show(context, onOpenGames: () {});
         await _refreshRating();
       },
       onRefilled: () => unawaited(_refreshRuns()),
