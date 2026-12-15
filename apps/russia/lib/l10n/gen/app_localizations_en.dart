@@ -5568,7 +5568,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ratingCohortJoinHint =>
-      'Earn your first points this week to join a 30-player group in your league';
+      'Complete a ticket or play a game to join this week’s leaderboard.';
 
   @override
   String get ratingModeWeek => 'Week';
@@ -5794,6 +5794,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ratingMetricTimeLeft => 'Ends in';
 
   @override
+  String get ratingWeeklyPointsHeader => 'Weekly points';
+
+  @override
   String get ratingWeekScoreLabel => 'this week';
 
   @override
@@ -5972,8 +5975,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ratingLeagueCurrentBadge => 'Current';
 
   @override
-  String get ratingLeaguesResetNote =>
-      'Weekly results every Sunday at 23:59 MSK';
+  String get ratingLeaguesResetNote => 'Results on Sunday at 23:59 MSK';
 
   @override
   String ratingPromoteToLeague(String league) {
@@ -5986,7 +5988,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get ratingStartWeekTitle => 'Start your week';
+  String get ratingStartWeekTitle => 'Earn your first points';
 
   @override
   String get ratingActionSolveTicket => 'Solve a ticket';
@@ -6011,78 +6013,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String ratingLeagueStepOfTotal(int tier, int total) {
-    return 'League $tier of $total';
+    return 'My league · $tier of $total';
   }
 
   @override
-  String ratingLeagueHeroPromote(int rank, String league) {
-    return '#$rank · moving up to $league';
-  }
-
-  @override
-  String ratingLeagueHeroHoldTop(int count) {
-    return 'Stay in the Top $count until the week ends';
+  String ratingLeagueHeroHoldTop(int rank, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Stay in the top $count',
+      one: 'Keep the lead',
+    );
+    return 'You’re #$rank. $_temp0 to move up.';
   }
 
   @override
   String ratingLeagueHeroAimTop(int rank, int count) {
-    return '#$rank · reach Top $count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Finish in the top $count',
+      one: 'Finish first',
+    );
+    return 'You’re #$rank. $_temp0 to move up.';
   }
 
   @override
-  String ratingLeagueHeroNextLeague(String league) {
-    return 'To advance to the $league league';
+  String ratingLeagueHeroDemote(int rank, int count) {
+    return 'You’re #$rank. Finish in the top $count to stay in this league.';
   }
-
-  @override
-  String ratingLeagueHeroDemote(int rank) {
-    return '#$rank · drop zone';
-  }
-
-  @override
-  String get ratingLeagueHeroClimbOut => 'Climb higher to keep your league';
 
   @override
   String ratingLeagueHeroMaxSafe(int rank) {
-    return '#$rank · top league';
+    return 'You’re #$rank in the highest league.';
   }
 
   @override
-  String get ratingLeagueHeroMaxStay => 'Stay above the drop zone';
+  String get ratingLeagueRankUnavailable =>
+      'Your group rank isn’t available yet.';
 
   @override
-  String get ratingLeagueHeroIdle => 'Week hasn\'t started yet';
+  String get ratingLeagueHereBadge => 'You’re here';
 
   @override
-  String get ratingLeagueHeroIdleHint =>
-      'Solve a ticket or play · skipping a week keeps your league';
-
-  @override
-  String ratingLeagueRulePromote(int count) {
-    return 'Weekly Top $count';
+  String ratingLeagueGarageReward(String paint) {
+    return 'Car colour: $paint';
   }
-
-  @override
-  String get ratingLeagueRuleNoDrop => 'No demotion';
-
-  @override
-  String ratingLeagueRuleDemote(int count) {
-    return 'Bottom $count';
-  }
-
-  @override
-  String get ratingLeagueRulePeak => 'Top league';
-
-  @override
-  String get ratingLeagueHereBadge => 'You\'re here';
-
-  @override
-  String get ratingLeagueGarageReward => 'Garage car paint';
 
   @override
   String get ratingLeagueRewardUnlocked => 'Unlocked';
-
-  @override
-  String get ratingLeaguesFooterNote =>
-      'Groups of up to 30 players · resets every Sunday at 23:59 MSK';
 }

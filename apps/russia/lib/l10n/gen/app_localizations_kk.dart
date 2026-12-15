@@ -5556,7 +5556,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get ratingCohortJoinHint =>
-      'Осы аптада алғашқы ұпай жинаңыз — өз лигаңыздағы 30 ойыншы тобына кіресіз';
+      'Осы аптаның рейтингіне кіру үшін билет шешіңіз немесе ойын ойнаңыз.';
 
   @override
   String get ratingModeWeek => 'Апта';
@@ -5782,6 +5782,9 @@ class AppLocalizationsKk extends AppLocalizations {
   String get ratingMetricTimeLeft => 'Аяқталуы';
 
   @override
+  String get ratingWeeklyPointsHeader => 'Апталық ұпай';
+
+  @override
   String get ratingWeekScoreLabel => 'апта ішінде';
 
   @override
@@ -5962,7 +5965,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get ratingLeaguesResetNote =>
-      'Апта қорытындысы — әр жексенбі 23:59 МСК';
+      'Қорытынды жексенбіде Мәскеу уақытымен 23:59-да шығады';
 
   @override
   String ratingPromoteToLeague(String league) {
@@ -5975,7 +5978,7 @@ class AppLocalizationsKk extends AppLocalizations {
   }
 
   @override
-  String get ratingStartWeekTitle => 'Аптаны лигада бастаңыз';
+  String get ratingStartWeekTitle => 'Алғашқы ұпайыңызды жинаңыз';
 
   @override
   String get ratingActionSolveTicket => 'Билет шешу';
@@ -6000,79 +6003,52 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String ratingLeagueStepOfTotal(int tier, int total) {
-    return '$tier/$total лига';
+    return 'Менің лигам · $tier/$total';
   }
 
   @override
-  String ratingLeagueHeroPromote(int rank, String league) {
-    return '#$rank орын · «$league» лигасына өтесіз';
-  }
-
-  @override
-  String ratingLeagueHeroHoldTop(int count) {
-    return 'Апта соңына дейін Үздік $count қатарында қалыңыз';
+  String ratingLeagueHeroHoldTop(int rank, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'үздік $count қатарында қалыңыз',
+      one: 'бірінші орынды сақтаңыз',
+    );
+    return 'Сіз $rank-орындасыз. Келесі лигаға өту үшін $_temp0.';
   }
 
   @override
   String ratingLeagueHeroAimTop(int rank, int count) {
-    return '#$rank орын · Үздік $count керек';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'үздік $count қатарына кіріңіз',
+      one: 'бірінші орынға шығыңыз',
+    );
+    return 'Сіз $rank-орындасыз. Келесі лигаға өту үшін $_temp0.';
   }
 
   @override
-  String ratingLeagueHeroNextLeague(String league) {
-    return '«$league» лигасына өту үшін';
+  String ratingLeagueHeroDemote(int rank, int count) {
+    return 'Сіз $rank-орындасыз. Лигада қалу үшін үздік $count қатарына кіріңіз.';
   }
-
-  @override
-  String ratingLeagueHeroDemote(int rank) {
-    return '#$rank орын · төмендеу аймағы';
-  }
-
-  @override
-  String get ratingLeagueHeroClimbOut =>
-      'Лиганы сақтау үшін жоғары көтеріліңіз';
 
   @override
   String ratingLeagueHeroMaxSafe(int rank) {
-    return '#$rank орын · ең жоғары лига';
+    return 'Ең жоғары лигада $rank-орындасыз.';
   }
 
   @override
-  String get ratingLeagueHeroMaxStay => 'Төмендеу аймағынан жоғары қалыңыз';
-
-  @override
-  String get ratingLeagueHeroIdle => 'Апта әлі басталмады';
-
-  @override
-  String get ratingLeagueHeroIdleHint =>
-      'Билет шешіңіз немесе ойнаңыз · өткізсеңіз лига сақталады';
-
-  @override
-  String ratingLeagueRulePromote(int count) {
-    return 'Аптаның Үздік $count';
-  }
-
-  @override
-  String get ratingLeagueRuleNoDrop => 'Төмендеу жоқ';
-
-  @override
-  String ratingLeagueRuleDemote(int count) {
-    return 'Соңғы $count';
-  }
-
-  @override
-  String get ratingLeagueRulePeak => 'Ең жоғары лига';
+  String get ratingLeagueRankUnavailable => 'Топтағы орныңыз әзірге белгісіз.';
 
   @override
   String get ratingLeagueHereBadge => 'Сіз осындасыз';
 
   @override
-  String get ratingLeagueGarageReward => 'Гараждағы авто түсі';
+  String ratingLeagueGarageReward(String paint) {
+    return 'Көлік түсі: $paint';
+  }
 
   @override
   String get ratingLeagueRewardUnlocked => 'Ашылды';
-
-  @override
-  String get ratingLeaguesFooterNote =>
-      '30 ойыншыға дейінгі топтар · қорытынды әр жексенбі 23:59 МСК';
 }

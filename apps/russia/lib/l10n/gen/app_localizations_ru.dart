@@ -5615,7 +5615,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ratingCohortJoinHint =>
-      'Наберите первые очки на этой неделе — попадёте в группу из 30 игроков вашей лиги';
+      'Решите билет или сыграйте, чтобы попасть в рейтинг этой недели.';
 
   @override
   String get ratingModeWeek => 'Неделя';
@@ -5841,6 +5841,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ratingMetricTimeLeft => 'До итогов';
 
   @override
+  String get ratingWeeklyPointsHeader => 'Очки за неделю';
+
+  @override
   String get ratingWeekScoreLabel => 'за неделю';
 
   @override
@@ -6019,8 +6022,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ratingLeagueCurrentBadge => 'Сейчас';
 
   @override
-  String get ratingLeaguesResetNote =>
-      'Итоги недели — каждое воскресенье в 23:59 МСК';
+  String get ratingLeaguesResetNote => 'Итоги в воскресенье в 23:59 МСК';
 
   @override
   String ratingPromoteToLeague(String league) {
@@ -6033,7 +6035,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get ratingStartWeekTitle => 'Начните неделю в лиге';
+  String get ratingStartWeekTitle => 'Наберите первые очки';
 
   @override
   String get ratingActionSolveTicket => 'Решить билет';
@@ -6058,79 +6060,52 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String ratingLeagueStepOfTotal(int tier, int total) {
-    return 'Лига $tier из $total';
+    return 'Моя лига · $tier из $total';
   }
 
   @override
-  String ratingLeagueHeroPromote(int rank, String league) {
-    return '#$rank место · переход в «$league»';
-  }
-
-  @override
-  String ratingLeagueHeroHoldTop(int count) {
-    return 'Удержитесь в Топ-$count до конца недели';
+  String ratingLeagueHeroHoldTop(int rank, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'удержитесь в топ‑$count',
+      one: 'сохраните лидерство',
+    );
+    return '$rank-е место. Для повышения $_temp0.';
   }
 
   @override
   String ratingLeagueHeroAimTop(int rank, int count) {
-    return '#$rank место · нужен Топ-$count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'войдите в топ‑$count',
+      one: 'займите первое место',
+    );
+    return '$rank-е место. Для повышения $_temp0.';
   }
 
   @override
-  String ratingLeagueHeroNextLeague(String league) {
-    return 'Чтобы перейти в лигу «$league»';
+  String ratingLeagueHeroDemote(int rank, int count) {
+    return '$rank-е место. Чтобы остаться в лиге, войдите в топ‑$count.';
   }
-
-  @override
-  String ratingLeagueHeroDemote(int rank) {
-    return '#$rank место · зона понижения';
-  }
-
-  @override
-  String get ratingLeagueHeroClimbOut =>
-      'Поднимитесь выше, чтобы сохранить лигу';
 
   @override
   String ratingLeagueHeroMaxSafe(int rank) {
-    return '#$rank место · высшая лига';
+    return '$rank-е место в высшей лиге.';
   }
 
   @override
-  String get ratingLeagueHeroMaxStay => 'Удержите позицию выше зоны вылета';
-
-  @override
-  String get ratingLeagueHeroIdle => 'Неделя ещё не начата';
-
-  @override
-  String get ratingLeagueHeroIdleHint =>
-      'Решите билет или сыграйте · при пропуске лига сохраняется';
-
-  @override
-  String ratingLeagueRulePromote(int count) {
-    return 'Топ-$count недели';
-  }
-
-  @override
-  String get ratingLeagueRuleNoDrop => 'Без понижения';
-
-  @override
-  String ratingLeagueRuleDemote(int count) {
-    return 'Нижние $count';
-  }
-
-  @override
-  String get ratingLeagueRulePeak => 'Высшая лига';
+  String get ratingLeagueRankUnavailable => 'Место в группе пока неизвестно.';
 
   @override
   String get ratingLeagueHereBadge => 'Вы здесь';
 
   @override
-  String get ratingLeagueGarageReward => 'Покраска авто в Гараже';
+  String ratingLeagueGarageReward(String paint) {
+    return 'Цвет авто: $paint';
+  }
 
   @override
   String get ratingLeagueRewardUnlocked => 'Открыто';
-
-  @override
-  String get ratingLeaguesFooterNote =>
-      'Группы до 30 игроков · итоги каждое воскресенье в 23:59 МСК';
 }

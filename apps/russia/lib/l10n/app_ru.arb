@@ -2690,7 +2690,7 @@
   "ratingZonePromote": "Зона повышения",
   "ratingZoneStay": "Сохранение лиги",
   "ratingZoneDemote": "Зона вылета",
-  "ratingCohortJoinHint": "Наберите первые очки на этой неделе — попадёте в группу из 30 игроков вашей лиги",
+  "ratingCohortJoinHint": "Решите билет или сыграйте, чтобы попасть в рейтинг этой недели.",
   "ratingModeWeek": "Неделя",
   "ratingModeMonth": "Месяц",
   "ratingSchoolEmpty": "В группе автошколы пока нет очков на этой неделе",
@@ -2840,6 +2840,7 @@
   "ratingMetricCombo": "Комбо",
   "ratingMetricFuel": "Топливо",
   "ratingMetricTimeLeft": "До итогов",
+  "ratingWeeklyPointsHeader": "Очки за неделю",
   "ratingWeekScoreLabel": "за неделю",
   "ratingSeasonScoreLabel": "за сезон",
   "ratingEndsInDays": "{days} дн.",
@@ -2972,7 +2973,7 @@
     }
   },
   "ratingLeagueCurrentBadge": "Сейчас",
-  "ratingLeaguesResetNote": "Итоги недели — каждое воскресенье в 23:59 МСК",
+  "ratingLeaguesResetNote": "Итоги в воскресенье в 23:59 МСК",
   "ratingPromoteToLeague": "В лигу «{league}»",
   "@ratingPromoteToLeague": {
     "placeholders": {
@@ -2989,7 +2990,7 @@
       }
     }
   },
-  "ratingStartWeekTitle": "Начните неделю в лиге",
+  "ratingStartWeekTitle": "Наберите первые очки",
   "ratingActionSolveTicket": "Решить билет",
   "ratingActionPlay": "Играть",
   "ratingShareRankText": "Я на {rank}-м месте в лиге «{league}» в {appName}! Попробуй обогнать: {url}",
@@ -3023,7 +3024,7 @@
       }
     }
   },
-  "ratingLeagueStepOfTotal": "Лига {tier} из {total}",
+  "ratingLeagueStepOfTotal": "Моя лига · {tier} из {total}",
   "@ratingLeagueStepOfTotal": {
     "placeholders": {
       "tier": {
@@ -3034,26 +3035,18 @@
       }
     }
   },
-  "ratingLeagueHeroPromote": "#{rank} место · переход в «{league}»",
-  "@ratingLeagueHeroPromote": {
+  "ratingLeagueHeroHoldTop": "{rank}-е место. Для повышения {count, plural, =1{сохраните лидерство} other{удержитесь в топ‑{count}}}.",
+  "@ratingLeagueHeroHoldTop": {
     "placeholders": {
       "rank": {
         "type": "int"
       },
-      "league": {
-        "type": "String"
-      }
-    }
-  },
-  "ratingLeagueHeroHoldTop": "Удержитесь в Топ-{count} до конца недели",
-  "@ratingLeagueHeroHoldTop": {
-    "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "ratingLeagueHeroAimTop": "#{rank} место · нужен Топ-{count}",
+  "ratingLeagueHeroAimTop": "{rank}-е место. Для повышения {count, plural, =1{займите первое место} other{войдите в топ‑{count}}}.",
   "@ratingLeagueHeroAimTop": {
     "placeholders": {
       "rank": {
@@ -3064,24 +3057,18 @@
       }
     }
   },
-  "ratingLeagueHeroNextLeague": "Чтобы перейти в лигу «{league}»",
-  "@ratingLeagueHeroNextLeague": {
-    "placeholders": {
-      "league": {
-        "type": "String"
-      }
-    }
-  },
-  "ratingLeagueHeroDemote": "#{rank} место · зона понижения",
+  "ratingLeagueHeroDemote": "{rank}-е место. Чтобы остаться в лиге, войдите в топ‑{count}.",
   "@ratingLeagueHeroDemote": {
     "placeholders": {
       "rank": {
         "type": "int"
+      },
+      "count": {
+        "type": "int"
       }
     }
   },
-  "ratingLeagueHeroClimbOut": "Поднимитесь выше, чтобы сохранить лигу",
-  "ratingLeagueHeroMaxSafe": "#{rank} место · высшая лига",
+  "ratingLeagueHeroMaxSafe": "{rank}-е место в высшей лиге.",
   "@ratingLeagueHeroMaxSafe": {
     "placeholders": {
       "rank": {
@@ -3089,29 +3076,15 @@
       }
     }
   },
-  "ratingLeagueHeroMaxStay": "Удержите позицию выше зоны вылета",
-  "ratingLeagueHeroIdle": "Неделя ещё не начата",
-  "ratingLeagueHeroIdleHint": "Решите билет или сыграйте · при пропуске лига сохраняется",
-  "ratingLeagueRulePromote": "Топ-{count} недели",
-  "@ratingLeagueRulePromote": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "ratingLeagueRuleNoDrop": "Без понижения",
-  "ratingLeagueRuleDemote": "Нижние {count}",
-  "@ratingLeagueRuleDemote": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "ratingLeagueRulePeak": "Высшая лига",
+  "ratingLeagueRankUnavailable": "Место в группе пока неизвестно.",
   "ratingLeagueHereBadge": "Вы здесь",
-  "ratingLeagueGarageReward": "Покраска авто в Гараже",
-  "ratingLeagueRewardUnlocked": "Открыто",
-  "ratingLeaguesFooterNote": "Группы до 30 игроков · итоги каждое воскресенье в 23:59 МСК"
+  "ratingLeagueGarageReward": "Цвет авто: {paint}",
+  "@ratingLeagueGarageReward": {
+    "placeholders": {
+      "paint": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingLeagueRewardUnlocked": "Открыто"
 }
