@@ -19,43 +19,68 @@ ROOT = Path(__file__).resolve().parents[2]
 MASTER = ROOT / "assets/images/app_icon.png"
 
 
+def maskable_image(image):
+    # The supplied artwork runs off the bottom, so keep that edge flush.
+    # Extend the background at the top and sides to leave room for circle masks.
+    size = 512
+    artwork_size = round(size * 0.9)
+    artwork = image.resize((artwork_size, artwork_size), Image.Resampling.LANCZOS)
+    top = size - artwork_size
+    left = top // 2
+    right = top - left
+    padded = Image.new("RGB", (size, size))
+    padded.paste(artwork, (left, top))
+    padded.paste(artwork.crop((0, 0, 1, artwork_size)).resize((left, artwork_size)),
+                 (0, top))
+    padded.paste(artwork.crop((artwork_size - 1, 0, artwork_size, artwork_size))
+                 .resize((right, artwork_size)), (left + artwork_size, top))
+    padded.paste(padded.crop((0, top, size, top + 1)).resize((size, top)), (0, 0))
+    return padded
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=MASTER)
     args = parser.parse_args()
-    image = ImageOps.exif_transpose(Image.open(args.source)).convert("RGB")
-    if image.width != image.height:
+    with Image.open(args.source) as original:
+        artwork = ImageOps.exif_transpose(original).convert("RGBA")
+    if artwork.width != artwork.height:
         parser.error("Use a square source image; icons must not be cropped.")
+    image = Image.new("RGB", artwork.size, "white")
+    image.paste(artwork, mask=artwork.getchannel("A"))
+    maskable = maskable_image(image)
 
-    def png(relative, size):
-        target = ROOT / relative
-        image.resize((size, size), Image.Resampling.LANCZOS).save(
-            target, optimize=True
+    def png(relative, size, pixels=image):
+        pixels.resize((size, size), Image.Resampling.LANCZOS).save(
+            ROOT / relative, optimize=True
         )
 
-    png("assets/images/app_icon.png", 512)
+    image.save(MASTER, optimize=True)
+    png("assets/images/google_play_icon_512.png", 512, image.convert("RGBA"))
+    shutil.copyfile(ROOT / "assets/images/google_play_icon_512.png",
+                    ROOT / "store_assets/app_icon_512.png")
+
     for relative in [
-        "assets/images/google_play_icon_512.png",
-        "store_assets/app_icon_512.png",
         "rustore_assets/icon_512.png",
         "game_godot/icon.png",
         "web/icons/Icon-512.png",
-        "web/icons/Icon-maskable-512.png",
         "web_landing/ru/assets/icon-512.png",
     ]:
-        shutil.copyfile(MASTER, ROOT / relative)
+        png(relative, 512)
 
     for relative, size in [
         ("web/favicon.png", 64),
         ("web/icons/favicon.png", 64),
         ("web/icons/apple-touch-icon.png", 180),
         ("web/icons/Icon-192.png", 192),
-        ("web/icons/Icon-maskable-192.png", 192),
         ("web_landing/ru/assets/favicon.png", 64),
         ("web_landing/ru/assets/apple-touch-icon.png", 180),
         ("web_landing/ru/assets/icon-192.png", 192),
     ]:
         png(relative, size)
+
+    for size in (192, 512):
+        png(f"web/icons/Icon-maskable-{size}.png", size, maskable)
 
     # Keep the established Android mask margin: 512 px on a 768 px canvas.
     foreground = Image.new("RGBA", (768, 768), (0, 0, 0, 0))
@@ -63,7 +88,8 @@ def main():
     foreground.save(ROOT / "assets/images/app_icon_foreground.png", optimize=True)
     subprocess.run([
         "cwebp", "-quiet", "-q", "88", "-resize", "192", "192",
-        str(MASTER), "-o", str(ROOT / "assets/images/default_avatar.webp"),
+        str(ROOT / "web/icons/Icon-maskable-512.png"),
+        "-o", str(ROOT / "assets/images/default_avatar.webp"),
     ], check=True)
 
     # Preserve the existing iPhone/iPad catalogue, including legacy sizes.
