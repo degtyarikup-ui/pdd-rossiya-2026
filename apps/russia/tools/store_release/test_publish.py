@@ -1,8 +1,8 @@
-"""Play must retain an uploaded bundle while its processing is pending."""
+"""Regression checks for the store release clients."""
 import unittest
 from unittest.mock import Mock, patch
 
-from tools.store_release.publish import HttpError, Play
+from tools.store_release.publish import AppStore, HttpError, Play, RuStore
 
 
 class PlayCommitTests(unittest.TestCase):
@@ -39,6 +39,50 @@ class PlayCommitTests(unittest.TestCase):
             client.commit_edit('pending-edit', attempts=2)
         self.assertEqual(client.call.call_count, 2)
         sleep.assert_called_once_with(20)
+
+
+class StoreBrandingTests(unittest.TestCase):
+    def test_app_store_renames_only_the_editable_listing_with_the_old_name(self):
+        client = object.__new__(AppStore)
+        client.call = Mock(side_effect=[
+            {'data': [
+                {'id': 'live', 'attributes': {'state': 'READY_FOR_DISTRIBUTION'}},
+                {'id': 'draft', 'attributes': {'state': 'PREPARE_FOR_SUBMISSION'}},
+            ]},
+            {'data': [
+                {'id': 'ru-listing', 'attributes': {'name': 'ПДД Россия 2026: билеты ГИБДД'}},
+                {'id': 'en-listing', 'attributes': {'name': 'Russian Driving Test 2027'}},
+            ]},
+            {},
+        ])
+
+        client.update_listing_name('app')
+
+        self.assertEqual(client.call.call_args_list, [
+            unittest.mock.call('GET', '/v1/apps/app/appInfos'),
+            unittest.mock.call('GET', '/v1/appInfos/draft/appInfoLocalizations', limit=50),
+            unittest.mock.call('PATCH', '/v1/appInfoLocalizations/ru-listing', {'data': {
+                'type': 'appInfoLocalizations', 'id': 'ru-listing',
+                'attributes': {'name': 'ПДД Россия 2027: билеты ГИБДД'}}}),
+        ])
+
+    @patch('tools.store_release.publish.FileBody')
+    def test_rustore_uses_new_title_when_the_live_version_has_the_old_name(self, _file_body):
+        client = object.__new__(RuStore)
+        client.versions = Mock(return_value=[
+            {'versionStatus': 'ACTIVE', 'appName': 'ПДД 2026: билеты и экзамен'},
+        ])
+        client.call = Mock(side_effect=[{'body': {'versionId': 123}}, {}, {}])
+
+        client.publish(__file__, {'version': '2.2.17', 'ru': 'Переименование'})
+
+        self.assertEqual(client.call.call_args_list[0], unittest.mock.call(
+            'POST', '/public/v1/application/ru.pdd.pdd_app/version', {
+                'appName': 'ПДД 2027: билеты и экзамен',
+                'whatsNew': 'Переименование', 'publishType': 'INSTANTLY',
+            }))
+        self.assertEqual(client.call.call_args_list[-1], unittest.mock.call(
+            'POST', '/public/v1/application/ru.pdd.pdd_app/version/123/commit'))
 
 
 if __name__ == '__main__':

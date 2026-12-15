@@ -240,6 +240,8 @@ class Play:
 
 class AppStore:
     API = 'https://api.appstoreconnect.apple.com'
+    EDITABLE_STATES = ('PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED',
+                       'REJECTED', 'METADATA_REJECTED')
 
     def __init__(self):
         self.key = serialization.load_pem_private_key(
@@ -272,10 +274,27 @@ class AppStore:
 
     def editable_version(self, app):
         for version in self.call('GET', f'/v1/apps/{app}/appStoreVersions', limit=5)['data']:
-            if version['attributes']['appStoreState'] in ('PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED',
-                                                         'REJECTED', 'METADATA_REJECTED'):
+            if version['attributes']['appStoreState'] in self.EDITABLE_STATES:
                 return version
         return None
+
+    def update_listing_name(self, app):
+        infos = self.call('GET', f'/v1/apps/{app}/appInfos')['data']
+        for info in infos:
+            attributes = info['attributes']
+            state = attributes.get('state') or attributes.get('appStoreState')
+            if state not in self.EDITABLE_STATES:
+                continue
+            endpoint = f"/v1/appInfos/{info['id']}/appInfoLocalizations"
+            for listing in self.call('GET', endpoint, limit=50)['data']:
+                current = listing['attributes']['name']
+                updated = current.replace('ПДД Россия 2026', 'ПДД Россия 2027')
+                if updated != current:
+                    self.call('PATCH', f"/v1/appInfoLocalizations/{listing['id']}", {'data': {
+                        'type': 'appInfoLocalizations', 'id': listing['id'],
+                        'attributes': {'name': updated}}})
+            return
+        sys.exit('App Store Connect не вернул редактируемую карточку для новой версии')
 
     def status(self):
         app = self.app()
@@ -319,6 +338,7 @@ class AppStore:
                 'type': 'builds', 'id': build['id'], 'attributes': {'usesNonExemptEncryption': False}}})
         self.call('PATCH', f"/v1/appStoreVersions/{version['id']}/relationships/build",
                   {'data': {'type': 'builds', 'id': build['id']}})
+        self.update_listing_name(app)
         for loc in self.call('GET', f"/v1/appStoreVersions/{version['id']}/appStoreVersionLocalizations")['data']:
             lang = loc['attributes']['locale'].split('-')[0]
             text = notes.get(lang) or notes['ru']
@@ -388,12 +408,16 @@ class RuStore:
 
     def publish(self, apk, notes):
         app = f'/public/v1/application/{ANDROID_PACKAGE}/version'
+        draft = {'whatsNew': notes['ru'], 'publishType': 'INSTANTLY'}
+        active = next((v for v in self.versions() if v['versionStatus'] == 'ACTIVE'), None)
+        if active and active.get('appName') == 'ПДД 2026: билеты и экзамен':
+            draft['appName'] = 'ПДД 2027: билеты и экзамен'
         for attempt in range(1, 6):
             # A new draft replaces any earlier one; other fields copy from the
             # active version. A fresh draft per attempt matters: RuStore's proxy
             # can answer 503 although the APK did arrive, and a second main APK
             # in the same draft cannot be submitted.
-            created = self.call('POST', app, {'whatsNew': notes['ru'], 'publishType': 'INSTANTLY'})['body']
+            created = self.call('POST', app, draft)['body']
             version_id = created['versionId'] if isinstance(created, dict) else created
             boundary = uuid.uuid4().hex
             prefix = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
