@@ -44,7 +44,7 @@
     $('google').disabled = value || !window.google?.accounts?.oauth2;
   }
   function screen(title, text, parts) {
-    for (const id of ['account','hero','login','checkout','tg','pending','success','retry','once','manual','confirm']) show(id, parts.includes(id));
+    for (const id of ['account','hero','login','checkout','tg','pending','success','retry','manual','confirm']) show(id, parts.includes(id));
     set('title', title);
     set('intro', text);
     show('intro', !!text);
@@ -144,10 +144,10 @@
     }
     if (state === 'signed_out') {
       rememberLogin(false);
-      screen('Войдите в аккаунт', 'Выберите тот же способ входа и аккаунт, что в приложении ПДД.', ['hero','login','once']);
+      screen('Войдите в аккаунт', 'Выберите тот же способ входа и аккаунт, что в приложении ПДД.', ['hero','login']);
       loadGoogle();
     } else if (state === 'ready') {
-      screen('Выберите срок', '', ['account','checkout','once']);
+      screen('Выберите срок', '', ['account','checkout']);
       if (result.failed) warn('Оплата не прошла. Можно попробовать ещё раз.');
       $('email').value = account.email && !account.email.endsWith('.local') ? account.email : '';
       plans(result.plans);
@@ -179,7 +179,7 @@
     } else if (state === 'missing') {
       screen('Проверьте аккаунт', 'Мы не нашли этот профиль ПДД. Откройте приложение и проверьте, как вы вошли в аккаунт.', ['account','retry']);
     } else {
-      screen('Подписка пока недоступна', 'Разовая оплата через СБП работает без автопродления.', ['hero','once','retry','manual']);
+      screen('Подписка пока недоступна', 'Попробуйте оформить подписку позже.', ['hero','retry','manual']);
     }
   }
   let restoring;
@@ -199,7 +199,7 @@
     // HTML already contains the login controls. A first visit makes no API
     // request. Returning buyers may start a different login at any moment.
     active = { state: 'signed_out' };
-    screen('Войдите в аккаунт', 'Выберите тот же способ входа и аккаунт, что в приложении ПДД.', ['hero','login','once']);
+    screen('Войдите в аккаунт', 'Выберите тот же способ входа и аккаунт, что в приложении ПДД.', ['hero','login']);
     loadGoogle();
     lock(false);
     if (!resume) return;
@@ -256,7 +256,7 @@
         const paying = paymentInProgress() || ['pending','creating','paid'].includes(active?.state);
         screen(paying ? 'Нет ответа об оплате' : 'Не удалось открыть Премиум',
           paying ? 'Если деньги уже списали, не оплачивайте повторно.' : 'Проверьте соединение и попробуйте ещё раз.',
-          ['retry', ...(paying ? ['manual'] : ['once']), ...(active?.account ? ['account'] : [])]);
+          ['retry', ...(paying ? ['manual'] : []), ...(active?.account ? ['account'] : [])]);
         return;
       }
       if (action === 'cancel') {
