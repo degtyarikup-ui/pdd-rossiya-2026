@@ -250,6 +250,41 @@ void main() {
   );
 
   testWidgets(
+    'Last week’s school rows are not shown as current while refreshing',
+    (tester) async {
+      final school = sampleSchool();
+      final service = RatingService.forTesting()
+        ..setBoardsForTest(
+          overview: sampleOverview(schoolGroupId: 'grp_1'),
+          school: RatingSchoolBoard(
+            inGroup: true,
+            group: school.group,
+            top: school.top,
+            me: school.me,
+            week: '2026-W49',
+          ),
+        );
+      addTearDown(service.disposeService);
+      await tester.pumpWidget(
+        wrapApp(
+          const RatingScreen(initialTab: 1),
+          user: testUser,
+          ratingService: service,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Группа 12-А'), findsOneWidget);
+      expect(find.text('Олег'), findsNothing);
+      expect(find.text(appL10n.gameRatingReload), findsOneWidget);
+      expect(find.text(appL10n.ratingSchoolEmpty), findsNothing);
+      service.setBoardsForTest(school: school);
+      await tester.pumpAndSettle();
+      expect(find.text('Олег'), findsOneWidget);
+      expect(find.text(appL10n.gameRatingReload), findsNothing);
+    },
+  );
+
+  testWidgets(
     'Floating self pill appears when user row is off-screen and hides after jumping to self',
     (tester) async {
       final service = RatingService.forTesting()

@@ -399,7 +399,10 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                     : hasSchool
                     ? TabBarView(
                         controller: tabController,
-                        children: [leagueBoard, _schoolBoard(schoolBoard)],
+                        children: [
+                          leagueBoard,
+                          _schoolBoard(schoolBoard, overview),
+                        ],
                       )
                     : leagueBoard,
               ),
@@ -450,25 +453,42 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     );
   }
 
-  Widget _schoolBoard(RatingSchoolBoard? school) {
+  Widget _schoolBoard(RatingSchoolBoard? school, RatingOverview? overview) {
+    final unavailable = _LoadState(
+      loading: _loadingSchool || _refreshScheduled,
+      onRetry: _refreshSchool,
+    );
     final group = school?.group;
-    if (school == null || !school.inGroup || group == null) {
-      return _LoadState(
-        loading: _loadingSchool || _refreshScheduled,
-        onRetry: _refreshSchool,
-      );
-    }
+    if (school == null || !school.inGroup || group == null) return unavailable;
+
+    // The server uses sortable YYYY-Www keys. Either response may arrive
+    // first at rollover; older clients may not provide the school week at all.
+    final week = school.week;
+    final previousWeek =
+        week != null &&
+        week.isNotEmpty &&
+        overview != null &&
+        overview.week.isNotEmpty &&
+        (week.compareTo(overview.week) < 0 ||
+            (week == overview.week && !overview.isCurrentAt(DateTime.now())));
     return _RankedBoard(
       key: ValueKey(group.id),
       onRefresh: _refreshSchool,
       header: _SchoolHeader(group: group),
-      entries: school.top,
-      me: school.me ?? school.top.where((e) => e.isMe).firstOrNull,
-      staleAt: school.stale ? school.fetchedAt : null,
-      empty: Padding(
-        padding: const EdgeInsets.all(AppDimensions.spacingXL),
-        child: Text(appL10n.ratingSchoolEmpty, textAlign: TextAlign.center),
-      ),
+      entries: previousWeek ? const [] : school.top,
+      me: previousWeek
+          ? null
+          : school.me ?? school.top.where((e) => e.isMe).firstOrNull,
+      staleAt: !previousWeek && school.stale ? school.fetchedAt : null,
+      empty: previousWeek
+          ? unavailable
+          : Padding(
+              padding: const EdgeInsets.all(AppDimensions.spacingXL),
+              child: Text(
+                appL10n.ratingSchoolEmpty,
+                textAlign: TextAlign.center,
+              ),
+            ),
     );
   }
 }
