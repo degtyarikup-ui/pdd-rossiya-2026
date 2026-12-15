@@ -116,7 +116,7 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   await shown('checkout');
   assert.equal(statusCount, afterWeb + 2, 'transient failure after login retried once');
   assert.equal(page.url(), origin + '/lava/');
-  assert.equal(await page.locator('#email').inputValue(), email);
+  assert.equal(await page.getByLabel('Почта для чека', { exact: true }).inputValue(), email);
   assert.equal(await page.locator('#pay').isEnabled(), false);
   await click('consent');
   await page.getByRole('radio', { name: /3 месяца/ }).click();
