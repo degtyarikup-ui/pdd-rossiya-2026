@@ -5997,4 +5997,82 @@ class AppLocalizationsKk extends AppLocalizations {
   String ratingShareLeagueText(String league, String appName, String url) {
     return '$appName қолданбасында «$league» лигасында жарысамын! Қосыл: $url';
   }
+
+  @override
+  String ratingLeagueStepOfTotal(int tier, int total) {
+    return '$tier/$total лига';
+  }
+
+  @override
+  String ratingLeagueHeroPromote(int rank, String league) {
+    return '#$rank орын · «$league» лигасына өтесіз';
+  }
+
+  @override
+  String ratingLeagueHeroHoldTop(int count) {
+    return 'Апта соңына дейін Үздік $count қатарында қалыңыз';
+  }
+
+  @override
+  String ratingLeagueHeroAimTop(int rank, int count) {
+    return '#$rank орын · Үздік $count керек';
+  }
+
+  @override
+  String ratingLeagueHeroNextLeague(String league) {
+    return '«$league» лигасына өту үшін';
+  }
+
+  @override
+  String ratingLeagueHeroDemote(int rank) {
+    return '#$rank орын · төмендеу аймағы';
+  }
+
+  @override
+  String get ratingLeagueHeroClimbOut =>
+      'Лиганы сақтау үшін жоғары көтеріліңіз';
+
+  @override
+  String ratingLeagueHeroMaxSafe(int rank) {
+    return '#$rank орын · ең жоғары лига';
+  }
+
+  @override
+  String get ratingLeagueHeroMaxStay => 'Төмендеу аймағынан жоғары қалыңыз';
+
+  @override
+  String get ratingLeagueHeroIdle => 'Апта әлі басталмады';
+
+  @override
+  String get ratingLeagueHeroIdleHint =>
+      'Билет шешіңіз немесе ойнаңыз · өткізсеңіз лига сақталады';
+
+  @override
+  String ratingLeagueRulePromote(int count) {
+    return 'Аптаның Үздік $count';
+  }
+
+  @override
+  String get ratingLeagueRuleNoDrop => 'Төмендеу жоқ';
+
+  @override
+  String ratingLeagueRuleDemote(int count) {
+    return 'Соңғы $count';
+  }
+
+  @override
+  String get ratingLeagueRulePeak => 'Ең жоғары лига';
+
+  @override
+  String get ratingLeagueHereBadge => 'Сіз осындасыз';
+
+  @override
+  String get ratingLeagueGarageReward => 'Гараждағы авто түсі';
+
+  @override
+  String get ratingLeagueRewardUnlocked => 'Ашылды';
+
+  @override
+  String get ratingLeaguesFooterNote =>
+      '30 ойыншыға дейінгі топтар · қорытынды әр жексенбі 23:59 МСК';
 }

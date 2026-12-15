@@ -6055,4 +6055,82 @@ class AppLocalizationsRu extends AppLocalizations {
   String ratingShareLeagueText(String league, String appName, String url) {
     return 'Соревнуюсь в лиге «$league» в $appName! Присоединяйся: $url';
   }
+
+  @override
+  String ratingLeagueStepOfTotal(int tier, int total) {
+    return 'Лига $tier из $total';
+  }
+
+  @override
+  String ratingLeagueHeroPromote(int rank, String league) {
+    return '#$rank место · переход в «$league»';
+  }
+
+  @override
+  String ratingLeagueHeroHoldTop(int count) {
+    return 'Удержитесь в Топ-$count до конца недели';
+  }
+
+  @override
+  String ratingLeagueHeroAimTop(int rank, int count) {
+    return '#$rank место · нужен Топ-$count';
+  }
+
+  @override
+  String ratingLeagueHeroNextLeague(String league) {
+    return 'Чтобы перейти в лигу «$league»';
+  }
+
+  @override
+  String ratingLeagueHeroDemote(int rank) {
+    return '#$rank место · зона понижения';
+  }
+
+  @override
+  String get ratingLeagueHeroClimbOut =>
+      'Поднимитесь выше, чтобы сохранить лигу';
+
+  @override
+  String ratingLeagueHeroMaxSafe(int rank) {
+    return '#$rank место · высшая лига';
+  }
+
+  @override
+  String get ratingLeagueHeroMaxStay => 'Удержите позицию выше зоны вылета';
+
+  @override
+  String get ratingLeagueHeroIdle => 'Неделя ещё не начата';
+
+  @override
+  String get ratingLeagueHeroIdleHint =>
+      'Решите билет или сыграйте · при пропуске лига сохраняется';
+
+  @override
+  String ratingLeagueRulePromote(int count) {
+    return 'Топ-$count недели';
+  }
+
+  @override
+  String get ratingLeagueRuleNoDrop => 'Без понижения';
+
+  @override
+  String ratingLeagueRuleDemote(int count) {
+    return 'Нижние $count';
+  }
+
+  @override
+  String get ratingLeagueRulePeak => 'Высшая лига';
+
+  @override
+  String get ratingLeagueHereBadge => 'Вы здесь';
+
+  @override
+  String get ratingLeagueGarageReward => 'Покраска авто в Гараже';
+
+  @override
+  String get ratingLeagueRewardUnlocked => 'Открыто';
+
+  @override
+  String get ratingLeaguesFooterNote =>
+      'Группы до 30 игроков · итоги каждое воскресенье в 23:59 МСК';
 }

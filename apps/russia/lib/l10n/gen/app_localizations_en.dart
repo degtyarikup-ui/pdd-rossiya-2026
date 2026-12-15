@@ -6008,4 +6008,81 @@ class AppLocalizationsEn extends AppLocalizations {
   String ratingShareLeagueText(String league, String appName, String url) {
     return 'Competing in the $league league on $appName! Join me: $url';
   }
+
+  @override
+  String ratingLeagueStepOfTotal(int tier, int total) {
+    return 'League $tier of $total';
+  }
+
+  @override
+  String ratingLeagueHeroPromote(int rank, String league) {
+    return '#$rank · moving up to $league';
+  }
+
+  @override
+  String ratingLeagueHeroHoldTop(int count) {
+    return 'Stay in the Top $count until the week ends';
+  }
+
+  @override
+  String ratingLeagueHeroAimTop(int rank, int count) {
+    return '#$rank · reach Top $count';
+  }
+
+  @override
+  String ratingLeagueHeroNextLeague(String league) {
+    return 'To advance to the $league league';
+  }
+
+  @override
+  String ratingLeagueHeroDemote(int rank) {
+    return '#$rank · drop zone';
+  }
+
+  @override
+  String get ratingLeagueHeroClimbOut => 'Climb higher to keep your league';
+
+  @override
+  String ratingLeagueHeroMaxSafe(int rank) {
+    return '#$rank · top league';
+  }
+
+  @override
+  String get ratingLeagueHeroMaxStay => 'Stay above the drop zone';
+
+  @override
+  String get ratingLeagueHeroIdle => 'Week hasn\'t started yet';
+
+  @override
+  String get ratingLeagueHeroIdleHint =>
+      'Solve a ticket or play · skipping a week keeps your league';
+
+  @override
+  String ratingLeagueRulePromote(int count) {
+    return 'Weekly Top $count';
+  }
+
+  @override
+  String get ratingLeagueRuleNoDrop => 'No demotion';
+
+  @override
+  String ratingLeagueRuleDemote(int count) {
+    return 'Bottom $count';
+  }
+
+  @override
+  String get ratingLeagueRulePeak => 'Top league';
+
+  @override
+  String get ratingLeagueHereBadge => 'You\'re here';
+
+  @override
+  String get ratingLeagueGarageReward => 'Garage car paint';
+
+  @override
+  String get ratingLeagueRewardUnlocked => 'Unlocked';
+
+  @override
+  String get ratingLeaguesFooterNote =>
+      'Groups of up to 30 players · resets every Sunday at 23:59 MSK';
 }

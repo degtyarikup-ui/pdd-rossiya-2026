@@ -147,7 +147,11 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        LeagueEmblem(tier: result.oldLeague, size: 48),
+                        LeagueEmblem(
+                          tier: result.oldLeague,
+                          size: 56,
+                          highQuality: true,
+                        ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Icon(
@@ -156,10 +160,18 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                             size: 24,
                           ),
                         ),
-                        LeagueEmblem(tier: result.newLeague, size: 68),
+                        LeagueEmblem(
+                          tier: result.newLeague,
+                          size: 76,
+                          highQuality: true,
+                        ),
                       ],
                     )
-                  : LeagueEmblem(tier: result.newLeague, size: 72),
+                  : LeagueEmblem(
+                      tier: result.newLeague,
+                      size: 80,
+                      highQuality: true,
+                    ),
             ),
             const SizedBox(height: 18),
             Text(
@@ -213,6 +225,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
                 ),
               for (final paint in newPaints)
                 _RewardRow(
+                  paintId: paint,
                   paintColor: Color(
                     GameGarageService.ratingPaintHex[paint] ??
                         style.primary.toARGB32(),
@@ -276,12 +289,14 @@ class _RewardRow extends StatelessWidget {
   const _RewardRow({
     this.icon,
     this.color,
+    this.paintId,
     this.paintColor,
     required this.label,
   });
 
   final IconData? icon;
   final Color? color;
+  final String? paintId;
   final Color? paintColor;
   final String label;
 
@@ -290,14 +305,35 @@ class _RewardRow extends StatelessWidget {
     final colors = AppColors.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
         color: colors.searchFieldFill,
         borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
       ),
       child: Row(
         children: [
-          if (paintColor != null)
+          if (paintId != null)
+            SizedBox(
+              width: 56,
+              height: 32,
+              child: Image.asset(
+                'assets/game/garage/coupe-$paintId.webp',
+                fit: BoxFit.contain,
+                cacheWidth: 192,
+                excludeFromSemantics: true,
+                errorBuilder: (context, error, stackTrace) => Center(
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: paintColor ?? colors.gold,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (paintColor != null)
             Container(
               width: 22,
               height: 22,

@@ -9986,6 +9986,120 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Соревнуюсь в лиге «{league}» в {appName}! Присоединяйся: {url}'**
   String ratingShareLeagueText(String league, String appName, String url);
+
+  /// No description provided for @ratingLeagueStepOfTotal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лига {tier} из {total}'**
+  String ratingLeagueStepOfTotal(int tier, int total);
+
+  /// No description provided for @ratingLeagueHeroPromote.
+  ///
+  /// In ru, this message translates to:
+  /// **'#{rank} место · переход в «{league}»'**
+  String ratingLeagueHeroPromote(int rank, String league);
+
+  /// No description provided for @ratingLeagueHeroHoldTop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удержитесь в Топ-{count} до конца недели'**
+  String ratingLeagueHeroHoldTop(int count);
+
+  /// No description provided for @ratingLeagueHeroAimTop.
+  ///
+  /// In ru, this message translates to:
+  /// **'#{rank} место · нужен Топ-{count}'**
+  String ratingLeagueHeroAimTop(int rank, int count);
+
+  /// No description provided for @ratingLeagueHeroNextLeague.
+  ///
+  /// In ru, this message translates to:
+  /// **'Чтобы перейти в лигу «{league}»'**
+  String ratingLeagueHeroNextLeague(String league);
+
+  /// No description provided for @ratingLeagueHeroDemote.
+  ///
+  /// In ru, this message translates to:
+  /// **'#{rank} место · зона понижения'**
+  String ratingLeagueHeroDemote(int rank);
+
+  /// No description provided for @ratingLeagueHeroClimbOut.
+  ///
+  /// In ru, this message translates to:
+  /// **'Поднимитесь выше, чтобы сохранить лигу'**
+  String get ratingLeagueHeroClimbOut;
+
+  /// No description provided for @ratingLeagueHeroMaxSafe.
+  ///
+  /// In ru, this message translates to:
+  /// **'#{rank} место · высшая лига'**
+  String ratingLeagueHeroMaxSafe(int rank);
+
+  /// No description provided for @ratingLeagueHeroMaxStay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удержите позицию выше зоны вылета'**
+  String get ratingLeagueHeroMaxStay;
+
+  /// No description provided for @ratingLeagueHeroIdle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Неделя ещё не начата'**
+  String get ratingLeagueHeroIdle;
+
+  /// No description provided for @ratingLeagueHeroIdleHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Решите билет или сыграйте · при пропуске лига сохраняется'**
+  String get ratingLeagueHeroIdleHint;
+
+  /// No description provided for @ratingLeagueRulePromote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Топ-{count} недели'**
+  String ratingLeagueRulePromote(int count);
+
+  /// No description provided for @ratingLeagueRuleNoDrop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Без понижения'**
+  String get ratingLeagueRuleNoDrop;
+
+  /// No description provided for @ratingLeagueRuleDemote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нижние {count}'**
+  String ratingLeagueRuleDemote(int count);
+
+  /// No description provided for @ratingLeagueRulePeak.
+  ///
+  /// In ru, this message translates to:
+  /// **'Высшая лига'**
+  String get ratingLeagueRulePeak;
+
+  /// No description provided for @ratingLeagueHereBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы здесь'**
+  String get ratingLeagueHereBadge;
+
+  /// No description provided for @ratingLeagueGarageReward.
+  ///
+  /// In ru, this message translates to:
+  /// **'Покраска авто в Гараже'**
+  String get ratingLeagueGarageReward;
+
+  /// No description provided for @ratingLeagueRewardUnlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыто'**
+  String get ratingLeagueRewardUnlocked;
+
+  /// No description provided for @ratingLeaguesFooterNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Группы до 30 игроков · итоги каждое воскресенье в 23:59 МСК'**
+  String get ratingLeaguesFooterNote;
 }
 
 class _AppLocalizationsDelegate

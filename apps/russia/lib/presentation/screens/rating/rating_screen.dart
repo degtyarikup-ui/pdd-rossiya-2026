@@ -11,10 +11,9 @@ import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
-import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
-import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart';
 import 'package:pdd_app/presentation/screens/games/games_hub_screen.dart';
+import 'package:pdd_app/presentation/screens/rating/leagues_screen.dart';
 import 'package:pdd_app/presentation/screens/tickets/tickets_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
@@ -223,20 +222,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     ).showSnackBar(SnackBar(content: Text(appL10n.copiedToClipboard)));
   }
 
-  void _showLeaguesSheet(RatingOverview overview) {
+  void _showLeaguesScreen(RatingOverview overview) {
     HapticFeedbackHelper.tap();
-    final colors = AppColors.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.cardBackground,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => _LeaguesSheet(overview: overview),
-    );
+    unawaited(LeaguesScreen.show(context, overview: overview));
   }
 
   @override
@@ -368,7 +356,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                             loading: _loadingOverview,
                             onRefresh: _refreshOverview,
                             onShowLeagues: () {
-                              if (overview != null) _showLeaguesSheet(overview);
+                              if (overview != null) {
+                                _showLeaguesScreen(overview);
+                              }
                             },
                             onOpenTickets: _openTickets,
                             onOpenGames: _openGames,
@@ -385,7 +375,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                         loading: _loadingOverview,
                         onRefresh: _refreshOverview,
                         onShowLeagues: () {
-                          if (overview != null) _showLeaguesSheet(overview);
+                          if (overview != null) _showLeaguesScreen(overview);
                         },
                         onOpenTickets: _openTickets,
                         onOpenGames: _openGames,
@@ -1058,7 +1048,7 @@ class _LeagueBannerCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              LeagueEmblem(tier: tier, size: 40),
+              LeagueEmblem(tier: tier, size: 46),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1127,8 +1117,8 @@ class _LeagueBannerCard extends StatelessWidget {
   }
 }
 
-/// Пьедестал Топ-3: 2-е слева (белая карточка), 1-е в центре выше (золотая с
-/// векторной короной), 3-е справа (белая карточка).
+/// Пьедестал Топ-3: 2-е слева (белая карточка), 1-е в центре выше (чистая
+/// золотая карточка), 3-е справа (белая карточка).
 class _RatingPodium extends StatelessWidget {
   const _RatingPodium({
     required this.entries,
@@ -1190,132 +1180,77 @@ class _PodiumCard extends StatelessWidget {
             : null,
       ),
       clipBehavior: Clip.antiAlias,
-      child: Stack(
-        alignment: Alignment.topCenter,
-        children: [
-          if (isFirst)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 92,
-              child: CustomPaint(painter: _FirstPlaceCrownPainter()),
-            ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              8,
-              isFirst ? 20 : 16,
-              8,
-              isFirst ? 16 : 14,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                UserAvatar(url: entry.avatarUrl, size: isFirst ? 56 : 48),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 34,
-                  child: Center(
-                    child: Text(
-                      entry.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
-                        color: textColor,
-                      ),
-                    ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          8,
+          isFirst ? 20 : 16,
+          8,
+          isFirst ? 16 : 14,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            UserAvatar(url: entry.avatarUrl, size: isFirst ? 56 : 48),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 34,
+              child: Center(
+                child: Text(
+                  entry.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                    color: textColor,
                   ),
                 ),
-                const SizedBox(height: 4),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    fmt.format(entry.score),
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: isFirst ? 16 : 15,
-                      fontWeight: FontWeight.w800,
-                      color: textColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                fmt.format(entry.score),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: isFirst ? 16 : 15,
+                  fontWeight: FontWeight.w800,
+                  color: textColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            if (entry.isMe) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: isFirst
+                      ? AppColors.white.withValues(alpha: 0.24)
+                      : colors.accentSurface10,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  appL10n.gameRatingYou,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isFirst ? AppColors.white : colors.accent,
                   ),
                 ),
-                if (entry.isMe) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isFirst
-                          ? AppColors.white.withValues(alpha: 0.24)
-                          : colors.accentSurface10,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      appL10n.gameRatingYou,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: isFirst ? AppColors.white : colors.accent,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
-}
-
-/// Тонкий линейный декор (лента и корона) на карточке 1-го места — визуально
-/// выделяет лидера без лишних надписей.
-class _FirstPlaceCrownPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = AppColors.white.withValues(alpha: 0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final w = size.width;
-    final h = size.height;
-
-    // Левая мягкая волна за аватаром.
-    final leftRibbon = Path()
-      ..moveTo(-4, h * 0.68)
-      ..cubicTo(w * 0.10, h * 0.52, w * 0.18, h * 0.72, w * 0.30, h * 0.58);
-    canvas.drawPath(leftRibbon, paint);
-
-    // Правая короткая линия к краю карточки.
-    final rightRibbon = Path()
-      ..moveTo(w * 0.74, h * 0.48)
-      ..quadraticBezierTo(w * 0.88, h * 0.42, w + 4, h * 0.34);
-    canvas.drawPath(rightRibbon, paint);
-
-    // Аккуратная корона справа сверху от аватара.
-    final crown = Path()
-      ..moveTo(w * 0.72, h * 0.20)
-      ..lineTo(w * 0.78, h * 0.32)
-      ..lineTo(w * 0.88, h * 0.21)
-      ..lineTo(w * 0.87, h * 0.39)
-      ..lineTo(w * 0.71, h * 0.40)
-      ..close();
-    canvas.drawPath(crown, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _LeaderboardCard extends StatelessWidget {
@@ -1714,7 +1649,7 @@ class _StartWeekCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          LeagueEmblem(tier: tier, size: 56),
+          LeagueEmblem(tier: tier, size: 84, highQuality: true),
           const SizedBox(height: 16),
           Text(
             appL10n.ratingStartWeekTitle,
@@ -1756,231 +1691,6 @@ class _StartWeekCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Лист всех 6 лиг (сверху вниз — к вершине) и покрасок Гаража за лиги 4–6.
-class _LeaguesSheet extends StatelessWidget {
-  const _LeaguesSheet({required this.overview});
-
-  final RatingOverview overview;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final currentTier = overview.league.tier;
-    final peakLeague = overview.peakLeague;
-    final unlocked = overview.unlockedPaints.toSet();
-    final tiers = RatingLeague.all.reversed.toList(growable: false);
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppDimensions.screenPadding,
-          4,
-          AppDimensions.screenPadding,
-          AppDimensions.spacingXL,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              appL10n.ratingLeaguesSheetTitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: colors.primaryText,
-              ),
-            ),
-            const SizedBox(height: 16),
-            for (var i = 0; i < tiers.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              _LeagueLadderRow(
-                league: tiers[i],
-                isCurrent: tiers[i].tier == currentTier,
-                isReached: tiers[i].tier <= peakLeague,
-                paintId: GameGarageService.paintForLeagueTier(tiers[i].tier),
-                paintUnlocked: _isPaintUnlocked(
-                  tiers[i].tier,
-                  peakLeague,
-                  unlocked,
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Text(
-              appL10n.ratingLeaguesResetNote,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: colors.secondaryText),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  bool _isPaintUnlocked(int tier, int peakLeague, Set<String> unlocked) {
-    final paint = GameGarageService.paintForLeagueTier(tier);
-    if (paint == null) return false;
-    return peakLeague >= tier || unlocked.contains(paint);
-  }
-}
-
-class _LeagueLadderRow extends StatelessWidget {
-  const _LeagueLadderRow({
-    required this.league,
-    required this.isCurrent,
-    required this.isReached,
-    this.paintId,
-    this.paintUnlocked = false,
-  });
-
-  final RatingLeague league;
-  final bool isCurrent;
-  final bool isReached;
-  final String? paintId;
-  final bool paintUnlocked;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
-    final paintColor = paintId == null
-        ? null
-        : Color(
-            GameGarageService.ratingPaintHex[paintId] ?? colors.gold.toARGB32(),
-          );
-    final Widget? paintPill = paintId != null && paintColor != null
-        ? Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: colors.cardBackground,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 11,
-                  height: 11,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: paintColor,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    _capitalizeLabel(gamePaintName(paintId!)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: colors.primaryText,
-                    ),
-                  ),
-                ),
-                if (paintUnlocked) ...[
-                  const SizedBox(width: 4),
-                  Icon(Icons.check_rounded, size: 14, color: colors.green),
-                ],
-              ],
-            ),
-          )
-        : null;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: isCurrent ? colors.accentSurface10 : colors.searchFieldFill,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Opacity(
-                opacity: isReached ? 1.0 : 0.45,
-                child: LeagueEmblem(tier: league.tier, size: 36),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            LeagueStyle.localizedName(league.tier),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: colors.primaryText,
-                            ),
-                          ),
-                        ),
-                        if (isCurrent) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.accent,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              appL10n.ratingLeagueCurrentBadge,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      appL10n.ratingLeagueStep(league.tier),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.secondaryText,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!largeText && paintPill != null) ...[
-                const SizedBox(width: 8),
-                Flexible(flex: 0, child: paintPill),
-              ] else if (paintPill == null && isReached && !isCurrent) ...[
-                const SizedBox(width: 8),
-                Icon(Icons.check_rounded, size: 18, color: colors.green),
-              ],
-            ],
-          ),
-          if (largeText && paintPill != null) ...[
-            const SizedBox(height: 8),
-            Padding(padding: const EdgeInsets.only(left: 48), child: paintPill),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-String _capitalizeLabel(String text) {
-  if (text.isEmpty) return text;
-  return text[0].toUpperCase() + text.substring(1);
 }
 
 RatingEntry? _resolveMe(List<RatingEntry> top, RatingEntry? me) {

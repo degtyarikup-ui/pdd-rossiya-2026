@@ -15,6 +15,7 @@ import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/games/games_hub_view.dart';
 import 'package:pdd_app/presentation/screens/profile/profile_screen.dart';
+import 'package:pdd_app/presentation/screens/rating/leagues_screen.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_results_sheet.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
 import 'package:pdd_app/presentation/screens/school_group_screen.dart';
@@ -194,16 +195,38 @@ void main() {
       expect(find.text('Участник 1'), findsOneWidget);
       expect(find.byIcon(Icons.verified_rounded), findsNothing);
 
-      // Tapping compact League card opens the 1-tap Leagues & rewards sheet.
+      // Tapping compact League card opens the 1-tap illustrated LeaguesScreen.
       await tester.tap(find.byKey(const ValueKey('rating-leagues-card')));
       await tester.pumpAndSettle();
-      expect(find.text(appL10n.ratingLeaguesSheetTitle), findsOneWidget);
+      expect(find.byType(LeaguesScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('leagues-hero-card')), findsOneWidget);
       expect(find.text(LeagueStyle.localizedName(6)), findsOneWidget);
-      expect(find.text('Карбон'), findsOneWidget);
-      expect(find.text('Золотой металлик'), findsOneWidget);
+      final leaguesList = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(
+        find.text('Рубиновый'),
+        200,
+        scrollable: leaguesList,
+      );
       expect(find.text('Рубиновый'), findsOneWidget);
-      expect(find.text(appL10n.ratingLeagueCurrentBadge), findsOneWidget);
-      Navigator.of(tester.element(find.byType(RatingScreen))).pop();
+      await tester.scrollUntilVisible(
+        find.text('Золотой металлик'),
+        200,
+        scrollable: leaguesList,
+      );
+      expect(find.text('Золотой металлик'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Карбон'),
+        200,
+        scrollable: leaguesList,
+      );
+      expect(find.text('Карбон'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(appL10n.ratingLeagueHereBadge),
+        200,
+        scrollable: leaguesList,
+      );
+      expect(find.text(appL10n.ratingLeagueHereBadge), findsOneWidget);
+      Navigator.of(tester.element(find.byType(LeaguesScreen))).pop();
       await tester.pumpAndSettle();
 
       // Switch to My Group tab: no nested week/month toggle, podium + list render cleanly.
@@ -341,9 +364,14 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('rating-leagues-card')));
         await tester.pumpAndSettle();
-        expect(find.text(appL10n.ratingLeaguesSheetTitle), findsOneWidget);
+        expect(find.byType(LeaguesScreen), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('league-card-1')),
+          300,
+          scrollable: find.byType(Scrollable).last,
+        );
         expect(tester.takeException(), isNull);
-        Navigator.of(tester.element(find.byType(RatingScreen))).pop();
+        Navigator.of(tester.element(find.byType(LeaguesScreen))).pop();
         await tester.pumpAndSettle();
       }
     },
@@ -781,6 +809,19 @@ void main() {
         ..setBoardsForTest(overview: midOverview);
       addTearDown(service.disposeService);
 
+      Future<void> precacheVisuals(GlobalKey key) async {
+        final ctx = key.currentContext!;
+        await tester.runAsync(() async {
+          await Future.wait([
+            for (var t = 1; t <= 6; t++)
+              precacheImage(AssetImage(LeagueStyle.assetPath(t)), ctx),
+            for (final p in const ['carbon', 'gold_metallic', 'ruby'])
+              precacheImage(AssetImage('assets/game/garage/coupe-$p.webp'), ctx),
+          ]);
+        });
+        await tester.pumpAndSettle();
+      }
+
       // 1. Light theme with floating "You" pill
       final k1 = GlobalKey();
       await tester.pumpWidget(
@@ -795,16 +836,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await precacheVisuals(k1);
       await snap(k1, 'rating_light_mid');
 
-      // 2. Leagues & rewards sheet
+      // 2. Leagues screen (light — top hero + upper reward tiers & scrolled bottom tiers)
       await tester.tap(find.byKey(const ValueKey('rating-leagues-card')));
       await tester.pumpAndSettle();
-      await snap(k1, 'rating_light_leagues');
-      Navigator.of(tester.element(find.byType(RatingScreen))).pop();
+      await snap(k1, 'rating_light_leagues_top');
+      await tester.drag(find.byType(ListView).last, const Offset(0, -520));
+      await tester.pumpAndSettle();
+      await snap(k1, 'rating_light_leagues_bottom');
+      Navigator.of(tester.element(find.byType(LeaguesScreen))).pop();
       await tester.pumpAndSettle();
 
-      // 3. Dark theme with floating "You" pill
+      // 3. Dark theme with floating "You" pill & dark Leagues screen
       final k2 = GlobalKey();
       await tester.pumpWidget(
         RepaintBoundary(
@@ -819,6 +864,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       await snap(k2, 'rating_dark_mid');
+      await tester.tap(find.byKey(const ValueKey('rating-leagues-card')));
+      await tester.pumpAndSettle();
+      await snap(k2, 'rating_dark_leagues_top');
+      Navigator.of(tester.element(find.byType(LeaguesScreen))).pop();
+      await tester.pumpAndSettle();
 
       // 4. Empty week state
       final emptySvc = RatingService.forTesting()
@@ -846,6 +896,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await precacheVisuals(k3);
       await snap(k3, 'rating_light_empty');
     },
   );

@@ -3022,5 +3022,96 @@
         "type": "String"
       }
     }
-  }
+  },
+  "ratingLeagueStepOfTotal": "Лига {tier} из {total}",
+  "@ratingLeagueStepOfTotal": {
+    "placeholders": {
+      "tier": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroPromote": "#{rank} место · переход в «{league}»",
+  "@ratingLeagueHeroPromote": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingLeagueHeroHoldTop": "Удержитесь в Топ-{count} до конца недели",
+  "@ratingLeagueHeroHoldTop": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroAimTop": "#{rank} место · нужен Топ-{count}",
+  "@ratingLeagueHeroAimTop": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroNextLeague": "Чтобы перейти в лигу «{league}»",
+  "@ratingLeagueHeroNextLeague": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingLeagueHeroDemote": "#{rank} место · зона понижения",
+  "@ratingLeagueHeroDemote": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroClimbOut": "Поднимитесь выше, чтобы сохранить лигу",
+  "ratingLeagueHeroMaxSafe": "#{rank} место · высшая лига",
+  "@ratingLeagueHeroMaxSafe": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroMaxStay": "Удержите позицию выше зоны вылета",
+  "ratingLeagueHeroIdle": "Неделя ещё не начата",
+  "ratingLeagueHeroIdleHint": "Решите билет или сыграйте · при пропуске лига сохраняется",
+  "ratingLeagueRulePromote": "Топ-{count} недели",
+  "@ratingLeagueRulePromote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueRuleNoDrop": "Без понижения",
+  "ratingLeagueRuleDemote": "Нижние {count}",
+  "@ratingLeagueRuleDemote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueRulePeak": "Высшая лига",
+  "ratingLeagueHereBadge": "Вы здесь",
+  "ratingLeagueGarageReward": "Покраска авто в Гараже",
+  "ratingLeagueRewardUnlocked": "Открыто",
+  "ratingLeaguesFooterNote": "Группы до 30 игроков · итоги каждое воскресенье в 23:59 МСК"
 }
