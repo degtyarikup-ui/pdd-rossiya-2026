@@ -29,6 +29,7 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   const datetime = new Date().toISOString(), expiredAt = new Date(Date.now() + 90 * 86400000).toISOString();
   let created, cancelled = 0, paid = false;
   const errors = [];
+  let statusCount = 0, dropStatus = 0, invoicePosts = 0;
   page.on('pageerror', err => errors.push(err.message));
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.startsWith('https://login.yandex.ru/')) return Response.json({
@@ -42,6 +43,7 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
       ] }],
     } }] });
     if (url.endsWith('v3/invoice')) {
+      invoicePosts++;
       created = JSON.parse(options.body);
       return Response.json({ id: contract, amountTotal: { amount, currency }, paymentUrl: 'https://app.lava.top/payment' });
     }
@@ -54,6 +56,10 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.host === 'api.pdd-drive.app') {
+      if (req.method() === 'POST' && url.pathname === '/api/lava/status') {
+        statusCount++;
+        if (dropStatus > 0) { dropStatus--; return route.abort('failed'); }
+      }
       const response = await worker.fetch(new Request(req.url(), {
         method: req.method(), headers: await req.allHeaders(),
         ...(req.postData() ? { body: req.postData() } : {}),
@@ -76,13 +82,37 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   });
   const salt = 'a'.repeat(32);
   const match = salt + '.' + createHash('sha256').update(salt + ':' + profile.id).digest('hex');
-  await page.goto(origin + '/lava/?status=success#from=android&match=' + match);
+  await page.goto(origin + '/lava/');
   const shown = id => page.locator('#' + id).waitFor({ state: 'visible' });
   const click = id => page.locator('#' + id).click();
   await shown('login');
+  assert.equal(statusCount, 0, 'no subscription request before login from a direct link');
+  assert.equal(await page.locator('#login button:enabled').count(), 4);
+  assert.equal(await page.locator('#manual').isVisible(), false);
+  assert.equal(await page.locator('#once').isVisible(), true);
   await screen('login');
+  // An old login and an unreachable API must leave the login controls usable.
+  await page.evaluate(() => sessionStorage.setItem('lava_until', String(Date.now() + 60000)));
+  dropStatus = 2;
+  await page.reload();
+  await shown('retry');
+  assert.equal(statusCount, 2);
+  assert.equal(await page.locator('#login button:enabled').count(), 4);
+  assert.equal(await page.locator('#manual').isVisible(), false);
+  // The browser-only route also reaches checkout without a mobile match.
   await click('yandex');
   await shown('checkout');
+  assert.equal(await page.locator('#plans input').count(), 3);
+  assert.equal(invoicePosts, 0);
+  await click('logout');
+  await shown('login');
+  const afterWeb = statusCount;
+  await page.goto(origin + '/lava/?status=success#from=android&match=' + match);
+  assert.equal(statusCount, afterWeb, 'no subscription request on first Android launch');
+  dropStatus = 1;
+  await click('yandex');
+  await shown('checkout');
+  assert.equal(statusCount, afterWeb + 2, 'transient failure after login retried once');
   assert.equal(page.url(), origin + '/lava/');
   assert.equal(await page.locator('#email').inputValue(), email);
   assert.equal(await page.locator('#pay').isEnabled(), false);
@@ -114,5 +144,10 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   await screen('cancelled');
   await click('logout');
   await shown('login');
+  const before = statusCount;
+  await page.reload();
+  await shown('login');
+  assert.equal(statusCount, before);
+  assert.equal(invoicePosts, 1);
   assert.deepEqual(errors, []);
 });
