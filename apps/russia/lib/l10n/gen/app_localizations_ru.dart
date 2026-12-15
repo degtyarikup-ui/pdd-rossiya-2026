@@ -5910,20 +5910,62 @@ class AppLocalizationsRu extends AppLocalizations {
   String get lavaSubscribe => 'Подписка с автопродлением через Lava.top';
 
   @override
-  String get lavaOn => 'Автопродление через Lava.top включено.';
+  String get lavaOn => 'Автопродление включено';
 
   @override
-  String get lavaOff =>
-      'Автопродление в Lava.top отключено. Доступ сохранится до конца оплаченного срока.';
+  String get lavaOff => 'Автопродление отключено';
 
   @override
   String get lavaStop => 'Отключить автопродление';
 
   @override
-  String get lavaConfirm =>
-      'Отключить следующие списания? Уже оплаченный доступ сохранится.';
+  String get lavaConfirm => 'Отключить автопродление?';
 
   @override
   String get lavaUnknown =>
-      'Не удалось проверить подписку. Отключить автопродление можно и в разделе «Мои покупки» в Lava.top.';
+      'Попробуйте ещё раз или отключите автопродление в разделе «Мои покупки» на Lava.top.';
+
+  @override
+  String get lavaKeep => 'Оставить как есть';
+
+  @override
+  String get lavaConfirmAction => 'Отключить списания';
+
+  @override
+  String lavaRetain(String date) {
+    return 'Новых списаний не будет. Премиум останется до $date.';
+  }
+
+  @override
+  String lavaNext(String date) {
+    return 'Следующее списание — $date';
+  }
+
+  @override
+  String lavaMonthly(String price) {
+    return '$price в месяц';
+  }
+
+  @override
+  String lavaPeriod(String price, int days) {
+    return '$price каждые $days дней';
+  }
+
+  @override
+  String get lavaChecking => 'Загружаем данные подписки…';
+
+  @override
+  String get lavaStopping => 'Отключаем автопродление…';
+
+  @override
+  String get lavaUnconfirmed => 'Отключение не подтверждено';
+
+  @override
+  String get lavaRetry => 'Проверить статус';
+
+  @override
+  String get lavaErrorTitle => 'Статус подписки недоступен';
+
+  @override
+  String get lavaManage => 'Управлять подпиской';
 }

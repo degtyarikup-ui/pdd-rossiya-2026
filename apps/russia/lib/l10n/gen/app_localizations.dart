@@ -9757,13 +9757,13 @@ abstract class AppLocalizations {
   /// No description provided for @lavaOn.
   ///
   /// In ru, this message translates to:
-  /// **'Автопродление через Lava.top включено.'**
+  /// **'Автопродление включено'**
   String get lavaOn;
 
   /// No description provided for @lavaOff.
   ///
   /// In ru, this message translates to:
-  /// **'Автопродление в Lava.top отключено. Доступ сохранится до конца оплаченного срока.'**
+  /// **'Автопродление отключено'**
   String get lavaOff;
 
   /// No description provided for @lavaStop.
@@ -9775,14 +9775,86 @@ abstract class AppLocalizations {
   /// No description provided for @lavaConfirm.
   ///
   /// In ru, this message translates to:
-  /// **'Отключить следующие списания? Уже оплаченный доступ сохранится.'**
+  /// **'Отключить автопродление?'**
   String get lavaConfirm;
 
   /// No description provided for @lavaUnknown.
   ///
   /// In ru, this message translates to:
-  /// **'Не удалось проверить подписку. Отключить автопродление можно и в разделе «Мои покупки» в Lava.top.'**
+  /// **'Попробуйте ещё раз или отключите автопродление в разделе «Мои покупки» на Lava.top.'**
   String get lavaUnknown;
+
+  /// No description provided for @lavaKeep.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оставить как есть'**
+  String get lavaKeep;
+
+  /// No description provided for @lavaConfirmAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отключить списания'**
+  String get lavaConfirmAction;
+
+  /// No description provided for @lavaRetain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новых списаний не будет. Премиум останется до {date}.'**
+  String lavaRetain(String date);
+
+  /// No description provided for @lavaNext.
+  ///
+  /// In ru, this message translates to:
+  /// **'Следующее списание — {date}'**
+  String lavaNext(String date);
+
+  /// No description provided for @lavaMonthly.
+  ///
+  /// In ru, this message translates to:
+  /// **'{price} в месяц'**
+  String lavaMonthly(String price);
+
+  /// No description provided for @lavaPeriod.
+  ///
+  /// In ru, this message translates to:
+  /// **'{price} каждые {days} дней'**
+  String lavaPeriod(String price, int days);
+
+  /// No description provided for @lavaChecking.
+  ///
+  /// In ru, this message translates to:
+  /// **'Загружаем данные подписки…'**
+  String get lavaChecking;
+
+  /// No description provided for @lavaStopping.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отключаем автопродление…'**
+  String get lavaStopping;
+
+  /// No description provided for @lavaUnconfirmed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отключение не подтверждено'**
+  String get lavaUnconfirmed;
+
+  /// No description provided for @lavaRetry.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверить статус'**
+  String get lavaRetry;
+
+  /// No description provided for @lavaErrorTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Статус подписки недоступен'**
+  String get lavaErrorTitle;
+
+  /// No description provided for @lavaManage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Управлять подпиской'**
+  String get lavaManage;
 }
 
 class _AppLocalizationsDelegate

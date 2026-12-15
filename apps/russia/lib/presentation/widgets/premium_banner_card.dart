@@ -19,9 +19,8 @@ class PremiumBannerCard extends ConsumerWidget {
     final l10n = context.l10n;
     final isPremium = ref.watch(isPremiumProvider);
     final foreground = isPremium ? AppColors.primaryText : AppColors.white;
-    final expiresAt = isPremium
-        ? ref.watch(premiumServiceProvider).expiresAt
-        : null;
+    final premium = isPremium ? ref.watch(premiumServiceProvider) : null;
+    final expiresAt = premium?.expiresAt;
     final subtitleText = expiresAt == null
         ? l10n.premiumBannerSubtitle
         : l10n.premiumBannerValidUntil(
@@ -41,6 +40,7 @@ class PremiumBannerCard extends ConsumerWidget {
 
     return Semantics(
       button: true,
+      hint: isPremium ? l10n.lavaManage : null,
       value: isPremium ? l10n.premiumBannerActive : null,
       child: PremiumPressFeedback(
         pressedScale: .99,
@@ -97,15 +97,36 @@ class PremiumBannerCard extends ConsumerWidget {
                       ),
                     ],
                   );
-                  final subtitle = Text(
-                    subtitleText,
-                    style: TextStyle(
-                      fontSize: width >= 480 ? 15 : 13,
-                      fontWeight: FontWeight.w400,
-                      color: foreground.withValues(alpha: 0.9),
-                      height: 1.3,
-                    ),
-                  );
+                  final subtitle = premium?.purchaseStore == 'lava'
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                l10n.lavaManage,
+                                style: TextStyle(
+                                  color: foreground,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: AppColors.primaryText,
+                            ),
+                          ],
+                        )
+                      : Text(
+                          subtitleText,
+                          style: TextStyle(
+                            fontSize: width >= 480 ? 15 : 13,
+                            fontWeight: FontWeight.w400,
+                            color: foreground.withValues(alpha: 0.9),
+                            height: 1.3,
+                          ),
+                        );
                   final preferredArtWidth = (width * .42).clamp(100.0, 260.0);
                   // Reserve room for the title before sizing the decoration.
                   // A narrow phone keeps the same side-by-side composition;

@@ -5852,20 +5852,62 @@ class AppLocalizationsKk extends AppLocalizations {
       'Lava.top арқылы автоматты түрде ұзартылатын жазылым';
 
   @override
-  String get lavaOn => 'Lava.top арқылы автоматты ұзарту қосулы.';
+  String get lavaOn => 'Автоматты ұзарту қосулы';
 
   @override
-  String get lavaOff =>
-      'Автоматты ұзарту өшірілді. Ақылы мерзімнің соңына дейін қолжетімділік сақталады.';
+  String get lavaOff => 'Автоматты ұзарту өшірулі';
 
   @override
   String get lavaStop => 'Автоматты ұзартуды өшіру';
 
   @override
-  String get lavaConfirm =>
-      'Келесі төлемдерді тоқтатасыз ба? Төленген мерзімге қолжетімділік сақталады.';
+  String get lavaConfirm => 'Автоматты ұзартуды өшіресіз бе?';
 
   @override
   String get lavaUnknown =>
-      'Жазылымды тексеру мүмкін болмады. Автоматты ұзартуды Lava.top сайтындағы «Менің сатып алуларым» бөлімінде де өшіре аласыз.';
+      'Қайталап көріңіз немесе Lava.top сайтындағы «Менің сатып алуларым» бөлімінде автоматты ұзартуды өшіріңіз.';
+
+  @override
+  String get lavaKeep => 'Өзгертпеу';
+
+  @override
+  String get lavaConfirmAction => 'Төлемдерді тоқтату';
+
+  @override
+  String lavaRetain(String date) {
+    return 'Бұдан былай төлем алынбайды. Премиум $date дейін сақталады.';
+  }
+
+  @override
+  String lavaNext(String date) {
+    return 'Келесі төлем — $date';
+  }
+
+  @override
+  String lavaMonthly(String price) {
+    return 'Айына $price';
+  }
+
+  @override
+  String lavaPeriod(String price, int days) {
+    return 'Әр $days күн сайын $price';
+  }
+
+  @override
+  String get lavaChecking => 'Жазылым деректері жүктелуде…';
+
+  @override
+  String get lavaStopping => 'Автоматты ұзарту өшірілуде…';
+
+  @override
+  String get lavaUnconfirmed => 'Өшіру расталмады';
+
+  @override
+  String get lavaRetry => 'Күйін тексеру';
+
+  @override
+  String get lavaErrorTitle => 'Жазылым күйі қолжетімсіз';
+
+  @override
+  String get lavaManage => 'Жазылымды басқару';
 }

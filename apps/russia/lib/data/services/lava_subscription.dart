@@ -5,6 +5,14 @@ import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
 
+typedef LavaPlan = ({
+  bool renewing,
+  String reference,
+  DateTime expiresAt,
+  num amount,
+  String period,
+});
+
 /// Website purchases are only offered where external payments are enabled.
 /// The account check is not a credential. The browser still has to sign in.
 class LavaSubscription {
@@ -31,9 +39,7 @@ class LavaSubscription {
     );
   }
 
-  static Future<({bool renewing, String reference})> manage({
-    String? cancel,
-  }) async {
+  static Future<LavaPlan?> manage({String? cancel}) async {
     final auth = AuthService.instance;
     final user = auth.currentUser;
     final revision = auth.accountRevision;
@@ -54,12 +60,29 @@ class LavaSubscription {
       throw StateError('subscription unavailable');
     }
     final data = jsonDecode(response.body);
+    if (cancel == null && data['state'] == 'none') return null;
+    final expiry = DateTime.tryParse(data['expiresAt'] as String? ?? '');
+    final amount = data['amount'];
     if (data['state'] != 'paid' ||
+        expiry == null ||
+        amount is! num ||
+        !amount.isFinite ||
+        amount <= 0 ||
+        !const {
+          'MONTHLY',
+          'PERIOD_90_DAYS',
+          'PERIOD_180_DAYS',
+        }.contains(data['period']) ||
+        data['reference'] is! String ||
+        (data['reference'] as String).isEmpty ||
         (cancel != null &&
             (data['renewing'] != false || data['reference'] != cancel))) {
       throw StateError('unconfirmed');
     }
     return (
+      expiresAt: expiry.toLocal(),
+      amount: amount,
+      period: data['period'] as String,
       renewing: data['renewing'] as bool,
       reference: data['reference'] as String,
     );

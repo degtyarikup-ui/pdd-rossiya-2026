@@ -5863,20 +5863,62 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lavaSubscribe => 'Subscribe with automatic renewal via Lava.top';
 
   @override
-  String get lavaOn => 'Automatic renewal via Lava.top is on.';
+  String get lavaOn => 'Auto-renewal is on';
 
   @override
-  String get lavaOff =>
-      'Automatic renewal is off. You keep access until the end of the paid period.';
+  String get lavaOff => 'Auto-renewal is off';
 
   @override
   String get lavaStop => 'Turn off automatic renewal';
 
   @override
-  String get lavaConfirm =>
-      'Stop future charges? You will keep the access you paid for.';
+  String get lavaConfirm => 'Turn off auto-renewal?';
 
   @override
   String get lavaUnknown =>
-      'Could not verify your subscription. You can also turn off renewal in My purchases on Lava.top.';
+      'Try again or turn off auto-renewal in My purchases on Lava.top.';
+
+  @override
+  String get lavaKeep => 'Keep auto-renewal';
+
+  @override
+  String get lavaConfirmAction => 'Stop future charges';
+
+  @override
+  String lavaRetain(String date) {
+    return 'You won’t be charged again. You’ll keep Premium until $date.';
+  }
+
+  @override
+  String lavaNext(String date) {
+    return 'Next charge on $date';
+  }
+
+  @override
+  String lavaMonthly(String price) {
+    return '$price a month';
+  }
+
+  @override
+  String lavaPeriod(String price, int days) {
+    return '$price every $days days';
+  }
+
+  @override
+  String get lavaChecking => 'Loading your subscription…';
+
+  @override
+  String get lavaStopping => 'Turning off auto-renewal…';
+
+  @override
+  String get lavaUnconfirmed => 'Cancellation not confirmed';
+
+  @override
+  String get lavaRetry => 'Check status';
+
+  @override
+  String get lavaErrorTitle => 'Subscription status unavailable';
+
+  @override
+  String get lavaManage => 'Manage subscription';
 }

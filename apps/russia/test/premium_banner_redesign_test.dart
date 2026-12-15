@@ -19,6 +19,9 @@ class _BannerPremiumService extends Fake implements PremiumService {
 
   @override
   final DateTime? expiresAt;
+
+  @override
+  String? get purchaseStore => null;
 }
 
 void main() {
