@@ -252,7 +252,7 @@ export async function handleAuth(request, env, verify = verifyIdentity, onFailur
     }
     try { await retainAppleAuthorization(env, user, body); }
     catch { return finish({ error: 'provider unavailable' }, 503, 'apple_authorization_unavailable'); }
-    const expiresAt = Date.now() + SESSION_SECONDS * 1000;
+    const expiresAt = Date.now() + (env.__LAVA_LOGIN ? 3600 : SESSION_SECONDS) * 1000;
     try {
       const generation = await accountRead(env, user.id, 'auth_generation:' + user.id) || '';
       // Stateless signed session: issuing it needs no KV write, so sign-in keeps

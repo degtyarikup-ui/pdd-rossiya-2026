@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { fixture, identity } from './fixture-account.mjs';
+import worker from './worker.js';
+
+test('mobile static checkout through actual Worker, OAuth, cookies, recurring consent, return and cancellation', { timeout: 60000 }, async t => {
+  const { chromium } = createRequire(import.meta.url)('playwright');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(6000);
+  const screen = async name => {
+    await page.evaluate(() => document.fonts.ready);
+    if (process.env.LAVA_SHOTS) await page.screenshot({ path: process.env.LAVA_SHOTS + '/' + name + '.png', fullPage: true });
+    for (const width of [320, 390, 768, 1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name);
+    }
+  };
+  const { env } = fixture();
+  const profile = identity('yandex_42');
+  await env.INSTALLS.put('user:' + profile.id, JSON.stringify(profile));
+  env.LAVA_API_KEY = crypto.randomUUID();
+  const origin = 'https://pdd-drive.app';
+  const contract = crypto.randomUUID(), email = 'pdd@example.org', amount = 370, currency = 'RUB';
+  const datetime = new Date().toISOString(), expiredAt = new Date(Date.now() + 90 * 86400000).toISOString();
+  let created, cancelled = 0, paid = false;
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.startsWith('https://login.yandex.ru/')) return Response.json({
+      client_id: '94aa539db4634e44bf0b209d9a2205d2', id: '42', default_email: email, real_name: 'Алексей',
+    });
+    if (url.includes('v2/products?')) return Response.json({ items: [{ data: {
+      id: '8007ac7b-877d-4fd7-98ec-9640879d3b82', type: 'SUBSCRIPTION',
+      offers: [{ id: '09890044-38eb-44f2-bf02-45ff275000d8', prices: [
+        { currency, amount: 145, periodicity: 'MONTHLY' }, { currency, amount, periodicity: 'PERIOD_90_DAYS' },
+        { currency, amount: 690, periodicity: 'PERIOD_180_DAYS' },
+      ] }],
+    } }] });
+    if (url.endsWith('v3/invoice')) {
+      created = JSON.parse(options.body);
+      return Response.json({ id: contract, amountTotal: { amount, currency }, paymentUrl: 'https://app.lava.top/payment' });
+    }
+    if (options.method === 'DELETE') { cancelled++; return new Response(null, { status: 204 }); }
+    if (url.endsWith(contract)) return Response.json({ type: 'SUBSCRIPTION_FIRST_INVOICE', buyer: { email }, receipt: { amount, currency },
+      status: paid ? 'COMPLETED' : 'NEW', id: contract, periodicity: 'PERIOD_90_DAYS', subscriptionStatus: 'ACTIVE',
+      datetime, expiredAt });
+    throw new Error('unexpected external request');
+  });
+  await page.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.host === 'api.pdd-drive.app') {
+      const response = await worker.fetch(new Request(req.url(), {
+        method: req.method(), headers: await req.allHeaders(),
+        ...(req.postData() ? { body: req.postData() } : {}),
+      }), env);
+      return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+    }
+    if (url.host === 'oauth.yandex.ru') {
+      const callback = url.searchParams.get('redirect_uri') + '#access_token=fixture&state=' + url.searchParams.get('state');
+      return route.fulfill({ contentType:'text/html', body: '<script>location.replace(' + JSON.stringify(callback) + ')</script>' });
+    }
+    if (url.host === 'app.lava.top') return route.fulfill({ body: 'Payment' });
+    if (url.host === 'accounts.google.com') return route.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{oauth2:{}}}' });
+    if (url.origin !== origin) return route.abort();
+    const staging = process.env.LAVA_PAGES;
+    const path = staging && /^\/(lava|app)\//.test(url.pathname)
+      ? staging + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : '')
+      : url.pathname === '/app/yandex-auth.html' ? '../../web/yandex-auth.html'
+      : '../../web_landing/ru' + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : '');
+    try { await readFile(path); return route.fulfill({ path }); } catch { return route.abort(); }
+  });
+  const salt = 'a'.repeat(32);
+  const match = salt + '.' + createHash('sha256').update(salt + ':' + profile.id).digest('hex');
+  await page.goto(origin + '/lava/?status=success#from=android&match=' + match);
+  const shown = id => page.locator('#' + id).waitFor({ state: 'visible' });
+  const click = id => page.locator('#' + id).click();
+  await shown('login');
+  await screen('login');
+  await click('yandex');
+  await shown('checkout');
+  assert.equal(page.url(), origin + '/lava/');
+  assert.equal(await page.locator('#email').inputValue(), email);
+  assert.equal(await page.locator('#pay').isEnabled(), false);
+  await click('consent');
+  await page.getByRole('radio', { name: /3 месяца/ }).click();
+  assert.equal(await page.locator('#pay').isEnabled(), false);
+  await click('consent');
+  await screen('plans');
+  await click('pay');
+  await page.waitForURL('https://app.lava.top/payment');
+  assert.equal(created.periodicity, 'PERIOD_90_DAYS');
+  await page.goto(origin + '/lava/?status=success&invoiceId=' + contract);
+  await shown('pending');
+  assert.equal(await page.locator('#success').isVisible(), false);
+  paid = true;
+  await click('retry');
+  await shown('stop');
+  assert.equal(await page.locator('#open').getAttribute('href'), 'ru.pdd.pddapp://premium');
+  await screen('paid');
+  await click('stop');
+  await click('keep');
+  assert.equal(cancelled, 0);
+  await click('stop');
+  await click('cancel');
+  await page.getByText(/Автопродление отключено/).waitFor();
+  assert.equal(cancelled, 1);
+  await page.reload();
+  await page.getByText(/Автопродление отключено/).waitFor();
+  await screen('cancelled');
+  await click('logout');
+  await shown('login');
+  assert.deepEqual(errors, []);
+});

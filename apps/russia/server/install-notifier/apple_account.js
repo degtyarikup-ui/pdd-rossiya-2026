@@ -65,6 +65,8 @@ export async function revokeAppleAuthorization(env, userId) {
 export async function deleteAccountDocuments(env, userId) {
   const raw = await env.INSTALLS.get('user:' + userId);
   const user = raw ? JSON.parse(raw) : null;
+  const { deleteLava } = await import('./lava.js');
+  await deleteLava(env);
   const apple = user?.provider === 'apple' || userId.startsWith('apple_') ? await revokeAppleAuthorization(env, userId) : {};
   await env.INSTALLS.put('account_deleted:' + userId, JSON.stringify({ at: Date.now() }));
   for (const prefix of ['user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'apple_auth:']) await env.INSTALLS.delete(prefix + userId);

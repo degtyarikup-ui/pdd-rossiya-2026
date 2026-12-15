@@ -3,11 +3,11 @@
 // Every existing account writer runs inside one globally addressed DO request;
 // all local documents commit in one storage transaction after the handler ends.
 import { durableRequest } from './durable_request.js';
-const ACCOUNT_PREFIXES = ['user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'auth_generation:', 'account_deleted:', 'apple_auth:', 'referral_used:'];
+const ACCOUNT_PREFIXES = ['lava:', 'user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'auth_generation:', 'account_deleted:', 'apple_auth:', 'referral_used:'];
 const scoped = (key, id) => ACCOUNT_PREFIXES.some(prefix => key === prefix + id) || key.startsWith('pay_order:') || key.startsWith('payment_ledger:') || key.startsWith('pay_tx:') || key.startsWith('notified_purch:') || key.startsWith('revoked_session:' + id + ':') || key.startsWith('referral_receipt:' + id + ':') || key.startsWith('promo_receipt:' + id + ':');
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const parse = raw => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-const noProjection = key => key.startsWith('apple_auth:') || key.startsWith('user_rating:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
+const noProjection = key => key.startsWith('lava:') || key.startsWith('apple_auth:') || key.startsWith('user_rating:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
 const MAINTENANCE_PAGE = 25;
 // Only a local native allocation failure can poison this object's storage.
 // A failure forwarded by another DO must not reset an otherwise healthy account.
@@ -149,9 +149,18 @@ export class AccountState {
       await retryReferralClaim(this.state.storage, this.env, job);
       return;
     }
+    let lava = await this.state.storage.get('lava-due');
+    if (lava && lava.at <= Date.now()) {
+      // Already inside this account's serial queue. Reuse the same transactional
+      // document handler directly without taking a second lock.
+      await this.handle(new Request('https://account.internal/_account/lava-sync', {
+        method: 'POST', headers: { 'x-account-id': lava.id },
+      }));
+      lava = await this.state.storage.get('lava-due');
+    }
     const expiry = await this.expireRecords();
     const pending = await this.flush();
-    const next = Math.min(expiry, pending ? Date.now() + 65000 : Infinity);
+    const next = Math.min(expiry, lava?.at || Infinity, pending ? Date.now() + 65000 : Infinity);
     if (Number.isFinite(next)) await this.state.storage.setAlarm(next);
     else await this.state.storage.deleteAlarm();
   }); return typeof result === 'function' ? result() : result; }
@@ -371,10 +380,16 @@ export class AccountState {
       // Persist recovery before the primary commit. A process death immediately
       // after commit must not strand a quiet account's outbox without an alarm.
       // A failed transaction can leave a harmless no-op alarm behind.
-      const expiry = Math.min(Date.now() + 65000,
+      const subscription = writes.get('lava:' + id);
+      const due = subscription && parse(subscription.value)?.next;
+      const expiry = Math.min(Date.now() + 65000, due || Infinity,
         ...[...writes.values()].map(record => record.expiresAt || Infinity));
       await this.scheduleExpiry(expiry);
       await this.state.storage.transaction(async txn => {
+        if (subscription) {
+          if (due) await txn.put('lava-due', { id, at: due });
+          else await txn.delete('lava-due');
+        }
         for (const record of writes.values()) {
           await this.persistRecord(txn, record);
           if (!noProjection(record.key)) await txn.put('projection:' + record.key, { key: record.key });
@@ -395,7 +410,14 @@ export class AccountState {
     };
     const env = { ...this.env, INSTALLS: installs, __ACCOUNT_ID: id, __DURABLE_EFFECTS: durableEffects, __ACCOUNT_CHECKPOINT: checkpoint };
     let response;
-    if (path === '/_account/read-many') {
+    if (path === '/_account/lava') {
+      const { lavaAccount } = await import('./lava_web.js');
+      response = await lavaAccount(request, env);
+    } else if (path === '/_account/lava-sync') {
+      const { syncLava } = await import('./lava.js');
+      await syncLava(env);
+      response = json({ ok: true });
+    } else if (path === '/_account/read-many') {
       const { keys, options } = await request.json();
       if (!Array.isArray(keys) || !keys.length || keys.length > 8
           || keys.some(key => typeof key !== 'string' || !scoped(key, id))) return json({ error: 'invalid keys' }, 400);

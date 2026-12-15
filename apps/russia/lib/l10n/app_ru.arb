@@ -2875,5 +2875,11 @@
   "ratingRuleSeasonTop5Value": "значок и покраски",
   "ratingRewardTop3Badge": "Значок Топ-3",
   "ratingRewardTop5Badge": "Значок Топ-5",
-  "ratingRuleGamesAndBonuses": "Игры и бонусы"
+  "ratingRuleGamesAndBonuses": "Игры и бонусы",
+  "lavaSubscribe": "Подписка с автопродлением через Lava.top",
+  "lavaOn": "Автопродление через Lava.top включено.",
+  "lavaOff": "Автопродление в Lava.top отключено. Доступ сохранится до конца оплаченного срока.",
+  "lavaStop": "Отключить автопродление",
+  "lavaConfirm": "Отключить следующие списания? Уже оплаченный доступ сохранится.",
+  "lavaUnknown": "Не удалось проверить подписку. Отключить автопродление можно и в разделе «Мои покупки» в Lava.top."
 }

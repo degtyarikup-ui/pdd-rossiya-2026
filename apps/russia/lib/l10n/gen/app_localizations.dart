@@ -9747,6 +9747,42 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Игры и бонусы'**
   String get ratingRuleGamesAndBonuses;
+
+  /// No description provided for @lavaSubscribe.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписка с автопродлением через Lava.top'**
+  String get lavaSubscribe;
+
+  /// No description provided for @lavaOn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Автопродление через Lava.top включено.'**
+  String get lavaOn;
+
+  /// No description provided for @lavaOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Автопродление в Lava.top отключено. Доступ сохранится до конца оплаченного срока.'**
+  String get lavaOff;
+
+  /// No description provided for @lavaStop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отключить автопродление'**
+  String get lavaStop;
+
+  /// No description provided for @lavaConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отключить следующие списания? Уже оплаченный доступ сохранится.'**
+  String get lavaConfirm;
+
+  /// No description provided for @lavaUnknown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось проверить подписку. Отключить автопродление можно и в разделе «Мои покупки» в Lava.top.'**
+  String get lavaUnknown;
 }
 
 class _AppLocalizationsDelegate

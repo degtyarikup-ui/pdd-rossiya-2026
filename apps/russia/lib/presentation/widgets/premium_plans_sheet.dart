@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 
 import 'dart:async';
+import 'package:pdd_app/data/services/lava_subscription.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -86,6 +87,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   int? _awaitingPurchaseRevision;
   // Подключена ли оплата СБП на сервере (спрашиваем при открытии).
   bool _sbpLive = false;
+  bool _lavaLive = false;
   PremiumCatalog? _catalog;
   bool _loadingCatalog = false;
   // Android: как платить — СБП или магазин. null — ещё определяем.
@@ -161,6 +163,12 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   Future<void> _loadSbpAvailability() async {
     if (!CountryConfig.current.hasWebPayments || _loadingCatalog) return;
     setState(() => _loadingCatalog = true);
+    // Never make Platega wait for a second provider.
+    unawaited(
+      LavaSubscription.available().then((live) {
+        if (mounted && _lavaLive != live) setState(() => _lavaLive = live);
+      }),
+    );
     final premium = PremiumService.instance;
     final (live, catalog) = await (
       premium.webPaymentsAvailable(),
@@ -358,6 +366,46 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
           type: AppToastType.error,
         );
       }
+    }
+  }
+
+  Future<void> _openLava() async {
+    if (_isLoading || !_lavaLive || (!kIsWeb && !_androidSbp)) return;
+    final auth = AuthService.instance;
+    setState(() => _isLoading = true);
+    try {
+      if (!auth.hasServerSession) {
+        final signedIn = await AuthModalSheet.show(context);
+        if (!mounted || signedIn != true) return;
+      }
+      final user = auth.currentUser;
+      if (user == null || !auth.hasServerSession) {
+        AppToast.show(
+          context,
+          appL10n.webPayNeedsAccount,
+          type: AppToastType.error,
+        );
+        return;
+      }
+      final opened = await launchUrl(
+        LavaSubscription.checkout(user.id, android: !kIsWeb),
+        mode: LaunchMode.externalApplication,
+        webOnlyWindowName: '_self',
+      );
+      if (!opened) throw StateError('open');
+      if (mounted && !kIsWeb) {
+        Navigator.of(context).pop(PremiumPlansResult.webPayment);
+      }
+    } catch (_) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          appL10n.payErrorUnexpected,
+          type: AppToastType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -699,6 +747,8 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                         ),
                       ),
                       const SizedBox(height: AppDimensions.spacingS),
+                      if (sbpPay && _lavaLive)
+                        _buildLink(appL10n.lavaSubscribe, _openLava, colors),
                       Wrap(
                         alignment: WrapAlignment.center,
                         spacing: AppDimensions.spacingXS,

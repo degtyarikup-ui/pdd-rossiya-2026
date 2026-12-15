@@ -2100,5 +2100,11 @@
   "ratingRuleSeasonTop5Value": "badge & paints",
   "ratingRewardTop3Badge": "Top 3 badge",
   "ratingRewardTop5Badge": "Top 5 badge",
-  "ratingRuleGamesAndBonuses": "Games & bonuses"
+  "ratingRuleGamesAndBonuses": "Games & bonuses",
+  "lavaSubscribe": "Subscribe with automatic renewal via Lava.top",
+  "lavaOn": "Automatic renewal via Lava.top is on.",
+  "lavaOff": "Automatic renewal is off. You keep access until the end of the paid period.",
+  "lavaStop": "Turn off automatic renewal",
+  "lavaConfirm": "Stop future charges? You will keep the access you paid for.",
+  "lavaUnknown": "Could not verify your subscription. You can also turn off renewal in My purchases on Lava.top."
 }

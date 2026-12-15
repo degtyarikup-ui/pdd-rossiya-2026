@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pdd_app/data/services/lava_subscription.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
@@ -8,6 +9,73 @@ import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+class LavaManagement extends StatefulWidget {
+  const LavaManagement({super.key});
+  @override
+  State<LavaManagement> createState() => _LavaManagementState();
+}
+
+class _LavaManagementState extends State<LavaManagement> {
+  bool _loading = true;
+  bool _confirm = false;
+  ({bool renewing, String reference})? _plan;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh({String? cancel}) async {
+    setState(() {
+      _loading = true;
+      _confirm = false;
+    });
+    try {
+      _plan = await LavaSubscription.manage(cancel: cancel);
+    } catch (_) {
+      _plan = null;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final plan = _plan;
+    return Column(
+      children: [
+        Text(
+          plan == null
+              ? appL10n.lavaUnknown
+              : !plan.renewing
+              ? appL10n.lavaOff
+              : _confirm
+              ? appL10n.lavaConfirm
+              : appL10n.lavaOn,
+          textAlign: TextAlign.center,
+        ),
+        if (plan == null)
+          TextButton(onPressed: _refresh, child: Text(appL10n.authRetry))
+        else if (plan.renewing) ...[
+          TextButton(
+            onPressed: _confirm
+                ? () => _refresh(cancel: plan.reference)
+                : () => setState(() => _confirm = true),
+            child: Text(appL10n.lavaStop),
+          ),
+          if (_confirm)
+            TextButton(
+              onPressed: () => setState(() => _confirm = false),
+              child: Text(appL10n.cancel),
+            ),
+        ],
+      ],
+    );
+  }
+}
 
 class SubscriptionManagementSheet extends StatefulWidget {
   const SubscriptionManagementSheet({super.key});
@@ -31,6 +99,7 @@ class SubscriptionManagementSheet extends StatefulWidget {
 class _SubscriptionManagementSheetState
     extends State<SubscriptionManagementSheet> {
   bool _isRestoring = false;
+  bool get _lava => PremiumService.instance.purchaseStore == 'lava';
 
   /// Данные форматирования дат для языка приложения: до загрузки дату
   /// показываем цифрами (это работает без локальных данных).
@@ -56,8 +125,7 @@ class _SubscriptionManagementSheetState
   }
 
   /// Стор, где оформлена подписка (по данным сервера, а не по платформе:
-  /// премиум из App Store виден и на Android, и на сайте). null — доступ
-  /// без автопродления: оплата на сайте или выдача из админки.
+  /// премиум из App Store виден и на Android, и на сайте). Lava ведётся отдельно.
   String? get _store {
     final source = PremiumService.instance.purchaseStore;
     return source == 'appstore' || source == 'googleplay' ? source : null;
@@ -261,42 +329,45 @@ class _SubscriptionManagementSheetState
               const SizedBox(height: 16),
 
               // 5. How to cancel explanation
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.cardBackground,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: colors.divider.withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 20,
-                      color: colors.secondaryText,
+              if (_lava)
+                const LavaManagement()
+              else
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.cardBackground,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: colors.divider.withValues(alpha: 0.5),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        store == null
-                            ? appL10n.premiumOneTimeInfo(dateStr)
-                            : isIOS
-                            ? appL10n.subscriptionCancelInfoApple(dateStr)
-                            : appL10n.subscriptionCancelInfoGoogle(dateStr),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.35,
-                          color: colors.secondaryText,
-                          fontFamily: 'Onest',
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 20,
+                        color: colors.secondaryText,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          store == null
+                              ? appL10n.premiumOneTimeInfo(dateStr)
+                              : isIOS
+                              ? appL10n.subscriptionCancelInfoApple(dateStr)
+                              : appL10n.subscriptionCancelInfoGoogle(dateStr),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.35,
+                            color: colors.secondaryText,
+                            fontFamily: 'Onest',
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
               const SizedBox(height: 20),
 
               // 6. Action Button: Manage in App Store / Google Play

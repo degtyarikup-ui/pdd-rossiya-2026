@@ -5858,4 +5858,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ratingRuleGamesAndBonuses => 'Games & bonuses';
+
+  @override
+  String get lavaSubscribe => 'Subscribe with automatic renewal via Lava.top';
+
+  @override
+  String get lavaOn => 'Automatic renewal via Lava.top is on.';
+
+  @override
+  String get lavaOff =>
+      'Automatic renewal is off. You keep access until the end of the paid period.';
+
+  @override
+  String get lavaStop => 'Turn off automatic renewal';
+
+  @override
+  String get lavaConfirm =>
+      'Stop future charges? You will keep the access you paid for.';
+
+  @override
+  String get lavaUnknown =>
+      'Could not verify your subscription. You can also turn off renewal in My purchases on Lava.top.';
 }

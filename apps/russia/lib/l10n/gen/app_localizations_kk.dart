@@ -5846,4 +5846,26 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get ratingRuleGamesAndBonuses => 'Ойындар мен бонустар';
+
+  @override
+  String get lavaSubscribe =>
+      'Lava.top арқылы автоматты түрде ұзартылатын жазылым';
+
+  @override
+  String get lavaOn => 'Lava.top арқылы автоматты ұзарту қосулы.';
+
+  @override
+  String get lavaOff =>
+      'Автоматты ұзарту өшірілді. Ақылы мерзімнің соңына дейін қолжетімділік сақталады.';
+
+  @override
+  String get lavaStop => 'Автоматты ұзартуды өшіру';
+
+  @override
+  String get lavaConfirm =>
+      'Келесі төлемдерді тоқтатасыз ба? Төленген мерзімге қолжетімділік сақталады.';
+
+  @override
+  String get lavaUnknown =>
+      'Жазылымды тексеру мүмкін болмады. Автоматты ұзартуды Lava.top сайтындағы «Менің сатып алуларым» бөлімінде де өшіре аласыз.';
 }

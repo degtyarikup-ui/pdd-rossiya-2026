@@ -1,0 +1,67 @@
+import 'dart:convert';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
+import 'package:pdd_app/core/config/country_config.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/notifier_api.dart';
+
+/// Website purchases are only offered where external payments are enabled.
+/// The account check is not a credential. The browser still has to sign in.
+class LavaSubscription {
+  static Future<bool> available() async {
+    try {
+      final response = await NotifierApi.get('/api/lava/available');
+      return response.statusCode == 200 &&
+          jsonDecode(response.body)['available'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Uri checkout(String id, {required bool android}) {
+    final rng = Random.secure();
+    final salt = List.generate(
+      16,
+      (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final match = sha256.convert(utf8.encode('$salt:$id'));
+    return Uri.parse(CountryConfig.current.webUrl).replace(
+      path: '/lava/',
+      fragment: "from=${android ? 'android' : 'web'}&match=$salt.$match",
+    );
+  }
+
+  static Future<({bool renewing, String reference})> manage({
+    String? cancel,
+  }) async {
+    final auth = AuthService.instance;
+    final user = auth.currentUser;
+    final revision = auth.accountRevision;
+    if (!auth.hasServerSession || user == null) throw StateError('session');
+    final response = await NotifierApi.post(
+      '/api/user/lava',
+      idempotent: cancel == null,
+      headers: auth.serverHeaders,
+      body: jsonEncode({
+        'userId': user.id,
+        'action': cancel == null ? 'status' : 'cancel',
+        'reference': ?cancel,
+      }),
+    );
+    if (response.statusCode != 200 ||
+        revision != auth.accountRevision ||
+        user.id != auth.currentUser?.id) {
+      throw StateError('subscription unavailable');
+    }
+    final data = jsonDecode(response.body);
+    if (data['state'] != 'paid' ||
+        (cancel != null &&
+            (data['renewing'] != false || data['reference'] != cancel))) {
+      throw StateError('unconfirmed');
+    }
+    return (
+      renewing: data['renewing'] as bool,
+      reference: data['reference'] as String,
+    );
+  }
+}

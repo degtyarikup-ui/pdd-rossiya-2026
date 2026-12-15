@@ -3232,6 +3232,12 @@ async function cachedUserSummaries(env) {
 
 const workerHandlers = {
   async fetch(request, env, ctx) {
+    const route = new URL(request.url).pathname;
+    if (route.startsWith('/api/lava/')) {
+      const { lavaWeb, lavaAvailability } = await import('./lava_web.js');
+      if (route === '/api/lava/available' && request.method === 'GET') return lavaAvailability(env);
+      return lavaWeb(request, env, route.slice('/api/lava/'.length));
+    }
     // Preflight от браузера (веб-версия) — отвечаем с CORS-заголовками.
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -4169,6 +4175,14 @@ const workerHandlers = {
       return jsonResponse({ ok: true, deleted: userId, ...deletionResult });
     }
 
+    // Native clients may manage an existing subscription, never issue an invoice.
+    if (url.pathname === '/api/user/lava' && request.method === 'POST') {
+      const data = await boundedJson(request, 4096);
+      if (!['status', 'cancel'].includes(data.action)) return jsonResponse({ error: 'unknown' }, 400);
+      const { lavaAction } = await import('./lava.js');
+      const res = await lavaAction(env, authenticatedUser, data.action === 'cancel' ? 'cancel' : 'manage', data);
+      return jsonResponse(await res.json(), res.status, { 'Cache-Control': 'no-store' });
+    }
     // Оплата на сайте (СБП через Platega, см. payments.js): выбор тарифа
     // и создание платежа; проверка статуса после возврата с формы оплаты.
     if (url.pathname === '/api/user/pay-intent' && request.method === 'POST') {

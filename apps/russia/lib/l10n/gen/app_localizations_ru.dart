@@ -5905,4 +5905,25 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ratingRuleGamesAndBonuses => 'Игры и бонусы';
+
+  @override
+  String get lavaSubscribe => 'Подписка с автопродлением через Lava.top';
+
+  @override
+  String get lavaOn => 'Автопродление через Lava.top включено.';
+
+  @override
+  String get lavaOff =>
+      'Автопродление в Lava.top отключено. Доступ сохранится до конца оплаченного срока.';
+
+  @override
+  String get lavaStop => 'Отключить автопродление';
+
+  @override
+  String get lavaConfirm =>
+      'Отключить следующие списания? Уже оплаченный доступ сохранится.';
+
+  @override
+  String get lavaUnknown =>
+      'Не удалось проверить подписку. Отключить автопродление можно и в разделе «Мои покупки» в Lava.top.';
 }

@@ -43,6 +43,7 @@ Apple — разные аккаунты.
 | `server/install-notifier/store_verification.js`, `purchase_claims.js` | Проверка чеков сторов |
 | `docs/premium/web-payments-launch.md` | Запуск веб-оплаты, секреты, устройство |
 | `docs/premium/account-state-rollout.md` | DO миграция, контракты безопасности и порядок выпуска |
+| [Подписка через Lava.top](lava-top.md) | Отдельный вход и оплата на /lava/, ключ, продление и отмена |
 | `docs/premium/web-auth.md` | Веб-вход |
 | `docs/premium/web-checkout.md` | Отдельная страница СБП, восстановление заказа и возврат в приложение |
 | `docs/premium/api-fallback.md` | Запасной адрес сервера и повторы входа |
@@ -53,9 +54,9 @@ Apple — разные аккаунты.
 
 1. Сроки пишутся только через `setEntitlement` / `extendEntitlement`
    (`entitlements.js`), итог — самый дальний срок из источников
-   `appstore | googleplay | web | admin_grant | referral`. Поля `isPremium` и т.п.
+   `appstore | googleplay | web | lava | admin_grant | referral`. Поля `isPremium` и т.п.
    напрямую не трогать.
-2. Веб-оплата начисляет срок **только** по статусу, перечитанному у Platega,
+2. Веб-оплата начисляет срок **только** по статусу, перечитанному у Platega или Lava.top,
    никогда по параметрам возврата или колбэка.
 3. iOS — только IAP. В iOS-сборке не должно быть ссылок на оплату на сайте.
 4. Android, Google Play: СБП только для России (страна устройства по
