@@ -5882,7 +5882,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lavaKeep => 'Keep auto-renewal';
 
   @override
-  String get lavaConfirmAction => 'Stop future charges';
+  String get lavaConfirmAction => 'Turn off auto-renewal';
 
   @override
   String lavaRetain(String date) {
@@ -5914,13 +5914,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lavaUnconfirmed => 'Cancellation not confirmed';
 
   @override
-  String get lavaRetry => 'Check status';
+  String get lavaRetry => 'Try again';
 
   @override
   String get lavaErrorTitle => 'Subscription status unavailable';
 
   @override
   String get lavaManage => 'Manage subscription';
+
+  @override
+  String get subscriptionSupportAction => 'Support';
 
   @override
   String get subscriptionStatusActive => 'Active';

@@ -10,6 +10,7 @@ import 'package:pdd_app/data/services/iap_service.dart';
 import 'package:pdd_app/data/services/lava_subscription.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/screens/support/support_chat_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
 import 'package:pdd_app/presentation/widgets/premium_banner_card.dart'
@@ -61,6 +62,7 @@ class LavaManagement extends StatefulWidget {
     this.onPlanChanged,
     this.onConfirmingChanged,
     this.onCloseSheet,
+    this.onOpenSupport,
   });
 
   // A grant or store purchase may extend access beyond a renewing contract.
@@ -85,6 +87,9 @@ class LavaManagement extends StatefulWidget {
 
   /// Optional close callback when embedded inside a modal bottom sheet.
   final VoidCallback? onCloseSheet;
+
+  /// Optional override for opening Support chat when status lookup fails.
+  final VoidCallback? onOpenSupport;
 
   @override
   State<LavaManagement> createState() => _LavaManagementState();
@@ -202,6 +207,22 @@ class _LavaManagementState extends State<LavaManagement> {
     await _refresh(cancel: plan.reference);
   }
 
+  void _openSupport() {
+    HapticFeedbackHelper.tap();
+    final override = widget.onOpenSupport;
+    if (override != null) {
+      override();
+      return;
+    }
+    final navigator = Navigator.of(context);
+    if (widget.onCloseSheet != null) {
+      navigator.pop();
+    }
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const SupportChatScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -289,6 +310,14 @@ class _LavaManagementState extends State<LavaManagement> {
                   ? _refresh
                   : () => _openConfirm(plan),
             ),
+            if (plan == null) ...[
+              const SizedBox(height: 10),
+              _SheetActionButton(
+                label: appL10n.subscriptionSupportAction,
+                tone: _SheetButtonTone.neutral,
+                onPressed: _openSupport,
+              ),
+            ],
           ],
         ],
       ),
@@ -473,13 +502,6 @@ class _SubscriptionManagementSheetState
         ? appL10n.subscriptionUntilDate(dateStr)
         : appL10n.subscriptionNoExpiry;
 
-    final showDoneButton =
-        !_confirmingLava &&
-        ((_lava && !_lavaLoading && _lavaPlan != null && !_lavaPlan!.renewing) ||
-            (!_lava &&
-                store == null &&
-                (_lavaPlan == null || !_lavaPlan!.renewing)));
-
     final lavaWidget = _lava
         ? LavaManagement(
             key: _lavaKey,
@@ -536,17 +558,6 @@ class _SubscriptionManagementSheetState
               icon: isIOS ? Icons.apple_rounded : Icons.shop_rounded,
               tone: _SheetButtonTone.primary,
               onPressed: _openStoreSubscriptionSettings,
-            ),
-          ],
-          if (showDoneButton) ...[
-            const SizedBox(height: AppDimensions.spacingM),
-            _SheetActionButton(
-              label: appL10n.done,
-              tone: _SheetButtonTone.neutral,
-              onPressed: () {
-                HapticFeedbackHelper.tap();
-                Navigator.of(context).pop();
-              },
             ),
           ],
           if (!_confirmingLava &&
@@ -969,12 +980,8 @@ class _SheetActionButton extends StatelessWidget {
       _SheetButtonTone.primary => (colors.accent, AppColors.white),
       _SheetButtonTone.neutral => (colors.gray, colors.primaryText),
       _SheetButtonTone.destructive => (
-        colors.redLight,
-        Color.lerp(
-          colors.red,
-          colors.isDark ? AppColors.white : AppColors.black,
-          colors.isDark ? 0.18 : 0.10,
-        )!,
+        colors.red.withValues(alpha: colors.isDark ? 0.18 : 0.12),
+        colors.red,
       ),
     };
 
@@ -985,6 +992,9 @@ class _SheetActionButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: background,
           foregroundColor: foreground,
+          overlayColor: tone == _SheetButtonTone.destructive
+              ? colors.red.withValues(alpha: 0.14)
+              : null,
           elevation: 0,
           minimumSize: const Size(double.infinity, 52),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),

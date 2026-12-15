@@ -435,6 +435,7 @@ void main() {
           await tester.tap(find.text(appL10n.lavaConfirmAction));
           await tester.pumpAndSettle();
           expect(find.text(appL10n.lavaOff), findsOneWidget);
+          expect(find.text(appL10n.done), findsNothing);
           expect(find.textContaining('2027'), findsOneWidget);
           await shot('dark_cancelled');
           expect(tester.takeException(), isNull);
@@ -468,6 +469,10 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text(appL10n.lavaErrorTitle), findsOneWidget);
           expect(find.text(appL10n.lavaRetry), findsOneWidget);
+          expect(
+            find.text(appL10n.subscriptionSupportAction),
+            findsOneWidget,
+          );
           await shot('dark_error');
           expect(tester.takeException(), isNull);
         },
@@ -497,6 +502,7 @@ void main() {
             find.text(appL10n.subscriptionNoRenewalTitle),
             findsOneWidget,
           );
+          expect(find.text(appL10n.done), findsNothing);
           expect(find.textContaining('2027'), findsOneWidget);
           await shot('dark_onetime');
 
@@ -520,4 +526,32 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('error state support button invokes support callback', (
+    tester,
+  ) async {
+    var supportOpened = 0;
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.darkTheme,
+            locale: const Locale('ru'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: LavaManagement(onOpenSupport: () => supportOpened++),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(appL10n.lavaRetry), findsOneWidget);
+        expect(find.text(appL10n.subscriptionSupportAction), findsOneWidget);
+        await tester.tap(find.text(appL10n.subscriptionSupportAction));
+        await tester.pumpAndSettle();
+        expect(supportOpened, 1);
+      },
+      () => MockClient((_) async => http.Response('{}', 502)),
+    );
+  });
 }

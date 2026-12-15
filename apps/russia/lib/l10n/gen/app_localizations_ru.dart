@@ -5929,7 +5929,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get lavaKeep => 'Оставить как есть';
 
   @override
-  String get lavaConfirmAction => 'Отключить списания';
+  String get lavaConfirmAction => 'Отключить автопродление';
 
   @override
   String lavaRetain(String date) {
@@ -5961,13 +5961,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get lavaUnconfirmed => 'Отключение не подтверждено';
 
   @override
-  String get lavaRetry => 'Проверить статус';
+  String get lavaRetry => 'Повторить';
 
   @override
   String get lavaErrorTitle => 'Статус подписки недоступен';
 
   @override
   String get lavaManage => 'Управлять подпиской';
+
+  @override
+  String get subscriptionSupportAction => 'Техподдержка';
 
   @override
   String get subscriptionStatusActive => 'Активен';

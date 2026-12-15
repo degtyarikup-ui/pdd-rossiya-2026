@@ -9793,7 +9793,7 @@ abstract class AppLocalizations {
   /// No description provided for @lavaConfirmAction.
   ///
   /// In ru, this message translates to:
-  /// **'Отключить списания'**
+  /// **'Отключить автопродление'**
   String get lavaConfirmAction;
 
   /// No description provided for @lavaRetain.
@@ -9841,7 +9841,7 @@ abstract class AppLocalizations {
   /// No description provided for @lavaRetry.
   ///
   /// In ru, this message translates to:
-  /// **'Проверить статус'**
+  /// **'Повторить'**
   String get lavaRetry;
 
   /// No description provided for @lavaErrorTitle.
@@ -9855,6 +9855,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Управлять подпиской'**
   String get lavaManage;
+
+  /// No description provided for @subscriptionSupportAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Техподдержка'**
+  String get subscriptionSupportAction;
 
   /// No description provided for @subscriptionStatusActive.
   ///

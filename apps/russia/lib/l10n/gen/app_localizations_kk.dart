@@ -5871,7 +5871,7 @@ class AppLocalizationsKk extends AppLocalizations {
   String get lavaKeep => 'Өзгертпеу';
 
   @override
-  String get lavaConfirmAction => 'Төлемдерді тоқтату';
+  String get lavaConfirmAction => 'Автоматты ұзартуды өшіру';
 
   @override
   String lavaRetain(String date) {
@@ -5903,13 +5903,16 @@ class AppLocalizationsKk extends AppLocalizations {
   String get lavaUnconfirmed => 'Өшіру расталмады';
 
   @override
-  String get lavaRetry => 'Күйін тексеру';
+  String get lavaRetry => 'Қайталау';
 
   @override
   String get lavaErrorTitle => 'Жазылым күйі қолжетімсіз';
 
   @override
   String get lavaManage => 'Жазылымды басқару';
+
+  @override
+  String get subscriptionSupportAction => 'Қолдау қызметі';
 
   @override
   String get subscriptionStatusActive => 'Белсенді';
