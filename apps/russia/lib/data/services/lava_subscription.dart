@@ -13,7 +13,8 @@ typedef LavaPlan = ({
   String period,
 });
 
-/// Website purchases are only offered where external payments are enabled.
+enum LavaOrigin { web, android, ios }
+
 /// The account check is not a credential. The browser still has to sign in.
 class LavaSubscription {
   static Future<bool> available() async {
@@ -26,7 +27,7 @@ class LavaSubscription {
     }
   }
 
-  static Uri checkout(String id, {required bool android}) {
+  static Uri checkout(String id, {required LavaOrigin origin}) {
     final rng = Random.secure();
     final salt = List.generate(
       16,
@@ -35,7 +36,7 @@ class LavaSubscription {
     final match = sha256.convert(utf8.encode('$salt:$id'));
     return Uri.parse(CountryConfig.current.webUrl).replace(
       path: '/lava/',
-      fragment: "from=${android ? 'android' : 'web'}&match=$salt.$match",
+      fragment: "from=${origin.name}&match=$salt.$match",
     );
   }
 

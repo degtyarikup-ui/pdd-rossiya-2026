@@ -1,16 +1,20 @@
-import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
-import 'package:pdd_app/presentation/widgets/premium_plans_sheet.dart';
-import 'package:pdd_app/core/theme/app_theme.dart';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pdd_app/core/theme/app_theme.dart';
+import 'package:pdd_app/data/models/user_profile.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/device_region.dart';
 import 'package:pdd_app/data/services/paywall_buttons.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/premium_benefits_screen.dart';
+import 'package:pdd_app/presentation/widgets/premium_plans_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -22,38 +26,26 @@ void main() {
     'icon': 'card',
   };
   const config = {'revision': 3, 'standard': first, 'lava': second};
-  test('No external actions in either slot for store-only users', () {
-    for (final action in ['lava', 'platega', 'link']) {
-      final external = {
-        ...second,
-        'action': action,
-        'url': 'https://example.org/test',
-      };
-      final model = PaywallButtons.parse({
-        ...config,
-        'standard': external,
-        'lava': first,
-      })!;
-      final visible = model.visible(external: false, lavaAvailable: true);
-      expect(visible.standard, isFalse);
-      expect(visible.lava, isTrue);
-      expect(visible.second.action, PaywallAction.plans);
-      final only = PaywallButtons.parse({
-        ...config,
-        'standard': external,
-        'lava': external,
-      })!;
-      expect(
-        only.visible(external: false, lavaAvailable: true),
-        same(PaywallButtons.fallback),
-      );
-      expect(
-        only.visible(external: true, lavaAvailable: true).first.action.name,
-        action,
-      );
+  test('Both mobile slots accept the action chosen in the admin', () {
+    for (final action in PaywallAction.values) {
+      for (final slot in ['standard', 'lava']) {
+        final item = {
+          ...second,
+          'action': action.name,
+          'url': 'https://example.org/checkout?term=90',
+        };
+        final model = PaywallButtons.parse({...config, slot: item})!;
+        final target = slot == 'standard' ? model.first : model.second;
+        expect(target.action, action);
+        expect(target.url?.toString(), switch (action) {
+          PaywallAction.link => item['url'],
+          PaywallAction.platega => 'https://pdd-drive.app/pay/',
+          _ => null,
+        });
+      }
     }
   });
-  test('Reject invalid actions and URLs, always retain a path to plans', () {
+  test('Reject invalid actions, unsafe URLs and empty configurations', () {
     for (final url in [
       'javascript:alert(1)',
       'http://example.org',
@@ -79,108 +71,243 @@ void main() {
       ...config,
       'standard': {...first, 'enabled': false},
     })!;
+    expect(model.standard, isFalse);
+    expect(model.lava, isTrue);
     expect(
-      model.visible(external: true, lavaAvailable: false),
-      same(PaywallButtons.fallback),
-    );
-    expect(
-      model.visible(external: true, lavaAvailable: true).standard,
-      isFalse,
+      PaywallButtons.parse({
+        ...config,
+        'standard': {...first, 'enabled': false},
+        'lava': {...second, 'enabled': false},
+      }),
+      isNull,
     );
   });
+  for (final (platform, region, initialRevision) in [
+    (TargetPlatform.android, 'RU', 10),
+    (TargetPlatform.android, 'BY', 12),
+    (TargetPlatform.android, 'US', 14),
+    (TargetPlatform.android, '', 16),
+    (TargetPlatform.iOS, 'RU', 20),
+    (TargetPlatform.iOS, 'BY', 22),
+    (TargetPlatform.iOS, 'US', 24),
+    (TargetPlatform.iOS, '', 26),
+  ]) {
+    testWidgets(
+      'Refreshes captions and toggles Lava on ${platform.name} ($region)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        debugDefaultTargetPlatformOverride = platform;
+        const channel = MethodChannel('pdd/device_region');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final readPlayCountry = DeviceRegion.readPlayCountry;
+        DeviceRegion.resetPlayCountry();
+        DeviceRegion.readPlayCountry = () async => region;
+        messenger.setMockMethodCallHandler(channel, (call) async => region);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 800);
+        addTearDown(() {
+          DeviceRegion.readPlayCountry = readPlayCountry;
+          DeviceRegion.resetPlayCountry();
+          tester.view.resetDevicePixelRatio();
+          tester.view.resetPhysicalSize();
+          messenger.setMockMethodCallHandler(channel, null);
+        });
+        var revision = initialRevision;
+        var requests = 0;
+        var lavaRequests = 0;
+        try {
+          await http.runWithClient(
+            () async {
+              for (final enabled in [true, false]) {
+                await tester.pumpWidget(
+                  MaterialApp(
+                    theme: AppTheme.lightTheme,
+                    locale: const Locale('ru'),
+                    localizationsDelegates:
+                        AppLocalizations.localizationsDelegates,
+                    supportedLocales: AppLocalizations.supportedLocales,
+                    home: PremiumBenefitsScreen(key: ValueKey(revision)),
+                  ),
+                );
+                await tester.pumpAndSettle();
+                expect(find.text('Тарифы'), findsOneWidget);
+                expect(
+                  find.text('Оформить подписку в РФ'),
+                  enabled ? findsOneWidget : findsNothing,
+                );
+                expect(
+                  find.byIcon(Icons.credit_card_rounded),
+                  enabled ? findsOneWidget : findsNothing,
+                );
+                expect(tester.takeException(), isNull);
+                if (enabled) {
+                  await tester.tap(find.text('Оформить подписку в РФ'));
+                  await tester.pumpAndSettle();
+                  expect(find.byType(AuthModalSheet), findsOneWidget);
+                  expect(find.byType(PremiumPlansSheet), findsNothing);
+                  Navigator.pop(tester.element(find.byType(AuthModalSheet)));
+                  await tester.pumpAndSettle();
+                }
+                if (!enabled) {
+                  await tester.tap(find.text('Тарифы'));
+                  await tester.pumpAndSettle();
+                  expect(find.byType(PremiumPlansSheet), findsOneWidget);
+                  expect(find.text('Оформить подписку в РФ'), findsNothing);
+                  Navigator.pop(tester.element(find.byType(PremiumPlansSheet)));
+                  await tester.pumpAndSettle();
+                }
+                revision++;
+              }
+              await tester.pumpWidget(const SizedBox.shrink());
+              // Drain the bounded store availability retries on the test host.
+              await tester.pump(const Duration(minutes: 1));
+            },
+            () => MockClient((r) async {
+              if (r.url.path == '/api/paywall-buttons') {
+                requests++;
+                return http.Response.bytes(
+                  utf8.encode(
+                    jsonEncode({
+                      ...config,
+                      'revision': revision,
+                      'lava': {...second, 'enabled': revision.isEven},
+                    }),
+                  ),
+                  200,
+                );
+              }
+              if (r.url.path == '/api/lava/available') {
+                lavaRequests++;
+                return http.Response('{"available":true}', 200);
+              }
+              return http.Response('{}', 404);
+            }),
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+        expect(requests, 2);
+        expect(lavaRequests, 0);
+      },
+    );
+  }
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets('Refreshes captions and filters Lava on ${platform.name}', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({});
-      debugDefaultTargetPlatformOverride = platform;
-      const channel = MethodChannel('pdd/device_region');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async => 'RU');
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(360, 800);
-      addTearDown(() {
-        tester.view.resetDevicePixelRatio();
-        tester.view.resetPhysicalSize();
-        messenger.setMockMethodCallHandler(channel, null);
-      });
-      final android = platform == TargetPlatform.android;
-      var revision = android ? 10 : 20;
-      var requests = 0;
-      var lavaRequests = 0;
-      try {
-        await http.runWithClient(
-          () async {
-            for (final enabled in [true, false]) {
-              await tester.pumpWidget(
-                MaterialApp(
-                  theme: AppTheme.lightTheme,
-                  locale: const Locale('ru'),
-                  localizationsDelegates:
-                      AppLocalizations.localizationsDelegates,
-                  supportedLocales: AppLocalizations.supportedLocales,
-                  home: PremiumBenefitsScreen(key: ValueKey(revision)),
-                ),
-              );
-              await tester.pumpAndSettle();
-              expect(find.text('Тарифы'), findsOneWidget);
-              expect(
-                find.text('Оформить подписку в РФ'),
-                android && enabled ? findsOneWidget : findsNothing,
-              );
-              expect(
-                find.byIcon(Icons.credit_card_rounded),
-                android && enabled ? findsOneWidget : findsNothing,
-              );
-              expect(tester.takeException(), isNull);
-              if (android && enabled) {
-                await tester.tap(find.text('Оформить подписку в РФ'));
-                await tester.pumpAndSettle();
-                expect(find.byType(AuthModalSheet), findsOneWidget);
-                expect(find.byType(PremiumPlansSheet), findsNothing);
-                Navigator.pop(tester.element(find.byType(AuthModalSheet)));
-                await tester.pumpAndSettle();
-              }
-              if (!android && enabled) {
-                await tester.tap(find.text('Тарифы'));
-                await tester.pumpAndSettle();
-                expect(find.byType(PremiumPlansSheet), findsOneWidget);
-                expect(find.text('Оформить подписку в РФ'), findsNothing);
-                Navigator.pop(tester.element(find.byType(PremiumPlansSheet)));
-                await tester.pumpAndSettle();
-              }
-              revision++;
-            }
-            await tester.pumpWidget(const SizedBox.shrink());
-            // Drain the bounded StoreKit availability retries on the test host.
-            if (!android) await tester.pump(const Duration(minutes: 1));
+    testWidgets(
+      'Both slots open the configured destination on ${platform.name}',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        const launch = MethodChannel('plugins.flutter.io/url_launcher');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final urls = <Uri>[];
+        messenger.setMockMethodCallHandler(launch, (call) async {
+          if (call.method == 'launch') {
+            urls.add(Uri.parse(call.arguments['url'] as String));
+          }
+          return true;
+        });
+        const owner = 'google_fixture';
+        final auth = AuthService.instance;
+        auth.setSessionForTesting(
+          user: UserProfile(
+            id: owner,
+            name: 'User',
+            email: 'person@example.org',
+            provider: AuthProviderType.google,
+            createdAt: DateTime(2026),
+          ),
+          token: 'test_session_token',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        );
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(launch, null);
+          auth.setSessionForTesting();
+        });
+        debugDefaultTargetPlatformOverride = platform;
+        var revision = platform == TargetPlatform.android ? 30 : 50;
+        final items = <Map<String, Object>>[
+          {
+            ...second,
+            'action': 'link',
+            'label': 'Ссылка',
+            'url': 'https://example.org/path?a=b#ok',
           },
-          () => MockClient((r) async {
-            if (r.url.path == '/api/paywall-buttons') {
-              requests++;
-              return http.Response.bytes(
-                utf8.encode(
-                  jsonEncode({
+          {...second, 'action': 'platega', 'label': 'Platega'},
+          {...second, 'label': 'Lava.top'},
+          first,
+        ];
+        var current = <String, Object>{};
+        try {
+          await http.runWithClient(
+            () async {
+              for (final slot in ['standard', 'lava']) {
+                for (final item in items) {
+                  revision++;
+                  current = {
                     ...config,
                     'revision': revision,
-                    'lava': {...second, 'enabled': revision.isEven},
-                  }),
-                ),
-                200,
-              );
-            }
-            if (r.url.path == '/api/lava/available') {
-              lavaRequests++;
-              return http.Response('{"available":true}', 200);
-            }
-            return http.Response('{}', 404);
-          }),
-        );
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
-      expect(requests, 2);
-      expect(lavaRequests, android ? 1 : 0);
-    });
+                    'standard': {...first, 'enabled': false},
+                    'lava': {...second, 'enabled': false},
+                    slot: item,
+                  };
+                  await tester.pumpWidget(
+                    MaterialApp(
+                      key: ValueKey(revision),
+                      theme: AppTheme.lightTheme,
+                      locale: const Locale('ru'),
+                      localizationsDelegates:
+                          AppLocalizations.localizationsDelegates,
+                      supportedLocales: AppLocalizations.supportedLocales,
+                      home: const PremiumBenefitsScreen(),
+                    ),
+                  );
+                  await tester.pumpAndSettle();
+                  expect(find.byType(ElevatedButton), findsOneWidget);
+                  final action = item['action'];
+                  urls.clear();
+                  await tester.tap(find.text(item['label'] as String));
+                  await tester.pumpAndSettle();
+                  if (action == 'plans') {
+                    expect(find.byType(PremiumPlansSheet), findsOneWidget);
+                    expect(urls, isEmpty);
+                  } else if (action == 'lava') {
+                    final link = urls.single;
+                    expect(
+                      link.removeFragment().toString(),
+                      'https://pdd-drive.app/lava/',
+                    );
+                    expect(
+                      Uri.splitQueryString(link.fragment)['from'],
+                      platform == TargetPlatform.android ? 'android' : 'ios',
+                    );
+                    expect(link.toString(), isNot(contains(owner)));
+                    expect(
+                      link.toString(),
+                      isNot(contains('test_session_token')),
+                    );
+                  } else {
+                    expect(
+                      urls.single.toString(),
+                      action == 'link'
+                          ? item['url']
+                          : 'https://pdd-drive.app/pay/',
+                    );
+                  }
+                  await tester.pumpWidget(const SizedBox.shrink());
+                  await tester.pump(const Duration(minutes: 1));
+                  expect(tester.takeException(), isNull);
+                }
+              }
+            },
+            () => MockClient(
+              (r) async => r.url.path == '/api/paywall-buttons'
+                  ? http.Response.bytes(utf8.encode(jsonEncode(current)), 200)
+                  : http.Response('{}', 404),
+            ),
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
   }
 }

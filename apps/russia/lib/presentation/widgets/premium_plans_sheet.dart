@@ -35,11 +35,7 @@ class PremiumPlansSheet extends StatefulWidget {
 
   // Both buttons use the same account-bound checkout and return path.
   static Future<PremiumPlansResult?> openLava(BuildContext context) async {
-    if (!kIsWeb &&
-        (defaultTargetPlatform != TargetPlatform.android ||
-            !(await currentAndroidPaymentModes()).contains(PaymentMode.sbp))) {
-      return null;
-    }
+    if (!kIsWeb && !PaywallButtons.managed) return null;
     if (!context.mounted) return null;
     final auth = AuthService.instance;
     try {
@@ -57,7 +53,14 @@ class PremiumPlansSheet extends StatefulWidget {
         return null;
       }
       final opened = await launchUrl(
-        LavaSubscription.checkout(user.id, android: !kIsWeb),
+        LavaSubscription.checkout(
+          user.id,
+          origin: kIsWeb
+              ? LavaOrigin.web
+              : defaultTargetPlatform == TargetPlatform.iOS
+              ? LavaOrigin.ios
+              : LavaOrigin.android,
+        ),
         mode: LaunchMode.externalApplication,
         webOnlyWindowName: '_self',
       );

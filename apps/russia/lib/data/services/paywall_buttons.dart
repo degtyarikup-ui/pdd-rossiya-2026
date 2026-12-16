@@ -1,9 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:pdd_app/core/config/store_config.dart';
-import 'package:pdd_app/data/services/lava_subscription.dart';
-import 'package:pdd_app/data/services/payment_mode.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
 
 enum PaywallIcon { card, wallet, star, bolt, none }
@@ -12,8 +9,8 @@ enum PaywallAction { plans, lava, platega, link }
 
 typedef PaywallDestination = ({PaywallAction action, Uri? url});
 
-/// Presentation only. A remote setting cannot enable a checkout in an
-/// unsupported build, change the payment destination or set a price.
+/// The mobile paywall uses the saved actions in both slots. Store-specific
+/// billing rules belong to the plan picker and do not filter these buttons.
 class PaywallButtons {
   const PaywallButtons({
     this.revision = -1,
@@ -65,34 +62,11 @@ class PaywallButtons {
   static bool get managed =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
-          (defaultTargetPlatform == TargetPlatform.android &&
-              StoreConfig.current == AppStore.googlePlay));
+          defaultTargetPlatform == TargetPlatform.android);
 
   static const fallback = PaywallButtons(lava: false);
   static PaywallButtons _latest = fallback;
-
-  // Each slot has its own action. The server may swap the two slots.
-  PaywallButtons visible({
-    required bool external,
-    required bool lavaAvailable,
-  }) {
-    bool allowed(PaywallDestination target) =>
-        target.action == PaywallAction.plans ||
-        (external && (target.action != PaywallAction.lava || lavaAvailable));
-    final showFirst = standard && allowed(first);
-    final showSecond = lava && allowed(second);
-    if (!showFirst && !showSecond) return fallback;
-    return PaywallButtons(
-      revision: revision,
-      standard: showFirst,
-      lava: showSecond,
-      standardLabel: standardLabel,
-      lavaLabel: lavaLabel,
-      lavaIcon: lavaIcon,
-      first: first,
-      second: second,
-    );
-  }
+  static PaywallButtons get current => managed ? _latest : fallback;
 
   static PaywallButtons? parse(Object? data) {
     if (data case {
@@ -144,17 +118,6 @@ class PaywallButtons {
     } catch (_) {
       // The last good buttons remain usable when the network is unavailable.
     }
-    final config = _latest;
-    final external =
-        defaultTargetPlatform == TargetPlatform.android &&
-        (await currentAndroidPaymentModes()).contains(PaymentMode.sbp);
-    final needsLava =
-        (config.standard && config.first.action == PaywallAction.lava) ||
-        (config.lava && config.second.action == PaywallAction.lava);
-    return config.visible(
-      external: external,
-      lavaAvailable:
-          external && needsLava && await LavaSubscription.available(),
-    );
+    return current;
   }
 }

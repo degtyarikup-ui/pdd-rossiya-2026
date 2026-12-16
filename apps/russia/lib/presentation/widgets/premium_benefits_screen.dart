@@ -41,7 +41,7 @@ class PremiumBenefitsScreen extends StatefulWidget {
 
 class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     with SingleTickerProviderStateMixin {
-  PaywallButtons _buttons = PaywallButtons.fallback;
+  PaywallButtons _buttons = PaywallButtons.current;
   PaywallButtons? _pendingButtons;
   bool _showingPlans = false;
   bool _trialAvailable = false;

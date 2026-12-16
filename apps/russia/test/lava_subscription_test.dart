@@ -62,7 +62,7 @@ void main() {
     addTearDown(() => auth.setSessionForTesting());
   });
   test('handoff only carries a fresh account check in the fragment', () {
-    final uri = LavaSubscription.checkout(owner, android: true);
+    final uri = LavaSubscription.checkout(owner, origin: LavaOrigin.android);
     expect(uri.removeFragment().toString(), 'https://pdd-drive.app/lava/');
     expect(uri.toString(), isNot(contains(owner)));
     final fields = Uri.splitQueryString(uri.fragment);
@@ -73,7 +73,10 @@ void main() {
       pair.last,
       sha256.convert(utf8.encode('${pair.first}:$owner')).toString(),
     );
-    expect(LavaSubscription.checkout(owner, android: true), isNot(uri));
+    expect(
+      LavaSubscription.checkout(owner, origin: LavaOrigin.android),
+      isNot(uri),
+    );
   });
 
   testWidgets(
