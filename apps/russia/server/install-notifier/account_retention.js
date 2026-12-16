@@ -1,3 +1,4 @@
+import { retentionEmail } from './retention_email.js';
 import { accountRpc } from './account_state.js';
 import { verifyStorePurchase, withStoreDeadline } from './store_verification.js';
 import { appleAuthConfigured } from './apple_account.js';
@@ -147,7 +148,7 @@ async function sendWarning(env, user, to) {
   }
   if (!env.RETENTION_EMAIL || !env.RETENTION_FROM) return false;
   const res = await env.RETENTION_EMAIL.send({ from: { email: env.RETENTION_FROM, name: 'ПДД Россия' }, to,
-    subject: 'Как сохранить аккаунт в «ПДД Россия»', text });
+    ...retentionEmail(provider) });
   return Boolean(res?.messageId);
 }
 

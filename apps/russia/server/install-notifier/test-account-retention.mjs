@@ -251,3 +251,20 @@ test('admin preview loads only counters and never sends warnings', async t => {
   assert.doesNotMatch(elements['uv-retention-body'].textContent,/undefined|NaN|google_|@/);
   assert.equal(sent.length,0);
 });
+
+test('retention mail uses the correct provider and real app links with a plain text alternative', async t => {
+  const { review, sent } = await setup(t);
+  await review();
+  const { retentionEmail } = await import('./retention_email.js');
+  assert.equal(sent[0].html, retentionEmail('Google').html);
+  for (const provider of ['Яндекс','Google','Apple']) {
+    const { html, text } = retentionEmail(provider);
+    for (const body of [html,text]) {
+      assert.ok(body.includes('через ' + provider));
+      assert.match(body, /30 дней/);
+      for (const link of ['pdd-drive.app/app/', 'apps.apple.com/ru/app/id6792369533', 'play.google.com/store/apps/details?id=ru.pdd.pdd_app', 'pdd-drive.app/delete-account.html']) assert.ok(body.includes('https://' + link));
+    }
+    assert.doesNotMatch(html, /<script|<form|javascript:/);
+  }
+  assert.throws(() => retentionEmail('<img>'));
+});
