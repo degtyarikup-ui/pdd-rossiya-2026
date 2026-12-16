@@ -1,7 +1,8 @@
 export { EconomyPayouts } from './economy_payouts.js';
 import { pollStoreReviews, storeReviewsAdmin } from './store_reviews.js';
 export { StoreReviews } from './store_reviews.js';
-import { adminOffers, checkSbpTrial, readCatalog } from './premium_offers.js';
+import { paywallButtons, adminOffers, checkSbpTrial, readCatalog } from './premium_offers.js';
+import { PAYWALL_NAV, PAYWALL_VIEW, PAYWALL_JS } from './paywall_ui.js';
 import { OFFERS_NAV, OFFERS_VIEW, OFFERS_JS } from './premium_offers_ui.js';
 import { PROMOCODES_NAV_HTML, PROMOCODES_VIEW_HTML, PROMOCODES_CLIENT_JS } from './promocodes_ui.js';
 import { secureResponse } from './security_headers.js';
@@ -2992,9 +2993,9 @@ function renderAdminPage() {
 
   const html = enhanceAdminHtml(enhancePublicationsHtml(withAi
     .replace('<button class="nav-item" data-feature="links">', TASKS_NAV_HTML + '\n      <button class="nav-item" data-feature="links">')
-    .replace('</nav>', OFFERS_NAV + PROMOCODES_NAV_HTML + ECONOMY_NAV_HTML + '\n      ' + NOTIFICATIONS_NAV_HTML + '    </nav>')
-    .replace('\n\n  </main>', '\n' + OFFERS_VIEW + PROMOCODES_VIEW_HTML + TASKS_VIEW_HTML + '\n' + ECONOMY_VIEW_HTML + '\n' + NOTIFICATIONS_VIEW_HTML + '\n' + SOCIAL_VIEW_HTML + '\n' + THREADS_VIEW_HTML + '\n' + PUBLICATIONS_VIEW_HTML + '\n  </main>')));
-  return html + ADMIN_THEME_HTML + ADMIN_DATA_STYLES + "<script>" + ADMIN_SECURITY_CLIENT_JS + ADMIN_DATA_CLIENT_JS + BRAND_SVGS_CLIENT_JS + clientJs + ANALYTICS_CLIENT_JS + USERS_CLIENT_JS + SOCIAL_CLIENT_JS + THREADS_CLIENT_JS + LINKS_CLIENT_JS + ECONOMY_CLIENT_JS + NOTIFICATIONS_CLIENT_JS + TASKS_CLIENT_JS + BLOG_CLIENT_JS + PUBLICATIONS_CLIENT_JS + PROMOCODES_CLIENT_JS + OFFERS_JS + ADMIN_UI_CLIENT_JS + ADMIN_THEME_CLIENT_JS + "</script></body></html>";
+    .replace('</nav>', OFFERS_NAV + PAYWALL_NAV + PROMOCODES_NAV_HTML + ECONOMY_NAV_HTML + '\n      ' + NOTIFICATIONS_NAV_HTML + '    </nav>')
+    .replace('\n\n  </main>', '\n' + OFFERS_VIEW + PAYWALL_VIEW + PROMOCODES_VIEW_HTML + TASKS_VIEW_HTML + '\n' + ECONOMY_VIEW_HTML + '\n' + NOTIFICATIONS_VIEW_HTML + '\n' + SOCIAL_VIEW_HTML + '\n' + THREADS_VIEW_HTML + '\n' + PUBLICATIONS_VIEW_HTML + '\n  </main>')));
+  return html + ADMIN_THEME_HTML + ADMIN_DATA_STYLES + "<script>" + ADMIN_SECURITY_CLIENT_JS + ADMIN_DATA_CLIENT_JS + BRAND_SVGS_CLIENT_JS + clientJs + ANALYTICS_CLIENT_JS + USERS_CLIENT_JS + SOCIAL_CLIENT_JS + THREADS_CLIENT_JS + LINKS_CLIENT_JS + ECONOMY_CLIENT_JS + NOTIFICATIONS_CLIENT_JS + TASKS_CLIENT_JS + BLOG_CLIENT_JS + PUBLICATIONS_CLIENT_JS + PROMOCODES_CLIENT_JS + OFFERS_JS + PAYWALL_JS + ADMIN_UI_CLIENT_JS + ADMIN_THEME_CLIENT_JS + "</script></body></html>";
 }
 
 
@@ -3694,6 +3695,13 @@ const workerHandlers = {
     if (authResponse) {
       for (const [key, value] of Object.entries(CORS_HEADERS)) authResponse.headers.set(key, value);
       return authResponse;
+    }
+    if (url.pathname === '/api/paywall-buttons' || url.pathname === '/api/admin/paywall-buttons') {
+      if (url.pathname === '/api/paywall-buttons') {
+        if (request.method !== 'GET') return jsonResponse({ error: 'method_not_allowed' }, 405);
+      } else if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);
+      const result = await paywallButtons(request, env);
+      return jsonResponse(await result.json(), result.status, { 'Cache-Control': 'no-store' });
     }
     if (['/api/admin/premium-offers', '/api/admin/premium-offers/sbp-trial'].includes(url.pathname)) {
       if (!await verifyAdminAuth(request, env)) return jsonResponse({ error: 'unauthorized' }, 401);

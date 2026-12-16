@@ -2182,6 +2182,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get paywallReloadPrice => 'Обновить цену';
 
   @override
+  String get paywallLava => 'Оплатить через Lava.top';
+
+  @override
+  String get paywallLink => 'Открыть ссылку';
+
+  @override
+  String get paywallPlatega => 'Оплатить через Platega';
+
+  @override
   String get paywallSubscribe => 'Оформить подписку';
 
   @override

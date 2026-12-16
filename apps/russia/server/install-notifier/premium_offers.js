@@ -25,9 +25,71 @@ function catalog(settings) {
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const invalid = () => json({ error: 'invalid_offer' }, 400);
 
+// This catalog has its own Durable Object and revision. A change to the
+// buttons cannot invalidate a price edit, or vice versa.
+const buttonKey = 'paywall-buttons';
+const lavaIcons = new Set(['card', 'wallet', 'star', 'bolt', 'none']);
+const defaultButtons = {
+  revision: 0,
+  standard: { enabled: true, label: '' },
+  lava: { enabled: true, label: '' },
+};
+
+function button(value) {
+  if (typeof value?.enabled !== 'boolean' || typeof value.label !== 'string' ||
+      value.label.length > 36 || /[\x00-\x1f\x7f\u2028-\u202e\u2066-\u2069]/.test(value.label)) return null;
+  const label = value.label.trim();
+  if (label && !/[\p{L}\p{N}]/u.test(label)) return null;
+  return { enabled: value.enabled, label }; // Empty means the app's localized caption.
+}
+
+function destination(target, value, previous) {
+  // A legacy editor can still save the label without resetting the destination.
+  const item = value.action === undefined ? previous : value;
+  if (item.action === undefined) return true;
+  if (!['plans','lava','platega','link'].includes(item.action)) return false;
+  target.action = item.action;
+  if (item.action !== 'link') return true;
+  try {
+    if (typeof item.url !== 'string' || item.url.length > 2048 ||
+        !/^https:\/\//i.test(item.url) || /[\s\\\x00-\x1f]/.test(item.url)) return false;
+    const url = new URL(item.url);
+    if (url.username || url.password || !url.hostname || url.href.length > 2048) return false;
+    target.url = url.href;
+    return true;
+  } catch { return false; }
+}
+
+async function buttonsState(storage, change) {
+  const current = await storage.get(buttonKey) || defaultButtons;
+  if (change === undefined) return json(current);
+  const standard = button(change?.standard), lava = button(change?.lava);
+  if (!standard || !lava || (!standard.enabled && !lava.enabled)) return json({ error: 'invalid_buttons' }, 400);
+  if (change.revision !== current.revision) return json({ error: 'buttons_changed' }, 409);
+  // Preserve the selection when an older open admin tab edits a caption.
+  const icon = change.lava.icon === undefined ? current.lava.icon ?? 'card' : change.lava.icon;
+  if (!lavaIcons.has(icon)) return json({ error: 'invalid_icon' }, 400);
+  if (!destination(standard, change.standard, current.standard) ||
+      !destination(lava, change.lava, current.lava)) return json({ error:'invalid_destination' }, 400);
+  lava.icon = icon;
+  const next = { revision: current.revision + 1, standard, lava };
+  await storage.put(buttonKey, next);
+  return json(next);
+}
+
+export async function paywallButtons(request, env) {
+  const body = { operation: 'buttons' };
+  if (request.method === 'POST') {
+    try { body.change = await request.json(); }
+    catch { return json({ error: 'invalid_buttons' }, 400); }
+  } else if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+  return await accountRpc(env, buttonKey, '/_offers/catalog', body) || json({ error: 'buttons_unavailable' }, 503);
+}
+
 // A single, separately addressed instance of the existing AccountState class serializes
 // both price reads and writes. No KV propagation delay and no rollout migration.
 export async function offersState(storage, body) {
+  if (body?.operation === 'buttons') return buttonsState(storage, body.change);
   const current = await storage.get('premium-offers') || defaults;
   if (body?.operation === 'read') return json({ settings: current, catalog: catalog(current) });
   if (body?.revision !== current.revision) return json({ error: 'offers_changed' }, 409);

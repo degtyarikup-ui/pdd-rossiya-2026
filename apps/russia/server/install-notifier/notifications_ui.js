@@ -157,7 +157,7 @@ export const NOTIFICATIONS_VIEW_HTML = `
 <form id="nt-form" class="nf-card" novalidate>
 <section class="nf-sec"><h4>Где увидят</h4>
 <label class="nf-push" id="nt-push-tile"><input type="checkbox" id="nt-push">${ART.push}<span><b>Пуш на телефон</b><small id="nt-push-state">iOS и Android</small></span><i></i></label>
-<div class="nf-tiles" id="nt-places">${tile('news', 'В списке')}${tile('popup', 'Окно')}${tile('banner', 'Баннер')}${tile('profile', 'В профиле')}${tile('paywall', 'Paywall')}</div>
+<div class="nf-tiles" id="nt-places">${tile('news', 'В списке')}${tile('popup', 'Окно')}${tile('banner', 'Баннер')}${tile('profile', 'В профиле')}</div>
 <p class="nf-note" id="nt-place-note"></p>
 </section>
 <section class="nf-sec"><h4>Содержимое</h4>
@@ -196,7 +196,7 @@ export const NOTIFICATIONS_VIEW_HTML = `
 <p class="nf-result" id="nt-result" role="status"></p>
 </form>
 <aside class="nf-card nf-preview" aria-label="Предпросмотр">
-<div class="nf-tabs" id="nt-tabs"><button type="button" data-tab="push">Пуш</button><button type="button" data-tab="home">Главная</button><button type="button" data-tab="profile">Профиль</button><button type="button" data-tab="paywall">Paywall</button><button type="button" data-tab="inbox">Уведомления</button></div>
+<div class="nf-tabs" id="nt-tabs"><button type="button" data-tab="push">Пуш</button><button type="button" data-tab="home">Главная</button><button type="button" data-tab="profile">Профиль</button><button type="button" data-tab="inbox">Уведомления</button></div>
 <div class="nf-os" id="nt-os"><button type="button" data-os="ios">iPhone</button><button type="button" data-os="android">Android</button></div>
 <div class="nf-phone"><div class="nf-screen" id="nt-screen"></div></div>
 </aside>
@@ -432,7 +432,7 @@ function sync(){
  renderPreview();saveDraft();
 }
 function saveDraft(){try{localStorage.setItem('nt-draft',JSON.stringify({s:{push:S.push,place:S.place,layout:S.layout,accent:S.accent,platforms:S.platforms,stores:S.stores,audiences:S.audiences,days:S.days,image:S.image,profileButton:S.profileButton},title:el('title').value,body:el('body').value,action:el('action').value,url:el('url').value,button:el('button').value,dismiss:el('dismiss').value}));}catch(_){}}
-function loadDraft(){try{var x=JSON.parse(localStorage.getItem('nt-draft')||'null');if(!x)return;Object.assign(S,x.s||{});setAccent(S.accent);if(!Array.isArray(S.platforms))S.platforms=ALL.slice();if(!Array.isArray(x.s&&x.s.stores))S.stores=storesOf(x.s||{});if(!Array.isArray(S.audiences))S.audiences=ALL_AUDIENCES.slice();delete S.platform;delete S.store;['title','body','action','url','button','dismiss'].forEach(function(k){if(typeof x[k]==='string')el(k).value=x[k];});}catch(_){}}
+function loadDraft(){try{var x=JSON.parse(localStorage.getItem('nt-draft')||'null');if(!x||x.s?.place==='paywall')return;Object.assign(S,x.s||{});setAccent(S.accent);if(!Array.isArray(S.platforms))S.platforms=ALL.slice();if(!Array.isArray(x.s&&x.s.stores))S.stores=storesOf(x.s||{});if(!Array.isArray(S.audiences))S.audiences=ALL_AUDIENCES.slice();delete S.platform;delete S.store;['title','body','action','url','button','dismiss'].forEach(function(k){if(typeof x[k]==='string')el(k).value=x[k];});}catch(_){}}
 function clearForm(){['title','body','url','button','dismiss','start'].forEach(function(k){el(k).value='';});el('action').value='none';Object.assign(S,{push:false,place:'news',layout:'standard',accent:'',platforms:ALL.slice(),stores:['play','rustore'],audiences:ALL_AUDIENCES.slice(),when:'now',days:'7',image:'',imgW:0,imgH:0,profileButton:false,tab:''});setAccent('');pending=null;el('editor-error').textContent='';}
 function fill(m){
  clearForm();S.push=m.kind==='push';S.place=placeOf(m);S.platforms=platformsOf(m).slice();S.stores=storesOf(m);S.audiences=audiencesOf(m).slice();S.layout=m.layout==='cover'||m.layout==='compact'?m.layout:'standard';setAccent(m.accent);S.image=m.imageUrl||'';S.imgW=m.imageWidth||0;S.imgH=m.imageHeight||0;S.profileButton=S.place==='profile'&&m.button!==false&&m.layout!=='image';
@@ -651,8 +651,8 @@ function render(list){
   return '<div class="nf-msg" data-nt-message="'+m.id+'">'+thumb(m)+'<div style="min-width:0"><strong>'+esc(heading(m))+'</strong><small>'+esc(fmt(m.createdAt))+(ACTIONS[m.action]?' · → '+esc(ACTIONS[m.action]):'')+'</small><div class="nf-tags">'+tagsFor(m)+'<span data-nt-status>'+statusTag(m)+'</span></div><div class="nf-expiry" data-nt-lifetime>'+lifetimeHtml(m,now)+'</div>'+(m.error?'<small style="color:var(--danger)">'+esc(m.error)+'</small>':'')+'</div>'
    +'<div class="nf-who">'+who+'</div>'
    +'<div class="nf-metric" title="Уникальные люди: увидели / нажали. Данные приходят с задержкой до 10 минут."><div class="nf-stat"><span>'+SVG.eye+v+'</span><span>'+SVG.tap+c+'</span>'+sales+'</div><small>'+(v?'CTR '+(100*c/v).toFixed(1)+'%':'нет данных')+'</small></div>'
-   +'<div class="nf-acts">'+(m.target?'<button class="nf-ib primary" data-nt-promote="'+m.id+'" title="Подставить в форму и отправить всем">Всем</button>':'')
-   +'<button class="nf-ib" data-nt-copy="'+m.id+'" title="Копия в форму">'+SVG.copy+'</button>'
+   +'<div class="nf-acts">'+(m.target&&m.kind!=='paywall'?'<button class="nf-ib primary" data-nt-promote="'+m.id+'" title="Подставить в форму и отправить всем">Всем</button>':'')
+   +(m.kind==='paywall'?'':'<button class="nf-ib" data-nt-copy="'+m.id+'" title="Копия в форму">'+SVG.copy+'</button>')
    +(canToggle?'<button class="nf-ib" data-nt-toggle="'+m.id+'" data-enabled="'+(!m.enabled)+'" title="'+(m.enabled?(m.kind==='push'&&m.status!=='queued'?'Скрыть в приложении':'Выключить'):'Включить')+'">'+(m.enabled?SVG.off:SVG.on)+'</button>':'')
    +(m.status!=='sending'?'<button class="nf-ib danger" data-nt-delete="'+m.id+'" title="Удалить">'+SVG.del+'</button>':'')+'</div></div>';
  }).join('');

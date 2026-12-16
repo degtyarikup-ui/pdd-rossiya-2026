@@ -172,3 +172,62 @@ test('SBP trial lookup is admin-only, read-only and returns only validated merch
   }
   assert.deepEqual(await (await admin(env)).json(),before);
 });
+
+test('paywall controls require admin, reject empty combinations, isolate prices and serialize changes', async () => {
+  const { env, restart } = fixture();
+  const edit = (change, token = 'fixture-admin') =>
+    worker.fetch(request('/api/admin/paywall-buttons', change, token), env);
+  const view = () => worker.fetch(new Request('https://fixture.invalid/api/paywall-buttons'), env);
+  const defaults = { revision: 0, standard: { enabled:true, label:'' }, lava: { enabled:true, label:'' } };
+  const original = await (await admin(env)).json();
+  assert.equal((await edit(undefined, null)).status, 401);
+  assert.equal((await edit(defaults, await session(env))).status, 401);
+  assert.equal((await worker.fetch(request('/api/paywall-buttons', defaults), env)).status, 405);
+  const initial = await view();
+  assert.equal(initial.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await initial.json(), defaults);
+  const off = { enabled:false, label:'Позже' };
+  assert.equal((await edit({ ...defaults, standard:off, lava:off })).status, 400);
+  for (const lava of [null, {enabled:1,label:'Да'}, {enabled:true,label:'x'.repeat(37)},
+    { enabled:true,label:'Оплата\nздесь' }, { enabled:true,label:'\u200B' }]) {
+    assert.equal((await edit({ ...defaults, lava })).status, 400);
+  }
+  const change = { ...defaults, standard:off, lava:{enabled:true,label:' Картой ',url:'https://example.invalid'} };
+  const concurrent = await Promise.all([edit(change),edit(change)]);
+  assert.deepEqual(concurrent.map(r => r.status).sort(), [200,409]);
+  restart('paywall-buttons');
+  const after = { revision:1, standard:off, lava:{enabled:true,label:'Картой',icon:'card'} };
+  assert.deepEqual(await (await view()).json(), after);
+  assert.deepEqual(await (await edit()).json(), after);
+  assert.equal((await edit({...defaults,revision:1,lava:off})).status, 200);
+  for (const icon of [null,'invalid',{},'https://example.invalid/icon']) {
+    assert.equal((await edit({...defaults,revision:2,lava:{...off,icon}})).status,400);
+  }
+  let revision = 2;
+  for (const icon of ['wallet','star','bolt','card','none']) {
+    const result = await edit({...defaults,revision:revision++,lava:{...defaults.lava,icon}});
+    assert.equal(result.status,200);
+    assert.equal((await (await view()).json()).lava.icon,icon);
+  }
+  assert.equal((await (await edit({...defaults,revision})).json()).lava.icon,'none');
+  assert.deepEqual(await (await admin(env)).json(), original);
+});
+
+test('admin can change each action and only save safe HTTPS destinations',async()=>{
+  const {env}=fixture();
+  const save=(button,revision=0)=>worker.fetch(request('/api/admin/paywall-buttons',{
+    revision, standard:{enabled:true,label:'Plans',action:'lava'}, lava:{enabled:true,label:'More',...button}
+  },'fixture-admin'),env);
+  for(const url of ['javascript:void(0)','http://example.org','https://test@example.org','https://',null]){
+    assert.equal((await save({action:'link',url})).status,400);
+  }
+  assert.equal((await save({action:'unknown'})).status,400);
+  const url='https://example.org/pay?a=1';
+  const saved=await (await save({action:'link',url})).json();
+  assert.equal(saved.standard.action,'lava');
+  assert.equal(saved.lava.url,url);
+  assert.equal((await (await save({},1)).json()).lava.url,url);
+  const changed=await (await save({action:'platega',url},2)).json();
+  assert.equal(changed.lava.action,'platega');
+  assert.equal(changed.lava.url,undefined);
+});

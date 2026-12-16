@@ -3652,6 +3652,24 @@ abstract class AppLocalizations {
   /// **'Обновить цену'**
   String get paywallReloadPrice;
 
+  /// No description provided for @paywallLava.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оплатить через Lava.top'**
+  String get paywallLava;
+
+  /// No description provided for @paywallLink.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть ссылку'**
+  String get paywallLink;
+
+  /// No description provided for @paywallPlatega.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оплатить через Platega'**
+  String get paywallPlatega;
+
   /// No description provided for @paywallSubscribe.
   ///
   /// In ru, this message translates to:

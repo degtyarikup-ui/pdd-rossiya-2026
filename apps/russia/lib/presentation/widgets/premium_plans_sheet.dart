@@ -1,3 +1,4 @@
+import 'package:pdd_app/data/services/paywall_buttons.dart';
 import 'package:pdd_app/presentation/widgets/paywall_notice_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_plan_card.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,50 @@ class PremiumPlansSheet extends StatefulWidget {
   const PremiumPlansSheet({super.key, this.source = 'general'});
 
   final String source;
+
+  // Both buttons use the same account-bound checkout and return path.
+  static Future<PremiumPlansResult?> openLava(BuildContext context) async {
+    if (!kIsWeb &&
+        (defaultTargetPlatform != TargetPlatform.android ||
+            !(await currentAndroidPaymentModes()).contains(PaymentMode.sbp))) {
+      return null;
+    }
+    if (!context.mounted) return null;
+    final auth = AuthService.instance;
+    try {
+      if (!auth.hasServerSession) {
+        final signedIn = await AuthModalSheet.show(context);
+        if (!context.mounted || signedIn != true) return null;
+      }
+      final user = auth.currentUser;
+      if (user == null || !auth.hasServerSession) {
+        AppToast.show(
+          context,
+          appL10n.webPayNeedsAccount,
+          type: AppToastType.error,
+        );
+        return null;
+      }
+      final opened = await launchUrl(
+        LavaSubscription.checkout(user.id, android: !kIsWeb),
+        mode: LaunchMode.externalApplication,
+        webOnlyWindowName: '_self',
+      );
+      if (!opened) throw StateError('open');
+      if (context.mounted && !kIsWeb) {
+        return PremiumPlansResult.webPayment;
+      }
+    } catch (_) {
+      if (context.mounted) {
+        AppToast.show(
+          context,
+          appL10n.payErrorUnexpected,
+          type: AppToastType.error,
+        );
+      }
+    }
+    return null;
+  }
 
   static Future<PremiumPlansResult?> show(
     BuildContext context, {
@@ -164,11 +209,13 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
     if (!CountryConfig.current.hasWebPayments || _loadingCatalog) return;
     setState(() => _loadingCatalog = true);
     // Never make Platega wait for a second provider.
-    unawaited(
-      LavaSubscription.available().then((live) {
-        if (mounted && _lavaLive != live) setState(() => _lavaLive = live);
-      }),
-    );
+    if (!PaywallButtons.managed) {
+      unawaited(
+        LavaSubscription.available().then((live) {
+          if (mounted && _lavaLive != live) setState(() => _lavaLive = live);
+        }),
+      );
+    }
     final premium = PremiumService.instance;
     final (live, catalog) = await (
       premium.webPaymentsAvailable(),
@@ -371,39 +418,10 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
 
   Future<void> _openLava() async {
     if (_isLoading || !_lavaLive || (!kIsWeb && !_androidSbp)) return;
-    final auth = AuthService.instance;
     setState(() => _isLoading = true);
     try {
-      if (!auth.hasServerSession) {
-        final signedIn = await AuthModalSheet.show(context);
-        if (!mounted || signedIn != true) return;
-      }
-      final user = auth.currentUser;
-      if (user == null || !auth.hasServerSession) {
-        AppToast.show(
-          context,
-          appL10n.webPayNeedsAccount,
-          type: AppToastType.error,
-        );
-        return;
-      }
-      final opened = await launchUrl(
-        LavaSubscription.checkout(user.id, android: !kIsWeb),
-        mode: LaunchMode.externalApplication,
-        webOnlyWindowName: '_self',
-      );
-      if (!opened) throw StateError('open');
-      if (mounted && !kIsWeb) {
-        Navigator.of(context).pop(PremiumPlansResult.webPayment);
-      }
-    } catch (_) {
-      if (mounted) {
-        AppToast.show(
-          context,
-          appL10n.payErrorUnexpected,
-          type: AppToastType.error,
-        );
-      }
+      final result = await PremiumPlansSheet.openLava(context);
+      if (mounted && result != null) Navigator.of(context).pop(result);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -678,7 +696,8 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                         ),
                         const SizedBox(height: AppDimensions.spacingM),
                       ],
-                      PaywallNoticeButton(enabled: !_isLoading),
+                      if (!PaywallButtons.managed)
+                        PaywallNoticeButton(enabled: !_isLoading),
                       PremiumPressFeedback(
                         enabled:
                             !_isLoading &&
@@ -747,7 +766,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                         ),
                       ),
                       const SizedBox(height: AppDimensions.spacingS),
-                      if (sbpPay && _lavaLive)
+                      if (!PaywallButtons.managed && sbpPay && _lavaLive)
                         _buildLink(appL10n.lavaSubscribe, _openLava, colors),
                       Wrap(
                         alignment: WrapAlignment.center,

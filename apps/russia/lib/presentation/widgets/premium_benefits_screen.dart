@@ -4,11 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:pdd_app/presentation/widgets/app_toast.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/data/services/analytics/analytics_service.dart';
+import 'package:pdd_app/data/services/paywall_buttons.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/iap_service.dart';
 import 'package:pdd_app/data/services/payment_mode.dart';
@@ -38,6 +41,8 @@ class PremiumBenefitsScreen extends StatefulWidget {
 
 class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     with SingleTickerProviderStateMixin {
+  PaywallButtons _buttons = PaywallButtons.fallback;
+  PaywallButtons? _pendingButtons;
   bool _showingPlans = false;
   bool _trialAvailable = false;
   bool _entranceStarted = false;
@@ -76,6 +81,14 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
       isPremium: PremiumService.instance.isPremium,
     );
     _loadTrial();
+    PaywallButtons.refresh().then((buttons) {
+      if (!mounted) return;
+      if (_showingPlans) {
+        _pendingButtons = buttons;
+      } else if (buttons != _buttons) {
+        setState(() => _buttons = buttons);
+      }
+    });
   }
 
   Future<void> _loadTrial() async {
@@ -111,15 +124,40 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     super.dispose();
   }
 
-  Future<void> _showPlans() async {
+  Future<void> _showPlans(PaywallDestination target) async {
     if (_showingPlans) return;
     setState(() => _showingPlans = true);
-    final result = await PremiumPlansSheet.show(
-      context,
-      source: _analyticsSource,
-    );
+    if (target.url case final url?) {
+      var opened = false;
+      try {
+        opened = await launchUrl(url, mode: LaunchMode.inAppBrowserView);
+      } catch (_) {
+        opened = false;
+      }
+      if (!mounted) return;
+      setState(() {
+        _showingPlans = false;
+        _buttons = _pendingButtons ?? _buttons;
+        _pendingButtons = null;
+      });
+      if (!opened) {
+        AppToast.show(
+          context,
+          context.l10n.linkOpenFailed,
+          type: AppToastType.error,
+        );
+      }
+      return;
+    }
+    final result = target.action == PaywallAction.lava
+        ? await PremiumPlansSheet.openLava(context)
+        : await PremiumPlansSheet.show(context, source: _analyticsSource);
     if (!mounted) return;
-    setState(() => _showingPlans = false);
+    setState(() {
+      _showingPlans = false;
+      _buttons = _pendingButtons ?? _buttons;
+      _pendingButtons = null;
+    });
     if (result == PremiumPlansResult.purchased) {
       // Paid or restored: celebrate before the gate gets its result.
       await PremiumCelebrationScreen.show(
@@ -134,9 +172,64 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     }
   }
 
+  Widget _action({bool second = false}) {
+    final l = context.l10n;
+    final target = second ? _buttons.second : _buttons.first;
+    final custom = second ? _buttons.lavaLabel : _buttons.standardLabel;
+    final label = custom.isNotEmpty
+        ? custom
+        : switch (target.action) {
+            PaywallAction.plans =>
+              _trialAvailable ? l.premiumTrialButton : l.paywallSubscribe,
+            PaywallAction.lava => l.paywallLava,
+            PaywallAction.platega => l.paywallPlatega,
+            PaywallAction.link => l.paywallLink,
+          };
+    final icon = switch (second ? _buttons.lavaIcon : PaywallIcon.none) {
+      PaywallIcon.card => Icons.credit_card_rounded,
+      PaywallIcon.wallet => Icons.account_balance_wallet_outlined,
+      PaywallIcon.star => Icons.star_outline_rounded,
+      PaywallIcon.bolt => Icons.bolt_rounded,
+      PaywallIcon.none => null,
+    };
+    return PremiumPressFeedback(
+      enabled: !_showingPlans,
+      child: ElevatedButton(
+        key: ValueKey(second ? 'premium-show-lava' : 'premium-show-plans'),
+        onPressed: _showingPlans ? null : () => _showPlans(target),
+        style: paywallButtonStyle(
+          background: AppColors.white,
+          foreground: AppColors.accent,
+          disabledBackground: AppColors.white,
+          disabledForeground: AppColors.accent,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 21),
+              const SizedBox(width: 9),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final compact = _buttons.standard && _buttons.lava;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(
@@ -181,6 +274,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                           CrossAxisAlignment.stretch,
                                       children: [
                                         _BenefitsHeader(
+                                          compact: compact,
                                           width: width,
                                           entrance: _entrance,
                                           statistics: _statistics,
@@ -188,9 +282,9 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                           lockedFeature: widget.lockedFeature,
                                         ),
                                         Padding(
-                                          padding: const EdgeInsets.fromLTRB(
+                                          padding: EdgeInsets.fromLTRB(
                                             AppDimensions.screenPadding,
-                                            46,
+                                            compact ? 24 : 46,
                                             AppDimensions.screenPadding,
                                             24,
                                           ),
@@ -212,7 +306,9 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                                       .premiumBenefitGamesDetail,
                                                 ),
                                               ),
-                                              const SizedBox(height: 24),
+                                              SizedBox(
+                                                height: compact ? 14 : 24,
+                                              ),
                                               PremiumReveal(
                                                 key: const ValueKey(
                                                   'premium-reveal-ai',
@@ -228,7 +324,9 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                                       .premiumBenefitAiDetail,
                                                 ),
                                               ),
-                                              const SizedBox(height: 24),
+                                              SizedBox(
+                                                height: compact ? 14 : 24,
+                                              ),
                                               PremiumReveal(
                                                 key: const ValueKey(
                                                   'premium-reveal-voice',
@@ -246,7 +344,9 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                                   emphasizeDetail: true,
                                                 ),
                                               ),
-                                              const SizedBox(height: 24),
+                                              SizedBox(
+                                                height: compact ? 14 : 24,
+                                              ),
                                               PremiumReveal(
                                                 key: const ValueKey(
                                                   'premium-reveal-feed',
@@ -286,50 +386,27 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                   AppDimensions.screenPadding,
                                   12,
                                 ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    PaywallNoticeButton(
-                                      enabled: !_showingPlans,
-                                    ),
-                                    PremiumReveal(
-                                      key: const ValueKey('premium-reveal-cta'),
-                                      progress: _entrance,
-                                      begin: .42,
-                                      end: .9,
-                                      distance: 8,
-                                      child: PremiumPressFeedback(
-                                        enabled: !_showingPlans,
-                                        child: ElevatedButton(
-                                          key: const ValueKey(
-                                            'premium-show-plans',
-                                          ),
-                                          onPressed: _showingPlans
-                                              ? null
-                                              : _showPlans,
-                                          style: paywallButtonStyle(
-                                            background: AppColors.white,
-                                            foreground: AppColors.accent,
-                                            disabledBackground: AppColors.white,
-                                            disabledForeground:
-                                                AppColors.accent,
-                                          ),
-                                          child: Text(
-                                            _trialAvailable
-                                                ? l10n.premiumTrialButton
-                                                : l10n.paywallSubscribe,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
+                                child: PremiumReveal(
+                                  key: const ValueKey('premium-reveal-cta'),
+                                  progress: _entrance,
+                                  begin: .42,
+                                  end: .9,
+                                  distance: 8,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (!PaywallButtons.managed)
+                                        PaywallNoticeButton(
+                                          enabled: !_showingPlans,
                                         ),
-                                      ),
-                                    ),
-                                  ],
+                                      if (_buttons.standard) _action(),
+                                      if (_buttons.standard && _buttons.lava)
+                                        const SizedBox(height: 10),
+                                      if (_buttons.lava) _action(second: true),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -372,7 +449,9 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
 }
 
 class _BenefitsHeader extends StatelessWidget {
+  final bool compact;
   const _BenefitsHeader({
+    required this.compact,
     required this.width,
     required this.entrance,
     required this.statistics,
@@ -392,7 +471,8 @@ class _BenefitsHeader extends StatelessWidget {
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     // Align the photo and gradient edge to physical pixels to avoid a thin
     // uncovered image seam at fractional layout heights.
-    final imageHeight = (width * 380 / 576 * pixelRatio).ceil() / pixelRatio;
+    final imageHeight =
+        (width * (compact ? 296 : 380) / 576 * pixelRatio).ceil() / pixelRatio;
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 24;
     final headlineStyle = TextStyle(
       fontSize: largeText

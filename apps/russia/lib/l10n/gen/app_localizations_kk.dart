@@ -2153,6 +2153,15 @@ class AppLocalizationsKk extends AppLocalizations {
   String get paywallReloadPrice => 'Бағаны жаңарту';
 
   @override
+  String get paywallLava => 'Lava.top арқылы төлеу';
+
+  @override
+  String get paywallLink => 'Сілтемені ашу';
+
+  @override
+  String get paywallPlatega => 'Platega арқылы төлеу';
+
+  @override
   String get paywallSubscribe => 'Жазылу';
 
   @override

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { generateKeyPairSync } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import worker from './worker.js';
+import { fixture } from './fixture-account.mjs';
 import { NotificationsState, DEFAULT_NOTIFICATION_CONFIG } from './notifications.js';
 
 // The inputs are visually hidden; click their visible labels so Playwright
@@ -46,12 +47,13 @@ function notificationsNamespace(env) {
   return { data, namespace: { idFromName: () => 'admin-notifications', get: () => ({ fetch: (url, init) => object.fetch(new Request(url, init)) }) } };
 }
 
-export async function preview() {
+export async function preview({buttons = false} = {}) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const env = { INSTALLS: new MemoryKV(), ADMIN_PASSWORD: crypto.randomUUID(), SESSION_SECRET: crypto.randomUUID(),
     FCM_SERVICE_ACCOUNT: JSON.stringify({ project_id: 'preview', client_email: 'preview@test.invalid', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }) };
   const { data, namespace } = notificationsNamespace(env);
   env.NOTIFICATIONS = namespace;
+  if (buttons) env.ACCOUNTS = fixture().env.ACCOUNTS;
   await data.set('config', { ...DEFAULT_NOTIFICATION_CONFIG, pushEnabled: true });
   const now = Date.now(), day = 86400000;
   const seed = [
@@ -96,7 +98,7 @@ if (process.argv.includes('--serve')) {
   try {
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 } });
     const errors = []; page.on('pageerror', e => errors.push(e.message));
-    await page.goto(app.url + '/admin');
+    await page.goto(app.url + '/admin', {waitUntil:'domcontentloaded'});
     await page.click('[data-feature="notifications"]');
     await page.waitForSelector('#nt-history .nf-msg');
     assert.equal(await page.locator('#nt-history .nf-msg').count(), 3);
@@ -213,10 +215,12 @@ if (!process.argv.includes('--serve')) test('notification history shows deadline
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
   try {
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1268, height: 1000 } });
-    await page.clock.install({ time: new Date(now) });
+    // Keep the 65-second fixture independent of page and asset load time.
+    await page.clock.install({ time: new Date(now - 10000) });
+    await page.clock.pauseAt(new Date(now));
     let reads = 0;
     page.on('request', request => { if (new URL(request.url()).pathname === '/api/admin/notifications' && request.method() === 'GET') reads++; });
-    await page.goto(app.url + '/admin');
+    await page.goto(app.url + '/admin', {waitUntil:'domcontentloaded'});
     await page.click('[data-feature="notifications"]');
     const row = page.locator('[data-nt-message="'+temporary.id+'"]');
     await row.waitFor();
@@ -253,7 +257,7 @@ if (!process.argv.includes('--serve')) test('audience and store chips preserve i
     await page.goto(app.url+'/admin');
     // Migrate the previous editor's single-store draft.
     await page.evaluate(()=>localStorage.setItem('nt-draft',JSON.stringify({s:{store:'rustore'},title:'Старый черновик'})));
-    await page.reload();
+    await page.reload({waitUntil:"domcontentloaded"});
     await page.click('[data-feature="notifications"]');
     await page.waitForSelector('#nt-history .nf-msg');
     const checked=async name=>page.locator('input[name="'+name+'"]:checked').evaluateAll(xs=>xs.map(x=>x.value));
@@ -269,7 +273,7 @@ if (!process.argv.includes('--serve')) test('audience and store chips preserve i
     assert.deepEqual(await checked('nt-audience'),['premium']);
     assert.equal(await page.isDisabled('#nt-push'),true);
     assert.match(await page.textContent('#nt-push-state'),/все категории/);
-    await page.reload();
+    await page.reload({waitUntil:"domcontentloaded"});
     await page.click('[data-feature="notifications"]');
     await page.waitForSelector('#nt-history .nf-msg');
     assert.deepEqual(await checked('nt-store'),['rustore']);
@@ -323,7 +327,7 @@ if (!process.argv.includes('--serve')) test('profile banners compose optional pa
       const tall = route.request().url().includes('tall');
       return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+(tall?1620:180)+'"><rect width="100%" height="100%" fill="#e8f2fe"/><circle cx="800" cy="90" r="150" fill="#0574f8"/><path d="M80 90h480" stroke="#0574f8" stroke-width="18" stroke-linecap="round"/></svg>' });
     });
-    await page.goto(app.url + '/admin');
+    await page.goto(app.url + '/admin', {waitUntil:'domcontentloaded'});
     await page.click('[data-feature="notifications"]');
     await page.waitForSelector('#nt-history .nf-msg');
     await choose(page, 'input[name="nt-place"][value="profile"]');
@@ -418,7 +422,7 @@ if (!process.argv.includes('--serve')) test('profile banners compose optional pa
       const b=el.getBoundingClientRect(),s=el.closest('.ap-body').getBoundingClientRect();return b.bottom<=s.bottom+1;
     }), true, 'bottom section remains reachable');
 
-    await page.reload();
+    await page.reload({waitUntil:"domcontentloaded"});
     await page.click('[data-feature="notifications"]');
     await page.waitForSelector('#nt-history .nf-msg');
     assert.equal(await page.isChecked('input[name="nt-place"][value="profile"]'), true);
@@ -443,116 +447,109 @@ if (!process.argv.includes('--serve')) test('profile banners compose optional pa
     for (const width of [1440,820,390]) {
       await page.setViewportSize({width,height:1100});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'profile editor fits at '+width);
-      assert.equal(await page.locator('#nt-places label').count(),5);
+      assert.equal(await page.locator('#nt-places label').count(),4);
       if (process.env.NOTIFICATIONS_UI_SCREENSHOTS) await page.locator('#notifications-view').screenshot({path:fileURLToPath(new URL('../../../output/notification-profile-'+width+'.png',import.meta.url))});
     }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await app.close(); }
 });
 
-if (!process.argv.includes('--serve')) test('Paywall editor requires text and treats an SVG icon as optional', { timeout: 90000 }, async t => {
+if (!process.argv.includes('--serve')) test('payment buttons are independent of notifications and preview the saved choices', { timeout: 60000 }, async t => {
   let chromium;
   try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { t.skip('Playwright не найден (NODE_PATH)'); return; }
   const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
-  const app = await preview();
+  const app = await preview({buttons:true});
   try {
-    const page = await browser.newPage({viewport:{width:1440,height:1100}});
-    let uploadType, uploadedPng;
-    await page.route('https://example.test/graphic.png', route => route.fulfill({contentType:'image/png',body:uploadedPng}));
-    await page.route('**/api/admin/notifications/image', async route => {
-      uploadType = route.request().headers()['content-type'];
-      const data = route.request().postDataBuffer();
-      assert.equal(data.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
-      uploadedPng = data;
-      await route.fulfill({json:{url:'https://example.test/graphic.png'}});
-    });
-    await page.goto(app.url + '/admin');
+    const page = await browser.newPage({viewport:{width:1350,height:850}});
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(6000);
+    await page.goto(app.url + '/admin#paywall', {waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#pb-standard:enabled');
+    const snap = async name => {
+      if (process.env.PAYWALL_REVIEW) await page.screenshot({path:process.env.PAYWALL_REVIEW+'/'+name+'.png'});
+    };
+    await snap('buttons-admin');
+    const styles = await page.locator('.pb-action').evaluateAll(items => items.map(item => {
+      const s = getComputedStyle(item);
+      return [s.backgroundColor,s.color,s.borderRadius,s.height,s.width,s.font,s.border];
+    }));
+    assert.deepEqual(styles[0],styles[1]);
+    assert.equal(styles[1][0],'rgb(255, 255, 255)');
+    const select = id => page.check('input[name=lavaIcon][value='+id+']');
+    const glyph = page.locator('#pb-lava-preview svg');
+    assert.equal(await glyph.count(),1);
+    await select('none');
+    assert.equal(await glyph.count(),0);
+    assert.equal(await page.isEnabled('#pb-save'),true);
+    await select('card');
+    assert.equal(await page.isDisabled('#pb-save'),true);
+    const stale = await browser.newPage();
+    await stale.goto(app.url + '/admin#paywall', {waitUntil:'domcontentloaded'});
+    await stale.waitForSelector('#pb-standard:enabled');
+    await select('none');
+    await page.uncheck('#pb-standard-on');
+    await page.click('#pb-lava-on');
+    assert.ok(await page.isChecked('#pb-lava-on'));
+    assert.match(await page.textContent('#pb-status'),/хотя бы одну/);
+    await page.fill('#pb-lava','Оплатить картой');
+    assert.equal(await page.isVisible('#pb-standard-preview'),false);
+    assert.equal(await page.textContent('#pb-lava-preview'),'Оплатить картой');
+    await page.click('#pb-save');
+    await page.waitForSelector('#pb-status:has-text("Сохранено")');
+    await stale.fill('#pb-standard','Старый экран');
+    await stale.click('#pb-save');
+    await stale.waitForSelector('#pb-retry:visible',{timeout:5000});
+    assert.match(await stale.textContent('#pb-status'),/другой вкладке/);
+    await stale.click('#pb-retry');
+    await stale.waitForSelector('#pb-standard:enabled');
+    assert.equal(await stale.inputValue('#pb-lava'),'Оплатить картой');
+    await stale.close();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('#pb-lava:enabled');
+    assert.equal(await page.isChecked('#pb-standard-on'),false);
+    assert.equal(await page.inputValue('#pb-lava'),'Оплатить картой');
+    assert.equal(await glyph.count(),0);
+    await snap('buttons-single');
+    await select('wallet');
+    await page.click('#pb-save');
+    await page.waitForSelector('#pb-status:has-text("Сохранено")');
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('#pb-lava:enabled');
+    assert.equal(await page.isChecked('[name=lavaIcon][value=wallet]'),true);
+    assert.equal(await glyph.locator('path').getAttribute('d'), await page.locator('[name=lavaIcon]:checked + span path').getAttribute('d'));
+    await page.check('#pb-standard-on');
+    await page.uncheck('#pb-lava-on');
+    await page.fill('#pb-standard','Выбрать тариф');
+    await page.click('#pb-lava-reset');
+    assert.equal(await page.inputValue('#pb-lava'),'Оплатить через Lava.top');
+    await page.click('#pb-save');
+    await page.waitForSelector('#pb-status:has-text("Сохранено")');
     await page.click('[data-feature="notifications"]');
-    await choose(page,'input[name="nt-place"][value="paywall"]');
-    assert.equal(await page.isDisabled('#nt-push'),true);
-    const ios = 'input[name="nt-platform"][value="ios"]';
-    const android = 'input[name="nt-platform"][value="android"]';
-    const web = 'input[name="nt-platform"][value="web"]';
-    for (const platform of [ios,android,web]) {
-      assert.equal(await page.isEnabled(platform),true);
-      assert.equal(await page.isChecked(platform),true);
-    }
-    await choose(page,ios,false);
-    await choose(page,ios);
-    assert.equal(await page.locator('.paywall-preview-button').count(),1);
-    assert.match(await page.textContent('#nt-drop'), /Иконка кнопки \(необязательно\)/);
-    await page.fill('#nt-url','https://example.test/offer');
-    await page.locator('#nt-file').setInputFiles({
-      name:'icon.svg',mimeType:'image/svg+xml',
-      buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="24"><rect width="40" height="24" fill="white"/></svg>'),
-    });
-    await page.waitForSelector('#nt-drop img');
-    assert.equal(uploadType,'image/png');
-    assert.equal(await page.locator('.paywall-preview-button').count(),1);
-    assert.equal(await page.isDisabled('#nt-publish'),true);
-    assert.equal(await page.isDisabled('#nt-test'),true);
-    await page.fill('#nt-button','Подробнее');
-    const previewIcon = page.locator('.paywall-preview-button img');
-    await previewIcon.waitFor();
-    const iconRect = await previewIcon.boundingBox();
-    const labelRect = await page.locator('.paywall-preview-button span').boundingBox();
-    assert.equal(iconRect.height, 22);
-    assert.equal(labelRect.x - (iconRect.x + iconRect.width), 8);
-    assert.equal(await page.isEnabled('#nt-publish'),true);
-    await page.locator('#nt-drop [data-img="remove"]').click();
-    assert.equal(await page.locator('.paywall-preview-button img').count(),0);
-    assert.equal(await page.isEnabled('#nt-publish'),true);
-    const presets = ['#B7F700', '#FFA53C', '#000000', '#FFFFFF', '#0574F8', '#2BC280'];
-    const hex = page.locator('#nt-hex');
-    const picker = page.locator('#nt-accent');
-    assert.deepEqual(await page.locator('#nt-swatches [data-color]').evaluateAll(
-      buttons => buttons.map(button => button.dataset.color),
-    ), presets);
-    assert.equal(await hex.inputValue(), '');
-    assert.equal(await picker.inputValue(), '#ffffff');
-    for (const color of presets) {
-      const preset = page.locator('#nt-swatches [data-color="'+color+'"]');
-      await preset.click();
-      assert.equal(await preset.getAttribute('aria-pressed'), 'true');
-      assert.equal(await hex.inputValue(), color);
-      assert.equal(await picker.inputValue(), color.toLowerCase());
-      assert.equal(await page.locator('#nt-swatches [aria-pressed="true"]').count(), 1);
-    }
-    await picker.fill('#ffffff');
-    assert.equal(await hex.inputValue(), '#FFFFFF');
-    const previewButton = page.locator('.paywall-preview-button').first();
-    assert.equal(await previewButton.evaluate(button => getComputedStyle(button).color), 'rgb(0, 0, 0)');
-    await hex.fill('#12');
-    assert.equal(await hex.getAttribute('aria-invalid'), 'true');
-    assert.equal(await page.isDisabled('#nt-publish'), true);
-    await hex.fill('');
-    assert.equal(await page.isEnabled('#nt-publish'), true);
-    assert.equal(await page.locator('#nt-swatches [aria-pressed="true"]').count(), 0);
-    await hex.fill('4a7bc2');
-    assert.equal(await picker.inputValue(), '#4a7bc2');
-    assert.equal(await page.isEnabled('#nt-publish'), true);
-    await page.setViewportSize({width:320,height:900});
-    const colorBar = await page.locator('#nt-swatches').boundingBox();
-    const custom = await page.locator('.nf-custom-color').boundingBox();
-    assert.ok(custom.x + custom.width <= colorBar.x + colorBar.width);
-    await page.setViewportSize({width:1440,height:1100});
-    await page.reload();
-    await page.click('[data-feature="notifications"]');
-    assert.equal(await hex.inputValue(), '#4A7BC2');
-    await choose(page,'input[name="nt-days"][value="forever"]');
-    await page.click('#nt-publish');
-    await page.click('#nt-confirm-send');
-    await page.waitForSelector('.nf-msg:has-text("Подробнее")');
-    const campaign = [...app.data.values()].find(item => item?.kind === 'paywall');
-    assert.equal(campaign.accent, '#4A7BC2');
-    assert.equal(campaign.platform, 'all');
-    assert.equal(campaign.actionUrl, 'https://example.test/offer');
-    await page.click('[data-nt-copy="'+campaign.id+'"]');
-    assert.equal(await hex.inputValue(), campaign.accent);
-    assert.equal(await picker.inputValue(), campaign.accent.toLowerCase());
-    const row = page.locator('.nf-msg:has-text("Подробнее")');
-    await row.locator('[data-nt-toggle]').click();
-    await row.getByText('Выключено',{exact:true}).waitFor();
-    assert.equal(await row.locator('.nf-stat').count(),1);
+    assert.equal(await page.locator('#nt-places input[value=paywall], #nt-tabs [data-tab=paywall]').count(),0);
+    assert.equal(await page.isVisible('#pb-form'),false);
+    await page.click('[data-feature="paywall"]');
+    await page.waitForSelector('#pb-standard:enabled');
+    assert.equal(await page.isVisible('#notifications-view'),false);
+    assert.equal(await page.inputValue('#pb-standard'),'Выбрать тариф');
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await snap('buttons-narrow');
+    await page.check('#pb-lava-on');
+    await page.selectOption('#pb-lava-action','platega');
+    assert.equal(await page.textContent('#pb-lava-preview'),'Оплатить через Platega');
+    await page.selectOption('#pb-standard-action','link');
+    assert.equal(await page.inputValue('#pb-standard'),'Выбрать тариф');
+    await page.fill('#pb-standard-url','http://example.org');
+    assert.equal(await page.locator('#pb-form').evaluate(form=>form.checkValidity()),false);
+    await page.fill('#pb-standard-url','https://example.org/pay?a=1');
+    await page.click('#pb-save');
+    await page.waitForSelector('#pb-status:has-text("Сохранено")');
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('#pb-lava:enabled');
+    assert.equal(await page.inputValue('#pb-standard-url'),'https://example.org/pay?a=1');
+    assert.equal(await page.inputValue('#pb-lava-action'),'platega');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.deepEqual(errors,[]);
   } finally { await browser.close(); await app.close(); }
 });

@@ -2150,6 +2150,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paywallReloadPrice => 'Reload price';
 
   @override
+  String get paywallLava => 'Pay with Lava.top';
+
+  @override
+  String get paywallLink => 'Open link';
+
+  @override
+  String get paywallPlatega => 'Pay via Platega';
+
+  @override
   String get paywallSubscribe => 'Subscribe';
 
   @override
