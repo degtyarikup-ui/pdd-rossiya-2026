@@ -262,7 +262,8 @@ test('retention mail uses the correct provider and real app links with a plain t
     for (const body of [html,text]) {
       assert.ok(body.includes('через ' + provider));
       assert.match(body, /30 дней/);
-      for (const link of ['pdd-drive.app/app/', 'apps.apple.com/ru/app/id6792369533', 'play.google.com/store/apps/details?id=ru.pdd.pdd_app', 'pdd-drive.app/delete-account.html']) assert.ok(body.includes('https://' + link));
+      assert.doesNotMatch(body, /pdd-drive\.app\/app\/|веб-верси|на сайте/i);
+      for (const link of ['apps.apple.com/ru/app/id6792369533', 'play.google.com/store/apps/details?id=ru.pdd.pdd_app', 'pdd-drive.app/delete-account.html']) assert.ok(body.includes('https://' + link));
     }
     assert.doesNotMatch(html, /<script|<form|javascript:/);
   }
