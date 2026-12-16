@@ -53,6 +53,16 @@ class StudentMembershipTests(TestCase):
             invite=invite, name="Анна", version=version, consentVersion=CONSENT_VERSION
         )
 
+    def test_retention_uses_latest_membership_without_personal_details(self):
+        self.assertEqual(self.call("retention", {}), (200, {"active": False, "endedAt": None}))
+        _, joined = self.call("join", self.confirmation(self.token(self.first)))
+        self.assertEqual(self.call("retention", {}), (200, {"active": True, "endedAt": None}))
+        _, left = self.call("leave", {"version": joined["version"]})
+        ended = Learner.objects.get().ended_at.isoformat()
+        self.assertEqual(self.call("retention", {}), (200, {"active": False, "endedAt": ended}))
+        self.call("join", self.confirmation(self.token(self.second), left["version"]))
+        self.assertEqual(self.call("retention", {}), (200, {"active": True, "endedAt": None}))
+
     def test_link_code_transfer_leave_and_delayed_requests(self):
         token = self.token(self.first)
         status, preview = self.call("preview", {"invite": token})

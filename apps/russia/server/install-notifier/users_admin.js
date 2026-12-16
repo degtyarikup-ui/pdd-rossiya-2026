@@ -150,7 +150,9 @@ export async function handleUsersAdmin(request, env, url, deps) {
 
   if (path === '/api/admin/users' && request.method === 'GET') {
     const users = await Promise.all((await getAllUsers(env)).map(withAccountCode));
-    return jsonResponse({ ok: true, users });
+    const { retentionReport } = await import('./account_retention.js');
+    const retention = await retentionReport(env).catch(() => null);
+    return jsonResponse({ ok: true, users, ...(retention ? { retention } : {}) });
   }
 
   if (path === '/api/admin/users/detail' && request.method === 'GET') {

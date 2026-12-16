@@ -88,6 +88,7 @@ export { AccountState } from './account_state.js';
 export { AiQuotaState } from './ai_quota.js';
 import { aiQuota } from './ai_quota.js';
 import { privatePushTopic } from './notification_identity.js';
+import { scanRetention } from './account_retention.js';
 import { reconcileAccounts, ReconcilePageFailure } from './account_maintenance.js';
 import { handleStoreNotification, appleNotificationToken } from './store_notifications.js';
 import { handleTelegramAuthRequest, handleTelegramAuthCheck } from './telegram_auth.js';
@@ -4918,6 +4919,7 @@ const workerHandlers = {
         }
       })));
       ctx.waitUntil(cronTask('reconcile', reconcileAccounts(env)));
+      ctx.waitUntil(cronTask('retention', scanRetention(env)));
       if (env.TELEGRAM && env.BOT_TOKEN && env.CHAT_ID) {
         const queue = env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env)));
         ctx.waitUntil(cronTask('subscription_topic', queue.fetch('https://telegram/subscription-topic').then(response => {
@@ -4956,6 +4958,21 @@ const workerHandlers = {
 };
 
 export async function executeAccountEffect(effect, env) {
+  if (effect.kind === 'retention-cleanup') {
+    const { userId, week, rating } = effect;
+    if (rating) {
+      for (const [prefix, target] of [['cohort:', rating.activeCohort], ['season:', rating.activeSeason], ['school:', rating.schoolGroupId]]) {
+        if (target) await ratingRpc(env, prefix + target, 'delete', { userId });
+      }
+    }
+    await deleteGamePlayer(env, week, userId);
+    await deleteGameBest(env, userId);
+    const users = JSON.parse(await env.INSTALLS.get('users_list') || 'null');
+    if (Array.isArray(users) && users.includes(userId)) {
+      await env.INSTALLS.put('users_list', JSON.stringify(users.filter(value => value !== userId)));
+    }
+    return;
+  }
   if (effect.kind === 'support-delete') return purgeSupport(env, effect.userId, effect.deletedAt);
   if (effect.kind === 'apple-revoke') return executeAppleRevocation(env, effect.authorization);
   if (effect.kind === 'telegram') {
@@ -5100,6 +5117,14 @@ export async function handleAccountHttp(request, env) {
     throw new Error('account background work requires durable outbox');
   } });
 }
+// Called only inside AccountState. External cleanup starts after the deletion commits.
+export async function eraseInactiveAccount(env, userId, rating) {
+  await revokeUserSessions(env, userId);
+  await deleteAccountDocuments(env, userId, { deferApple: true });
+  env.__DURABLE_EFFECTS.push({ kind: 'retention-cleanup', userId, week: gameWeekKey(),
+    rating: rating && { activeCohort: rating.activeCohort, activeSeason: rating.activeSeason, schoolGroupId: rating.schoolGroupId } });
+}
+
 export async function handleAccountMaintenance(path, request, env) {
   if (path === '/_account/iap-event') {
     const { reference, key, renewalEvent } = await request.json();

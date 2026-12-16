@@ -15,6 +15,9 @@ invocation_logs = false
 [vars]
 CLOUDFLARE_BILLING_ACCOUNT_ID = "a4eee3dae596a9dd9ea14dc123874f9d"
 ACCOUNT_STATE_REQUIRED = "true"
+# off stops scans. audit only counts. notify never deletes.
+ACCOUNT_RETENTION = "enforce"
+RETENTION_FROM = "accounts@schools.pdd-drive.app"
 SOCIAL_PUBLISHER_REQUIRED = "true"
 SOCIAL_QUEUE_REQUIRED = "true"
 AI_GLOBAL_DAILY_LIMIT = "5000"
@@ -40,6 +43,10 @@ TELEGRAM_TOPIC_REGISTRATIONS = "9"
 # [[kv_namespaces]]
 # binding = "INSTALLS"
 # id = "<сюда id из шага 1>"
+
+[[send_email]]
+name = "RETENTION_EMAIL"
+allowed_sender_addresses = ["accounts@schools.pdd-drive.app"]
 
 [[kv_namespaces]]
 binding = "INSTALLS"

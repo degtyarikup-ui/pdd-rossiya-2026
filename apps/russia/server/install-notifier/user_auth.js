@@ -1,6 +1,6 @@
 import { schoolLogin, schoolGroup } from './school_login.js';
 import { retainAppleAuthorization } from './apple_account.js';
-import { accountRead, accountReadMany, accountWrite } from './account_state.js';
+import { loginGeneration, accountReadMany, accountWrite } from './account_state.js';
 import { verifyProviderJwt } from './provider_keys.js';
 const GOOGLE_CLIENT = '513938972930-3lclc5epsnm12druv86ut2o89pj71cu9.apps.googleusercontent.com,513938972930-a7sh1di6odgf77ijltu31lvpuhijcis1.apps.googleusercontent.com';
 const YANDEX_CLIENT = '94aa539db4634e44bf0b209d9a2205d2';
@@ -159,7 +159,7 @@ export async function readSession(request, env) {
     const sessionTokenHash = await tokenHash(raw);
     const [generation, revoked] = await accountReadMany(env, entry.user.id, [
       'auth_generation:' + entry.user.id, 'revoked_session:' + entry.user.id + ':' + sessionTokenHash,
-    ], { sessionExpiresAt: entry.expiresAt });
+    ], { sessionExpiresAt: entry.expiresAt, sessionGeneration: entry.generation });
     if ((generation || '') !== entry.generation) return null;
     if (revoked && Number(revoked) > Date.now()) return null;
     return { ...entry, key: null, sessionTokenHash };
@@ -173,7 +173,7 @@ export async function readSession(request, env) {
   const sessionTokenHash = await tokenHash(raw);
   const [generation, revoked] = await accountReadMany(env, entry.user.id, [
     'auth_generation:' + entry.user.id, 'revoked_session:' + entry.user.id + ':' + sessionTokenHash,
-  ], { sessionExpiresAt: entry.expiresAt });
+  ], { sessionExpiresAt: entry.expiresAt, sessionGeneration: entry.generation });
   if ((generation || '') !== entry.generation) return null;
   if (revoked && Number(revoked) > Date.now()) return null;
   return { ...entry, key, sessionTokenHash };
@@ -254,7 +254,7 @@ export async function handleAuth(request, env, verify = verifyIdentity, onFailur
     catch { return finish({ error: 'provider unavailable' }, 503, 'apple_authorization_unavailable'); }
     const expiresAt = Date.now() + (env.__LAVA_LOGIN ? 3600 : SESSION_SECONDS) * 1000;
     try {
-      const generation = await accountRead(env, user.id, 'auth_generation:' + user.id) || '';
+      const generation = await loginGeneration(env, user.id) || '';
       // Stateless signed session: issuing it needs no KV write, so sign-in keeps
       // working when the free KV daily write quota is exhausted.
       const token = await signSession(env, { user, expiresAt, generation });

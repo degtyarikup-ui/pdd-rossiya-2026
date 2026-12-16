@@ -116,6 +116,10 @@ export const USERS_VIEW_HTML = String.raw`
 
       <div id="uv-list-screen">
         <div class="uv-kpis" id="uv-kpis"></div>
+        <details class="card" id="uv-retention" hidden style="margin-bottom:16px">
+          <summary style="cursor:pointer;font-weight:600">Неактивные аккаунты</summary>
+          <div id="uv-retention-body" style="white-space:pre-line;line-height:1.65;margin-top:10px"></div>
+        </details>
         <div class="card">
           <div class="uv-toolbar">
             <label class="uv-search">
@@ -285,6 +289,20 @@ async function loadUsersList(force) {
   function accept(data){
     if(id!==uvListLoadId)return;
     uvState.users = data.users || [];
+    var panel = document.getElementById('uv-retention'), info = data.retention;
+    if (panel) panel.hidden = !info;
+    if (panel && info) {
+      var lines = [{audit:'Только проверка. Уведомления и удаление выключены.',notify:'Включены предупреждения. Удаление выключено.',enforce:'Автоудаление включено.'}[info.mode]];
+      [info.current, info.previous].forEach(function(r){
+        if (!r || (r.mode && r.mode !== info.mode)) return;
+        lines.push((r.finished ? 'Проверка завершена ' + new Date(r.finished).toLocaleString('ru-RU') : 'Проверка идёт') + ' · просмотрено ' + r.scanned,
+          'Без прогресса ' + r.empty + ' · с прогрессом ' + r.free + ' · после автошколы ' + r.school + ' · с покупками ' + r.paid,
+          'Кандидатов ' + r.candidate + ' · предупреждено ' + r.warned + ' · ожидают ' + r.waiting + ' · отложено ' + r.deferred,
+          'Нет подтверждения отправки ' + r.unreachable + ' · ошибок проверки ' + r.errors,
+          'Объём документов кандидатов ≈ ' + (r.bytes/1048576).toFixed(2) + ' МБ · удалено аккаунтов ' + r.deleted + ' (≈ ' + (r.removedBytes/1048576).toFixed(2) + ' МБ)');
+      });
+      document.getElementById('uv-retention-body').textContent = lines.join('\n');
+    }
     uvState.loaded = true;
     uvRenderList();
     uvSyncRoute();
