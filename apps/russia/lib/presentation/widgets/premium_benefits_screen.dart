@@ -150,7 +150,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
       return;
     }
     final result = target.action == PaywallAction.lava
-        ? await PremiumPlansSheet.openLava(context)
+        ? await PremiumPlansSheet.openLava(context, source: _analyticsSource)
         : await PremiumPlansSheet.show(context, source: _analyticsSource);
     if (!mounted) return;
     setState(() {

@@ -37,8 +37,8 @@ String _formatSubscriptionDate(
 String _formatLavaRate(LavaPlan plan, String locale) {
   final price = NumberFormat.currency(
     locale: locale,
-    symbol: '₽',
-    decimalDigits: plan.amount % 1 == 0 ? 0 : 2,
+    symbol: plan.currency == 'USD' ? r'$' : '₽',
+    decimalDigits: plan.currency == 'RUB' && plan.amount % 1 == 0 ? 0 : 2,
   ).format(plan.amount);
   return plan.period == 'MONTHLY'
       ? appL10n.lavaMonthly(price)
@@ -786,7 +786,8 @@ class _PremiumPassCard extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            final expandedText = MediaQuery.textScalerOf(context).scale(16) > 21;
+            final expandedText =
+                MediaQuery.textScalerOf(context).scale(16) > 21;
             final showArt = !expandedText && width >= 280;
             final artWidth = (width * 0.35).clamp(92.0, 140.0);
             final textBlock = Padding(

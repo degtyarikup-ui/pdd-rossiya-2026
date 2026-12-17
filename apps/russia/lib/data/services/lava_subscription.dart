@@ -10,6 +10,7 @@ typedef LavaPlan = ({
   String reference,
   DateTime expiresAt,
   num amount,
+  String currency,
   String period,
 });
 
@@ -66,6 +67,7 @@ class LavaSubscription {
     final amount = data['amount'];
     if (data['state'] != 'paid' ||
         expiry == null ||
+        !const ['RUB', 'USD'].contains(data['currency'] ?? 'RUB') ||
         amount is! num ||
         !amount.isFinite ||
         amount <= 0 ||
@@ -83,6 +85,7 @@ class LavaSubscription {
     return (
       expiresAt: expiry.toLocal(),
       amount: amount,
+      currency: data['currency'] as String? ?? 'RUB',
       period: data['period'] as String,
       renewing: data['renewing'] as bool,
       reference: data['reference'] as String,

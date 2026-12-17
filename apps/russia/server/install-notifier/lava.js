@@ -2,6 +2,7 @@
 // Premium page is eligible. Never accept an offer, price or contract from a URL.
 import { setEntitlement, entitlementsOf } from './entitlements.js';
 import { putUserRecord } from './user_store.js';
+import { lavaCheckoutContext, lavaPurchaseEffect } from './lava_purchase.js';
 
 const PRODUCT = '8007ac7b-877d-4fd7-98ec-9640879d3b82';
 const OFFER = '09890044-38eb-44f2-bf02-45ff275000d8';
@@ -13,7 +14,7 @@ const reply = (body, status = 200) => Response.json(body, { status, headers: { '
 const read = async (env, key) => JSON.parse(await env.INSTALLS.get(key) || 'null');
 const privateKey = env => 'lava:' + env.__ACCOUNT_ID;
 const save = (env, order) => env.INSTALLS.put(privateKey(env), JSON.stringify(order));
-const rub = (price, order) => price?.currency === 'RUB' && price.amount === order.amount;
+const matchesPrice = (price, order) => price?.currency === (order.currency || 'RUB') && price.amount === order.amount;
 const normalize = s => String(s || '').trim().toLowerCase();
 const validEmail = s => s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && !s.endsWith('.local');
 
@@ -38,14 +39,25 @@ async function api(env, path, method = 'GET', body) {
   } catch {
     throw new ProviderError(0, signal.aborted ? 'timeout' : 'network');
   }
-  if (!res.ok) throw new ProviderError(res.status, 'http');
+  if (!res.ok) {
+    // Do not log error text: validation replies may repeat personal data.
+    let reason = 'http';
+    if (path === 'v3/invoice' && res.status === 400) {
+      const details = await res.json().catch(() => null);
+      const fields = Object.keys(details?.details || {}).map(k => k.toLowerCase());
+      const field = ['email', 'offerid', 'periodicity', 'currency', 'paymentprovider',
+        'paymentmethod', 'successful_return_url', 'failure_return_url', 'cancel_return_url'].find(k => fields.includes(k));
+      if (field) reason = 'invalid_' + field;
+    }
+    throw new ProviderError(res.status, reason);
+  }
   if (method === 'DELETE') { requireMatch(res.status === 204); return; }
   try { return await res.json(); } catch { throw new ProviderError(); }
 }
 
 // Resolve the current price from the authenticated seller catalog, including
 // longer periods which Lava omits by default. Never substitute another offer.
-export async function lavaPlans(env) {
+export async function lavaPlans(env, cards = false) {
   const result = await api(env, 'v2/products?productTypes=SUBSCRIPTION&showAllSubscriptionPeriods=true');
   // Some seller catalogs return the product directly in items[]. Other
   // responses wrap it in items[].data. Apply the same identity checks to both.
@@ -57,12 +69,14 @@ export async function lavaPlans(env) {
   const [offer] = offers;
   requireMatch(Array.isArray(offer?.prices));
   const plans = [];
-  for (const period of PERIODS) {
-    const prices = offer.prices.filter(p => p?.currency === 'RUB' && p.periodicity === period);
-    if (!prices.length) continue;
-    const amount = prices[0].amount;
-    requireMatch(prices.length === 1 && Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) / 100 === amount);
-    plans.push({ period, amount });
+  for (const currency of cards ? ['RUB', 'USD'] : ['RUB']) {
+    for (const period of PERIODS) {
+      const prices = offer.prices.filter(p => p?.currency === currency && p.periodicity === period);
+      if (!prices.length) continue;
+      const amount = prices[0].amount;
+      requireMatch(prices.length === 1 && Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) / 100 === amount);
+      plans.push({ period, amount, ...(cards ? { currency } : {}) });
+    }
   }
   requireMatch(plans.length);
   return plans;
@@ -77,21 +91,35 @@ function paymentLink(raw) {
   return null;
 }
 
-function view(order, attempt) {
+function view(order, attempt, mobile = false) {
+  // The RUB card form already has IN_PROGRESS before card entry. Reuse
+  // only the same verified URL. Never create a replacement on a status read.
+  const canOpen = order.state === 'pending' && order.url && (!order.processing ||
+    (mobile && order.mobileCard && Date.now() - order.created < DAY));
   const { state, period, amount, expiresAt, renewing, reference } = order;
-  return { state, period, amount, expiresAt, renewing, reference,
+  return { state, period, amount, expiresAt, renewing: order.previous?.renewing || renewing, reference,
+    ...(order.currency ? { currency: order.currency } : {}),
+    ...(order.discounted ? { discounted:true } : {}),
     ...(state === 'creating' ? { retryAfterMs: Math.max(0, order.next - Date.now()) } : {}),
-    ...(state === 'pending' && !order.processing ? { paymentUrl: order.url } : {}),
-    ...(state === 'pending' && !order.processing && order.attempt && order.attempt === attempt ? { resume: true } : {}) };
+    ...(canOpen ? { paymentUrl: order.url } : {}),
+    ...(canOpen && order.attempt && order.attempt === attempt ? { resume: true } : {}) };
 }
 
-async function create(env, data, plans) {
-  const plan = plans.find(p => p.period === data.period);
+async function create(env, user, data, plans, returnUrl, previous) {
+  const currency = data.currency ?? 'RUB';
+  const plan = plans.find(p => p.period === data.period && (p.currency || 'RUB') === currency);
   const email = normalize(data.email);
   if (!plan || plan.amount !== data.amount) return reply({ error: 'price_changed' }, 409);
   if (!validEmail(email) || data.consent !== true) return reply({ error: 'invalid_consent' }, 400);
+  const promoCode = typeof data.promoCode === 'string' ? data.promoCode.trim().toUpperCase() : '';
+  if (data.promoCode !== undefined && !/^[A-Z0-9_-]{3,36}$/.test(promoCode))
+    return reply({ error: 'promo_rejected' }, 422);
   const order = { ...plan, email, created: Date.now(), consentAt: new Date().toISOString(), reference: crypto.randomUUID(),
     state: 'creating', next: Date.now() + MIN };
+  // Only the authenticated app route supplies a server-selected mobile return URL.
+  if (returnUrl !== RETURN) order.mobileCard = true;
+  order.context = lavaCheckoutContext(order.mobileCard ? data.platform : 'web', user);
+  if (previous) order.previous = previous;
   if (typeof data.attempt === 'string' && /^[a-f0-9]{64}$/.test(data.attempt)) order.attempt = data.attempt;
   await save(env, order);
   // Persist before the non-idempotent call. Even a lost response can never
@@ -99,12 +127,30 @@ async function create(env, data, plans) {
   await env.__ACCOUNT_CHECKPOINT();
   try {
     const invoice = await api(env, 'v3/invoice', 'POST', {
-      email, offerId: OFFER, currency: 'RUB', periodicity: plan.period, buyerLanguage: 'RU',
-      clientUtm: { utm_source: 'pdd', utm_content: order.reference },
-      successful_return_url: RETURN, failure_return_url: RETURN, cancel_return_url: RETURN,
+      email, offerId: OFFER, currency, periodicity: plan.period,
+      ...(promoCode ? { promoCode } : {}),
+      // USD uses Lava's default international card acquirer.
+      ...(currency === 'USD' ? { paymentMethod: 'CARD' }
+        : order.mobileCard ? { paymentProvider: 'SMART_GLOCAL', paymentMethod: 'CARD' }
+        : { clientUtm: { utm_source: 'pdd', utm_content: order.reference } }),
+      buyerLanguage: 'RU',
+      successful_return_url: returnUrl, failure_return_url: returnUrl, cancel_return_url: returnUrl,
     });
     if (!UUID.test(invoice?.id)) throw new ProviderError(0, 'invoice_id');
-    if (!rub(invoice.amountTotal, order)) throw new ProviderError(0, 'invoice_amount');
+    // Only the merchant API can set the discounted price. Keep enforcing the
+    // exact same price on the invoice, subscription and each renewal.
+    if (promoCode) {
+      const total = invoice.amountTotal;
+      if (total?.currency !== currency || !Number.isFinite(total.amount) ||
+          total.amount <= 0 || total.amount >= plan.amount ||
+          Math.round(total.amount * 100) / 100 !== total.amount) {
+        await restore(env, order);
+        return reply({ error:'promo_rejected' }, 422);
+      }
+      order.amount = total.amount;
+      order.discounted = true;
+    }
+    if (!matchesPrice(invoice.amountTotal, order)) throw new ProviderError(0, 'invoice_amount');
     order.url = paymentLink(invoice.paymentUrl);
     if (!order.url) throw new ProviderError(0, 'payment_url');
     order.contract = invoice.id;
@@ -114,8 +160,9 @@ async function create(env, data, plans) {
     if (!(e instanceof ProviderError)) throw e;
     console.warn('lava_invoice_unavailable', { status: e.code, reason: e.reason });
     if ([400, 401, 403, 404, 422, 429].includes(e.code)) {
-      await env.INSTALLS.delete(privateKey(env));
-      return reply({ error: 'invoice_rejected' }, 422);
+      await restore(env, order);
+      const promoRejected = promoCode && [400, 404, 422].includes(e.code) && e.reason !== 'invalid_email';
+      return reply({ error: promoRejected ? 'promo_rejected' : 'invoice_rejected' }, 422);
     }
     // The URL has never left this server, so no buyer could have opened
     // this attempt. Keep a cooling-off window and require a fresh explicit click.
@@ -132,9 +179,49 @@ function pollingDelay(order) {
   return age < 10 * MIN ? MIN : age < DAY ? 15 * MIN : age < 7 * DAY ? 6 * 60 * MIN : DAY;
 }
 
+async function restore(env, order) {
+  if (order.previous) await save(env, order.previous);
+  else await env.INSTALLS.delete(privateKey(env));
+  return order.previous || null;
+}
+
+// One explicit currency change can leave two provider URLs outstanding.
+// Keep both contracts under the same account lock. A late payment on either
+// one wins over an unpaid invoice. Never offer a third link.
 async function settlement(env, order, user) {
+  if (!order.previous || order.state === 'creating') return settleOne(env, order, user);
+  const previous = order.previous;
+  await settleOne(env, order, user);
+  try {
+    await settleOne(env, previous, user);
+  } catch (err) {
+    // A stale invoice outage must not prevent a confirmed payment on
+    // the active contract from being saved together with its ledger entry.
+    if (!(err instanceof ProviderError) || order.state !== 'paid') throw err;
+    previous.next = Date.now() + 15 * MIN;
+    console.warn('lava_previous_recheck', { status: err.code });
+  }
+  delete order.previous;
+  if (order.state === 'failed' || (previous.state === 'paid' && order.state !== 'paid')) {
+    const other = { ...order };
+    for (const key of Object.keys(order)) delete order[key];
+    Object.assign(order, previous);
+    if (other.state !== 'failed') order.previous = other;
+  } else if (previous.state !== 'failed') {
+    order.previous = previous;
+  }
+  if (order.previous) {
+    if (order.state === 'paid' && order.previous.state === 'paid') {
+      console.warn('lava_duplicate_settlement');
+    }
+    order.next = Math.min(order.next || Infinity, order.previous.next || Infinity);
+    if (!Number.isFinite(order.next)) order.next = null;
+  }
+}
+
+async function settleOne(env, order, user) {
   if (order.state === 'creating') {
-    if (Date.now() >= order.next) await env.INSTALLS.delete(privateKey(env));
+    if (Date.now() >= order.next) await restore(env, order);
     return;
   }
   if (order.state === 'pending') {
@@ -152,34 +239,38 @@ async function settlement(env, order, user) {
       order.next = Date.now() + pollingDelay(order);
       return;
     }
-    requireMatch(bill.status === 'COMPLETED' && rub(bill.receipt, order) && normalize(bill.buyer?.email) === order.email);
+    requireMatch(bill.status === 'COMPLETED' && matchesPrice(bill.receipt, order) && normalize(bill.buyer?.email) === order.email);
   }
   const sub = await api(env, 'v1/subscriptions/' + order.contract);
   requireMatch(sub?.id === order.contract && sub.periodicity === order.period &&
     normalize(sub.buyer?.email) === order.email && sub.status === 'COMPLETED' &&
-    rub(sub.receipt, order) && ['ACTIVE', 'CANCELLED', 'FAILED'].includes(sub.subscriptionStatus));
-  const until = Date.parse(sub.expiredAt);
-  requireMatch(Number.isFinite(until) && until > order.created - MIN);
+    matchesPrice(sub.receipt, order) && ['ACTIVE', 'CANCELLED', 'FAILED'].includes(sub.subscriptionStatus));
   const payments = (sub.recurrentPayments || []).filter(p => p.status === 'COMPLETED');
   const charges = [{ id: sub.id, datetime: sub.datetime }, ...payments];
   const paid = charges.map(p => Date.parse(p.datetime));
-  requireMatch(payments.every(p => rub(p, order)) && charges.every(p => UUID.test(p.id)) &&
+  requireMatch(payments.every(p => matchesPrice(p, order)) && charges.every(p => UUID.test(p.id)) &&
     paid.every(t => Number.isFinite(t) && t >= order.created - 10 * MIN && t <= Date.now() + 10 * MIN));
   const latest = charges[paid.indexOf(Math.max(...paid))];
+  // Lava omits the nullable expiredAt on live ACTIVE subscriptions.
+  // Anchor access to the verified charge even on a delayed first sync.
+  // A failed renewal, a retry or a later expiry alone cannot extend access.
+  const chargedAt = Date.parse(latest.datetime);
+  const days = { MONTHLY: 30, PERIOD_90_DAYS: 90, PERIOD_180_DAYS: 180 }[order.period];
+  const until = sub.expiredAt == null ? chargedAt + days * DAY : Date.parse(sub.expiredAt);
+  requireMatch(Number.isFinite(until) && until > order.created - MIN);
   const end = new Date(until).toISOString();
   const last = Date.parse(order.expiresAt || '');
-  // An absolute expiry from the provider, never now + N days. A later
-  // period needs a new successful debit, not just a date in a retry window.
-  if (!order.expiresAt || until > last) {
+  const awarded = !order.expiresAt || (until > last && chargedAt > order.lastPaid);
+  if (awarded) {
     const key = 'payment_ledger:lava:' + latest.id;
     const previous = await read(env, key);
-    requireMatch(!previous && (!order.expiresAt || Date.parse(latest.datetime) > order.lastPaid));
+    requireMatch(!previous);
     const current = entitlementsOf(user).lava;
     if (!current || (current.expiresAt && Date.parse(current.expiresAt) < until)) setEntitlement(user, 'lava', end);
-    order.lastPaid = Date.parse(latest.datetime);
+    order.lastPaid = chargedAt;
     if (!(Date.parse(user.purchasedAt) >= order.lastPaid)) user.purchasedAt = new Date(order.lastPaid).toISOString();
     await putUserRecord(env, user);
-    await env.INSTALLS.put(key, JSON.stringify({ provider: 'lava', amount: order.amount, period: order.period,
+    await env.INSTALLS.put(key, JSON.stringify({ provider: 'lava', amount: order.amount, currency: order.currency || 'RUB', period: order.period,
       renewal: latest.id !== sub.id, at: latest.datetime, expiresAt: end, awarded: true }));
     order.expiresAt = end;
   }
@@ -187,6 +278,9 @@ async function settlement(env, order, user) {
   order.state = 'paid';
   order.renewing = !order.cancelled && sub.subscriptionStatus === 'ACTIVE' && !sub.cancelledAt && !sub.terminatedAt;
   if (!order.renewing) order.cancelled = true;
+  if (awarded && env.__DURABLE_EFFECTS && env.BOT_TOKEN && env.CHAT_ID) {
+    env.__DURABLE_EFFECTS.push(await lavaPurchaseEffect(user, order, latest));
+  }
   // Check near renewal even with no browser open. A failed debit never adds
   // time. Keep checking during the provider's retry window.
   const remaining = Date.parse(order.expiresAt) - Date.now();
@@ -212,11 +306,16 @@ export async function syncLava(env) {
     if (order.deleting) {
       // Deletion cannot strand a paid renewal. Only reconcile the old
       // contract for cancellation, never credit a re-created profile.
-      if (order.state === 'pending') {
-        const bill = await api(env, 'v2/invoices/' + order.contract);
-        requireMatch(bill.id === order.contract && ['FAILED', 'COMPLETED'].includes(bill.status));
-        if (bill.status === 'COMPLETED') await stop(env, order);
-      } else await stop(env, order);
+      for (const item of [order, order.previous]) {
+        if (!item || item.cancelled || item.state === 'creating') continue;
+        if (item.state === 'pending') {
+          const bill = await api(env, 'v2/invoices/' + item.contract);
+          requireMatch(bill.id === item.contract && ['FAILED', 'COMPLETED'].includes(bill.status));
+          if (bill.status === 'FAILED') continue;
+        }
+        await stop(env, item);
+        await save(env, order);
+      }
       await env.INSTALLS.delete(privateKey(env));
       return;
     }
@@ -239,14 +338,15 @@ export async function deleteLava(env) {
   if (!env.__ACCOUNT_ID) return;
   const order = await read(env, privateKey(env));
   if (!order) return;
-  if (order.renewing || order.state === 'pending') {
+  if (order.renewing || order.state === 'pending' || order.previous) {
     // Leave only the fields necessary to stop billing; an alarm retries on
     // provider outages independently of the deleted account.
-    await save(env, { deleting: true, state: order.state, email: order.email, contract: order.contract, next: Date.now() });
+    const minimal = ({ state, email, contract, cancelled }) => ({ state, email, contract, cancelled });
+    await save(env, { deleting: true, ...minimal(order), previous: order.previous && minimal(order.previous), next: Date.now() });
   } else await env.INSTALLS.delete(privateKey(env));
 }
 
-export async function lavaAction(env, identity, action, data) {
+export async function lavaAction(env, identity, action, data, returnUrl = RETURN) {
   if (!env.__ACCOUNT_CHECKPOINT || identity?.id !== env.__ACCOUNT_ID || !env.LAVA_API_KEY?.trim()) return reply({ state: 'unavailable' });
   const user = await read(env, 'user:' + identity.id);
   if (!user || user.id !== identity.id) return reply({ state: 'missing' });
@@ -256,6 +356,10 @@ export async function lavaAction(env, identity, action, data) {
   try {
     if (action === 'cancel') {
       if (!order || order.state !== 'paid' || order.reference !== data.reference) return reply({ error: 'stale' }, 409);
+      if (order.previous?.renewing) {
+        await stop(env, order.previous);
+        await save(env, order);
+      }
       if (order.renewing) {
         await stop(env, order);
         await save(env, order);
@@ -264,22 +368,43 @@ export async function lavaAction(env, identity, action, data) {
     }
     // A delayed alarm must not strand a checkout that never received a URL.
     if (order?.state === 'creating' && order.next <= Date.now()) {
-      await env.INSTALLS.delete(privateKey(env));
-      order = null;
+      order = await restore(env, order);
     }
-    if (order?.next && !order.cancelled && order.state !== 'creating') {
+    if (order?.next && (!order.cancelled || order.previous) && order.state !== 'creating') {
       await settlement(env, order, user);
       await save(env, order);
     }
     if (action === 'manage') return reply(view(order));
-    if (order && (order.state === 'pending' || order.state === 'creating' || order.renewing ||
-      Date.parse(order.expiresAt) > Date.now())) return reply(view(order, action === 'status' ? data.attempt : undefined));
+    const cards = returnUrl !== RETURN && data.cardCurrencies === true;
+    // Legacy checkout clients render all prices as RUB. Don't expose a USD
+    // checkout or a misleading price to them. Management still supports DELETE.
+    if (!cards && order?.currency === 'USD') {
+      if (order.state === 'pending') return reply({ state: 'pending' });
+      if (order.state === 'paid' && (order.renewing || Date.parse(order.expiresAt) > Date.now()))
+        return reply({ state: 'existing', expiresAt: order.expiresAt });
+    }
+    if (cards && order?.state === 'pending' && order.mobileCard && !order.previous) {
+      if (data.switchFrom === order.reference) {
+        const alternative = (await lavaPlans(env, true)).filter(p => p.currency !== (order.currency || 'RUB'));
+        if (action === 'status') return reply({ state: 'ready', plans: alternative, switchFrom: order.reference });
+        if (action === 'create' && data.currency && data.attempt !== order.attempt) {
+          if (Object.values(entitlementsOf(user)).some(e => e && (e.expiresAt == null || Date.parse(e.expiresAt) > Date.now())))
+            return reply({ state: 'existing', expiresAt: user.premiumExpiresAt });
+          return await create(env, user, data, alternative, returnUrl, order);
+        }
+      }
+      return reply({ ...view(order, action === 'status' ? data.attempt : undefined, true), canSwitch: true });
+    }
+    if (order && (order.state === 'pending' || order.state === 'creating' || order.renewing || order.previous?.renewing ||
+      Date.parse(order.expiresAt) > Date.now())) return reply(view(order,
+        action === 'status' ? data.attempt : undefined, returnUrl !== RETURN));
     // A Lava contract starts immediately. Do not overlap or replace paid time.
     if (Object.values(entitlementsOf(user)).some(e => e && (e.expiresAt == null || Date.parse(e.expiresAt) > Date.now()))) {
       return reply({ state: 'existing', expiresAt: user.premiumExpiresAt });
     }
-    const plans = await lavaPlans(env);
-    if (action === 'create') return await create(env, data, plans);
+    if (action === 'create' && data.switchFrom) return reply({ error: 'price_changed' }, 409);
+    const plans = await lavaPlans(env, cards);
+    if (action === 'create') return await create(env, user, data, plans, returnUrl);
     return reply({ state: 'ready', plans, failed: order?.state === 'failed' });
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;

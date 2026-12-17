@@ -6060,4 +6060,84 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get ratingLeagueRewardUnlocked => 'Ашылды';
+
+  @override
+  String get mobilePromoApply => 'Промокодты қолдану';
+
+  @override
+  String get mobilePromoApplied => 'Промокод қолданылды';
+
+  @override
+  String get mobilePromoRejected => 'Промокод осы тарифке қолданылмады';
+
+  @override
+  String get mobilePromoFormat =>
+      '3–36 таңба — латын әріптері, сандар, - және _';
+
+  @override
+  String get mobileLocalCard => 'РФ картасы';
+
+  @override
+  String get mobileForeignCard => 'Шетел картасы';
+
+  @override
+  String get mobileSwitchCard => 'Картаны өзгерту';
+
+  @override
+  String get mobileSwitchNote =>
+      'Ақша алынбаса, басқа картаны таңдаңыз. Алдыңғы шотты төлемеңіз.';
+
+  @override
+  String get mobileTitle => 'Премиумды қосу';
+
+  @override
+  String get mobileMonth => '1 ай';
+
+  @override
+  String get mobileHalfYear => '6 ай';
+
+  @override
+  String mobileSubscribe(String rate) {
+    return 'Жазылу · $rate';
+  }
+
+  @override
+  String get mobileRenewal => 'Автоматты ұзартуды профильде өшіруге болады';
+
+  @override
+  String get mobileProcessing => 'Төлемнің расталуын күтіп отырмыз';
+
+  @override
+  String get mobileShortWait => 'Тарифтер бірнеше секундтан кейін шығады';
+
+  @override
+  String get mobileRejected =>
+      'Lava сұрауды қабылдамады. Чекке арналған поштаны тексеріңіз немесе басқа мекенжайды көрсетіңіз.';
+
+  @override
+  String get mobileLinkUnavailable => 'Lava төлем сілтемесін жібермеді';
+
+  @override
+  String get mobileActivating => 'Төлем расталды. Премиум қосылуда';
+
+  @override
+  String get mobileStatusDelayed => 'Күйі әзірге белгісіз. Қайта төлемеңіз.';
+
+  @override
+  String get mobileAlreadyPaid => 'Ақша алынса, қайта төлемеңіз.';
+
+  @override
+  String get mobileOpenError => 'Төлем бетін ашу мүмкін болмады';
+
+  @override
+  String get mobileUnavailable => 'Деректер жүктелмеді. Байланысты тексеріңіз.';
+
+  @override
+  String get mobilePriceChanged => 'Баға өзгерді. Тарифті тексеріңіз.';
+
+  @override
+  String get mobileFailed => 'Төлем өтпеді. Қайталап көріңіз.';
+
+  @override
+  String get mobileContinue => 'Төлемді жалғастыру';
 }

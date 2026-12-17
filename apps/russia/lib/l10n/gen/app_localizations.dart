@@ -10064,6 +10064,156 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Открыто'**
   String get ratingLeagueRewardUnlocked;
+
+  /// No description provided for @mobilePromoApply.
+  ///
+  /// In ru, this message translates to:
+  /// **'Применить промокод'**
+  String get mobilePromoApply;
+
+  /// No description provided for @mobilePromoApplied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Промокод применён'**
+  String get mobilePromoApplied;
+
+  /// No description provided for @mobilePromoRejected.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось применить код к этому тарифу'**
+  String get mobilePromoRejected;
+
+  /// No description provided for @mobilePromoFormat.
+  ///
+  /// In ru, this message translates to:
+  /// **'От 3 до 36 символов — латинские буквы, цифры, - и _'**
+  String get mobilePromoFormat;
+
+  /// No description provided for @mobileLocalCard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Карта РФ'**
+  String get mobileLocalCard;
+
+  /// No description provided for @mobileForeignCard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Иностранная карта'**
+  String get mobileForeignCard;
+
+  /// No description provided for @mobileSwitchCard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить карту'**
+  String get mobileSwitchCard;
+
+  /// No description provided for @mobileSwitchNote.
+  ///
+  /// In ru, this message translates to:
+  /// **'Если деньги не списались, выберите другую карту. Не оплачивайте прежний счёт.'**
+  String get mobileSwitchNote;
+
+  /// No description provided for @mobileTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оформить Премиум'**
+  String get mobileTitle;
+
+  /// No description provided for @mobileMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'1 месяц'**
+  String get mobileMonth;
+
+  /// No description provided for @mobileHalfYear.
+  ///
+  /// In ru, this message translates to:
+  /// **'6 месяцев'**
+  String get mobileHalfYear;
+
+  /// No description provided for @mobileSubscribe.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписаться за {rate}'**
+  String mobileSubscribe(String rate);
+
+  /// No description provided for @mobileRenewal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Автопродление можно отключить в профиле'**
+  String get mobileRenewal;
+
+  /// No description provided for @mobileProcessing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждём подтверждения оплаты'**
+  String get mobileProcessing;
+
+  /// No description provided for @mobileShortWait.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тарифы появятся через несколько секунд'**
+  String get mobileShortWait;
+
+  /// No description provided for @mobileRejected.
+  ///
+  /// In ru, this message translates to:
+  /// **'Lava не приняла запрос. Проверьте почту для чека или укажите другую.'**
+  String get mobileRejected;
+
+  /// No description provided for @mobileLinkUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Lava не вернула ссылку на оплату'**
+  String get mobileLinkUnavailable;
+
+  /// No description provided for @mobileActivating.
+  ///
+  /// In ru, this message translates to:
+  /// **'Платёж подтверждён. Подключаем Премиум'**
+  String get mobileActivating;
+
+  /// No description provided for @mobileStatusDelayed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Статус пока недоступен. Повторно платить не нужно.'**
+  String get mobileStatusDelayed;
+
+  /// No description provided for @mobileAlreadyPaid.
+  ///
+  /// In ru, this message translates to:
+  /// **'Если деньги списались, повторно платить не нужно.'**
+  String get mobileAlreadyPaid;
+
+  /// No description provided for @mobileOpenError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось открыть оплату'**
+  String get mobileOpenError;
+
+  /// No description provided for @mobileUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось загрузить данные. Проверьте подключение.'**
+  String get mobileUnavailable;
+
+  /// No description provided for @mobilePriceChanged.
+  ///
+  /// In ru, this message translates to:
+  /// **'Стоимость изменилась. Проверьте тариф.'**
+  String get mobilePriceChanged;
+
+  /// No description provided for @mobileFailed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оплата не прошла. Попробуйте ещё раз.'**
+  String get mobileFailed;
+
+  /// No description provided for @mobileContinue.
+  ///
+  /// In ru, this message translates to:
+  /// **'Продолжить оплату'**
+  String get mobileContinue;
 }
 
 class _AppLocalizationsDelegate

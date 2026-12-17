@@ -3234,6 +3234,11 @@ async function cachedUserSummaries(env) {
 const workerHandlers = {
   async fetch(request, env, ctx) {
     const route = new URL(request.url).pathname;
+    if (request.method === 'GET' &&
+        ['/api/lava/return/android', '/api/lava/return/ios'].includes(route)) {
+      const { mobileReturn } = await import('./lava_mobile.js');
+      return mobileReturn(route.endsWith('/android'));
+    }
     if (route.startsWith('/api/lava/')) {
       const { lavaWeb, lavaAvailability } = await import('./lava_web.js');
       if (route === '/api/lava/available' && request.method === 'GET') return lavaAvailability(env);
@@ -4183,9 +4188,12 @@ const workerHandlers = {
       return jsonResponse({ ok: true, deleted: userId, ...deletionResult });
     }
 
-    // Native clients may manage an existing subscription, never issue an invoice.
     if (url.pathname === '/api/user/lava' && request.method === 'POST') {
       const data = await boundedJson(request, 4096);
+      if (data.action === 'checkout' || data.action === 'create') {
+        const { mobileCheckout } = await import('./lava_mobile.js');
+        return mobileCheckout(request, env, authenticatedUser, data);
+      }
       if (!['status', 'cancel'].includes(data.action)) return jsonResponse({ error: 'unknown' }, 400);
       const { lavaAction } = await import('./lava.js');
       const res = await lavaAction(env, authenticatedUser, data.action === 'cancel' ? 'cancel' : 'manage', data);

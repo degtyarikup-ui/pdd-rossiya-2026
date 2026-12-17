@@ -2152,5 +2152,37 @@
   "ratingLeagueRankUnavailable": "Your group rank isn’t available yet.",
   "ratingLeagueHereBadge": "You’re here",
   "ratingLeagueGarageReward": "Car colour: {paint}",
-  "ratingLeagueRewardUnlocked": "Unlocked"
+  "ratingLeagueRewardUnlocked": "Unlocked",
+  "mobilePromoApply": "Apply promo code",
+  "mobilePromoApplied": "Promo code applied",
+  "mobilePromoRejected": "Could not apply this code to the plan",
+  "mobilePromoFormat": "Use 3–36 Latin letters, numbers, - or _",
+  "mobileLocalCard": "Russian card",
+  "mobileForeignCard": "Foreign card",
+  "mobileSwitchCard": "Change card",
+  "mobileSwitchNote": "If you haven’t been charged, choose a different card. Don’t pay the previous invoice.",
+  "mobileTitle": "Get Premium",
+  "mobileMonth": "1 month",
+  "mobileHalfYear": "6 months",
+  "mobileSubscribe": "Subscribe for {rate}",
+  "mobileRenewal": "You can turn off auto-renewal in your profile",
+  "mobileProcessing": "Waiting for payment confirmation",
+  "mobileShortWait": "Plans will reappear in a few seconds",
+  "mobileRejected": "Lava declined the request. Check the receipt email or use another address.",
+  "mobileLinkUnavailable": "Lava did not return a payment link",
+  "mobileActivating": "Payment confirmed. Activating Premium",
+  "mobileStatusDelayed": "Status unavailable. Please don’t pay again.",
+  "mobileAlreadyPaid": "If you’ve been charged, don’t pay again.",
+  "mobileOpenError": "Couldn’t open the payment form",
+  "mobileUnavailable": "Couldn’t load details. Check your connection.",
+  "mobilePriceChanged": "The price changed. Review your plan.",
+  "mobileFailed": "Payment failed. Please try again.",
+  "mobileContinue": "Continue payment",
+  "@mobileSubscribe": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  }
 }

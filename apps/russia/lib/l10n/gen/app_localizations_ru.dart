@@ -6117,4 +6117,87 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ratingLeagueRewardUnlocked => 'Открыто';
+
+  @override
+  String get mobilePromoApply => 'Применить промокод';
+
+  @override
+  String get mobilePromoApplied => 'Промокод применён';
+
+  @override
+  String get mobilePromoRejected => 'Не удалось применить код к этому тарифу';
+
+  @override
+  String get mobilePromoFormat =>
+      'От 3 до 36 символов — латинские буквы, цифры, - и _';
+
+  @override
+  String get mobileLocalCard => 'Карта РФ';
+
+  @override
+  String get mobileForeignCard => 'Иностранная карта';
+
+  @override
+  String get mobileSwitchCard => 'Сменить карту';
+
+  @override
+  String get mobileSwitchNote =>
+      'Если деньги не списались, выберите другую карту. Не оплачивайте прежний счёт.';
+
+  @override
+  String get mobileTitle => 'Оформить Премиум';
+
+  @override
+  String get mobileMonth => '1 месяц';
+
+  @override
+  String get mobileHalfYear => '6 месяцев';
+
+  @override
+  String mobileSubscribe(String rate) {
+    return 'Подписаться за $rate';
+  }
+
+  @override
+  String get mobileRenewal => 'Автопродление можно отключить в профиле';
+
+  @override
+  String get mobileProcessing => 'Ждём подтверждения оплаты';
+
+  @override
+  String get mobileShortWait => 'Тарифы появятся через несколько секунд';
+
+  @override
+  String get mobileRejected =>
+      'Lava не приняла запрос. Проверьте почту для чека или укажите другую.';
+
+  @override
+  String get mobileLinkUnavailable => 'Lava не вернула ссылку на оплату';
+
+  @override
+  String get mobileActivating => 'Платёж подтверждён. Подключаем Премиум';
+
+  @override
+  String get mobileStatusDelayed =>
+      'Статус пока недоступен. Повторно платить не нужно.';
+
+  @override
+  String get mobileAlreadyPaid =>
+      'Если деньги списались, повторно платить не нужно.';
+
+  @override
+  String get mobileOpenError => 'Не удалось открыть оплату';
+
+  @override
+  String get mobileUnavailable =>
+      'Не удалось загрузить данные. Проверьте подключение.';
+
+  @override
+  String get mobilePriceChanged => 'Стоимость изменилась. Проверьте тариф.';
+
+  @override
+  String get mobileFailed => 'Оплата не прошла. Попробуйте ещё раз.';
+
+  @override
+  String get mobileContinue => 'Продолжить оплату';
 }

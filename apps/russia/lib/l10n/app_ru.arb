@@ -3089,5 +3089,37 @@
       }
     }
   },
-  "ratingLeagueRewardUnlocked": "Открыто"
+  "ratingLeagueRewardUnlocked": "Открыто",
+  "mobilePromoApply": "Применить промокод",
+  "mobilePromoApplied": "Промокод применён",
+  "mobilePromoRejected": "Не удалось применить код к этому тарифу",
+  "mobilePromoFormat": "От 3 до 36 символов — латинские буквы, цифры, - и _",
+  "mobileLocalCard": "Карта РФ",
+  "mobileForeignCard": "Иностранная карта",
+  "mobileSwitchCard": "Сменить карту",
+  "mobileSwitchNote": "Если деньги не списались, выберите другую карту. Не оплачивайте прежний счёт.",
+  "mobileTitle": "Оформить Премиум",
+  "mobileMonth": "1 месяц",
+  "mobileHalfYear": "6 месяцев",
+  "mobileSubscribe": "Подписаться за {rate}",
+  "mobileRenewal": "Автопродление можно отключить в профиле",
+  "mobileProcessing": "Ждём подтверждения оплаты",
+  "mobileShortWait": "Тарифы появятся через несколько секунд",
+  "mobileRejected": "Lava не приняла запрос. Проверьте почту для чека или укажите другую.",
+  "mobileLinkUnavailable": "Lava не вернула ссылку на оплату",
+  "mobileActivating": "Платёж подтверждён. Подключаем Премиум",
+  "mobileStatusDelayed": "Статус пока недоступен. Повторно платить не нужно.",
+  "mobileAlreadyPaid": "Если деньги списались, повторно платить не нужно.",
+  "mobileOpenError": "Не удалось открыть оплату",
+  "mobileUnavailable": "Не удалось загрузить данные. Проверьте подключение.",
+  "mobilePriceChanged": "Стоимость изменилась. Проверьте тариф.",
+  "mobileFailed": "Оплата не прошла. Попробуйте ещё раз.",
+  "mobileContinue": "Продолжить оплату",
+  "@mobileSubscribe": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  }
 }
