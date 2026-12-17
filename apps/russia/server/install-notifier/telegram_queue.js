@@ -115,6 +115,11 @@ export class TelegramQueue {
   }
   async requiredTopic(key) {
     if (this.requiredThreads.has(key)) return this.requiredThreads.get(key);
+    const existing = await getTopicThreadId(this.env, key);
+    if (existing) {
+      this.requiredThreads.set(key, existing);
+      return existing;
+    }
     const topic = TELEGRAM_TOPICS.find(item => item.key === key);
     const response = await setupTelegramTopics(new Request('https://telegram/setup-topics', {
       method: 'POST', body: '{}',

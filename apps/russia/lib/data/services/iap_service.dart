@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
@@ -75,16 +76,25 @@ class IapService extends ChangeNotifier {
   IapService._internal()
     : _onProductDiagnostic = null,
       _queryPlayPurchases = null,
+      _queryPlayProducts = null,
+      _reconnectPlayStore = null,
+      _checkPlayProductFailure = null,
       _readPolicy = _publishedPolicy,
       _appleEligible = SK2Product.isIntroductoryOfferEligible;
   @visibleForTesting
   IapService.forTesting({
     void Function(String, Map<String, dynamic>)? onProductDiagnostic,
     Future<QueryPurchaseDetailsResponse> Function()? queryPlayPurchases,
+    Future<ProductDetailsResponse> Function(Set<String> ids)? queryPlayProducts,
+    Future<bool> Function()? reconnectPlayStore,
+    Future<String?> Function()? checkPlayProductFailure,
     Future<NativeOfferPolicy> Function(String store)? readPolicy,
     Future<bool> Function(String productId)? appleEligible,
   }) : _onProductDiagnostic = onProductDiagnostic,
        _queryPlayPurchases = queryPlayPurchases,
+       _queryPlayProducts = queryPlayProducts,
+       _reconnectPlayStore = reconnectPlayStore,
+       _checkPlayProductFailure = checkPlayProductFailure,
        _readPolicy = readPolicy,
        _appleEligible = appleEligible ?? SK2Product.isIntroductoryOfferEligible;
 
@@ -122,6 +132,10 @@ class IapService extends ChangeNotifier {
   }
 
   final Future<QueryPurchaseDetailsResponse> Function()? _queryPlayPurchases;
+  final Future<ProductDetailsResponse> Function(Set<String> ids)?
+  _queryPlayProducts;
+  final Future<bool> Function()? _reconnectPlayStore;
+  final Future<String?> Function()? _checkPlayProductFailure;
   final void Function(String, Map<String, dynamic>)? _onProductDiagnostic;
 
   // RuStore distributes the app with SBP payments only. Keep the guard at the
@@ -138,7 +152,45 @@ class IapService extends ChangeNotifier {
   final Map<String, String> _pendingStoreOwners = {};
   final Set<String> _pendingProducts = {};
   static const _ownersKey = 'iap_pending_owners_v1';
+  static const _rejectedOwnersKey = 'iap_foreign_txs_v1';
   bool _ownersLoaded = false;
+  final Set<String> _rejectedOwners = {};
+  bool _rejectedOwnersLoaded = false;
+
+  Future<void> _loadRejectedOwners() async {
+    if (_rejectedOwnersLoaded) return;
+    final prefs = await SharedPreferences.getInstance();
+    final items = prefs.getStringList(_rejectedOwnersKey);
+    if (items != null) _rejectedOwners.addAll(items);
+    _rejectedOwnersLoaded = true;
+  }
+
+  static String _rejectionDigest(String userId, String key) =>
+      sha256.convert(utf8.encode('$userId|$key')).toString().substring(0, 24);
+
+  bool _isRejectedForUser(String? userId, String key) =>
+      userId != null &&
+      _rejectedOwners.contains(_rejectionDigest(userId, key));
+
+  Future<void> _markRejectedOwner(String? userId, String key) async {
+    if (userId == null) return;
+    await _loadRejectedOwners();
+    final digest = _rejectionDigest(userId, key);
+    if (!_rejectedOwners.add(digest)) return;
+    while (_rejectedOwners.length > 50) {
+      _rejectedOwners.remove(_rejectedOwners.first);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_rejectedOwnersKey, _rejectedOwners.toList());
+  }
+
+  Future<void> _clearRejectedOwner(String? userId, String key) async {
+    if (userId == null) return;
+    await _loadRejectedOwners();
+    if (!_rejectedOwners.remove(_rejectionDigest(userId, key))) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_rejectedOwnersKey, _rejectedOwners.toList());
+  }
 
   Future<void> _loadOwners() async {
     if (_ownersLoaded) return;
@@ -297,6 +349,7 @@ class IapService extends ChangeNotifier {
       if (!supportsStoreBilling) return;
       await _loadPriceCache();
       await _loadOwners();
+      await _loadRejectedOwners();
       if (!_observingAuth) {
         AuthService.instance.addListener(_onAuthChanged);
         _observingAuth = true;
@@ -329,10 +382,103 @@ class IapService extends ChangeNotifier {
   }
 
   Future<bool> _checkStoreAvailability() =>
-      _checkingAvailability ??= Future<bool>.sync(_iap.isAvailable)
-          .timeout(productQueryTimeout)
+      _checkingAvailability ??= _probeStoreAvailability()
           .then((available) => _isAvailable = available)
           .whenComplete(() => _checkingAvailability = null);
+
+  Future<bool> _probeStoreAvailability() async {
+    if (await Future<bool>.sync(
+      _iap.isAvailable,
+    ).timeout(productQueryTimeout)) {
+      return true;
+    }
+    if (!await _reconnectAndroidBilling()) return false;
+    return Future<bool>.sync(_iap.isAvailable).timeout(productQueryTimeout);
+  }
+
+  Future<bool> _reconnectAndroidBilling() async {
+    final reconnect = _reconnectPlayStore;
+    if (reconnect != null) {
+      return reconnect().timeout(productQueryTimeout);
+    }
+    if (InAppPurchasePlatform.instance is! InAppPurchaseAndroidPlatform) {
+      return false;
+    }
+    // Reset a failed startup BillingClient connection using the public addition
+    // API instead of looping forever on the same disconnected client.
+    await _iap
+        .getPlatformAddition<InAppPurchaseAndroidPlatformAddition>()
+        .setBillingChoice(BillingChoiceMode.playBillingOnly)
+        .timeout(productQueryTimeout);
+    return true;
+  }
+
+  Future<ProductDetailsResponse> _queryStoreProducts(Set<String> ids) =>
+      _queryPlayProducts?.call(ids) ?? _iap.queryProductDetails(ids);
+
+  static String? playPlatformErrorCode(PlatformException error) {
+    const knownTokens = {
+      'BILLING_UNAVAILABLE': 'billing_unavailable',
+      'FEATURE_NOT_SUPPORTED': 'billing_unavailable',
+      'SERVICE_UNAVAILABLE': 'service_unavailable',
+      'SERVICE_DISCONNECTED': 'service_unavailable',
+      'SERVICE_TIMEOUT': 'timeout',
+      'NETWORK_ERROR': 'network',
+      'DEVELOPER_ERROR': 'developer_error',
+      'ITEM_UNAVAILABLE': 'item_unavailable',
+    };
+    final text = '${error.code} ${error.message ?? ''}';
+    for (final entry in knownTokens.entries) {
+      if (text.contains(entry.key)) return entry.value;
+    }
+    final mapped = ErrorReporter.codeFor(error);
+    return mapped == 'sdk_error' ? null : mapped;
+  }
+
+  Future<String?> _diagnoseEmptyPlayProducts(_StoreProductQuery query) async {
+    final probe = _checkPlayProductFailure;
+    if (probe != null) return probe();
+    if (InAppPurchasePlatform.instance is! InAppPurchaseAndroidPlatform) {
+      return null;
+    }
+    // in_app_purchase_android drops non-OK BillingResponse codes on product
+    // queries and returns an empty list with error == null. Probe readiness,
+    // subscription support, and Play billing config before blaming the catalog.
+    if (!await Future<bool>.sync(_iap.isAvailable).timeout(productQueryTimeout)) {
+      _isAvailable = false;
+      if (await _reconnectAndroidBilling() &&
+          await Future<bool>.sync(_iap.isAvailable).timeout(productQueryTimeout)) {
+        _isAvailable = true;
+        return 'service_unavailable';
+      }
+      return 'store_unavailable';
+    }
+    final addition = _iap
+        .getPlatformAddition<InAppPurchaseAndroidPlatformAddition>();
+    if (!await addition
+        .isFeatureSupported(BillingClientFeature.subscriptions)
+        .timeout(productQueryTimeout)) {
+      query.context['sdkSource'] = 'google_play';
+      return 'billing_unavailable';
+    }
+    try {
+      await _iap.countryCode().timeout(productQueryTimeout);
+      return null;
+    } on PlatformException catch (error) {
+      query.context['sdkSource'] = 'google_play';
+      final known = playPlatformErrorCode(error);
+      if (known != null) return known;
+      query.context['sdkCodeHash'] = sha256
+          .convert(utf8.encode(error.code))
+          .toString()
+          .substring(0, 16);
+      return 'sdk_error';
+    } on TimeoutException {
+      return 'timeout';
+    } catch (error) {
+      return ErrorReporter.codeFor(error);
+    }
+  }
 
   void _enqueuePurchases(List<PurchaseDetails> purchases) {
     // Capture ownership when StoreKit delivers the event. Queue processing
@@ -706,8 +852,17 @@ class IapService extends ChangeNotifier {
 
   Future<String?> _fetchProducts(_StoreProductQuery query) async {
     try {
-      final response = await _iap.queryProductDetails(query.ids);
+      var response = await _queryStoreProducts(query.ids);
       if (_disposed || !identical(_storeProductQuery, query)) return null;
+      if (response.error == null &&
+          response.productDetails.isEmpty &&
+          query.ids.length > 2) {
+        final baseIds = {productIdWeek, productId3Months};
+        if (baseIds.length < query.ids.length) {
+          response = await _queryStoreProducts(baseIds);
+          if (_disposed || !identical(_storeProductQuery, query)) return null;
+        }
+      }
       final products = response.productDetails
           .where((product) => query.ids.contains(product.id))
           .toList();
@@ -779,7 +934,9 @@ class IapService extends ChangeNotifier {
               (_purchaseProductId == productId3Months && quarter != null))) {
         return null;
       }
-      if (_products.isEmpty) return 'products_not_found';
+      if (_products.isEmpty) {
+        return await _diagnoseEmptyPlayProducts(query) ?? 'products_not_found';
+      }
       if (missing.isNotEmpty) return 'products_incomplete';
       return null;
     } catch (e, stack) {
@@ -1300,6 +1457,20 @@ class IapService extends ChangeNotifier {
             failedRestore = PurchaseFailure.accountMismatch;
             continue;
           }
+          final userInitiated =
+              _currentPurchaseCompleter != null || _restoreCompleter != null;
+          await _loadRejectedOwners();
+          if (!userInitiated && _isRejectedForUser(currentUserId, key)) {
+            _pendingVerification.remove(key);
+            if (purchaseDetails.productID.isNotEmpty &&
+                _ownerMatches(
+                  _pendingStoreOwners[purchaseDetails.productID],
+                  currentUserId,
+                )) {
+              await _clearOwner(purchaseDetails.productID);
+            }
+            continue;
+          }
           final tier = _tierFromProductId(purchaseDetails.productID);
           // The receipt may be a restore or renewal. The visible offer is not
           // evidence of the amount billed for this transaction.
@@ -1345,6 +1516,10 @@ class IapService extends ChangeNotifier {
             } else {
               // A rejected or expired subscription is not a network retry.
               // Leave it unfinished in the store for an explicit restore.
+              if (failure == PurchaseVerificationFailure.accountMismatch ||
+                  failure == PurchaseVerificationFailure.legacyOwnerRequired) {
+                await _markRejectedOwner(currentUserId, key);
+              }
               _pendingVerification.remove(key);
               if (purchaseDetails.productID.isNotEmpty &&
                   _ownerMatches(
@@ -1390,6 +1565,7 @@ class IapService extends ChangeNotifier {
             }
           }
           _pendingVerification.remove(key);
+          await _clearRejectedOwner(currentUserId, key);
           await _clearOwner(purchaseDetails.productID);
           continue;
         } else if (purchaseDetails.status == PurchaseStatus.canceled) {

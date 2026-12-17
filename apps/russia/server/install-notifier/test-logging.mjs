@@ -488,3 +488,41 @@ test('reconciliation reports the failing KV step without exposing cursor, accoun
     assert.equal((await state.storage.list({prefix:'q:'})).size, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('subscription_topic failure preserves task name in cron incident code, and configured topic avoids Telegram API calls', async () => {
+  const { queue } = setup();
+  queue.env = { ...queue.env, TELEGRAM_TOPIC_SUBSCRIPTIONS: '42' };
+  const originalFetch = globalThis.fetch;
+  let telegramApiCalls = 0;
+  globalThis.fetch = async () => { telegramApiCalls++; return Response.json({ ok: true }); };
+  try {
+    const topicRes = await queue.fetch(new Request('https://telegram/subscription-topic'));
+    assert.equal(topicRes.status, 200);
+    assert.equal((await topicRes.json()).threadId, 42);
+    assert.equal(telegramApiCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+
+  const incidents = [];
+  const env = {
+    INSTALLS: new Storage(), BOT_TOKEN: 'test', CHAT_ID: 'test',
+    TELEGRAM: {
+      idFromName: s => s,
+      get: () => ({
+        fetch: async (url, options) => {
+          if (String(url).endsWith('/subscription-topic')) return new Response('', { status: 502 });
+          if (String(url).endsWith('/incident')) incidents.push(JSON.parse(options.body).incident);
+          return Response.json({ ok: true });
+        },
+      }),
+    },
+  };
+  const fetchOrig = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('offline test'); };
+  try {
+    const pending = [], ctx = { waitUntil(promise) { pending.push(promise); } };
+    await worker.scheduled({ cron: '*/5 * * * *' }, env, ctx);
+    while (pending.length) await Promise.all(pending.splice(0));
+  } finally { globalThis.fetch = fetchOrig; }
+  const codes = incidents.filter(i => i.operation === 'cron.maintenance').map(i => i.code);
+  assert.ok(codes.includes('operation_failed:subscription_topic'), JSON.stringify(codes));
+});

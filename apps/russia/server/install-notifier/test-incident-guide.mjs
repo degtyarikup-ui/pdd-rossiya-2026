@@ -206,3 +206,12 @@ test('сервер запоминает в событии срок уже акт
   assert.equal(stored[0].premiumActiveUntil, '2099-01-01T00:00:00.000Z');
   assert.equal(incidentGuide(stored[0]).level, 'low');
 });
+
+test('type_error и детали cron-задачи отражаются в диагностике без неверного упоминания сервера', () => {
+  const copy = incidentCopy({ ...base, category: 'app', operation: 'flutter.framework', code: 'type_error' });
+  assert.match(copy.reason, /типу или пустому значению/);
+  const typeGuide = guide({ category: 'app', operation: 'flutter.framework', code: 'type_error' });
+  assert.match(typeGuide.steps[0], /TypeError/);
+  const cronGuide = incidentGuide({ ts: Date.UTC(2026, 11, 17, 1), origin: 'server', category: 'infrastructure', operation: 'cron.maintenance', code: 'operation_failed:subscription_topic' });
+  assert.match(cronGuide.what, /Плановая задача: subscription_topic\./);
+});

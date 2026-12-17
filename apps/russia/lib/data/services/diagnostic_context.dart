@@ -71,26 +71,36 @@ class DiagnosticContext {
       result['frames'] = (input['frames'] as List)
           .whereType<String>()
           .where((v) => v.length <= 160)
-          .where(
-            (v) => RegExp(
-              r'^package:pdd_app/(?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?$',
-            ).hasMatch(v),
-          )
+          .where(_allowedFramePattern.hasMatch)
           .take(6)
           .toList();
     }
     return result;
   }
 
-  static List<String> frames(StackTrace? stack) => stack == null
-      ? []
-      : RegExp(
-              r'package:pdd_app/(?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?',
-            )
-            .allMatches(stack.toString())
-            .map((m) => m.group(0)!)
-            .where((v) => v.length <= 160)
-            .toSet()
-            .take(6)
-            .toList();
+  static final _appFramePattern = RegExp(
+    r'package:pdd_app/(?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?',
+  );
+  static final _flutterFramePattern = RegExp(
+    r'package:flutter/(?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?',
+  );
+  static final _allowedFramePattern = RegExp(
+    r'^package:(?:pdd_app|flutter)/(?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?$',
+  );
+
+  static List<String> _matchFrames(RegExp pattern, String text) => pattern
+      .allMatches(text)
+      .map((m) => m.group(0)!)
+      .where((v) => v.length <= 160)
+      .toSet()
+      .take(6)
+      .toList();
+
+  static List<String> frames(StackTrace? stack) {
+    if (stack == null) return [];
+    final text = stack.toString();
+    final appFrames = _matchFrames(_appFramePattern, text);
+    if (appFrames.isNotEmpty) return appFrames;
+    return _matchFrames(_flutterFramePattern, text);
+  }
 }

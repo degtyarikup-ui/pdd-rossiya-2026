@@ -20,7 +20,7 @@ export function sanitizeDiagnosticContext(value) {
   if (Number.isInteger(input.httpStatus) && input.httpStatus >= 400 && input.httpStatus <= 599) result.httpStatus = input.httpStatus;
   if (typeof input.sdkCodeHash === 'string' && /^[a-f0-9]{16}$/.test(input.sdkCodeHash)) result.sdkCodeHash = input.sdkCodeHash;
   if (Array.isArray(input.missingIds)) result.missingIds = [...new Set(input.missingIds.filter(v => products.has(v)))].slice(0, 4);
-  if (Array.isArray(input.frames)) result.frames = input.frames.filter(v => typeof v === 'string' && v.length <= 160 && /^(?:package:pdd_app\/(?:[a-zA-Z0-9_]+\/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?|[a-z_]{1,48}\.js:\d{1,6}:\d{1,5})$/.test(v)).slice(0, 6);
+  if (Array.isArray(input.frames)) result.frames = input.frames.filter(v => typeof v === 'string' && v.length <= 160 && /^(?:package:(?:pdd_app|flutter)\/(?:[a-zA-Z0-9_]+\/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?|[a-zA-Z0-9_-]{1,48}\.m?js:\d{1,6}:\d{1,5})$/.test(v)).slice(0, 6);
   return result;
 }
 
@@ -43,6 +43,12 @@ export function diagnosticNotificationPolicy(event) {
   // The purchase endpoint independently reports this exact rejection.
   if (event.origin === 'client' && event.operation === 'premium.verify' &&
       event.code === 'purchase_belongs_to_another_account') return { notify: false, windowMs: 600000 };
+  // Repeated background StoreKit replays for the same rejected account notify
+  // once every 12 hours per user instead of waking on every app launch.
+  if (event.category === 'purchase' &&
+      ['purchase_belongs_to_another_account', 'legacy_purchase_owner_required'].includes(event.code)) {
+    return { notify: true, windowMs: 12 * 3600000 };
+  }
   const expectedSlowStartup = event.operation === 'startup.premium' && event.code === 'timeout';
   // Old clients cannot tell prefetch from paywall. Keep their first warning,
   // but group repetition for an hour. Foreground reports keep a 10 min window.
@@ -53,7 +59,7 @@ export function diagnosticNotificationPolicy(event) {
 
 // Strip server stack locations down to module basename and line/column only.
 export function serverErrorContext(error) {
-  const frames = [...String(error?.stack || '').matchAll(/(?:^|[\s(/])([a-z_]{1,48}\.js:\d{1,6}:\d{1,5})(?=[)\s]|$)/g)].map(match => match[1]);
+  const frames = [...String(error?.stack || '').matchAll(/(?:^|[\s(/])([a-zA-Z0-9_-]{1,48}\.m?js:\d{1,6}:\d{1,5})(?=[)\s]|$)/g)].map(match => match[1]);
   return sanitizeDiagnosticContext({ stage: 'server', errorType: error?.name, frames,
     retryable: error?.retryable, overloaded: error?.overloaded,
     supportStage: error?.supportStage, upstreamStatus: error?.upstreamStatus });

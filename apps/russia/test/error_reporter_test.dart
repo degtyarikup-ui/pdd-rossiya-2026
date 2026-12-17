@@ -502,4 +502,40 @@ void main() {
     expect(events, 10);
     expect(requests, greaterThan(1));
   });
+
+  test(
+    'DiagnosticContext.frames falls back to package:flutter frames only when no package:pdd_app frame exists',
+    () {
+      final frameworkOnly = DiagnosticContext.frames(
+        StackTrace.fromString(
+          '#0 Element.rebuild (package:flutter/src/widgets/framework.dart:5123:12)\n'
+          '#1 secret (https://host.test/user?token=TOP_SECRET)\n'
+          '#2 native (/Users/private/user.dart:12:8)',
+        ),
+      );
+      expect(frameworkOnly, ['package:flutter/src/widgets/framework.dart:5123:12']);
+      expect(DiagnosticContext.sanitize({'frames': frameworkOnly}), {
+        'frames': ['package:flutter/src/widgets/framework.dart:5123:12'],
+      });
+
+      final mixed = DiagnosticContext.frames(
+        StackTrace.fromString(
+          '#0 Element.rebuild (package:flutter/src/widgets/framework.dart:5123:12)\n'
+          '#1 HomeScreen.build (package:pdd_app/screens/home.dart:12:8)',
+        ),
+      );
+      expect(mixed, ['package:pdd_app/screens/home.dart:12:8']);
+    },
+  );
+
+  test(
+    'ErrorReporter.sdkCode preserves timeout, network and play_* codes while blocking unsafe strings',
+    () {
+      expect(ErrorReporter.sdkCode('timeout'), 'timeout');
+      expect(ErrorReporter.sdkCode('network'), 'network');
+      expect(ErrorReporter.sdkCode('play_error'), 'play_error');
+      expect(ErrorReporter.sdkCode('play_user_canceled'), 'play_user_canceled');
+      expect(ErrorReporter.sdkCode('play_Account user@x.com'), 'sdk_error');
+    },
+  );
 }

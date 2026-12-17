@@ -260,4 +260,156 @@ void main() {
       );
     },
   );
+
+  test(
+    'background replay of a 403-rejected legacy receipt is skipped across restarts while explicit restore and true owner login still verify',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      InAppPurchase.instance;
+      final store = _IosStore();
+      InAppPurchasePlatform.instance = store;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() async {
+        await store.updates.close();
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      final expiry = DateTime.now().toUtc().add(const Duration(days: 7));
+      UserProfile makeUser(String id, AuthProviderType provider) => UserProfile(
+        id: id,
+        name: id,
+        email: '',
+        provider: provider,
+        createdAt: DateTime(2026),
+      );
+      final ownerUser = makeUser('apple_owner', AuthProviderType.apple);
+      final otherUser = makeUser('telegram_other', AuthProviderType.telegram);
+
+      SharedPreferences.setMockInitialValues({
+        'auth_user_profile': otherUser.toJson(),
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'pdd_server_session': jsonEncode({
+          'userId': otherUser.id,
+          'token': 'session-${otherUser.id}',
+          'expiresAt': expiry.toIso8601String(),
+        }),
+      });
+
+      final verifyCalls = <String>[];
+      final fixedLegacy = PurchaseDetails(
+        purchaseID: 'legacy-fixed-tx',
+        productID: store.product.id,
+        verificationData: PurchaseVerificationData(
+          localVerificationData: '',
+          serverVerificationData: 'legacy-fixed-receipt',
+          source: 'app_store',
+        ),
+        transactionDate: '0',
+        status: PurchaseStatus.restored,
+      )..pendingCompletePurchase = true;
+
+      await http.runWithClient(
+        () async {
+          await PremiumService.instance.init();
+          await AuthService.instance.init();
+          expect(
+            await AuthService.instance.completeSignInForTesting(otherUser, 't'),
+            isTrue,
+          );
+
+          // Session 1: first automatic StoreKit replay verifies once and learns 403.
+          final session1 = IapService.forTesting();
+          var session1Disposed = false;
+          addTearDown(() {
+            if (!session1Disposed) session1.dispose();
+          });
+          await session1.init();
+          store.updates.add([fixedLegacy]);
+          for (var i = 0; i < 20; i++) {
+            await Future<void>.delayed(Duration.zero);
+          }
+          expect(verifyCalls, ['telegram_other']);
+          expect(store.completed, isEmpty);
+          session1.dispose();
+          session1Disposed = true;
+
+          // Session 2 (restart with same SharedPreferences & same user):
+          // automatic replay does NOT hit /api/user/purchase again.
+          final session2 = IapService.forTesting();
+          addTearDown(session2.dispose);
+          await session2.init();
+          store.updates.add([fixedLegacy]);
+          for (var i = 0; i < 20; i++) {
+            await Future<void>.delayed(Duration.zero);
+          }
+          expect(verifyCalls, ['telegram_other']);
+
+          // Explicit restore button still checks the server for the user.
+          store.onRestore = () => [fixedLegacy];
+          expect(await session2.restorePurchases(), isFalse);
+          expect(session2.lastFailure, PurchaseFailure.accountMismatch);
+          expect(verifyCalls, ['telegram_other', 'telegram_other']);
+
+          // Signing in as the true owner still auto-verifies & finishes receipt.
+          expect(
+            await AuthService.instance.completeSignInForTesting(ownerUser, 't'),
+            isTrue,
+          );
+          store.updates.add([fixedLegacy]);
+          for (var i = 0; i < 20; i++) {
+            await Future<void>.delayed(Duration.zero);
+          }
+          expect(verifyCalls, [
+            'telegram_other',
+            'telegram_other',
+            'apple_owner',
+          ]);
+          expect(store.completed, ['legacy-fixed-tx']);
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/api/auth/session') {
+            final body = jsonDecode(request.body) as Map;
+            final profile = body['provider'] == 'apple'
+                ? ownerUser
+                : otherUser;
+            return http.Response(
+              jsonEncode({
+                'user': profile.toMap(),
+                'token': 'session-${profile.id}',
+                'expiresAt': expiry.toIso8601String(),
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/user/store/account-token') {
+            return http.Response('{"accountToken":null}', 200);
+          }
+          if (request.url.path == '/api/user/store/status') {
+            return http.Response('{"configured":true}', 200);
+          }
+          if (request.url.path == '/api/user/purchase') {
+            final body = jsonDecode(request.body) as Map;
+            final uid = body['userId'] as String;
+            verifyCalls.add(uid);
+            if (uid == otherUser.id) {
+              return http.Response(
+                '{"error":"purchase belongs to another account"}',
+                403,
+              );
+            }
+            return http.Response(
+              jsonEncode({
+                'ok': true,
+                'isPremium': true,
+                'premiumExpiresAt': expiry.toIso8601String(),
+              }),
+              200,
+            );
+          }
+          return http.Response('{"ok":true,"isPremium":false}', 200);
+        }),
+      );
+    },
+  );
 }

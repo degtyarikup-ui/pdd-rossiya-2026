@@ -949,9 +949,9 @@ export function buildReportMessage(b, user = null) {
 // Крон автопостинга (см. wrangler.toml). Раз в пять минут, а не раз в час:
 // он же доводит до конца публикации, которые Cloudflare оборвал на полпути.
 const HOURLY_CRON = '*/5 * * * *';
-const CRON_TASKS = new Set(['task_lifecycle', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'expense_notifications']);
+const CRON_TASKS = new Set(['task_lifecycle', 'cloudflare_billing', 'economy_fx', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'subscription_topic', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'expense_notifications']);
 // Marks which scheduled task failed; the error itself is passed on unchanged.
-const cronTask = (task, work) => Promise.resolve(work).catch(error => {
+const cronTask = (task, work) => Promise.resolve().then(() => (typeof work === 'function' ? work() : work)).catch(error => {
   if (error && typeof error === 'object') { try { error.cronTask = task; } catch (_) {} }
   throw error;
 });
@@ -4896,17 +4896,17 @@ const workerHandlers = {
     if (!env.INSTALLS) return;
     if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() === 0) {
       if (event.cron === HOURLY_CRON) {
-        ctx.waitUntil(cronTask('task_lifecycle', maintainTaskLifecycle(env, event.scheduledTime || Date.now())));
+        ctx.waitUntil(cronTask('task_lifecycle', () => maintainTaskLifecycle(env, event.scheduledTime || Date.now())));
       }
-      ctx.waitUntil(cronTask('cloudflare_billing', getCloudflareBilling(env)));
-      ctx.waitUntil(cronTask('economy_fx', getUsdRate(env)));
+      ctx.waitUntil(cronTask('cloudflare_billing', () => getCloudflareBilling(env)));
+      ctx.waitUntil(cronTask('economy_fx', () => getUsdRate(env)));
     }
 
     // Закрытие недельного рейтинга (итоговые места → ачивка «Покоритель
     // рейтинга»): раз в неделю, в пн 00:05 МСК, и страховкой в суточный запуск.
     if (event.cron !== HOURLY_CRON) {
-      ctx.waitUntil(cronTask('game_week', closeFinishedGameWeeks(env, gameWeekKey, readGameBoard, rankGameBoard)));
-      ctx.waitUntil(cronTask('rating_season', closeFinishedRatingSeasons(env, event.scheduledTime || Date.now())));
+      ctx.waitUntil(cronTask('game_week', () => closeFinishedGameWeeks(env, gameWeekKey, readGameBoard, rankGameBoard)));
+      ctx.waitUntil(cronTask('rating_season', () => closeFinishedRatingSeasons(env, event.scheduledTime || Date.now())));
       if (event.cron === WEEKLY_CRON) return;
     }
 
@@ -4914,21 +4914,21 @@ const workerHandlers = {
     // публикации (у Instagram уходит несколько минут только на кодирование).
     if (event.cron === HOURLY_CRON) {
       const notify = (text, key, options) => sendTelegram(env, text, key, options);
-      ctx.waitUntil(cronTask('vps_monitor', monitorVps(env, notify)));
+      ctx.waitUntil(cronTask('vps_monitor', () => monitorVps(env, notify)));
       const ensureExpenseTopic = () => env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env))).fetch('https://telegram/expense-topic');
-      ctx.waitUntil(cronTask('expense_notifications', postNewExpenses(env, notify, ensureExpenseTopic, { now: event.scheduledTime || Date.now() })));
-      if (env.STORE_REVIEWS_ENABLED) ctx.waitUntil(cronTask('reviews', pollStoreReviews(env)));
+      ctx.waitUntil(cronTask('expense_notifications', () => postNewExpenses(env, notify, ensureExpenseTopic, { now: event.scheduledTime || Date.now() })));
+      if (env.STORE_REVIEWS_ENABLED) ctx.waitUntil(cronTask('reviews', () => pollStoreReviews(env)));
       // Keep fresh public signing keys available across isolates before login.
-      ctx.waitUntil(cronTask('provider_keys', refreshProviderKeyCaches(env).then(results => {
+      ctx.waitUntil(cronTask('provider_keys', () => refreshProviderKeyCaches(env).then(results => {
         for (const [provider, result] of Object.entries(results)) {
           console.log(JSON.stringify({ event: 'auth_keys_refresh', provider,
             ok: result.ok, ...(result.code ? { code: result.code } : {}) }));
         }
       })));
-      ctx.waitUntil(cronTask('reconcile', reconcileAccounts(env)));
+      ctx.waitUntil(cronTask('reconcile', () => reconcileAccounts(env)));
       if (env.TELEGRAM && env.BOT_TOKEN && env.CHAT_ID) {
         const queue = env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env)));
-        ctx.waitUntil(cronTask('subscription_topic', queue.fetch('https://telegram/subscription-topic').then(response => {
+        ctx.waitUntil(cronTask('subscription_topic', () => queue.fetch('https://telegram/subscription-topic').then(response => {
           if (!response.ok) throw new Error('subscription topic unavailable');
         })));
       }
@@ -4937,24 +4937,24 @@ const workerHandlers = {
         const settings = JSON.parse(await env.INSTALLS.get('social:settings'));
         if (settings && settings.workerOrigin) origin = settings.workerOrigin;
       } catch (_) {}
-      ctx.waitUntil(cronTask('autopost', runAutoPost(env, origin, (text, options = {}) => sendTelegram(env, text, null, { ...options, topic: 'errors' }))));
-      ctx.waitUntil(cronTask('threads', runThreadsSchedule(env, (text) => sendTelegram(env, text))));
+      ctx.waitUntil(cronTask('autopost', () => runAutoPost(env, origin, (text, options = {}) => sendTelegram(env, text, null, { ...options, topic: 'errors' }))));
+      ctx.waitUntil(cronTask('threads', () => runThreadsSchedule(env, (text) => sendTelegram(env, text))));
       if (env.NOTIFICATIONS) {
-        ctx.waitUntil(cronTask('notifications',
+        ctx.waitUntil(cronTask('notifications', () =>
           env.NOTIFICATIONS.get(env.NOTIFICATIONS.idFromName('admin-notifications'))
             .fetch('https://notifications/alarm')
             .then(response => { if (!response.ok) throw new Error('notifications task failed'); })
         ));
       }
-      if (env.BOT_TOKEN && env.CHAT_ID) ctx.waitUntil(cronTask('daily_report', finishPendingDailyReport(env)));
+      if (env.BOT_TOKEN && env.CHAT_ID) ctx.waitUntil(cronTask('daily_report', () => finishPendingDailyReport(env)));
       return;
     }
 
     if (!env.BOT_TOKEN || !env.CHAT_ID) return;
 
-    ctx.waitUntil(cronTask('reviews', pollReviews(env)));
+    ctx.waitUntil(cronTask('reviews', () => pollReviews(env)));
     // Фоновые сбои за сутки (связь или устройство человека) — одной строкой в подчат ошибок.
-    ctx.waitUntil(cronTask('error_digest', sendErrorDigest(env)));
+    ctx.waitUntil(cronTask('error_digest', () => sendErrorDigest(env)));
 
     // If stats are still draining, preserve this report and retry from the
     // existing five-minute cron instead of publishing incomplete totals.

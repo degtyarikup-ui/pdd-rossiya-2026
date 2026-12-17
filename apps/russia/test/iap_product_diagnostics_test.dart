@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 // ignore: depend_on_referenced_packages
@@ -206,6 +207,153 @@ void main() {
       expect(store.queries, 1);
       expect(codes, ['timeout']);
       expect(attempts, [1]);
+    },
+  );
+  test(
+    'reconnects when Android store initially reports unavailable and succeeds on second check',
+    () async {
+      var checks = 0;
+      store.availability = Completer<bool>()..complete(false);
+      var reconnects = 0;
+      final events = <String>[];
+      final iap = IapService.forTesting(
+        reconnectPlayStore: () async {
+          reconnects++;
+          store.availability = Completer<bool>()..complete(true);
+          return true;
+        },
+        queryPlayProducts: (ids) async {
+          checks++;
+          return ProductDetailsResponse(
+            productDetails: [
+              for (final id in ids)
+                ProductDetails(
+                  id: id,
+                  title: id,
+                  description: id,
+                  price: '99 RUB',
+                  rawPrice: 99,
+                  currencyCode: 'RUB',
+                ),
+            ],
+            notFoundIDs: const [],
+          );
+        },
+        onProductDiagnostic: (code, _) => events.add(code),
+      );
+      addTearDown(iap.dispose);
+      await iap.loadProducts(phase: ProductLoadPhase.paywall);
+      expect(reconnects, 1);
+      expect(checks, 1);
+      expect(events, isEmpty);
+      expect(iap.isAvailable, isTrue);
+    },
+  );
+  test(
+    'empty Android query diagnoses Play billing status instead of reporting products_not_found',
+    () async {
+      final codes = <String>[];
+      final attempts = <int>[];
+      final iap = IapService.forTesting(
+        queryPlayProducts: (ids) async => ProductDetailsResponse(
+          productDetails: const [],
+          notFoundIDs: ids.toList(),
+        ),
+        checkPlayProductFailure: () async => 'billing_unavailable',
+        onProductDiagnostic: (code, context) {
+          codes.add(code);
+          attempts.add(context['attempt'] as int);
+        },
+      );
+      addTearDown(iap.dispose);
+      await iap.loadProducts(phase: ProductLoadPhase.paywall);
+      expect(codes, ['billing_unavailable']);
+      expect(attempts, [1]);
+    },
+  );
+  test(
+    'expanded SKU query returning empty falls back to base 2-SKU query and loads plans',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final requestedBatches = <Set<String>>[];
+      final codes = <String>[];
+      final iap = IapService.forTesting(
+        readPolicy: (_) async => (standard: true, trial: true),
+        queryPlayProducts: (ids) async {
+          requestedBatches.add(ids);
+          if (ids.length > 2) {
+            return ProductDetailsResponse(
+              productDetails: const [],
+              notFoundIDs: ids.toList(),
+            );
+          }
+          return ProductDetailsResponse(
+            productDetails: [
+              ProductDetails(
+                id: IapService.productIdWeek,
+                title: 'Week',
+                description: 'Week',
+                price: '99 RUB',
+                rawPrice: 99,
+                currencyCode: 'RUB',
+              ),
+              ProductDetails(
+                id: IapService.productId3Months,
+                title: '3M',
+                description: '3M',
+                price: '299 RUB',
+                rawPrice: 299,
+                currencyCode: 'RUB',
+              ),
+            ],
+            notFoundIDs: const [],
+          );
+        },
+        onProductDiagnostic: (code, _) => codes.add(code),
+      );
+      addTearDown(iap.dispose);
+      await iap.loadProducts(phase: ProductLoadPhase.paywall);
+      expect(requestedBatches, hasLength(2));
+      expect(requestedBatches.first.length, 4);
+      expect(requestedBatches.last, {
+        IapService.productIdWeek,
+        IapService.productId3Months,
+      });
+      expect(codes, isEmpty);
+      expect(iap.storePrice(PremiumTier.weekly), '99 RUB');
+      expect(iap.storePrice(PremiumTier.threeMonths), '299 RUB');
+    },
+  );
+  test(
+    'playPlatformErrorCode maps BillingResponse tokens without leaking raw message',
+    () {
+      expect(
+        IapService.playPlatformErrorCode(
+          PlatformException(
+            code: 'ERROR',
+            message: 'BillingResult: BILLING_UNAVAILABLE user@example.com',
+          ),
+        ),
+        'billing_unavailable',
+      );
+      expect(
+        IapService.playPlatformErrorCode(
+          PlatformException(code: 'SERVICE_UNAVAILABLE'),
+        ),
+        'service_unavailable',
+      );
+      expect(
+        IapService.playPlatformErrorCode(
+          PlatformException(code: 'NETWORK_ERROR'),
+        ),
+        'network',
+      );
+      expect(
+        IapService.playPlatformErrorCode(
+          PlatformException(code: 'UNKNOWN_SECRET', message: 'secret'),
+        ),
+        isNull,
+      );
     },
   );
 }

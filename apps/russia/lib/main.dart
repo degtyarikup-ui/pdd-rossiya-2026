@@ -66,6 +66,7 @@ void main() async {
     ErrorReporter.report(
       ErrorCategory.app,
       'flutter.framework',
+      code: details.exception is TypeError ? 'type_error' : null,
       error: details.exception,
       stack: details.stack,
       context: {'stage': stage},
@@ -82,6 +83,7 @@ void main() async {
     ErrorReporter.report(
       ErrorCategory.app,
       'dart.unhandled',
+      code: error is TypeError ? 'type_error' : null,
       error: error,
       stack: stack,
       context: {'stage': 'unhandled'},

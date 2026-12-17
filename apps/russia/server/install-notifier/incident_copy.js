@@ -77,6 +77,7 @@ const REASONS = {
   missing_credential: 'Сервис входа не вернул подтверждение аккаунта.',
   provider_rejected: 'Сервис входа сообщил об отказе.',
   invalid_response: 'Получен ответ в неожиданном формате.',
+  type_error: 'В приложении сработало обращение к несогласованному типу или пустому значению.',
   no_message: 'Сервер принял сообщение без ответа: вероятно, на сервере не установлена новая версия чата.',
   bad_response: 'Сервер ответил в неожиданном формате.',
   products_not_found: 'Магазин ответил без ошибки, но не вернул наш тариф Premium.',
@@ -217,6 +218,7 @@ const GUIDE_BY_CODE = {
   missing_credential: ['Пользователю: войти ещё раз или другим способом.', 'Нам: если у многих — провайдер перестал возвращать токен, проверьте версию плагина входа.'],
   page_load_failed: ['Пользователю: проверить интернет и повторить; можно войти другим способом.'],
   invalid_response: ['Пользователю: перезапустить приложение и войти ещё раз. Проверить дату и время на телефоне.', 'Нам: если у многих — сервер вернул ответ в новом формате, проверьте совместимость версий.'],
+  type_error: ['Нам: ошибка типа или пустого значения в коде (TypeError / CastError) — по стеку, версии и экрану найдите место и добавьте проверку.'],
   provider_rejected: ['Пользователю: войти ещё раз или другим способом.'],
   verification_unavailable: [GIVE_PREMIUM, 'Нам: проверка покупок на сервере недоступна — проверьте воркер и секреты магазинов (APPLE_IAP_*, GOOGLE_PLAY_SERVICE_ACCOUNT).'],
   store_verification_not_configured: ['Нам: СРОЧНО — на воркере не настроена проверка покупок (секреты APPLE_IAP_* или GOOGLE_PLAY_SERVICE_ACCOUNT). Покупки не будут подтверждаться.', GIVE_PREMIUM],
@@ -340,6 +342,9 @@ export function incidentGuide(event) {
   if (baseCode === 'sign_in_failed' && /^\d+$/.test(detail)) {
     const known = GOOGLE_SIGN_IN[Number(detail)];
     if (known) { what.push(known[0]); steps.push(known[1]); }
+  }
+  if (event.category === 'infrastructure' && /^cron\./.test(operation) && detail) {
+    what.push('Плановая задача: ' + detail + '.');
   }
   if (!steps.length) {
     const byCode = Object.hasOwn(GUIDE_BY_CODE, baseCode) ? GUIDE_BY_CODE[baseCode] : null;

@@ -182,3 +182,38 @@ test('bare framework network failures stay in the CSV without alerts, other fram
     ['environment', 'environment', 'environment', 'sent']);
   assert.equal(entries(storage, 'q:').length, 1);
 });
+
+test('server error context captures hyphenated bundles and package:flutter fallback frames', () => {
+  const error = new Error('TOP_SECRET');
+  error.stack = 'Error: TOP_SECRET\n at handle (/opt/build/pdd-install-notifier.js:5201:12)\n at ext (https://private.test/x.js:1:2)\n at token (https://private.test/secret?TOP_SECRET)';
+  assert.deepEqual(serverErrorContext(error), {
+    stage: 'server',
+    errorType: 'Error',
+    frames: ['pdd-install-notifier.js:5201:12', 'x.js:1:2'],
+  });
+  assert.doesNotMatch(JSON.stringify(serverErrorContext(error)), /private\.test|TOP_SECRET/);
+  const flutterCtx = sanitizeDiagnosticContext({
+    stage: 'framework',
+    frames: ['package:flutter/src/widgets/framework.dart:5123:12', 'https://private.test/secret'],
+  });
+  assert.deepEqual(flutterCtx, {
+    stage: 'framework',
+    frames: ['package:flutter/src/widgets/framework.dart:5123:12'],
+  });
+});
+
+test('repeated purchase_belongs_to_another_account alerts for same user group for 12 hours while distinct users still alert', async () => {
+  const {env, storage} = setup(), realNow = Date.now;
+  let now = realNow(); Date.now = () => now;
+  const incident = { origin: 'server', category: 'purchase', operation: 'api.user.purchase', code: 'purchase_belongs_to_another_account', status: 403 };
+  try {
+    await reportIncident(env, { ...incident, id: id(), ts: now, userId: 'telegram_1' });
+    assert.equal(entries(storage, 'q:').length, 1);
+    now += 30 * 60000;
+    await reportIncident(env, { ...incident, id: id(), ts: now, userId: 'telegram_1' });
+    assert.equal(entries(storage, 'q:').length, 1);
+    assert.equal(entries(storage, 'log:').length, 2);
+    await reportIncident(env, { ...incident, id: id(), ts: now, userId: 'telegram_2' });
+    assert.equal(entries(storage, 'q:').length, 2);
+  } finally { Date.now = realNow; }
+});

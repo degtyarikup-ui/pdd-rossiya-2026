@@ -94,6 +94,8 @@ class ErrorReporter {
       'item_unavailable',
       'developer_error',
       'storage_error',
+      'timeout',
+      'network',
       // Нативный вход Яндекса на iOS (AppDelegate.swift): раньше все эти
       // случаи сливались в sdk_error и не различались в отчёте.
       'sdk_unavailable',
@@ -107,10 +109,10 @@ class ErrorReporter {
       'error',
     };
     if (known.contains(code)) return code!;
-    // Коды плагина покупок (storekit_…, storekit2_…): технические метки без
+    // Коды плагинов покупок (storekit_…, storekit2_…, play_…): технические метки без
     // текста ошибки, строго по шаблону — по ним видно, что именно не прошло.
     if (code != null &&
-        RegExp(r'^storekit2?_[a-z0-9_]{1,50}$').hasMatch(code)) {
+        RegExp(r'^(?:storekit2?|play)_[a-z0-9_]{1,50}$').hasMatch(code)) {
       return code;
     }
     return 'sdk_error';
