@@ -164,6 +164,7 @@ main = ${JSON.stringify(entry)}
 compatibility_date = "2024-11-01"
 [vars]
 ACCOUNT_STATE_REQUIRED = "true"
+ACCOUNT_RETENTION = "audit"
 ACCOUNT_STATE_EPOCH = "1"
 SESSION_SECRET = ${JSON.stringify(signingSecret)}
 SHARED_SECRET = ${JSON.stringify(credential)}

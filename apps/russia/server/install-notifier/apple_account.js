@@ -62,12 +62,22 @@ export async function revokeAppleAuthorization(env, userId) {
     return { appleRevocation: 'manual_required', appleManageUrl: APPLE_MANAGE_URL };
   } finally { await accountWrite(env, userId, 'apple_auth:' + userId, null); }
 }
-export async function deleteAccountDocuments(env, userId) {
+export async function deleteAccountDocuments(env, userId, { deferApple = false } = {}) {
   const raw = await env.INSTALLS.get('user:' + userId);
   const user = raw ? JSON.parse(raw) : null;
   const { deleteLava } = await import('./lava.js');
   await deleteLava(env);
-  const apple = user?.provider === 'apple' || userId.startsWith('apple_') ? await revokeAppleAuthorization(env, userId) : {};
+  let apple = {};
+  if (user?.provider === 'apple' || userId.startsWith('apple_')) {
+    if (deferApple) {
+      const authorization = JSON.parse(await accountRead(env, userId, 'apple_auth:' + userId));
+      if (!authorization?.refreshToken || !authorization.clientId || !appleAuthConfigured(env)) throw new Error('Apple revocation unavailable');
+      env.__DURABLE_EFFECTS.push({ kind: 'apple-revoke', authorization: {
+        clientId: authorization.clientId, refreshToken: authorization.refreshToken,
+      } });
+      apple = { appleRevocation: 'pending' };
+    } else apple = await revokeAppleAuthorization(env, userId);
+  }
   await env.INSTALLS.put('account_deleted:' + userId, JSON.stringify({ at: Date.now() }));
   for (const prefix of ['user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'apple_auth:']) await env.INSTALLS.delete(prefix + userId);
   if (user?.email) await env.INSTALLS.delete('user_email:' + user.email.toLowerCase().trim());

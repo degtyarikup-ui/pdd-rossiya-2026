@@ -3,11 +3,11 @@
 // Every existing account writer runs inside one globally addressed DO request;
 // all local documents commit in one storage transaction after the handler ends.
 import { durableRequest } from './durable_request.js';
-const ACCOUNT_PREFIXES = ['lava:', 'user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'auth_generation:', 'account_deleted:', 'apple_auth:', 'referral_used:'];
+const ACCOUNT_PREFIXES = ['retention:', 'lava:', 'user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'auth_generation:', 'account_deleted:', 'apple_auth:', 'referral_used:'];
 const scoped = (key, id) => ACCOUNT_PREFIXES.some(prefix => key === prefix + id) || key.startsWith('pay_order:') || key.startsWith('payment_ledger:') || key.startsWith('pay_tx:') || key.startsWith('notified_purch:') || key.startsWith('revoked_session:' + id + ':') || key.startsWith('referral_receipt:' + id + ':') || key.startsWith('promo_receipt:' + id + ':');
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const parse = raw => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-const noProjection = key => key.startsWith('lava:') || key.startsWith('apple_auth:') || key.startsWith('user_rating:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
+const noProjection = key => key.startsWith('retention:') || key.startsWith('lava:') || key.startsWith('apple_auth:') || key.startsWith('user_rating:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
 const MAINTENANCE_PAGE = 25;
 // Only a local native allocation failure can poison this object's storage.
 // A failure forwarded by another DO must not reset an otherwise healthy account.
@@ -37,10 +37,19 @@ export async function accountRead(env, id, key) {
   if (!response?.ok) throw new Error('account storage unavailable');
   return (await response.json()).value;
 }
+export async function loginGeneration(env, id) {
+  if (!env.ACCOUNT_RETENTION || env.ACCOUNT_RETENTION === 'off') return accountRead(env, id, 'auth_generation:' + id);
+  return (await accountReadMany(env, id, ['auth_generation:' + id], { login: true }))[0];
+}
+
 // Session generation and individual revocation must be checked together, with
 // no cache window in which a logged-out or deleted account keeps access.
 export async function accountReadMany(env, id, keys, options = {}) {
-  if (env.__ACCOUNT_ID === id) return Promise.all(keys.map(key => env.INSTALLS?.get(key, options)));
+  if (env.__ACCOUNT_ID === id) {
+    const values = await Promise.all(keys.map(key => env.INSTALLS?.get(key, options)));
+    await env.__VISIT?.(keys, values, options);
+    return values;
+  }
   if (!env.ACCOUNTS) return Promise.all(keys.map(key => env.INSTALLS?.get(key)));
   const response = await accountRpc(env, id, '/_account/read-many', { keys, options });
   const body = response?.ok ? await response.json() : null;
@@ -243,6 +252,11 @@ export class AccountState {
     for (const [key, effect] of outbox) {
       try {
         const { executeAccountEffect } = await import('./worker.js');
+        // Never remove a new profile's game state when an old cleanup retries.
+        if (effect.kind === 'retention-cleanup' && (await this.loadRecord('user:' + effect.userId))?.value != null) {
+          await this.state.storage.delete(key);
+          continue;
+        }
         const effectResult = await executeAccountEffect(effect, this.env);
         if (effect.kind === 'rating-award' && effectResult?.cohortId) {
           const rec = await this.loadRecord('user_rating:' + effect.userId);
@@ -331,6 +345,8 @@ export class AccountState {
       if (!record) {
         let value = null;
         if (!noProjection(key)) value = await this.env.INSTALLS.get(key);
+        // A maintenance scan must not fill cold accounts with copies or negative cache rows.
+        if (path === '/_account/retention') return value;
         record = { key, value, options: {} };
         if (revocation) {
           const expiry = value === null ? options?.sessionExpiresAt : Number(value);
@@ -390,6 +406,10 @@ export class AccountState {
           if (due) await txn.put('lava-due', { id, at: due });
           else await txn.delete('lava-due');
         }
+        if (writes.has('account_deleted:' + id)) {
+          await txn.delete('retention-visit');
+          await txn.delete('doc:retention:' + id);
+        }
         for (const record of writes.values()) {
           await this.persistRecord(txn, record);
           if (!noProjection(record.key)) await txn.put('projection:' + record.key, { key: record.key });
@@ -409,8 +429,28 @@ export class AccountState {
       if (!await this.flushIndexes()) throw new Error('payment directory unavailable');
     };
     const env = { ...this.env, INSTALLS: installs, __ACCOUNT_ID: id, __DURABLE_EFFECTS: durableEffects, __ACCOUNT_CHECKPOINT: checkpoint };
+    // Reuse the existing signed-session check. No extra RPC or KV write per visit.
+    env.__VISIT = async (keys, values, options) => {
+      if (!['audit', 'notify', 'enforce'].includes(env.ACCOUNT_RETENTION) || keys[0] !== 'auth_generation:' + id) return;
+      const now = Date.now();
+      if (!options?.login && !(options?.sessionExpiresAt > now && options.sessionGeneration === (values[0] || '')
+          && keys[1]?.startsWith('revoked_session:' + id + ':') && !(Number(values[1]) > now))) return;
+      // Round upwards so repeated requests within an hour cannot shorten retention.
+      const until = Math.ceil(now / 3600000) * 3600000;
+      if ((await this.state.storage.get('retention-visit') ?? 0) < until) {
+        await this.state.storage.transaction(async txn => {
+          await txn.put('retention-visit', until);
+          if (await txn.get('doc:retention:' + id)) await txn.delete('doc:retention:' + id);
+        });
+      }
+    };
     let response;
-    if (path === '/_account/lava') {
+    if (path === '/_account/retention') {
+      const { reviewAccount } = await import('./account_retention.js');
+      const { eraseInactiveAccount } = await import('./worker.js');
+      const { allowNotice } = await request.json();
+      response = json(await reviewAccount(env, this.state.storage, eraseInactiveAccount, allowNotice === true));
+    } else if (path === '/_account/lava') {
       const { lavaAccount } = await import('./lava_web.js');
       response = await lavaAccount(request, env);
     } else if (path === '/_account/lava-sync') {
@@ -421,7 +461,9 @@ export class AccountState {
       const { keys, options } = await request.json();
       if (!Array.isArray(keys) || !keys.length || keys.length > 8
           || keys.some(key => typeof key !== 'string' || !scoped(key, id))) return json({ error: 'invalid keys' }, 400);
-      response = json({ values: await Promise.all(keys.map(key => get(key, options))) });
+      const values = await Promise.all(keys.map(key => get(key, options)));
+      await env.__VISIT(keys, values, options);
+      response = json({ values });
     } else if (path === '/_account/read' || path === '/_account/write') {
       const body = await request.json();
       if (!scoped(body.key || '', id)) return json({ error: 'invalid key' }, 400);

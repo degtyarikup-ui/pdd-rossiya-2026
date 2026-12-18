@@ -89,6 +89,7 @@ export { AccountState } from './account_state.js';
 export { AiQuotaState } from './ai_quota.js';
 import { aiQuota } from './ai_quota.js';
 import { privatePushTopic } from './notification_identity.js';
+import { scanRetention } from './account_retention.js';
 import { reconcilePayments, reconcileSubscriptions, ReconcilePageFailure } from './account_maintenance.js';
 import { handleStoreNotification, appleNotificationToken } from './store_notifications.js';
 import { handleTelegramAuthRequest, handleTelegramAuthCheck } from './telegram_auth.js';
@@ -3234,6 +3235,10 @@ async function cachedUserSummaries(env) {
 const workerHandlers = {
   async fetch(request, env, ctx) {
     const route = new URL(request.url).pathname;
+    if (request.method === 'GET' && ['/api/lava/return/android', '/api/lava/return/ios'].includes(route)) {
+      const { mobileReturn } = await import('./lava_mobile.js');
+      return mobileReturn(route.endsWith('/android'));
+    }
     if (route.startsWith('/api/lava/')) {
       const { lavaWeb, lavaAvailability } = await import('./lava_web.js');
       if (route === '/api/lava/available' && request.method === 'GET') return lavaAvailability(env);
@@ -4183,9 +4188,13 @@ const workerHandlers = {
       return jsonResponse({ ok: true, deleted: userId, ...deletionResult });
     }
 
-    // Native clients may manage an existing subscription, never issue an invoice.
+    // Keep existing management separate from the opt-in native checkout.
     if (url.pathname === '/api/user/lava' && request.method === 'POST') {
       const data = await boundedJson(request, 4096);
+      if (data.action === 'checkout' || data.action === 'create') {
+        const { mobileCheckout } = await import('./lava_mobile.js');
+        return mobileCheckout(request, env, authenticatedUser, data);
+      }
       if (!['status', 'cancel'].includes(data.action)) return jsonResponse({ error: 'unknown' }, 400);
       const { lavaAction } = await import('./lava.js');
       const res = await lavaAction(env, authenticatedUser, data.action === 'cancel' ? 'cancel' : 'manage', data);
@@ -4931,6 +4940,7 @@ const workerHandlers = {
       const subscriptions = () => cronTask('reconcile', () => reconcileSubscriptions(env));
       ctx.waitUntil(payments);
       ctx.waitUntil(payments.then(subscriptions, subscriptions));
+      ctx.waitUntil(cronTask('retention', scanRetention(env)));
       if (env.TELEGRAM && env.BOT_TOKEN && env.CHAT_ID) {
         const queue = env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env)));
         ctx.waitUntil(cronTask('subscription_topic', () => queue.fetch('https://telegram/subscription-topic').then(response => {
@@ -4969,6 +4979,21 @@ const workerHandlers = {
 };
 
 export async function executeAccountEffect(effect, env) {
+  if (effect.kind === 'retention-cleanup') {
+    const { userId, week, rating } = effect;
+    if (rating) {
+      for (const [prefix, target] of [['cohort:', rating.activeCohort], ['season:', rating.activeSeason], ['school:', rating.schoolGroupId]]) {
+        if (target) await ratingRpc(env, prefix + target, 'delete', { userId });
+      }
+    }
+    await deleteGamePlayer(env, week, userId);
+    await deleteGameBest(env, userId);
+    const users = JSON.parse(await env.INSTALLS.get('users_list') || 'null');
+    if (Array.isArray(users) && users.includes(userId)) {
+      await env.INSTALLS.put('users_list', JSON.stringify(users.filter(value => value !== userId)));
+    }
+    return;
+  }
   if (effect.kind === 'support-delete') return purgeSupport(env, effect.userId, effect.deletedAt);
   if (effect.kind === 'apple-revoke') return executeAppleRevocation(env, effect.authorization);
   if (effect.kind === 'telegram') {
@@ -5113,6 +5138,14 @@ export async function handleAccountHttp(request, env) {
     throw new Error('account background work requires durable outbox');
   } });
 }
+// Called only inside AccountState. External cleanup starts after the deletion commits.
+export async function eraseInactiveAccount(env, userId, rating) {
+  await revokeUserSessions(env, userId);
+  await deleteAccountDocuments(env, userId, { deferApple: true });
+  env.__DURABLE_EFFECTS.push({ kind: 'retention-cleanup', userId, week: gameWeekKey(),
+    rating: rating && { activeCohort: rating.activeCohort, activeSeason: rating.activeSeason, schoolGroupId: rating.schoolGroupId } });
+}
+
 export async function handleAccountMaintenance(path, request, env) {
   if (path === '/_account/iap-event') {
     const { reference, key, renewalEvent } = await request.json();

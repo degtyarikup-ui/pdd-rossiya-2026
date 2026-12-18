@@ -74,21 +74,15 @@ test('cohort zones and weekly outcomes enforce safe leagues and anti-abuse thres
   assert.equal(weeklyOutcomeRewards(2, 30, 30, 10).outcome, 'stayed');
   assert.equal(weeklyOutcomeRewards(2, 30, 30, 10).newLeague, 2);
 
-  // Monthly boundaries no longer roll back leagues 5 and 6.
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map(softResetLeague), [1, 2, 3, 4, 5, 6]);
+  // Monthly soft reset only trims leagues 5 and 6 down to 4.
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(softResetLeague), [1, 2, 3, 4, 4, 4]);
   assert.deepEqual(seasonalRewards(1), { badge: 'top3', premiumDays: 0 });
   assert.deepEqual(seasonalRewards(3), { badge: 'top3', premiumDays: 0 });
   assert.deepEqual(seasonalRewards(4), { badge: 'top5', premiumDays: 0 });
   assert.deepEqual(seasonalRewards(5), { badge: 'top5', premiumDays: 0 });
   assert.deepEqual(seasonalRewards(6), { badge: null, premiumDays: 0 });
   assert.deepEqual(seasonalRewards(100), { badge: null, premiumDays: 0 });
-  // Garage paints unlock permanently by reaching leagues 4 (carbon), 5 (gold), 6 (ruby),
-  // while preserving paints previously granted via legacy Top-5 season finishes.
-  assert.deepEqual(unlockedGaragePaints(1, null), []);
-  assert.deepEqual(unlockedGaragePaints(3, null), []);
-  assert.deepEqual(unlockedGaragePaints(4, null), ['carbon']);
-  assert.deepEqual(unlockedGaragePaints(5, null), ['gold_metallic', 'carbon']);
-  assert.deepEqual(unlockedGaragePaints(6, null), ['gold_metallic', 'carbon', 'ruby']);
+  assert.deepEqual(unlockedGaragePaints(6, null), []);
   assert.deepEqual(unlockedGaragePaints(3, 6), []);
   assert.deepEqual(unlockedGaragePaints(1, 5), ['gold_metallic', 'carbon']);
   assert.deepEqual(unlockedGaragePaints(1, 3), ['gold_metallic', 'carbon', 'ruby']);

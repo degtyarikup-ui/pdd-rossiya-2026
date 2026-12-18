@@ -113,7 +113,7 @@ test('lazy cohort join splits 31 active players across 2 cohorts and preserves s
   assert.equal(ack.pendingResults.length, 0);
 });
 
-test('weekly promotion unlocks league Garage paints (4->carbon, 5->gold, 6->ruby) without Premium grants or season popups', async t => {
+test('monthly season archive, soft reset, and Top-5 rewards exclude Premium grants', async t => {
   let now = Date.parse('2026-12-28T10:00:00Z');
   t.mock.method(Date, 'now', () => now);
   const { env } = fullFixture();
@@ -128,26 +128,19 @@ test('weekly promotion unlocks league Garage paints (4->carbon, 5->gold, 6->ruby
   }));
   const tok = await session(env, id);
 
-  // Start user in League 3 (Уверенный) alongside 4 rivals in League 3.
+  // Give the user 5 players in week so rewards activate, with Legend tier seeded directly in AccountState.
   await worker.fetch(request('/api/user/progress/sync', { userId: id, progress: {} }, tok), env);
-  const seeded = JSON.parse(await accountRead(env, id, 'user_rating:' + id));
-  seeded.league = 3;
-  seeded.peakLeague = 3;
-  await accountWrite(env, id, 'user_rating:' + id, JSON.stringify(seeded));
-
-  for (let i = 1; i <= 4; i++) {
+  // Seed 5 more active players (ranks 2..5 at 250pts + rank 6 at 15pts) and play a game run for id.
+  for (let i = 1; i <= 5; i++) {
     const pid = 'google_p' + i;
     await env.INSTALLS.put('user:' + pid, JSON.stringify(identity(pid)));
     const ptok = await session(env, pid);
-    await worker.fetch(request('/api/user/progress/sync', { userId: pid, progress: {} }, ptok), env);
-    const ps = JSON.parse(await accountRead(env, pid, 'user_rating:' + pid));
-    ps.league = 3;
-    ps.peakLeague = 3;
-    await accountWrite(env, pid, 'user_rating:' + pid, JSON.stringify(ps));
     now += 1000;
     await worker.fetch(request('/api/user/progress/sync', {
       userId: pid,
-      progress: { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } },
+      progress: i <= 4
+        ? { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } }
+        : { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } },
     }, ptok), env);
   }
   await worker.fetch(request('/api/game/run', { runId: 'legend-city' }, tok), env);
@@ -155,71 +148,66 @@ test('weekly promotion unlocks league Garage paints (4->carbon, 5->gold, 6->ruby
   const scoreRes = await (await worker.fetch(request('/api/game/score', { userId: id, runId: 'legend-city', score: 800, mode: 'city' }, tok), env)).json();
   assert.equal(scoreRes.ratingAwarded, 800);
 
-  // Advance across month boundary (Jan 2027) while week 2026-W53 is still running:
-  // no season popup, no league rollback, store Premium entitlement untouched.
+  // Advance across month boundary (Jan 2027).
   const dec = ratingSeasonKey(now);
   now = ratingSeasonBounds(dec).endMs + 3600000;
   const tasks = [];
   await worker.scheduled({ cron: '0 19 * * *', scheduledTime: now }, env, { waitUntil: p => tasks.push(p) });
   await Promise.all(tasks);
 
+  // Archive and Hall of Fame are published in KV.
   const hof = JSON.parse(await env.INSTALLS.get('hall_of_fame'));
   assert.equal(hof[0].season, dec);
+  assert.equal(hof[0].podium[0].name, 'Fixture user');
 
+  // Claiming season unlocks Top-3 badge and all 3 paints with zero Premium days; store entitlement stays intact.
   const tokJan = await session(env, id);
   const ovJan = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan), env)).json();
-  assert.equal(ovJan.pendingResults.some(r => r.kind === 'season'), false);
-  assert.equal(ovJan.league.tier, 3);
-  assert.deepEqual(ovJan.unlockedPaints, []);
-
-  // Now finish week 2026-W53 -> user promotes from League 3 to League 4 (Профи) and unlocks carbon!
-  const w53 = ratingWeekKey(Date.parse('2026-12-28T10:00:00Z'));
-  now = ratingWeekBounds(w53).endMs + 60000;
-  const tokW2 = await session(env, id);
-  const ovW2 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokW2), env)).json();
-  assert.equal(ovW2.league.tier, 4);
-  assert.equal(ovW2.peakLeague, 4);
-  assert.deepEqual(ovW2.unlockedPaints, ['carbon']);
-  const weekRes = ovW2.pendingResults.find(r => r.kind === 'week');
-  assert.ok(weekRes);
-  assert.equal(weekRes.outcome, 'promoted');
-  assert.equal(weekRes.newLeague, 4);
-  assert.equal(weekRes.premiumDays, 0);
-  assert.deepEqual(weekRes.newPaints, ['carbon']);
-  assert.deepEqual(weekRes.unlockedPaints, ['carbon']);
-
+  const seasonResult = ovJan.pendingResults.find(r => r.kind === 'season' && r.rank === 1);
+  assert.ok(seasonResult);
+  assert.equal(seasonResult.premiumDays, 0);
+  assert.equal(seasonResult.badge, 'top3');
+  assert.deepEqual(seasonResult.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
+  assert.deepEqual(seasonResult.newPaints, ['gold_metallic', 'carbon', 'ruby']);
+  assert.deepEqual(ovJan.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
   const userAfter = JSON.parse(await accountRead(env, id, 'user:' + id));
   assert.equal(userAfter.entitlements.rating_reward, undefined);
   assert.equal(userAfter.premiumSource, 'appstore');
   assert.equal(userAfter.premiumExpiresAt, storeExpiry);
 
-  // Promote again 4 -> 5 in next week -> newPaints only contains gold_metallic (delta).
-  await worker.fetch(request('/api/game/run', { runId: 'pro-city' }, tokW2), env);
-  now += 20000;
-  await worker.fetch(request('/api/game/score', { userId: id, runId: 'pro-city', score: 600, mode: 'city' }, tokW2), env);
-  for (let i = 1; i <= 4; i++) {
-    const rid = 'google_l4_new_' + i;
-    await env.INSTALLS.put('user:' + rid, JSON.stringify(identity(rid)));
-    const rtok = await session(env, rid);
-    await worker.fetch(request('/api/user/progress/sync', { userId: rid, progress: {} }, rtok), env);
-    const rs = JSON.parse(await accountRead(env, rid, 'user_rating:' + rid));
-    rs.league = 4;
-    rs.peakLeague = 4;
-    await accountWrite(env, rid, 'user_rating:' + rid, JSON.stringify(rs));
-    await worker.fetch(request('/api/user/progress/sync', {
-      userId: rid,
-      progress: { questionProgressAb: { q1: { isCorrect: true, answeredAt: now } } },
-    }, rtok), env);
-  }
-  const wNext = ratingWeekKey(now);
-  now = ratingWeekBounds(wNext).endMs + 60000;
-  const tokW3 = await session(env, id);
-  const ovW3 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokW3), env)).json();
-  assert.equal(ovW3.league.tier, 5);
-  assert.deepEqual(ovW3.unlockedPaints, ['gold_metallic', 'carbon']);
-  const weekRes2 = ovW3.pendingResults.find(r => r.week === wNext);
-  assert.ok(weekRes2);
-  assert.deepEqual(weekRes2.newPaints, ['gold_metallic']);
+  // Rank 5 receives top5 badge + 2 paints (gold_metallic, carbon) and 0 Premium; rank 6 receives NO rewards.
+  const tokJan5 = await session(env, 'google_p4');
+  const ovJan5 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan5), env)).json();
+  const res5 = ovJan5.pendingResults.find(r => r.kind === 'season');
+  assert.ok(res5 && res5.rank === 5);
+  assert.equal(res5.premiumDays, 0);
+  assert.equal(res5.badge, 'top5');
+  assert.deepEqual(res5.newPaints, ['gold_metallic', 'carbon']);
+  assert.deepEqual(ovJan5.unlockedPaints, ['gold_metallic', 'carbon']);
+
+  // In Jan 2027, p4 upgrades from #5 to #1 -> Feb settlement only reports ruby as newPaints.
+  await worker.fetch(request('/api/game/run', { runId: 'jan-city' }, tokJan5), env);
+  now += 30000;
+  const janScoreRes = await (await worker.fetch(request('/api/game/score', { userId: 'google_p4', runId: 'jan-city', score: 900, mode: 'city' }, tokJan5), env)).json();
+  assert.equal(janScoreRes.ratingAwarded, 900);
+  now = ratingSeasonBounds('2027-01').endMs + 3600000;
+  const febTasks = [];
+  await worker.scheduled({ cron: '0 19 * * *', scheduledTime: now }, env, { waitUntil: p => febTasks.push(p) });
+  await Promise.all(febTasks);
+  const tokFeb5 = await session(env, 'google_p4');
+  const ovFeb5 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokFeb5), env)).json();
+  const febRes = ovFeb5.pendingResults.find(r => r.season === '2027-01');
+  assert.ok(febRes && febRes.rank === 1);
+  assert.deepEqual(febRes.newPaints, ['ruby']);
+  assert.deepEqual(ovFeb5.unlockedPaints, ['gold_metallic', 'carbon', 'ruby']);
+
+  const tokJan6 = await session(env, 'google_p5');
+  const ovJan6 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokJan6), env)).json();
+  const res6 = ovJan6.pendingResults.find(r => r.kind === 'season');
+  assert.ok(res6 && res6.rank === 6);
+  assert.equal(res6.premiumDays, 0);
+  assert.equal(res6.badge, null);
+  assert.deepEqual(ovJan6.unlockedPaints, []);
 });
 
 test('school group rating reflects classmates and user deletion removes rating traces', async t => {
@@ -391,7 +379,7 @@ test('late rating-award flush cannot overwrite an already settled week or newer 
   assert.equal(afterFlushOv.cohort.total, 0);
 });
 
-test('mid-week month boundary preserves League 5 cohort and score without forced rollback', async t => {
+test('mid-week month soft-reset migrates transition week cohort to tier 4 without reversion', async t => {
   // Monday Nov 30, 2026 12:00 MSK (Week 2026-W49, Season 2026-11).
   let now = Date.parse('2026-11-30T09:00:00Z');
   t.mock.method(Date, 'now', () => now);
@@ -407,7 +395,7 @@ test('mid-week month boundary preserves League 5 cohort and score without forced
   seeded.peakLeague = 5;
   await accountWrite(env, id, 'user_rating:' + id, JSON.stringify(seeded));
 
-  // Earn 250 pts on Nov 30 (enters 2026-W49 L5 cohort).
+  // Earn 250 pts on Nov 30 (enters 2026-W49 L5 cohort + 2026-11 season).
   await worker.fetch(request('/api/user/progress/sync', {
     userId: id,
     progress: { ticketProgressAb: { '1': { correctAnswers: 20, totalAnswered: 20 } } },
@@ -417,21 +405,25 @@ test('mid-week month boundary preserves League 5 cohort and score without forced
   assert.equal(ovNov.cohort.league, 5);
   assert.equal(ovNov.weekScore, 250);
 
-  // Move to Tuesday Dec 1, 2026 12:00 MSK (still 2026-W49): League 5 & cohort remain intact with no season popup.
+  // Move to Tuesday Dec 1, 2026 12:00 MSK (still 2026-W49, new season 2026-12).
   now = Date.parse('2026-12-01T09:00:00Z');
   const tokDec = await session(env, id);
   const ovDec1 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokDec), env)).json();
-  assert.equal(ovDec1.league.tier, 5);
-  assert.equal(ovDec1.cohort.league, 5);
+  assert.equal(ovDec1.league.tier, 4);
+  assert.equal(ovDec1.cohort.league, 4);
   assert.equal(ovDec1.weekScore, 250);
   assert.equal(ovDec1.cohort.me.score, 250);
-  assert.equal(ovDec1.pendingResults.some(r => r.kind === 'season'), false);
+  assert.ok(ovDec1.pendingResults.some(r => r.kind === 'season' && r.oldLeague === 5 && r.newLeague === 4));
 
-  // Advance to Monday Dec 7 (2026-W50): user stays cleanly in League 5.
+  // Add another player and advance to Monday Dec 7 (2026-W50): user settles from tier 4 cohort cleanly.
+  const other = 'google_p4';
+  await env.INSTALLS.put('user:' + other, JSON.stringify(identity(other)));
+  const tokOther = await session(env, other);
+  await worker.fetch(request('/api/user/progress/sync', { userId: other, progress: {} }, tokOther), env);
   now = Date.parse('2026-12-07T09:00:00Z');
   const tokDec7 = await session(env, id);
   const ovDec7 = await (await worker.fetch(request('/api/user/rating/overview', undefined, tokDec7), env)).json();
-  assert.equal(ovDec7.league.tier, 5);
+  assert.equal(ovDec7.league.tier, 4);
 });
 
 test('transient RATING outage during claim preserves settlement rewards and admin delete cleans boards', async t => {

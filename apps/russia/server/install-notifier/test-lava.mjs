@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.js';
-import { fixture, identity, session, request } from './fixture-account.mjs';
+import { fixture, identity, session, request, MemoryStorage } from './fixture-account.mjs';
+import { TelegramQueue } from './telegram_queue.js';
+import { lavaPurchaseEffect, lavaCheckoutContext } from './lava_purchase.js';
 import { accountRead } from './account_state.js';
 import { handleAppleWebCallback } from './apple_web_callback.js';
 
@@ -29,12 +31,24 @@ function setup(t) {
     mock.calls.push({ path, method: init.method, body });
     if (path.startsWith('v2/products?')) return Response.json({ items: [{ data: { id: product, type: 'SUBSCRIPTION', offers: [
       { id: offer, prices: [{ currency, amount: mock.price, periodicity: period }, { currency, amount: 370, periodicity: 'PERIOD_90_DAYS' },
+        ...(mock.halfYear ? [{ currency, amount:690, periodicity:'PERIOD_180_DAYS' }] : []),
+        { currency: 'USD', amount: 1.74, periodicity: period },
         { currency: 'EUR', amount: 5, periodicity: 'MONTHLY' }] }] } }] });
     if (path === 'v3/invoice') {
+      if (mock.refused) return Response.json({ details: body.promoCode ? {promoCode:'invalid'} : { email: 'private@example.com' } }, {status: mock.refused});
       if (mock.timeout) throw new Error('timeout');
-      return Response.json({ id: contract, amountTotal: { amount, currency }, paymentUrl: mock.paymentUrl }, { status: 201 });
+      if (body.currency === 'USD') {
+        const id = crypto.randomUUID();
+        const receipt = { currency: 'USD', amount: 1.74 };
+        mock.usd = { ...bill, id, receipt, status: 'IN_PROGRESS' };
+        mock.usdSub = { ...sub, id, receipt };
+        return Response.json({ id, amountTotal: receipt, paymentUrl: 'https://app.lava.top/pay/' + id }, {status:201});
+      }
+      return Response.json({ id: contract, amountTotal: mock.total ?? { amount, currency }, paymentUrl: mock.paymentUrl }, { status: 201 });
     }
-    if (path === 'v2/invoices/' + contract) return Response.json(bill);
+    if (mock.usd && path === 'v2/invoices/' + mock.usd.id) return Response.json(mock.usd);
+    if (mock.usd && path === 'v1/subscriptions/' + mock.usd.id) return Response.json(mock.usdSub);
+    if (path === 'v2/invoices/' + contract) return mock.unreachable ? new Response(null,{status:503}) : Response.json(bill);
     if (path === 'v1/subscriptions/' + contract) return Response.json(sub);
     if (path.startsWith('v1/subscriptions?')) return new Response(null, { status: mock.cancellation });
     throw new Error('unhandled');
@@ -110,6 +124,8 @@ test('consent, server offer and price, one POST across tabs, URL alone cannot aw
   const post = mock.calls.filter(c => c.method === 'POST');
   assert.equal(post.length, 1);
   assert.equal(post[0].body.offerId, offer);
+  assert.equal(post[0].body.paymentProvider, undefined);
+  assert.equal(post[0].body.clientUtm.utm_source, 'pdd');
   assert.equal(post[0].body.periodicity, period);
   assert.equal(post[0].body.successful_return_url, origin + '/lava/');
   restart(id);
@@ -330,3 +346,398 @@ test('Lava availability reads real catalog shape and never follows a merchant-ke
   assert.deepEqual(await get(), { available: true });
   assert.equal(calls, 2);
 });
+
+for (const platform of ['android', 'ios']) {
+  test('native ' + platform + ' binds checkout to the app session and reuses the invoice', async t => {
+    const { env, mock, stored } = setup(t);
+    await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+    const token = await session(env, id);
+    const build = 'f'.repeat(64), attempt = '1'.repeat(64);
+    const send = (action, extra = {}, auth = token, key = build) => worker.fetch(request('/api/user/lava',
+      { userId: id, platform, action, ...extra }, auth, { 'x-pdd-checkout': key }), env);
+    const input = { attempt, consent: true, email, period, amount, returnUrl: 'https://invalid.example/' };
+    assert.equal((await send('create', input)).status, 403);
+    env.LAVA_MOBILE_DIGEST = await (await import('./user_auth.js')).tokenHash(build);
+    assert.equal((await send('create', input, token, 'a'.repeat(64))).status, 403);
+    assert.equal((await send('create', input, null)).status, 401);
+    assert.equal((await send('create', { ...input, userId: 'google_other' })).status, 403);
+    assert.equal((await send('create', { ...input, amount: 7 })).status, 409);
+    assert.equal((await send('create', { ...input, consent: false })).status, 400);
+    assert.equal((await send('create', { ...input, attempt: '' })).status, 400);
+    assert.equal((await send('create', { ...input, platform: 'web' })).status, 403);
+    const ready = await (await send('checkout')).json();
+    assert.equal(ready.state, 'ready');
+    assert.equal(ready.plans[0].amount, amount);
+    assert.equal(mock.calls.filter(c => c.method === 'POST').length, 0);
+    const a = await (await send('create', input)).json();
+    assert.equal(a.created, true);
+    assert.equal(a.paymentUrl, mock.paymentUrl);
+    assert.equal((await (await send('create', input)).json()).created, undefined);
+    const posted = mock.calls.filter(c => c.method === 'POST');
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].body.email, email);
+    assert.equal(posted[0].body.paymentProvider, 'SMART_GLOCAL');
+    assert.equal(posted[0].body.paymentMethod, 'CARD');
+    assert.equal(posted[0].body.clientUtm, undefined);
+    assert.equal(posted[0].body.periodicity, 'MONTHLY');
+    mock.bill.status = 'IN_PROGRESS';
+    const pending = await (await send('checkout')).json();
+    assert.equal(pending.paymentUrl, mock.paymentUrl);
+    assert.equal(pending.resume, undefined);
+    assert.equal((await (await send('checkout', {attempt: 'b'.repeat(64)})).json()).resume, undefined);
+    assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+    for (const key of ['successful_return_url', 'cancel_return_url', 'failure_return_url']) {
+      assert.equal(posted[0].body[key], 'https://api.pdd-drive.app/api/lava/return/' + platform);
+    }
+    assert.equal((await (await send('checkout', { attempt })).json()).resume, true);
+    assert.equal((await (await send('status')).json()).state, 'none');
+    const page = await worker.fetch(request('/api/lava/return/' + platform + '?status=paid&url=bad.example'), env);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(!html.includes('bad.example') && !html.includes(email));
+    assert.equal(html.includes('pdd-ru-pay://return'), platform === 'android');
+    assert.ok(!(await stored()).isPremium);
+    mock.bill.status = 'COMPLETED';
+    assert.equal((await (await send('checkout')).json()).state, 'paid');
+    assert.equal((await stored()).premiumSource, 'lava');
+    assert.equal((await stored()).email, identity(id).email);
+    assert.equal((await (await send('cancel', { reference: a.reference })).json()).renewing, false);
+  });
+}
+
+for (const status of [400, 500]) {
+  test('mobile invoice refusal ' + status + ' does not leak details or submit a second invoice', async t => {
+    const { env, mock } = setup(t);
+    const owner = status === 400 ? 'telegram_123' : 'apple_123';
+    await env.INSTALLS.put('user:' + owner, JSON.stringify(identity(owner)));
+    const token = await session(env, owner);
+    const key = 'c'.repeat(64);
+    env.LAVA_MOBILE_DIGEST = await (await import('./user_auth.js')).tokenHash(key);
+    const send = (action) => worker.fetch(request('/api/user/lava', {
+      userId: owner, action, platform: status === 400 ? 'android' : 'ios', period, amount, email,
+      consent: true, attempt: 'a'.repeat(64),
+    }, token, { 'x-pdd-checkout': key }), env);
+    const warnings = t.mock.method(console, 'warn', () => {});
+    mock.refused = status;
+    const response = await send('create');
+    const body = await response.json();
+    assert.equal(status === 400 ? body.error : body.state, status === 400 ? 'invoice_rejected' : 'creating');
+    assert.equal((await (await send('checkout')).json()).state, status === 400 ? 'ready' : 'creating');
+    assert.equal(body.paymentUrl, undefined);
+    assert.doesNotMatch(JSON.stringify([body, warnings.mock.calls.map(c => c.arguments)]), /private@example/);
+    assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+    assert.ok(!JSON.parse(await accountRead(env, owner, 'user:' + owner)).isPremium);
+  });
+}
+
+for (const scenario of ['direct', 'switch', 'old unavailable', 'late RUB', 'refusal', 'paid before switch']) {
+  test('international card checkout: ' + scenario, async t => {
+    const {env, mock, stored} = setup(t);
+    await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+    const token = await session(env, id);
+    const build = 'f'.repeat(64);
+    env.LAVA_MOBILE_DIGEST = await (await import('./user_auth.js')).tokenHash(build);
+    const send = async (action, extra = {}) => (await worker.fetch(request('/api/user/lava',
+      { userId:id, platform:'android', action, cardCurrencies:true, ...extra }, token, {'x-pdd-checkout':build}), env)).json();
+    const rub = { email, amount, period, consent:true, attempt:'1'.repeat(64) };
+    const usd = { ...rub, amount:1.74, currency:'USD', attempt:'2'.repeat(64) };
+    const plans = (await send('checkout')).plans;
+    assert.deepEqual(plans.map(p=>p.currency), ['RUB','RUB','USD']);
+    assert.equal((await send('create',{...usd,amount:145})).error,'price_changed');
+    assert.equal((await send('create',{...usd,cardCurrencies:false})).error,'price_changed');
+    if (scenario !== 'direct') {
+      const first = await send('create', rub);
+      mock.bill.status = 'IN_PROGRESS';
+      assert.equal((await send('checkout')).canSwitch, true);
+      assert.equal((await send('create',usd)).paymentUrl,first.paymentUrl);
+      usd.switchFrom = first.reference;
+      const next = await send('checkout',{switchFrom:first.reference});
+      assert.deepEqual(next.plans, [{period,amount:1.74,currency:'USD'}]);
+      assert.equal(mock.calls.filter(c=>c.method==='POST').length,1);
+      if (scenario === 'paid before switch') {
+        mock.bill.status = 'COMPLETED';
+        assert.equal((await send('create',usd)).state,'paid');
+        assert.equal(mock.calls.filter(c=>c.method==='POST').length,1);
+        return;
+      }
+      if (scenario === 'refusal') {
+        mock.refused = 400;
+        assert.equal((await send('create',usd)).error,'invoice_rejected');
+        assert.equal((await send('checkout')).paymentUrl,first.paymentUrl);
+        return;
+      }
+    }
+    const second = await send('create',usd);
+    assert.equal(second.created,true);
+    assert.equal(second.currency,'USD');
+    const posted = mock.calls.filter(c=>c.method==='POST').at(-1).body;
+    assert.equal(posted.currency,'USD');
+    assert.equal(posted.paymentMethod,'CARD');
+    assert.equal(posted.paymentProvider,undefined);
+    assert.equal((await send('checkout',{attempt:usd.attempt})).resume,true);
+    assert.equal((await send('checkout',{cardCurrencies:false})).paymentUrl,undefined);
+    assert.equal((await send('create',usd)).created,undefined);
+    if (scenario === 'late RUB') {
+      mock.bill.status = 'COMPLETED';
+      assert.equal((await send('checkout')).currency,'RUB');
+      assert.equal((await stored()).premiumSource,'lava');
+      return;
+    }
+    mock.usd.status = 'COMPLETED';
+    // Production ACTIVE response has no expiredAt on either subscription API.
+    delete mock.usdSub.expiredAt;
+    mock.usd.receipt.currency = 'RUB';
+    assert.equal((await send('checkout')).error,'provider_unavailable');
+    assert.ok(!(await stored()).isPremium);
+    mock.usd.receipt.currency = 'USD';
+    mock.unreachable = scenario === 'old unavailable';
+    const result = await send('checkout');
+    assert.equal(result.state,'paid');
+    assert.equal(result.currency,'USD');
+    assert.equal(result.expiresAt,new Date(Date.parse(mock.usdSub.datetime)+30*day).toISOString());
+    assert.equal((await stored()).premiumSource,'lava');
+    assert.equal((await send('status')).currency,'USD');
+    assert.equal((await send('cancel',{reference:second.reference})).renewing,false);
+  });
+}
+
+test('nullable expiry uses the last verified debit, never sync time or a failed renewal', async t => {
+  const {login, create, stored, mock, alarm, call} = setup(t);
+  await login();
+  const {reference} = (await create()).data;
+  mock.bill.status = 'COMPLETED';
+  mock.sub.expiredAt = null;
+  const start = Date.now() - 20000;
+  mock.sub.datetime = new Date(start).toISOString();
+  const first = new Date(start + 30*day).toISOString();
+  await alarm();
+  assert.equal((await stored()).premiumExpiresAt, first);
+  const charge = {id:crypto.randomUUID(),datetime:new Date(start+15000).toISOString(),amount,currency,status:'FAILED'};
+  mock.sub.recurrentPayments.push(charge);
+  await alarm();
+  assert.equal((await stored()).premiumExpiresAt, first);
+  charge.status = 'COMPLETED';
+  await alarm();
+  await alarm();
+  const second = new Date(start+15000+30*day).toISOString();
+  assert.equal((await stored()).premiumExpiresAt, second);
+  assert.equal((await call('cancel',{reference})).data.expiresAt,second);
+});
+
+test('malformed explicit expiry cannot fall back to a guessed date', async t => {
+  const {login,create,mock,stored,call}=setup(t);
+  await login();
+  await create();
+  mock.bill.status='COMPLETED';
+  mock.sub.expiredAt='invalid';
+  assert.equal((await call('status')).code,502);
+  assert.ok(!(await stored()).isPremium);
+});
+
+function capturePurchases(env) {
+  const storage = new MemoryStorage();
+  Object.assign(env, { BOT_TOKEN: crypto.randomUUID(), CHAT_ID: '-12345' });
+  const queue = new TelegramQueue({ storage }, env);
+  env.TELEGRAM = {
+    idFromName: name => name,
+    get: () => ({ fetch: (url, init) => queue.fetch(new Request(url, init)) }),
+  };
+  // An intentional 500/502 can also generate a separate diagnostics alert.
+  const messages = async () => Array.from((await storage.list({prefix:'q:'})).values())
+    .filter(item => item.dedupKey?.startsWith('lava_paid:') || item.text?.includes('Premium</b> (Lava.top)'));
+  return { storage, queue, messages };
+}
+
+test('web Lava purchase and renewal share the purchases topic, never repeat or emit an unpaid receipt', async t => {
+  const {env, mock, login, call, create, alarm, stored, states, objects} = setup(t);
+  await login();
+  const {messages,queue} = capturePurchases(env);
+  const { reference } = (await create()).data;
+  const effects = () => states.get(id).list({prefix:'effect:'});
+  const receipts = async () => [...(await effects()).values()].filter(e => e.dedupKey?.startsWith('lava_paid:'));
+  await call('status');
+  assert.equal((await receipts()).length,0);
+  mock.bill.status='COMPLETED';
+  mock.bill.receipt={amount:1,currency};
+  assert.equal((await call('status')).code,502);
+  assert.equal((await receipts()).length,0);
+  mock.bill.receipt={amount,currency};
+  assert.equal((await call('status')).data.state,'paid');
+  assert.equal((await stored()).premiumSource, 'lava');
+  assert.equal((await messages()).length,0);
+  const [item] = await receipts();
+  assert.equal(item.options.topic,'purchases');
+  assert.equal(item.dedupKey,'lava_paid:'+mock.contract);
+  assert.ok(item.text.includes('Покупка Premium</b> (Lava.top)'));
+  assert.ok(item.text.includes('1 месяц • <b>145 ₽</b>'));
+  assert.ok(item.text.includes('Сайт / веб-приложение'));
+  assert.ok(item.text.includes(reference));
+  assert.ok(item.text.includes('Автопродление:</b> включено'));
+  assert.ok(item.text.includes('Действует до (Lava.top)'));
+  assert.ok(item.text.includes('Чек:</b> '+email));
+  assert.ok(item.text.includes('Email:</b> '+identity(id).email));
+  assert.match(item.text,/PDD-[A-F0-9]{12}/);
+  assert.doesNotMatch(item.text,/СБП|Platega|https:\/\//);
+  // Missing topic must keep the outbox entry without sending to the general chat.
+  await objects.get(id).flush();
+  assert.equal((await messages()).length,0);
+  assert.equal((await receipts()).length,1);
+  await env.INSTALLS.put('telegram_topics',JSON.stringify({purchases:205}));
+  await objects.get(id).flush();
+  assert.equal((await receipts()).length,0);
+  const repeated = await queue.enqueue({ ...item, ...item.options });
+  assert.equal((await repeated.json()).duplicate,true);
+  await call('status');
+  await alarm();
+  const initial = await messages();
+  assert.equal(initial.length,1);
+  assert.equal(initial[0].threadId,205);
+  const charge={id:crypto.randomUUID(),datetime:new Date(Date.now()+2000).toISOString(),amount,currency,status:'FAILED'};
+  mock.sub.recurrentPayments.push(charge);
+  await alarm();
+  assert.equal((await messages()).length,1);
+  mock.sub.expiredAt=new Date(Date.now()+61*day).toISOString();
+  charge.status='COMPLETED';
+  await alarm();
+  await alarm();
+  const delivered=await messages();
+  assert.equal(delivered.length,2);
+  assert.equal(delivered[1].threadId,205);
+  assert.equal(delivered[1].dedupKey,'lava_paid:'+charge.id);
+  assert.ok(delivered[1].text.includes('Автопродление Premium</b> (Lava.top)'));
+  assert.ok(delivered[1].text.includes(charge.id));
+  assert.doesNotMatch(delivered[1].text,/СБП|Platega/);
+});
+
+test('mobile Lava USD notification takes platform from checkout and survives a failed commit exactly once',async t=>{
+  const {env,mock,states,objects,stored}=setup(t);
+  await env.INSTALLS.put('user:'+id,JSON.stringify({...identity(id),platform:'android',
+    name:'Alex <b>&\nX',device:'Test mobile',appVersion:'2.2.15',installStore:'Google Play'}));
+  const build='f'.repeat(64);
+  env.LAVA_MOBILE_DIGEST=await (await import('./user_auth.js')).tokenHash(build);
+  const token=await session(env,id);
+  const send=(action,extra={})=>worker.fetch(request('/api/user/lava',
+    {userId:id,action,platform:'android',cardCurrencies:true,...extra},token,{'x-pdd-checkout':build}),env);
+  const {messages}=capturePurchases(env);
+  env.TELEGRAM_TOPIC_PURCHASES='107';
+  assert.equal((await send('create',{attempt:'a'.repeat(64),period,email,currency:'USD',amount:1.74,consent:true})).status,200);
+  mock.usd.status='COMPLETED';
+  delete mock.usdSub.expiredAt;
+  states.get(id).failCommit=true;
+  try { assert.ok((await send('checkout')).status>=500); } catch (err) { assert.match(err.message,/fixture transaction commit failure/); }
+  assert.ok(!(await stored()).isPremium);
+  assert.equal((await states.get(id).list({prefix:'effect:'})).size,0);
+  assert.equal((await send('checkout')).status,200);
+  await objects.get(id).flush();
+  const delivered=await messages();
+  assert.equal(delivered.length,1);
+  assert.equal(delivered[0].threadId,107);
+  const text=delivered[0].text;
+  for(const value of ['1,74 $','Lava.top · USD','Android','Test mobile','Google Play','2.2.15','Alex &lt;b&gt;&amp; X']) assert.ok(text.includes(value),value);
+  assert.doesNotMatch(text,/СБП|Platega|https:\/\//);
+});
+
+test('receipt for a different platform omits profile device and escapes user text',async()=>{
+  const user={...identity(id),platform:'ios',device:'wrong device',name:'<'.repeat(900)};
+  const context=lavaCheckoutContext('android',user);
+  const order={period:'PERIOD_180_DAYS',amount:8.28,currency:'USD',context,reference:'ref',contract:'contract',renewing:false,
+    expiresAt:'2027-06-13T10:00:00Z',url:'https://app.lava.top/private',email:'a&b@example.org'};
+  const {text}=await lavaPurchaseEffect(user,order,{id:'contract',datetime:'2026-12-15T19:28:17Z'});
+  assert.ok(text.includes('6 месяцев'));
+  assert.ok(text.includes('8,28 $'));
+  assert.ok(text.includes('Автопродление:</b> отключено'));
+  assert.ok(text.includes('15.12.2026, 22:28 МСК'));
+  assert.ok(text.includes('a&amp;b@example.org'));
+  assert.doesNotMatch(text,/private|wrong device|iOS/);
+  assert.ok(text.length<4096);
+});
+
+test('a deleted purchases thread cannot redirect a Lava receipt to the general chat', async t => {
+  const {env}=fixture();
+  const {queue,storage}=capturePurchases(env);
+  env.TELEGRAM_TOPIC_PURCHASES='93';
+  const payload={text:'Purchase',dedupKey:'lava_paid:'+crypto.randomUUID(),topic:'purchases'};
+  assert.equal((await queue.enqueue(payload)).ok,true);
+  const sends=[];
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    sends.push(JSON.parse(init.body));
+    return Response.json({ok:false,description:'message thread not found'},{status:400});
+  });
+  await queue.alarm();
+  await queue.alarm();
+  assert.deepEqual(sends.map(item=>item.message_thread_id),[93]);
+  assert.equal((await storage.list({prefix:'failed:'})).size,1);
+});
+
+test('promo confirmation uses provider amount for access and the next renewal', async t => {
+  const {env,mock,stored,alarm} = setup(t);
+  await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+  const token = await session(env,id), build = 'f'.repeat(64);
+  env.LAVA_MOBILE_DIGEST = await (await import('./user_auth.js')).tokenHash(build);
+  const send = async (action, extra = {}) => (await worker.fetch(request('/api/user/lava',
+    {userId:id,platform:'android',action,cardCurrencies:true,...extra},token,{'x-pdd-checkout':build}),env)).json();
+  const data = {email,amount,period,consent:true,attempt:'1'.repeat(64),promoCode:'test10'};
+  assert.equal((await send('create',{...data,promoCode:'?'})).error,'promo_rejected');
+  assert.equal((await send('create',{...data,amount:130.5})).error,'price_changed');
+  assert.ok(!mock.calls.some(c=>c.method==='POST'));
+  mock.refused=400;
+  assert.equal((await send('create',data)).error,'promo_rejected');
+  mock.refused=0;
+  assert.equal((await send('create',data)).error,'promo_rejected');
+  mock.total = {currency,amount:130.50};
+  const result=await send('create',data);
+  assert.equal(result.discounted,true);
+  assert.equal(result.amount,130.50);
+  assert.equal(result.paymentUrl,mock.paymentUrl);
+  const last=mock.calls.filter(c=>c.method==='POST').at(-1).body;
+  assert.equal(last.promoCode,'TEST10');
+  assert.equal(last.amount,undefined);
+  assert.ok(!JSON.stringify(result).includes('TEST10'));
+  assert.equal((await send('checkout')).amount,130.50);
+  mock.bill.status='COMPLETED';
+  mock.bill.receipt=mock.sub.receipt=mock.total;
+  await alarm();
+  assert.equal((await stored()).premiumSource,'lava');
+  mock.sub.recurrentPayments.push({id:crypto.randomUUID(), datetime:new Date(Date.now()+5000).toISOString(),status:'COMPLETED',...mock.total});
+  mock.sub.expiredAt=new Date(Date.now()+day*60).toISOString();
+  await alarm();
+  assert.equal((await stored()).premiumExpiresAt,mock.sub.expiredAt);
+});
+
+test('no undiscounted link when a code yields an unexpected total',async t=>{
+  const {mock,login,create}=setup(t);
+  await login();
+  for(const total of [{amount:111,currency:'USD'},{amount:0,currency},{amount:160,currency},{amount:1.125,currency}]){
+    mock.total=total;
+    const result=await create({promoCode:'TEST10'});
+    assert.equal(result.data.error,'promo_rejected');
+    assert.equal(result.data.paymentUrl,undefined);
+  }
+});
+
+for (const [periodicity,listPrice,discounted] of [['PERIOD_90_DAYS',370,333],['PERIOD_180_DAYS',690,621]]) {
+  test('same subscription offer accepts promotional checkout for ' + periodicity, async t=>{
+    const {env,mock,stored,alarm}=setup(t);
+    await env.INSTALLS.put('user:'+id,JSON.stringify(identity(id)));
+    const token=await session(env,id),build='a'.repeat(64);
+    env.LAVA_MOBILE_DIGEST=await (await import('./user_auth.js')).tokenHash(build);
+    mock.halfYear=true;
+    mock.total={currency,amount:discounted};
+    const res=await worker.fetch(request('/api/user/lava',{
+      userId:id, platform:'ios', action:'create', cardCurrencies:true,
+      period:periodicity, amount:listPrice, email, consent:true, attempt:'3'.repeat(64), promoCode:'TEST10'
+    },token,{'x-pdd-checkout':build}),env);
+    const payload=await res.json();
+    assert.equal(payload.amount,discounted);
+    const invoice=mock.calls.find(c=>c.path==='v3/invoice').body;
+    assert.equal(invoice.offerId,offer);
+    assert.equal(invoice.periodicity,periodicity);
+    assert.equal(invoice.promoCode,'TEST10');
+    mock.bill.status='COMPLETED';
+    mock.bill.receipt=mock.sub.receipt=mock.total;
+    mock.sub.periodicity=periodicity;
+    mock.sub.expiredAt=null;
+    await alarm();
+    assert.equal(Date.parse((await stored()).premiumExpiresAt),Date.parse(mock.sub.datetime)+(listPrice===370?90:180)*day);
+  });
+}

@@ -137,6 +137,9 @@ export class TelegramQueue {
     const explicitThreadId = body.threadId ?? body.message_thread_id;
     const resolvedThreadId = explicitThreadId ? Number(explicitThreadId)
       : requiresTelegramTopic(topic) ? await this.requiredTopic(topic) : await getTopicThreadId(this.env, topic);
+    // Never route an account receipt to the general chat if topic lookup fails.
+    const lavaReceipt = topic === 'purchases' && String(dedupKey).startsWith('lava_paid:');
+    if (lavaReceipt && !resolvedThreadId) return new Response('purchases topic unavailable', { status: 503 });
     const items = messages || [{ text, ...(photoBase64 ? { photoBase64 } : {}) }];
     if (!Array.isArray(items) || items.length < 1 || items.length > 2 || items.some(item =>
       typeof item.text !== 'string' || !item.text || item.text.length > (item.photoBase64 || item.photoUrl ? 1024 : 4096) ||
@@ -170,7 +173,7 @@ export class TelegramQueue {
     }
     if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + 1000);
     const sequence = (await this.state.storage.get('sequence') || 0) + 1;
-    const keepDelivery = items.length === 1 && dedupKey && (requiresTelegramTopic(topic) || String(dedupKey).startsWith('pdd-vps-'));
+    const keepDelivery = items.length === 1 && dedupKey && (lavaReceipt || requiresTelegramTopic(topic) || String(dedupKey).startsWith('pdd-vps-'));
     await this.state.storage.transaction(async txn => {
       for (let i=0; i<items.length; i++) {
         const itemThreadId = items[i].threadId ?? items[i].message_thread_id ?? resolvedThreadId;
@@ -470,7 +473,7 @@ export class TelegramQueue {
           delay = Math.max(delay, (Number(result.parameters?.retry_after) || 60) * 1000 + 1000);
           await this.state.storage.put('telegram:retry_at', Date.now() + delay);
         }
-        else if (response.status === 400 && threadId && !requiresTelegramTopic(item.topic) && (result.description?.includes('thread') || result.description?.includes('topic'))) {
+        else if (response.status === 400 && threadId && !requiresTelegramTopic(item.topic) && !item.dedupKey?.startsWith('lava_paid:') && (result.description?.includes('thread') || result.description?.includes('topic'))) {
           // If the topic was deleted or threadId is invalid in Telegram, retry once without topic so notification is never lost!
           delete item.threadId;
           delete item.message_thread_id;
