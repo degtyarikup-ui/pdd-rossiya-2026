@@ -51,12 +51,12 @@ button{letter-spacing:0}button:disabled{cursor:default;opacity:.45}button:focus-
 .form-label{font-size:11px;font-weight:550;text-transform:none;letter-spacing:0;color:#6D7583;margin-bottom:6px}.form-group{min-width:0}input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),select,textarea{border:0;border-radius:10px;background:#F3F5F8;color:#242A35;min-height:36px;font-size:var(--admin-type-body);box-shadow:none}input:focus,select:focus,textarea:focus{background:#EEF2F8}.sc-input{border:0!important}.an-search{border:0;background:#F3F5F8}.an-clear{border:0;background:#F0F2F5}
 input[type="checkbox"],input[type="radio"]{accent-color:#0574F8;box-shadow:none}.an-table,.ln-table,table{font-size:12.5px}.an-table th,table th{font-size:10px;font-weight:550;letter-spacing:.45px;color:var(--text-muted);text-transform:uppercase;background:transparent}.an-table td,table td{font-weight:500;padding-top:13px;padding-bottom:13px;border-color:var(--admin-divider)}.an-table-name{font-weight:550}.an-tabs,.uv-seg,.sc-tabs{gap:3px}.an-tabs,.uv-seg{background:#F0F2F6;border-radius:10px;padding:3px}.an-tabs button,.uv-seg button{border-radius:8px;padding:6px 11px;font-weight:550;font-size:11px}.an-tabs button.active,.uv-seg button.active{background:#fff;color:#242A35;box-shadow:none}.an-help summary{border:0;background:#F3F5F8;color:#8A92A0;font-size:10px}.an-help>div{border:0;box-shadow:0 10px 36px #17223618;border-radius:12px;color:#5E6878}.an-pagination button{border:0;background:#F0F2F5;border-radius:8px}.an-pagination span{font-size:11px}
 
-  .country-tabs{display:flex;flex:none;gap:3px;background:#F1F3F6;border-radius:12px;padding:4px;margin:0 0 12px}
+  .country-tabs{display:flex;flex:none;gap:3px;background:#F1F3F6;border-radius:12px;padding:4px;margin:0 14px 17px}
   .country-tabs>*{flex:1;min-width:0;text-align:center;color:#636D7B;font:600 12px/30px var(--font);border-radius:9px;text-decoration:none}
   .country-tabs a:hover{color:#0574F8;background:#E8ECF1}
   .country-tabs [aria-current]{color:#17191E;background:white;box-shadow:0 1px 3px #17191E12}
   @media(min-width:901px){.sidebar.collapsed .country-tabs{display:none}}
-  @media(max-width:900px){.country-tabs{width:155px;margin:0 6px 0 0}}
+  @media(max-width:900px){.country-tabs{grid-column:1 / -1;margin-bottom:10px}}
 `;
 const css = `
 *{box-sizing:border-box}
@@ -129,7 +129,7 @@ label.check{flex-direction:row;align-items:center}
 .link{color:var(--primary);text-decoration:underline}
 @media(min-width:901px){.sidebar.collapsed{width:76px}.collapsed .nav-item span,.collapsed .brand-info,.collapsed .btn-logout span{display:none}.collapsed .sidebar-brand,.collapsed .nav-item{justify-content:center}.collapsed .sidebar-toggle-btn{transform:rotate(180deg)}}
 @media(max-width:1200px){.surface{padding:18px}.grid:not(.kpis){grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}}
-@media(max-width:900px){.admin-wrapper{display:block}.sidebar{width:100%;height:auto;position:static;display:grid;grid-template-columns:1fr auto;align-items:center}.sidebar-brand{min-height:0;padding:14px 18px}.sidebar-toggle-btn{display:none}.sidebar-footer{grid-column:2;grid-row:1;padding:8px 12px}.sidebar-menu{grid-column:span 2;flex-direction:row;overflow:auto;padding-bottom:12px;align-items:center}.sidebar-menu .nav-item{margin:0;flex:none;width:auto}.stamp{display:none}.main-area{padding:20px 14px}.split{grid-template-columns:1fr}.periods button{padding:6px 8px;font-size:12px}.surface{padding:16px}.grid{gap:10px}.kpi small{font-size:12px}.kpi b{margin-top:8px}.barrow{grid-template-columns:88px 1fr 48px}.row label{flex-basis:160px}}
+@media(max-width:900px){.admin-wrapper{display:block}.sidebar,.sidebar.collapsed{transition:none;width:100%;height:auto;position:static;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.sidebar-brand{min-height:0;padding:14px 18px}.sidebar-toggle-btn{display:none}.sidebar-footer{grid-column:2;grid-row:1;padding:8px 12px}.sidebar-menu{grid-column:span 2;flex-direction:row;overflow:auto;padding-bottom:12px;align-items:center}.sidebar-menu .nav-item{margin:0;flex:none;width:auto}.stamp{display:none}.main-area{padding:20px 14px}.split{grid-template-columns:1fr}.periods button{padding:6px 8px;font-size:12px}.surface{padding:16px}.grid{gap:10px}.kpi small{font-size:12px}.kpi b{margin-top:8px}.barrow{grid-template-columns:88px 1fr 48px}.row label{flex-basis:160px}}
 `;
 export function panel() {
   const nonce = crypto.randomUUID();
@@ -140,7 +140,8 @@ export function panel() {
   <a href="https://pdd-install-notifier.sergei-pdd.workers.dev/admin#analytics" class="link" rel="noreferrer">Перейти в панель России</a></form>
   <div class="admin-wrapper" id="app" hidden><aside class="sidebar"><div class="sidebar-brand"><div class="brand-info"><span class="logo">ל</span>PDD Drive</div>
   <button class="sidebar-toggle-btn" id="toggle" aria-label="Свернуть меню">‹</button></div>
-  <nav class="sidebar-menu"><div class="country-tabs" role="group" aria-label="Страна"><a id="ru" rel="noreferrer" referrerpolicy="no-referrer" href="https://pdd-install-notifier.sergei-pdd.workers.dev/admin#analytics">Россия</a><span aria-current="page">Израиль</span></div></nav>
+  <div class="country-tabs" role="group" aria-label="Страна"><a id="ru" rel="noreferrer" referrerpolicy="no-referrer" href="https://pdd-install-notifier.sergei-pdd.workers.dev/admin#analytics">Россия</a><span aria-current="page">Израиль</span></div>
+  <nav class="sidebar-menu"></nav>
   <div class="sidebar-footer"><button class="btn-logout" id="logout" aria-label="Выйти">↪ <span>Выйти</span></button></div></aside>
   <main class="main-area"><header class="top-bar"><h1></h1><div class="row"><small class="stamp"></small><div class="periods"></div><button class="refresh" title="Обновить" aria-label="Обновить">⟳</button></div></header>
   <div id="error" role="alert" hidden></div><div id="body"></div></main></div>
