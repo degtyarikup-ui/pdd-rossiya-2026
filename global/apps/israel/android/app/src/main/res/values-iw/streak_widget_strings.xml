@@ -1,0 +1,11 @@
+<resources>
+    <string name="streak_widget_name">רצף לימוד</string>
+    <string name="streak_widget_description">רצף הלימוד והשיא האישי במסך הבית</string>
+    <string name="currentLabel">ימים ברצף</string>
+    <string name="bestLabel">שיא אישי</string>
+    <string name="doneLabel">סיימת להיום</string>
+    <string name="continueLabel">לשמור על הרצף היום</string>
+    <string name="startLabel">להתחיל רצף חדש</string>
+    <string name="streak_widget_flame_name">רצף לימוד</string>
+    <string name="streak_widget_flame_description">רצף לימוד ושיא אישי בשבעת הימים האחרונים</string>
+</resources>

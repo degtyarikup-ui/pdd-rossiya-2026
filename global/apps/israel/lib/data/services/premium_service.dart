@@ -1,0 +1,1022 @@
+import 'package:pdd_israel/data/services/payment_mode.dart';
+import 'package:pdd_israel/data/services/install_reporter.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:pdd_israel/data/services/network_retry.dart';
+import 'package:pdd_israel/data/services/notifier_api.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pdd_israel/core/config/backend_config.dart';
+import 'package:pdd_israel/core/config/country_config.dart';
+import 'package:pdd_israel/data/models/user_profile.dart';
+import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
+import 'package:pdd_israel/data/services/auth_service.dart';
+import 'package:pdd_israel/data/services/error_reporter.dart';
+import 'package:pdd_israel/data/services/pending_payment.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum PremiumTier { weekly, threeMonths }
+
+/// SBP prices are quoted by the server in whole rubles. Native stores supply
+/// their own localized prices and eligibility.
+class PremiumCatalog {
+  const PremiumCatalog._(
+    this.weeklyRub,
+    this.quarterRub,
+    this._trials,
+    this._nativeQuarter,
+  );
+
+  static const legacy = PremiumCatalog._(99, 290, {}, {});
+  final int weeklyRub;
+  final int quarterRub;
+  final Map<String, dynamic> _trials;
+  final Map<String, dynamic> _nativeQuarter;
+
+  int amount(PremiumTier tier) =>
+      tier == PremiumTier.weekly ? weeklyRub : quarterRub;
+  bool trialEnabled(String store) => _trials[store] == true;
+  String nativeQuarterMode(String store) => switch (_nativeQuarter[store]) {
+    'standard' => 'standard',
+    'promotion' => 'promotion',
+    _ => 'legacy',
+  };
+
+  static PremiumCatalog? parse(Object? json) {
+    if (json is! Map || json['version'] != 1) return null;
+    final tariffs = json['tariffs'];
+    if (tariffs is! Map) return null;
+    final week = tariffs['weekly'], quarter = tariffs['threeMonths'];
+    if (week is! Map ||
+        week['days'] != 7 ||
+        quarter is! Map ||
+        quarter['days'] != 90) {
+      return null;
+    }
+    final weekRub = week['priceRub'], quarterRub = quarter['priceRub'];
+    if (weekRub is! int ||
+        weekRub <= 0 ||
+        quarterRub is! int ||
+        quarterRub <= 0) {
+      return null;
+    }
+    final trials = json['storeTrials'];
+    final nativeQuarter = json['nativeQuarter'];
+    return PremiumCatalog._(
+      weekRub,
+      quarterRub,
+      trials is Map<String, dynamic> ? trials : const {},
+      nativeQuarter is Map<String, dynamic> ? nativeQuarter : const {},
+    );
+  }
+}
+
+enum PurchaseVerificationFailure {
+  unavailable,
+  rejected,
+  inactive,
+  legacyOwnerRequired,
+  accountMismatch,
+}
+
+class PremiumService extends ChangeNotifier {
+  static final PremiumService instance = PremiumService._internal();
+  PremiumService._internal();
+
+  static const String _prefKeyIsPremium = 'premium_is_active';
+  static const String _prefKeyOwner = 'premium_owner_id';
+  static const String _prefKeyExpiresAt = 'premium_expires_at';
+  static const String _prefKeyDailyCards = 'premium_daily_cards_count';
+  static const String _prefKeyDailyDate = 'premium_daily_cards_date';
+
+  String? _currentUserId;
+
+  /// Лимит бесплатных карточек в ленте в день: 5 для гостей, 10 для зарегистрированных
+  int get dailyFreeLimit => _currentUserId != null ? 10 : 5;
+
+  /// Server quota: authenticated free accounts receive 10 requests per UTC day.
+  int get aiFreeLimit => 10;
+
+  bool _isPremium = false;
+  DateTime? _expiresAt;
+  String? _purchaseStore;
+  String? get purchaseStore => _purchaseStore;
+  int _dailyCardsCount = 0;
+  String? _dailyCardsDate;
+  @visibleForTesting
+  static DateTime Function() currentTime = DateTime.now;
+  int _aiMessagesCount = 0;
+  int? _serverAiRemaining;
+  int? _serverAiLimit;
+  DateTime? _serverAiResetsAt;
+  bool _quotaWasPremium = false;
+  bool get _aiQuotaFresh =>
+      _serverAiRemaining != null &&
+      _quotaWasPremium == isPremium &&
+      (_serverAiResetsAt == null ||
+          DateTime.now().isBefore(_serverAiResetsAt!));
+  bool get hasServerAiQuota => _aiQuotaFresh;
+  int get aiDailyLimit => _aiQuotaFresh
+      ? _serverAiLimit ?? aiFreeLimit
+      : (isPremium ? 200 : aiFreeLimit);
+  void applyAiQuota(Map<String, dynamic> data) {
+    if (data['remaining'] is! num) return;
+    _quotaWasPremium = isPremium;
+    _serverAiRemaining = math.max(0, (data['remaining'] as num).toInt());
+    if (data['limit'] is num) _serverAiLimit = (data['limit'] as num).toInt();
+    if (data['resetsAt'] is String) {
+      _serverAiResetsAt = DateTime.tryParse(data['resetsAt'] as String);
+    }
+    notifyListeners();
+  }
+
+  bool _isInitialized = false;
+  int _entitlementRevision = 0;
+  PurchaseVerificationFailure? _purchaseVerificationFailure;
+  PurchaseVerificationFailure? get purchaseVerificationFailure =>
+      _purchaseVerificationFailure;
+
+  final _premiumGrantedStreamController =
+      StreamController<DateTime?>.broadcast();
+  Stream<DateTime?> get onPremiumGrantedStream =>
+      _premiumGrantedStreamController.stream;
+
+  DateTime? _pendingGrantNotificationExpiresAt;
+  bool _pendingGrant = false;
+  DateTime? get pendingGrantNotificationExpiresAt =>
+      _pendingGrantNotificationExpiresAt;
+
+  /// A grant the user has not seen yet (also for lifetime Premium, which has
+  /// no expiry date).
+  bool get hasPendingGrant => _pendingGrant;
+
+  /// The admin's text for the last grant notice («за победу в конкурсе»).
+  String? _grantMessage;
+  String? get grantMessage => _grantMessage;
+
+  void consumePendingGrantNotification() {
+    _pendingGrantNotificationExpiresAt = null;
+    _pendingGrant = false;
+  }
+
+  bool get isPremium {
+    if (_isPremium) {
+      if (_expiresAt != null && DateTime.now().isAfter(_expiresAt!)) {
+        _isPremium = false;
+        _expiresAt = null;
+        _saveState();
+      }
+    }
+    return _isPremium;
+  }
+
+  DateTime? get expiresAt => _expiresAt;
+  int get dailyCardsCount =>
+      _dailyCardsDate == _getTodayString() ? _dailyCardsCount : 0;
+  int get remainingFreeCards =>
+      isPremium ? 999999 : math.max(0, dailyFreeLimit - dailyCardsCount);
+  bool get canAccessFeed => isPremium || remainingFreeCards > 0;
+
+  int get aiMessagesCount => _aiMessagesCount;
+  int get remainingAiMessages => _aiQuotaFresh
+      ? _serverAiRemaining!
+      : isPremium
+      ? 200
+      : math.max(0, aiFreeLimit - _aiMessagesCount);
+  bool get canSendAiMessage => remainingAiMessages > 0;
+
+  String _getDailyCardsKey([String? userId]) {
+    final uid =
+        userId ??
+        _currentUserId ??
+        AuthService.instance.currentUser?.id ??
+        'guest';
+    return 'premium_daily_cards_$uid';
+  }
+
+  String _getDailyDateKey([String? userId]) {
+    final uid =
+        userId ??
+        _currentUserId ??
+        AuthService.instance.currentUser?.id ??
+        'guest';
+    return 'premium_daily_date_$uid';
+  }
+
+  String _getAiMessagesKey([String? userId]) {
+    final uid =
+        userId ??
+        _currentUserId ??
+        AuthService.instance.currentUser?.id ??
+        'guest';
+    return 'premium_ai_messages_$uid';
+  }
+
+  Future<void> init() async {
+    if (_isInitialized) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _isPremium = prefs.getBool(_prefKeyIsPremium) ?? false;
+      final expMs = prefs.getInt(_prefKeyExpiresAt);
+      if (expMs != null) {
+        _expiresAt = DateTime.fromMillisecondsSinceEpoch(expMs);
+      }
+
+      _currentUserId = prefs.getString(_prefKeyOwner);
+      _purchaseStore = prefs.getString('premium_purchase_store');
+
+      // Check daily reset for current user / guest
+      final todayStr = _getTodayString();
+      _dailyCardsDate = todayStr;
+      final dateKey = _getDailyDateKey();
+      final cardsKey = _getDailyCardsKey();
+      final lastDate =
+          prefs.getString(dateKey) ?? prefs.getString(_prefKeyDailyDate);
+
+      if (lastDate != todayStr) {
+        _dailyCardsCount = 0;
+        unawaited(prefs.setString(dateKey, todayStr));
+        unawaited(prefs.setInt(cardsKey, 0));
+      } else {
+        _dailyCardsCount =
+            prefs.getInt(cardsKey) ?? prefs.getInt(_prefKeyDailyCards) ?? 0;
+      }
+
+      // Load lifetime AI messages count for current user / guest
+      _aiMessagesCount = prefs.getInt(_getAiMessagesKey()) ?? 0;
+
+      _isInitialized = true;
+      notifyListeners();
+
+      // Sync with server in background if user is authenticated
+      unawaited(syncWithServer());
+    } catch (e) {
+      debugPrint('PremiumService: init error: $e');
+    }
+  }
+
+  /// Вызывается при авторизации, выходе или смене аккаунта,
+  /// чтобы загрузить индивидуальный счетчик карточек, лимит ИИ и статус Premium.
+  Future<void> onAuthChanged(
+    UserProfile? user, {
+    bool waitForSync = true,
+  }) async {
+    try {
+      final changedAccount = _currentUserId != user?.id;
+      _currentUserId = user?.id;
+      if (changedAccount) {
+        _serverAiRemaining = null;
+        _serverAiLimit = null;
+        _serverAiResetsAt = null;
+        _purchaseStore = null;
+        _isPremium = false;
+        _expiresAt = null;
+        _pendingGrantNotificationExpiresAt = null;
+        await _saveState();
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final todayStr = _getTodayString();
+      _dailyCardsDate = todayStr;
+      final uid = _currentUserId ?? 'guest';
+      final dateKey = _getDailyDateKey(uid);
+      final cardsKey = _getDailyCardsKey(uid);
+
+      final lastDate = prefs.getString(dateKey);
+      if (lastDate != todayStr) {
+        _dailyCardsCount = 0;
+        await prefs.setString(dateKey, todayStr);
+        await prefs.setInt(cardsKey, 0);
+      } else {
+        _dailyCardsCount = prefs.getInt(cardsKey) ?? 0;
+      }
+
+      // Load AI messages count for this account / guest
+      _aiMessagesCount = prefs.getInt(_getAiMessagesKey(uid)) ?? 0;
+
+      if (user != null) {
+        // Синхронизируем статус подписки аккаунта с сервером
+        if (waitForSync) {
+          await syncWithServer();
+        } else {
+          // Restoring a valid local session must not wait for the network.
+          unawaited(syncWithServer());
+        }
+      } else {
+        // При выходе из аккаунта — сбрасываем премиум-состояние.
+        // Гостевой режим не наследует подписку предыдущего пользователя.
+        _isPremium = false;
+        _expiresAt = null;
+        await _saveState();
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('PremiumService: onAuthChanged error: $e');
+    }
+  }
+
+  Future<void> syncWithServer() async {
+    final user = AuthService.instance.currentUser;
+    if (user == null || !AuthService.instance.hasServerSession) return;
+    if (!BackendConfig.hasNotifier) return;
+    final revision = AuthService.instance.accountRevision;
+    final entitlementRevision = _entitlementRevision;
+
+    try {
+      String appVersion = '';
+      String platform = '';
+      try {
+        final info = await PackageInfo.fromPlatform();
+        appVersion = '${info.version}+${info.buildNumber}';
+        if (kIsWeb) {
+          platform = 'web';
+        } else if (Platform.isIOS) {
+          platform = 'ios';
+        } else if (Platform.isAndroid) {
+          platform = 'android';
+        }
+      } catch (_) {}
+
+      final payload = {
+        ...await InstallReporter.clientMetadata(),
+        'id': user.id,
+        'email': user.email,
+        'name': user.name,
+        'avatarUrl': user.avatarUrl,
+        'provider': user.provider.name,
+        'country': CountryConfig.current.code,
+        'app': CountryConfig.current.code,
+        'isPremium': isPremium,
+        'premiumExpiresAt': _expiresAt?.toIso8601String(),
+        'createdAt': user.createdAt.toIso8601String(),
+        if (platform.isNotEmpty) 'platform': platform,
+        if (appVersion.isNotEmpty) 'appVersion': appVersion,
+      };
+
+      final resp = await NotifierApi.post(
+        '/api/user/sync',
+        idempotent: true,
+        headers: AuthService.instance.serverHeaders,
+        body: jsonEncode(payload),
+      );
+
+      if (resp.statusCode == 200 &&
+          revision == AuthService.instance.accountRevision &&
+          entitlementRevision == _entitlementRevision) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        if (!_hasValidPremiumState(data)) return;
+        final serverIsPremium = data['isPremium'] == true;
+        final serverExpStr = data['premiumExpiresAt'] as String?;
+        final serverExpiresAt = serverExpStr != null
+            ? DateTime.tryParse(serverExpStr)
+            : null;
+        await _handleGrantNotice(
+          data,
+          user.id,
+          serverIsPremium,
+          serverExpiresAt,
+        );
+        if (revision != AuthService.instance.accountRevision ||
+            entitlementRevision != _entitlementRevision) {
+          return;
+        }
+
+        // Сервер — единый источник правды для состояния подписки аккаунта
+        _purchaseStore = data['premiumSource'] as String?;
+        _isPremium = serverIsPremium;
+        _expiresAt = serverIsPremium ? serverExpiresAt : null;
+        await _saveState();
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('PremiumService: syncWithServer error: $e');
+    }
+  }
+
+  // A gateway or partial response is not an authoritative loss of access.
+  // Keep the last verified state unless the server sent a usable entitlement.
+  static bool _hasValidPremiumState(Map<String, dynamic> data) {
+    if (data['isPremium'] is! bool) return false;
+    // Only an explicit null denotes lifetime access; an omitted expiry may
+    // mean a truncated status response.
+    if (data['isPremium'] == true && !data.containsKey('premiumExpiresAt')) {
+      return false;
+    }
+    final expiry = data['premiumExpiresAt'];
+    if (expiry != null &&
+        (expiry is! String || DateTime.tryParse(expiry) == null)) {
+      return false;
+    }
+    return data['premiumSource'] == null || data['premiumSource'] is String;
+  }
+
+  /// A new «Premium granted» notice from the admin panel: shown once, with
+  /// the admin's reason as its text. Silent grants carry no new notice.
+  Future<void> _handleGrantNotice(
+    Map<String, dynamic> data,
+    String userId,
+    bool serverIsPremium,
+    DateTime? serverExpiresAt,
+  ) async {
+    final notice = data['grantNotice'];
+    if (!serverIsPremium || notice is! Map) return;
+    final at = DateTime.tryParse(notice['at'] as String? ?? '');
+    if (at == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final grantKey = 'premium_last_seen_grant_$userId';
+    final lastSeen = DateTime.tryParse(prefs.getString(grantKey) ?? '');
+    if (lastSeen != null && !at.isAfter(lastSeen)) return;
+    await prefs.setString(grantKey, at.toIso8601String());
+    final message = (notice['message'] as String? ?? '').trim();
+    _grantMessage = message.isEmpty ? null : message;
+    _pendingGrantNotificationExpiresAt = serverExpiresAt;
+    _pendingGrant = true;
+    _premiumGrantedStreamController.add(serverExpiresAt);
+  }
+
+  /// Capture before a grant request so an older response cannot replace a
+  /// subsequently confirmed purchase or another account's access.
+  int get entitlementRevision => _entitlementRevision;
+
+  Future<bool> applyCodeGrant(
+    Map<String, dynamic> data, {
+    required String accountId,
+    required int accountRevision,
+    required int entitlementRevision,
+  }) async {
+    final auth = AuthService.instance;
+    if (auth.currentUser?.id != accountId ||
+        !auth.hasServerSession ||
+        auth.accountRevision != accountRevision ||
+        _entitlementRevision != entitlementRevision ||
+        data['ok'] != true ||
+        data['isPremium'] is! bool) {
+      return false;
+    }
+    final rawExpiry = data['premiumExpiresAt'];
+    final expiry = rawExpiry is String ? DateTime.tryParse(rawExpiry) : null;
+    if (rawExpiry != null && expiry == null) return false;
+    if (data['premiumSource'] != null && data['premiumSource'] is! String) {
+      return false;
+    }
+    _isPremium =
+        data['isPremium'] == true &&
+        (expiry == null || expiry.isAfter(DateTime.now()));
+    _expiresAt = _isPremium ? expiry : null;
+    _purchaseStore = data['premiumSource'] as String?;
+    _entitlementRevision++;
+    notifyListeners();
+    await _saveState();
+    return true;
+  }
+
+  /// Picks up administrative grants and store renewals while the app is open.
+  Future<bool> checkForGrant({bool afterPayment = false}) async =>
+      await _refreshAccountStatus(afterPayment: afterPayment) != null;
+
+  Future<Map<String, dynamic>?> _refreshAccountStatus({
+    required bool afterPayment,
+  }) async {
+    final user = AuthService.instance.currentUser;
+    if (user == null || !AuthService.instance.hasServerSession) return null;
+    if (!BackendConfig.hasNotifier && !AuthService.instance.isDevSession) {
+      return null;
+    }
+    final revision = AuthService.instance.accountRevision;
+    final entitlementRevision = _entitlementRevision;
+    try {
+      final resp = await NotifierApi.get(
+        '/api/user/status',
+        headers: AuthService.instance.serverHeaders,
+      );
+      if (resp.statusCode != 200 ||
+          revision != AuthService.instance.accountRevision ||
+          entitlementRevision != _entitlementRevision) {
+        return null;
+      }
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      if (!_hasValidPremiumState(data)) return null;
+      final serverIsPremium = data['isPremium'] == true;
+      final serverExpiresAt = DateTime.tryParse(
+        data['premiumExpiresAt'] as String? ?? '',
+      );
+      await _handleGrantNotice(data, user.id, serverIsPremium, serverExpiresAt);
+      if (revision != AuthService.instance.accountRevision ||
+          entitlementRevision != _entitlementRevision) {
+        return null;
+      }
+      // Ignore background reads started before this confirmed payment.
+      if (afterPayment) _entitlementRevision++;
+      if (serverIsPremium != _isPremium ||
+          serverExpiresAt != _expiresAt ||
+          data['premiumSource'] != _purchaseStore) {
+        _purchaseStore = data['premiumSource'] as String?;
+        _isPremium = serverIsPremium;
+        _expiresAt = serverIsPremium ? serverExpiresAt : null;
+        await _saveState();
+        notifyListeners();
+      }
+      return data;
+    } catch (e) {
+      debugPrint('PremiumService: checkForGrant error: $e');
+      return null;
+    }
+  }
+
+  String _getTodayString() {
+    final now = currentTime();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> refreshDailyLimits() async {
+    final today = _getTodayString();
+    if (_dailyCardsDate == today) return;
+    final prefs = await SharedPreferences.getInstance();
+    _dailyCardsDate = today;
+    _dailyCardsCount = prefs.getString(_getDailyDateKey()) == today
+        ? prefs.getInt(_getDailyCardsKey()) ?? 0
+        : 0;
+    await prefs.setString(_getDailyDateKey(), today);
+    await prefs.setInt(_getDailyCardsKey(), _dailyCardsCount);
+    notifyListeners();
+  }
+
+  Future<void> recordCardCompleted() async {
+    if (isPremium) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todayStr = _getTodayString();
+      _dailyCardsDate = todayStr;
+      final cardsKey = _getDailyCardsKey();
+      final dateKey = _getDailyDateKey();
+      final lastDate = prefs.getString(dateKey);
+
+      if (lastDate != todayStr) {
+        _dailyCardsCount = 1;
+        await prefs.setString(dateKey, todayStr);
+      } else {
+        _dailyCardsCount++;
+      }
+      await prefs.setInt(cardsKey, _dailyCardsCount);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('PremiumService: recordCardCompleted error: $e');
+    }
+  }
+
+  Future<void> recordAiMessageSent() async {
+    if (isPremium) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _getAiMessagesKey();
+      _aiMessagesCount++;
+      await prefs.setInt(key, _aiMessagesCount);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('PremiumService: recordAiMessageSent error: $e');
+    }
+  }
+
+  /// Both purchases and restores use the store's verified expiry. Replaying a
+  /// receipt never starts a new local 7/90-day period.
+  Future<bool> recordPurchase({
+    required PremiumTier tier,
+    required String price,
+    required String store,
+    required String productId,
+    required String purchaseToken,
+    String? transactionId,
+    bool fromOnboarding = false,
+  }) async {
+    _purchaseVerificationFailure = PurchaseVerificationFailure.unavailable;
+    final auth = AuthService.instance;
+    final user = auth.currentUser;
+    if (user == null || !auth.hasServerSession || !BackendConfig.hasNotifier) {
+      return false;
+    }
+    final revision = auth.accountRevision;
+    try {
+      final response = await NotifierApi.post(
+        '/api/user/purchase',
+        idempotent: true,
+        attempts: NotifierApi.storeVerificationAttempts,
+        headers: auth.serverHeaders,
+        body: jsonEncode({
+          'userId': user.id,
+          'tier': tier.name,
+          'price': price,
+          'store': store,
+          'productId': productId,
+          // Apple is verified through App Store Server API by transactionId.
+          // Its receipt/JWS is unused by the server and can be very large.
+          // Google Play still requires its opaque purchase token.
+          if (store != 'appstore') 'purchaseToken': purchaseToken,
+          'transactionId': ?transactionId,
+          if (fromOnboarding) 'purchaseEntry': 'onboarding',
+          'country': CountryConfig.current.code,
+        }),
+      );
+      if (response.statusCode != 200) {
+        _purchaseVerificationFailure = _verificationFailure(response);
+        ErrorReporter.report(
+          ErrorCategory.purchase,
+          'premium.verify',
+          code:
+              _purchaseVerificationFailure ==
+                  PurchaseVerificationFailure.accountMismatch
+              ? 'purchase_belongs_to_another_account'
+              : 'http_${response.statusCode}',
+          provider: store,
+          context: {'httpStatus': response.statusCode},
+        );
+        if (revision == auth.accountRevision &&
+            (response.statusCode == 408 ||
+                response.statusCode == 429 ||
+                response.statusCode >= 500)) {
+          // A gateway can time out after the account committed the receipt.
+          // Reconcile access now; only a later receipt confirmation may finish
+          // the store transaction, so this never permits a second charge.
+          unawaited(checkForGrant(afterPayment: true));
+        }
+        return false;
+      }
+      if (revision != auth.accountRevision) {
+        return false;
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final expiry = DateTime.tryParse(
+        data['premiumExpiresAt'] as String? ?? '',
+      );
+      if (data['ok'] != true ||
+          data['isPremium'] != true ||
+          expiry == null ||
+          !expiry.isAfter(DateTime.now())) {
+        if (data['ok'] == true && data['isPremium'] == false) {
+          _purchaseVerificationFailure = PurchaseVerificationFailure.inactive;
+        } else {
+          ErrorReporter.report(
+            ErrorCategory.purchase,
+            'premium.verify',
+            code: 'invalid_response',
+            provider: store,
+          );
+        }
+        return false;
+      }
+      _isPremium = true;
+      _purchaseStore = data['premiumSource'] as String? ?? store;
+      _expiresAt = expiry;
+      _entitlementRevision++;
+      _purchaseVerificationFailure = null;
+      await _saveState();
+      notifyListeners();
+      return true;
+    } catch (error) {
+      ErrorReporter.report(
+        ErrorCategory.purchase,
+        'premium.verify',
+        error: error,
+        provider: store,
+      );
+      // The server may finish a check after the phone stopped waiting. Re-read
+      // the account so an already granted Premium appears without a retry.
+      if (revision == auth.accountRevision && isRetryableNetworkError(error)) {
+        unawaited(checkForGrant(afterPayment: true));
+      }
+      return false;
+    }
+  }
+
+  static PurchaseVerificationFailure _verificationFailure(
+    http.Response response,
+  ) {
+    final status = response.statusCode;
+    if (status == 403 || status == 409) {
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map) {
+          if (status == 403 &&
+              body['error'] == 'purchase belongs to another account') {
+            return PurchaseVerificationFailure.accountMismatch;
+          }
+          if (status == 409 &&
+              body['error'] == 'legacy purchase owner required') {
+            return PurchaseVerificationFailure.legacyOwnerRequired;
+          }
+        }
+      } on FormatException {
+        // A proxy can return a non-JSON rejection.
+      }
+    }
+    return [400, 403, 409, 422].contains(status)
+        ? PurchaseVerificationFailure.rejected
+        : PurchaseVerificationFailure.unavailable;
+  }
+
+  /// Включена ли оплата на сайте (у воркера есть ключи платёжки). Пока нет —
+  /// веб-пейвол показывает заглушку «СБП скоро» и только собирает почту.
+  Future<bool> webPaymentsAvailable() async {
+    if (!BackendConfig.hasNotifier) return false;
+    try {
+      final response = await NotifierApi.get('/api/pay/status');
+      if (response.statusCode != 200) return false;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return data['available'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<PremiumCatalog?> loadPremiumCatalog() async {
+    if (!BackendConfig.hasNotifier) return null;
+    try {
+      final response = await NotifierApi.get('/api/pay/catalog');
+      // Older Workers return their health text for an unknown GET.
+      if (response.statusCode == 404 ||
+          (response.statusCode == 200 &&
+              response.body.trim() == 'pdd-install-notifier: ok')) {
+        return PremiumCatalog.legacy;
+      }
+      if (response.statusCode != 200) return null;
+      return PremiumCatalog.parse(jsonDecode(response.body));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Оплата на сайте: сервер записывает выбор (аккаунт, тариф, почта для
+  /// чека) и, если платёжка подключена, создаёт платёж. null — ошибка;
+  /// `errorCode` preserves an unresolved order for support; otherwise a null
+  /// URL means payments are not connected yet. Премиум этим
+  /// не выдаётся: только после подтверждения оплаты платёжным сервисом.
+  Future<({String? url, String? order, String? errorCode})?> startWebPayment({
+    required PremiumTier tier,
+    required String email,
+    required int expectedPriceRub,
+    String method = 'sbp',
+    bool checkout = false,
+    bool fromOnboarding = false,
+    String? campaignId,
+  }) async {
+    if (!kIsWeb) {
+      if (defaultTargetPlatform != TargetPlatform.android) return null;
+      if (!(await currentAndroidPaymentModes()).contains(PaymentMode.sbp)) {
+        return null;
+      }
+    }
+    final auth = AuthService.instance;
+    if (!auth.hasServerSession || !BackendConfig.hasNotifier) return null;
+    final owner = auth.currentUser!.id;
+    final revision = auth.accountRevision;
+    try {
+      // Diagnostics must not delay checkout if a platform plugin is unavailable.
+      final metadata = await InstallReporter.clientMetadata().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => <String, dynamic>{},
+      );
+      if (revision != auth.accountRevision) return null;
+      final response = await NotifierApi.post(
+        '/api/user/pay-intent',
+        idempotent: false,
+        headers: auth.serverHeaders,
+        body: jsonEncode({
+          ...metadata,
+          'tier': tier.name,
+          'catalogVersion': 1,
+          'expectedPriceRub': expectedPriceRub,
+          'email': email.trim(),
+          'method': method,
+          if (kIsWeb && checkout) 'checkout': 'sbp',
+          if (fromOnboarding) 'purchaseEntry': 'onboarding',
+          if (kIsWeb && checkout && campaignId != null)
+            'noticeCampaignId': campaignId,
+          'app': CountryConfig.current.code,
+          // Android возвращает человека в приложение, а не на сайт.
+          'client': kIsWeb ? 'web' : 'android',
+        }),
+      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final order = data['order'] as String?;
+      final code = data['code'];
+      if (revision != auth.accountRevision) return null;
+      if (response.statusCode == 409 && code == 'price_changed') {
+        return (url: null, order: null, errorCode: 'price_changed');
+      }
+      if ([409, 503].contains(response.statusCode) &&
+          [
+            'pending_order',
+            'payment_creation_pending',
+            'payment_creation_unknown',
+          ].contains(code) &&
+          order != null &&
+          RegExp(r'^[0-9a-f-]{36}$').hasMatch(order)) {
+        await PendingPayment.remember(
+          order,
+          ownerId: owner,
+          keepUntilResolved: true,
+        );
+        if (revision != auth.accountRevision) return null;
+        return (url: null, order: order, errorCode: code as String);
+      }
+      if (response.statusCode != 200 || revision != auth.accountRevision) {
+        return null;
+      }
+      final url = data['available'] == true ? data['url'] as String? : null;
+      if (url != null && !url.startsWith('https://')) {
+        ErrorReporter.report(
+          ErrorCategory.purchase,
+          'web_payment.start',
+          code: 'invalid_response',
+          provider: 'platega',
+        );
+        return null;
+      }
+      if (url != null && order != null) {
+        await PendingPayment.remember(order, ownerId: owner);
+      }
+      return (url: url, order: order, errorCode: null);
+    } catch (error) {
+      ErrorReporter.report(
+        ErrorCategory.purchase,
+        'web_payment.start',
+        error: error,
+        provider: 'platega',
+      );
+      return null;
+    }
+  }
+
+  /// Возврат с формы оплаты: сервер перепроверяет платёж у платёжного
+  /// сервиса и, если он оплачен, начисляет срок. Возвращает статус заказа
+  /// (`confirmed`, `pending`, `canceled`, …) или null при ошибке сети.
+  Future<String?> checkWebPayment(String order) async =>
+      (await checkWebPaymentDetails(order: order))?.status;
+
+  /// Recover the current account's unfinished order even when browser storage
+  /// was lost. Only the authenticated server may choose its owner and URL.
+  Future<
+    ({
+      String status,
+      String? order,
+      String? url,
+      PremiumTier? tier,
+      int? amount,
+    })?
+  >
+  checkWebPaymentDetails({String? order}) async {
+    final auth = AuthService.instance;
+    if (!auth.hasServerSession || !BackendConfig.hasNotifier) return null;
+    final revision = auth.accountRevision;
+    try {
+      final response = await NotifierApi.post(
+        '/api/user/pay-check',
+        idempotent: true,
+        headers: auth.serverHeaders,
+        body: jsonEncode({
+          'catalogVersion': 1,
+          if (order == null) 'current': true else 'order': order,
+        }),
+      );
+      if (response.statusCode != 200 || revision != auth.accountRevision) {
+        return null;
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      var status = data['status'] as String?;
+      if (status == null) return null;
+      final checkedOrder = data['order'] as String? ?? order;
+      final url = data['url'] as String?;
+      final paymentLink =
+          status == 'pending' && url != null && url.startsWith('https://')
+          ? url
+          : null;
+      if (status == 'confirmed') {
+        final account = await _refreshAccountStatus(afterPayment: true);
+        if (revision != auth.accountRevision) return null;
+        // Keep the confirmed order ID, even when it was discovered via
+        // "current" and the account status request failed. Poll this same ID.
+        status = _confirmedOrderStatus(account, checkedOrder);
+      }
+      return (
+        status: status,
+        order: checkedOrder,
+        url: paymentLink,
+        tier: switch (data['tier']) {
+          'weekly' => PremiumTier.weekly,
+          'threeMonths' => PremiumTier.threeMonths,
+          _ => null,
+        },
+        amount: data['amount'] is int ? data['amount'] as int : null,
+      );
+    } catch (error) {
+      ErrorReporter.report(
+        ErrorCategory.purchase,
+        'web_payment.check',
+        error: error,
+        provider: 'platega',
+      );
+      return null;
+    }
+  }
+
+  String _confirmedOrderStatus(Map<String, dynamic>? account, String? order) {
+    if (account == null) return 'pending';
+    final profile = account['user'];
+    final payments = profile is Map ? profile['webPayments'] : null;
+    final receipt = payments is Map ? payments[order] : null;
+    if (receipt is Map &&
+        receipt['reversed'] != null &&
+        receipt['reversed'] != false) {
+      return 'chargebacked';
+    }
+    final rawExpiry = receipt is Map ? receipt['expiresAt'] : null;
+    final until = rawExpiry is String ? DateTime.tryParse(rawExpiry) : null;
+    if (until != null && !until.isAfter(DateTime.now())) return 'expired';
+    // A previous subscription can still be active during renewal. When the
+    // server includes the payment history, wait for this order to appear.
+    if (!isPremium ||
+        (profile is Map && receipt is! Map) ||
+        (until != null && _expiresAt != null && _expiresAt!.isBefore(until))) {
+      return 'pending';
+    }
+    return 'confirmed';
+  }
+
+  /// [checkPendingPayment] result: an unfinished order exists, but its status
+  /// could not be read (no connection to the server).
+  static const pendingPaymentUnreachable = 'unreachable';
+
+  /// Android: оплата, которую человек начал в браузере. Проверяется при
+  /// возврате в приложение; заказ закрывается, когда сервер получил
+  /// окончательный статус (подтверждён, отменён, возврат).
+  Future<String?> checkPendingPayment() async {
+    final owner = AuthService.instance.currentUser?.id;
+    final order = await PendingPayment.current(ownerId: owner);
+    if (order == null) return null;
+    final details = await checkWebPaymentDetails(order: order);
+    final status = details?.status;
+    // The order stays saved and is checked again on the next return; the
+    // payment provider also confirms it to the server without the app.
+    if (status == null) return pendingPaymentUnreachable;
+    if ([
+      'confirmed',
+      'expired',
+      'canceled',
+      'chargebacked',
+      'create_failed',
+      'failed',
+    ].contains(status)) {
+      await PendingPayment.clear(ownerId: owner);
+      if (status == 'confirmed') {
+        AnalyticsService.instance.trackPurchaseCompleted(
+          tier: details?.tier?.name ?? 'unknown',
+          method: 'sbp',
+          price: details?.amount?.toDouble(),
+          currency: details?.amount != null ? 'RUB' : null,
+        );
+      }
+    } else if ([
+      'creating',
+      'creation_unknown',
+      'requires_refund',
+      'mismatch',
+    ].contains(status)) {
+      await PendingPayment.remember(
+        order,
+        ownerId: owner,
+        keepUntilResolved: true,
+      );
+    }
+    return status;
+  }
+
+  Future<void> _saveState() async {
+    AnalyticsService.instance.syncPremiumStatus(_isPremium);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_currentUserId != null) {
+        await prefs.setString(_prefKeyOwner, _currentUserId!);
+      } else {
+        await prefs.remove(_prefKeyOwner);
+      }
+      if (_purchaseStore != null) {
+        await prefs.setString('premium_purchase_store', _purchaseStore!);
+      } else {
+        await prefs.remove('premium_purchase_store');
+      }
+      await prefs.setBool(_prefKeyIsPremium, _isPremium);
+      if (_expiresAt != null) {
+        await prefs.setInt(
+          _prefKeyExpiresAt,
+          _expiresAt!.millisecondsSinceEpoch,
+        );
+      } else {
+        await prefs.remove(_prefKeyExpiresAt);
+      }
+    } catch (e) {
+      debugPrint('PremiumService: save error: $e');
+    }
+  }
+}

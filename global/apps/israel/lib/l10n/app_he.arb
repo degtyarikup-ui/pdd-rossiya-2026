@@ -1,0 +1,1095 @@
+{
+  "@@locale": "he",
+  "premiumTrialButton": "Try 3 days free",
+  "premiumTrialTerms": "Free for 3 days, then {price} every 3 months with automatic renewal. Cancel in advance in {store} to avoid a charge.",
+  "premiumOfferChanged": "The offer has changed. Review the price and confirm again.",
+  "premiumExistingOrder": "Existing order: {plan} · {price}",
+  "exam": "מבחן",
+  "topics": "נושאים",
+  "tickets": "מבחנים",
+  "passedQuestions": "questions passed",
+  "passedTickets": "tickets passed",
+  "examReadiness": "מוכנות למבחן",
+  "training": "תרגול",
+  "pdd": "תיאוריה",
+  "signs": "תמרורים",
+  "video": "שאלות",
+  "rules": "מדריך",
+  "signsAndMarkup": "תמרורים וסימונים",
+  "settings": "הגדרות",
+  "showHint": "הצגת רמז",
+  "comment": "Comment",
+  "pddPoints": "תיאוריה",
+  "myAnswers": "My answers",
+  "favorites": "מועדפים",
+  "questionAddedToFavorites": "Question added to Favorites",
+  "correctAnswer": "תשובה נכונה",
+  "yourAnswer": "התשובה שלך",
+  "ticket": "ticket",
+  "question": "question",
+  "goalText": "As you learn, your progress will fill up. Your goal is to fill in all the tickets!",
+  "goalTextTopics": "As you learn, your progress will fill in. Your goal is to complete all topics!",
+  "confirmAnswer": "אישור תשובה",
+  "nextQuestion": "השאלה הבאה",
+  "resetStats": "איפוס הסטטיסטיקה",
+  "resetStatsConfirm": "Are you sure you want to reset all statistics?",
+  "yes": "כן",
+  "no": "לא",
+  "cancel": "ביטול",
+  "back": "חזרה",
+  "category": "דרגה",
+  "categoryAB": "B",
+  "categoryCD": "C",
+  "sound": "צליל",
+  "examPassed": "עברת את המבחן!",
+  "examFailed": "המבחן לא עבר בהצלחה",
+  "continueSession": "Continue",
+  "continueSessionSubtitle": "{title} · question {index} of {total}",
+  "continueSessionDismiss": "Remove",
+  "reportQuestionTooltip": "Report an error",
+  "reportQuestionBody": "What's wrong with this question? A typo, wrong answer, wrong picture - write in your own words.",
+  "reportQuestionHint": "For example: there is a typo in the second answer",
+  "reportSend": "Submit",
+  "reportSent": "Thank you! Message sent",
+  "reportFailed": "Failed to send. Check the Internet and try again",
+  "correctAnswers": "תשובות נכונות",
+  "wrongAnswers": "תשובות שגויות",
+  "shareCardCorrectWord": "{count, plural, one{correct} other{correct}}",
+  "shareCardWrongWord": "{count, plural, one{mistake} other{mistakes}}",
+  "timeLeft": "Time left",
+  "minutes": "דקות",
+  "search": "חיפוש",
+  "noImage": "No picture",
+  "mistakes": "טעויות",
+  "progressRemaining": "נותרו {count} שאלות עד למבחן",
+  "progressDone": "הושלמו",
+  "progressCorrect": "נכון",
+  "progressWrong": "טעויות",
+  "progressTickets": "מבחנים",
+  "progressStreakDays": "{count} ימים",
+  "progressAllDone": "כל התשובות נכונות",
+  "examQuestionsBadge": "{count} שאלות",
+  "examMinutesBadge": "{count} דקות",
+  "streakStartHint": "התחילו לתרגל היום כדי לצבור רצף",
+  "streakDaysWord": "ימים ברצף",
+  "studentSchoolTitle": "My driving school",
+  "studentSchoolJoinTitle": "Join a group",
+  "studentSchoolTeacher": "Instructor",
+  "studentSchoolName": "Your name in the group",
+  "studentSchoolCode": "Group code",
+  "studentSchoolFind": "Find group",
+  "studentSchoolCodeHint": "Code from your invitation",
+  "studentSchoolJoin": "Join group",
+  "studentSchoolTransfer": "Switch to this group",
+  "studentSchoolTransferNote": "You will leave “{group}”.",
+  "studentSchoolConsent": "Allow this school to see my study history, including answers and mock exams from before I joined.",
+  "studentSchoolJoined": "You’re in the group",
+  "studentSchoolStudy": "Continue studying",
+  "studentSchoolLeave": "Leave group",
+  "studentSchoolLeaveTitle": "Leave “{group}”?",
+  "studentSchoolLeaveNote": "The school will lose access to your study history.",
+  "studentSchoolAnother": "Enter another code",
+  "studentSchoolUnavailable": "This invitation is no longer valid. Check the code or ask your instructor for a new link.",
+  "studentSchoolConflict": "Your membership changed. Check the group and confirm again.",
+  "studentSchoolLimit": "Too many attempts. Try again in five minutes.",
+  "studentSchoolAccount": "Israel Theory account",
+  "studentSchoolNameRequired": "Enter a name for the group roster.",
+  "schoolPortalLogin": "Driving school portal",
+  "schoolPortalBrand": "Israel Theory",
+  "schoolPortalEnter": "Enter school portal",
+  "schoolPortalSwitch": "Switch account",
+  "continueButton": "המשך",
+  "personalRecord": "Personal best",
+  "streakTitle": "רצף לימוד",
+  "streakToday": "היום הושלם",
+  "streakTodayPending": "עדיין לא למדת היום",
+  "streakNewRecord": "שיא חדש",
+  "streakNextGoal": "עוד {count} ימים עד {goal}",
+  "@streakNextGoal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "goal": {
+        "type": "int"
+      }
+    }
+  },
+  "streakGoalReached": "היעד הושג",
+  "streakCalendarMonthActiveDays": "{count} ימי לימוד",
+  "@streakCalendarMonthActiveDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "streakCalendarPrevMonth": "החודש הקודם",
+  "streakCalendarNextMonth": "החודש הבא",
+  "streakCalendarToday": "היום",
+  "streakCalendarStudied": "יום לימוד",
+  "weekdayMon": "ב׳",
+  "weekdayTue": "ג׳",
+  "weekdayWed": "ד׳",
+  "weekdayThu": "ה׳",
+  "weekdayFri": "ו׳",
+  "weekdaySat": "ש׳",
+  "weekdaySun": "א׳",
+  "linkOpenFailed": "Failed to open link",
+  "telegramOpenFailed": "Failed to open Telegram",
+  "techSupport": "תמיכה",
+  "termsOfUse": "Terms of Use",
+  "privacyPolicy": "Privacy Policy",
+  "preparation": "הכנה",
+  "soundsAndNotificationsSection": "צלילים והתראות",
+  "soundEffects": "אפקטים קוליים",
+  "voicePremium": "Premium narration",
+  "voicePremiumRequired": "Narration is available with Premium",
+  "voiceSpeed": "Narration speed",
+  "voiceSpeedHint": "Hold to change speed",
+  "voiceSpeedValue": "Speed {speed}x",
+  "voicePlaybackUnavailable": "Narration could not be played. Please try again.",
+  "ticketCategorySetting": "דרגת רישיון",
+  "dataSection": "נתונים",
+  "resetStatsDetail": "Progress on questions, exam results and favorite questions will be cleared.",
+  "reset": "Reset",
+  "statsReset": "Statistics reset",
+  "searchByQuestionOrTopic": "Search by question or topic",
+  "emptyHere": "Empty here for now",
+  "favoritesEmptyHint": "Mark difficult questions with a star, and they will be collected in one place for quick review.",
+  "favoritesSearchEmpty": "Nothing was found for this request. Try part of the question wording or the title of the topic.",
+  "practiceAllFavorites": "Go through all favorites",
+  "noTopic": "No topic",
+  "favoriteQuestion": "Favorite question",
+  "ticketNumber": "מבחן {number}",
+  "mistakesTitle": "Working on errors",
+  "noMistakesYet": "No errors yet",
+  "mistakesEmptyHint": "When incorrect answers appear, here you can review errors and take general tests on weak topics.",
+  "repeatAllMistakes": "Repeat all errors",
+  "mistakeReview": "Error analysis",
+  "mistakeLabel": "Error",
+  "mistakesSmartSectionTitle": "Tests on frequent errors",
+  "frequentMistakesTestTitle": "General test on frequent errors",
+  "frequentMistakesTestSubtitle": "{count, plural, one{{count} question} other{{count} questions}} — weak topics and similar situations",
+  "frequentMistakesDrillTitle": "Hardest questions over time",
+  "frequentMistakesDrillSubtitle": "{count, plural, one{{count} question} other{{count} questions}} you missed most often",
+  "weakTopicsTitle": "Weak topics",
+  "weakTopicsSubtitle": "General tests on challenging rules",
+  "weakTopicMistakeCount": "{count, plural, one{{count} error} other{{count} errors}}",
+  "weakTopicTestMeta": "Test: {testCount} of {totalCount}",
+  "weakTopicFullTestMeta": "{count, plural, one{Test: {count} question} other{Test: {count} questions}}",
+  "showAllWeakTopics": "Show all topics ({count})",
+  "hideExtraWeakTopics": "Show less",
+  "currentMistakesTitle": "Current errors",
+  "activeMistakesClearedTitle": "Current errors cleared",
+  "activeMistakesClearedHint": "Reinforce challenging topics with the general tests above.",
+  "mistakeRepeatCount": "Errors: {count}",
+  "nothingFoundTryAnother": "Nothing found. Try another word.",
+  "pddSearchEmpty": "Nothing found. Try the section number or keyword.",
+  "noQuestions": "No questions",
+  "hint": "Hint",
+  "questionOfTotal": "שאלה {current} מתוך {total}",
+  "finishButton": "סיום",
+  "hideHint": "הסתרת רמז",
+  "myMistakes": "My mistakes",
+  "noQuestionsToReview": "No questions to review",
+  "zoomIn": "Enlarge",
+  "trainingRepeatMistakes": "Repeat mistakes",
+  "done": "סיום",
+  "close": "סגירה",
+  "next": "הבא",
+  "notAnsweredThisQuestion": "You did not answer this question",
+  "description": "Description",
+  "folkNameLabel": "Common name",
+  "examAdditionalTitle": "Additional questions",
+  "examAdditionalQuestionOfTotal": "Additional question {current} of {total}",
+  "examResultTimeout": "הזמן נגמר",
+  "valueOfTotal": "{value} מתוך {total}",
+  "examAdditionalBlock": "Additional block",
+  "examTimeSpent": "זמן שחלף",
+  "examMainBlockErrors": "טעויות",
+  "backToTraining": "Return to training",
+  "share": "שיתוף",
+  "copiedToClipboard": "Copied to clipboard",
+  "examShareText": "{result}\nCorrect answers: {correct} of {total}\n\n{title}\n{url}",
+  "notifStreakTitle1": "שומרים על הרצף",
+  "notifStreakBody1": "כמה דקות של תרגול היום יקרבו אותך למבחן",
+  "notifStreakTitle2": "כמעט שם",
+  "notifStreakBody2": "כמה דקות של תרגול היום יקרבו אותך למבחן",
+  "notifStreakTitle3": "עוד שאלה אחת",
+  "notifStreakBody3": "כמה דקות של תרגול היום יקרבו אותך למבחן",
+  "notifStreakTitle4": "היום עומד להסתיים",
+  "notifStreakBody4": "כמה דקות של תרגול היום יקרבו אותך למבחן",
+  "notifStreakTitle5": "שומרים על השיא",
+  "notifStreakBody5": "כמה דקות של תרגול היום יקרבו אותך למבחן",
+  "notifStreakTitle6": "ממשיכים להתכונן",
+  "notifStreakBody6": "כמה דקות של תרגול היום יקרבו אותך למבחן",
+  "notifChannelName": "Series reminders",
+  "notifChannelDesc": "So you don't lose your practice streak",
+  "dataLoadError": "Failed to load data. Check your connection and try again.",
+  "themeSetting": "מראה",
+  "themeSystem": "לפי המכשיר",
+  "themeLight": "בהיר",
+  "themeDark": "כהה",
+  "themeChoose": "בחירת מראה",
+  "notificationsSetting": "תזכורת לרצף",
+  "notificationsHint": "כל יום בשעה 20:00 אם טרם למדת",
+  "studyVoiceOn": "כיבוי הקראה",
+  "studyVoiceOff": "הפעלת הקראה",
+  "studyVoiceUnavailable": "יש להתקין קול לשפה זו בהגדרות המכשיר",
+  "feedSignIn": "כניסה",
+  "studyRatingUnavailable": "הדירוג אינו זמין",
+  "studyRatingStaleAt": "No connection. Showing the rating as of {time}.",
+  "@studyRatingStaleAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "studyRatingYou": "אני",
+  "pddSettingsItem": "חוקי התנועה, תמרורים וסימונים",
+  "appLoading": "Loading…",
+  "appLoadingFailed": "Could not open the app",
+  "authSuccess": "Login successful",
+  "authFailed": "Sign-in didn't work. Please try again.",
+  "authErrorCancelled": "Sign-in wasn't completed. Choose your account again.",
+  "authErrorApple": "Apple sign-in failed. Check your Apple Account in Settings.",
+  "authErrorProvider": "Sign-in failed. Try again.",
+  "authErrorGoogleServices": "Google sign-in is unavailable. Check Google Play services.",
+  "authErrorNetwork": "No connection, try another network",
+  "authErrorTimeout": "Sign-in took too long. Try again.",
+  "authErrorAppKey": "This version of the app is out of date. Update it in the store and sign in again.",
+  "authErrorCredential": "Couldn’t verify your sign-in. Select your account again.",
+  "authErrorServer": "Sign-in is temporarily unavailable. Try again in a few minutes.",
+  "authErrorResponse": "Couldn’t finish signing in. Try again.",
+  "authRetry": "Try again",
+  "payRestoreSuccess": "Purchases restored.",
+  "payRestoreNone": "No purchases found. Sign in to the store account you paid with.",
+  "payErrorStoreUnavailable": "{store} is unavailable. Try again later.",
+  "payErrorStoreRefused": "Payment failed. Check your payment method in {store}.",
+  "payErrorSwitchedToSbp": "Google Play couldn't process the payment. We've switched you to SBP — tap the button again.",
+  "purchaseStorePending": "The store is waiting for the previous purchase to finish. Complete it in Google Play or wait for payment confirmation.",
+  "purchaseAccountMismatch": "This purchase is linked to another PDD account. Sign in to the account you used to make the purchase, then restore it.",
+  "payErrorGeneric": "Purchase incomplete. If you were charged, tap Restore.",
+  "payErrorUnexpected": "Something went wrong. Please try again.",
+  "authSessionTemporary": "Login completed. The phone was unable to save the session: after restarting, you will need to log in again.",
+  "authTitle": "Account login",
+  "authDescription": "Maintain premium access and statistics when changing or reinstalling your device",
+  "authAppleSafariHint": "To log in with Face ID without entering data, open the site in Safari through the browser menu. The built-in browser may ask for your Apple email and password.",
+  "authApple": "Continue with Apple ID",
+  "authGoogle": "Continue with Google",
+  "authYandex": "Continue with Yandex ID",
+  "authTelegram": "Continue with Telegram",
+  "authTelegramWaitingTitle": "Confirmation in Telegram",
+  "authTelegramWaitingDesc": "Opening Telegram... Press the \"Start\" button in @{botName} to sign in.",
+  "@authTelegramWaitingDesc": {
+    "placeholders": {
+      "botName": {
+        "type": "String"
+      }
+    }
+  },
+  "authTelegramOpenAgain": "Open Telegram again",
+  "authDevQuickLogin": "Quick test login",
+  "authDevSelectAccount": "Select test account",
+  "authDevTester1": "Tester 1 (code: DEVTEST1)",
+  "authDevTester2": "Tester 2 (code: DEVTEST2)",
+  "authDevTester1Name": "Tester 1",
+  "authDevTester2Name": "Tester 2",
+  "accountDeleted": "Account and data deleted",
+  "accountDeleteFailed": "Failed to delete account. Check your connection and try again.",
+  "studyCorrectShort": "נכון",
+  "purchaseVerificationPending": "Payment went through, but access isn't confirmed yet. Don't pay again: tap “Restore” while you're online.",
+  "notifAdminChannelName": "Application messages",
+  "noticeImageBanner": "Information banner",
+  "noticeAcknowledge": "Got it",
+  "noticeOpen": "Open",
+  "pushMessagesSetting": "Application news",
+  "pushMessagesHint": "Push notifications about updates and important events",
+  "webQuarter": "3 months",
+  "webPaymentSoon": "Payment coming soon",
+  "webPaymentInfo": "Access to 3 months without auto-renewal. Payment on the site is not yet connected.",
+  "webWeek": "1 week",
+  "webPayButton": "Pay via SBP",
+  "webPayInfo": "One-time payment without auto-renewal. Premium will also open in the application on your phone - log in to it with the same account.",
+  "sbpPayInfoApp": "One-time payment without auto-renewal. Premium will be activated immediately after payment and will work on all your devices with this account.",
+  "webPayTariffs": "Tariffs",
+  "webPayEmailTitle": "Payment through SBP",
+  "webPayEmailBody": "We will connect payment through SBP in the coming days. Leave your email and we'll write you as soon as it's up and running. The receipt will be sent to the same address.",
+  "webPayEmailHint": "Email",
+  "webPayEmailInvalid": "Check your email address",
+  "webPayNotify": "Notify me",
+  "webPayFailed": "Couldn't open the payment. Check your internet and try again.",
+  "webPayNoConnection": "No connection, try another network",
+  "webPayCheckUnreachable": "No connection — couldn’t check your payment. If you paid, Premium will turn on by itself",
+  "webPayNeedsAccount": "To pay, log in via Google, Yandex or Apple: test login does not accept payment.",
+  "webPayLiveBody": "Enter your email for the receipt. Next, payment will open through SBP - using a QR code or in the bank’s application. Premium will be activated immediately after payment.",
+  "webPayProceed": "Proceed to payment",
+  "webPayPending": "The payment is being processed. Premium will turn on by itself within a few minutes — no need to pay again.",
+  "webPayCanceled": "Payment wasn't completed. No money was charged.",
+  "webPaySaved": "Thank you! We'll email {email} when payments become available",
+  "appUpdateTitle": "Update has been released",
+  "appUpdateBody": "The new version contains improvements and fixes. Please update the app to use them.",
+  "appUpdateVersion": "Version {version}",
+  "appUpdateAction": "Update",
+  "appUpdateLater": "Later",
+  "appUpdateReadyTitle": "Update ready",
+  "appUpdateReadyBody": "New version has already been downloaded. Restart the application to install it.",
+  "appUpdateRestart": "Restart",
+  "appUpdateOpenFailed": "The update could not be opened. Please try again later.",
+  "profile": "פרופיל",
+  "signInCardTitle": "כניסה לחשבון",
+  "signInCardSubtitle": "שמירת ההתקדמות ומנוי הפרימיום",
+  "achievementAwardTitle": "New achievement",
+  "achievementAwardPosition": "{position} of {total}",
+  "@achievementAwardPosition": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "achievements": "הישגים",
+  "achievementsEarnedCount": "{count} מתוך {total}",
+  "achievementLevelFormat": "Lv. {level} from {total}",
+  "achievementSemanticsLabel": "{title}, level {level} from {total}",
+  "achievementProgressFormat": "{current} from {target}",
+  "achievementTitleStreak": "רצף לימוד",
+  "achievementTitleCoverage": "ידע נרחב",
+  "achievementTitleTickets": "פתרון מבחנים",
+  "achievementTitleAttempts": "התמדה",
+  "achievementTitleExams": "מבחני תיאוריה",
+  "achievementTitleFlawless": "ללא טעויות",
+  "achievementTitleMistakes": "תיקון טעויות",
+  "achievementDescStreak": "Longest run of consecutive days with practice",
+  "achievementDescCoverage": "Various questions solved from the database",
+  "achievementDescTickets": "Passed tickets",
+  "achievementDescAttempts": "Total answers, including repeat ones",
+  "achievementDescExams": "Trial exams passed",
+  "achievementDescFlawless": "Exams passed without errors",
+  "achievementDescMistakes": "Questions in which I was wrong and then answered correctly",
+  "achievementTitleRank": "דירוג",
+  "achievementDescRank": "Best position in the weekly ranking",
+  "achievementRankTop": "Top-{count}",
+  "achievementRankFirst": "1st place",
+  "achievementMetalBronze": "Bronze",
+  "achievementMetalSilver": "Silver",
+  "achievementMetalGold": "Gold",
+  "achievementMetalPlatinum": "Platinum",
+  "paywallPriceUnavailable": "Couldn’t load the price",
+  "paywallLoadingPrice": "Loading price…",
+  "paywallReloadPrice": "Reload price",
+  "paywallLava": "Pay with Lava.top",
+  "paywallLink": "Open link",
+  "paywallPlatega": "Pay via Platega",
+  "paywallSubscribe": "Subscribe",
+  "paywallStoreGoogle": "Google Play",
+  "paywallMethodSbp": "SBP",
+  "paywallStoreApple": "Apple ID settings",
+  "paywallTitle": "Prepare\nwithout limits",
+  "paywallPlanQuarter": "3 months",
+  "paywallPlanWeek": "1 week",
+  "paywallEveryQuarter": "every 3 months",
+  "paywallEveryWeek": "every week",
+  "paywallBadgeBest": "Best value",
+  "paywallRenewal": "Automatically renewed. You can cancel at any time in {store}.",
+  "paywallTerms": "Terms",
+  "paywallPrivacy": "Privacy",
+  "paywallRestore": "Restore",
+  "studySecondsLeft": "{seconds} שנ׳",
+  "studyRetry": "נסה שוב",
+  "achievementTitleMarathon": "מרתון",
+  "achievementDescMarathon": "Answer 50, 150, 400 and 800 questions in a single marathon.",
+  "achievementTitlePerfect": "מצטיין בתיאוריה",
+  "achievementDescPerfect": "Tickets solved without a single mistake. The top level is every ticket.",
+  "achievementTitleExamReady": "מוכנות למבחן",
+  "achievementDescExamReady": "Pass 3, 5, 10 and 20 practice exams in a row without failing.",
+  "achievementTitleSignsExpert": "מומחה לתמרורים",
+  "achievementDescSignsExpert": "Open 20, 60, 150 and 300 different signs in the reference.",
+  "achievementTitleEarlyBird": "משכימי קום",
+  "achievementDescEarlyBird": "Days you practised between 5 and 9 a.m.",
+  "achievementTitleNightDriver": "לימודי לילה",
+  "achievementDescNightDriver": "Days you practised between 10 p.m. and 4 a.m.",
+  "achievementTitleComeback": "חזרה ללימודים",
+  "achievementDescComeback": "Return to practice after a break of a week or longer.",
+  "studyWeeklyScore": "ניקוד שבועי {score}",
+  "avatarOwnPhoto": "My photo",
+  "avatarCone": "Traffic cone",
+  "paymentRegionUnavailable": "Payment is not available in your region",
+  "languageSetting": "Language",
+  "languageSystem": "System default",
+  "interfaceSection": "ממשק",
+  "premiumAccessTitle": "Premium access",
+  "premiumBannerValidUntil": "Valid\nuntil {date}",
+  "@premiumBannerValidUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumBannerActive": "ACTIVE",
+  "profileProviderGoogle": "Google account",
+  "profileProviderYandex": "Yandex ID",
+  "profileSignedOut": "You have signed out",
+  "profileDeleteConfirmTitle": "Delete account?",
+  "profileDeleteConfirmBody": "This will permanently delete your profile and the premium access linked to your account.",
+  "profileDeleteConfirmAction": "Delete",
+  "profileSignOutAction": "Sign out",
+  "profileDeleteAccountAction": "Delete account and data",
+  "subscriptionNoExpiry": "No expiry date",
+  "subscriptionManageAppStore": "Manage in App Store",
+  "subscriptionManageGooglePlay": "Manage in Google Play",
+  "restorePurchases": "Restore purchases",
+  "yandexSignInTitle": "Sign in with Yandex ID",
+  "yandexPageLoadFailed": "The Yandex sign-in page didn’t load. Check your connection.",
+  "yandexPageRetry": "Try again",
+  "feedLoadFailed": "טעינת השאלות נכשלה",
+  "feedEmpty": "אין שאלות להצגה",
+  "feedSwipeHint": "החלקה",
+  "feedLimitRemaining": "{remaining} מתוך {limit}",
+  "@feedLimitRemaining": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "streakBadge": "{count} IN A ROW",
+  "@streakBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "streakTitle5": "Perfect start!",
+  "streakSubtitle5": "The engine's warm, keep going!",
+  "streakTitle10": "In the flow, no mistakes!",
+  "streakSubtitle10": "You feel the road perfectly!",
+  "streakTitle20": "Full throttle!",
+  "streakSubtitle20": "Ticket after ticket! The inspector is stunned!",
+  "streakTitle50": "Driving school legend!",
+  "streakSubtitle50": "Nothing will stop you on the road now!",
+  "streakTitle100": "Out-of-this-world level!",
+  "streakSubtitle100": "You'll pass the exam even with your eyes closed!",
+  "premiumCelebrationPurchasedTitle": "Premium unlocked!",
+  "premiumCelebrationGrantedTitle": "You've got Premium!",
+  "premiumCelebrationPurchasedBody": "Thank you for your support! Everything is unlocked.",
+  "premiumCelebrationGrantedBody": "Everything is unlocked — enjoy!",
+  "premiumCelebrationUntil": "Access until {date}",
+  "@premiumCelebrationUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumCelebrationLifetime": "Lifetime access",
+  "premiumCelebrationAction": "Great!",
+  "aiSheetTitle": "AI driving instructor",
+  "aiLoadError": "Couldn't get a response. Check your internet connection and try again.",
+  "aiLoadFailed": "Couldn't load the answer",
+  "aiThinking": "AI is analyzing the road situation...",
+  "aiTyping": "The AI is typing the answer...",
+  "aiInputHint": "Ask the AI a question...",
+  "aiLimitExhausted": "The limit of {limit} questions is used up",
+  "@aiLimitExhausted": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "aiGoPremium": "Premium — up to 200 AI questions a day",
+  "supportChatTitle": "תמיכה",
+  "supportChatSubtitle": "תמיכה בתיאוריה ישראל",
+  "supportChatPlaceholder": "Type a message...",
+  "supportChatEmptyTitle": "Support chat",
+  "supportChatEmptySubtitle": "Ask any question about tickets, rules or the app — we're here to help.",
+  "supportChatRetry": "Retry",
+  "supportManagerName": "Manager Sergei",
+  "supportChatCamera": "Take photo",
+  "supportChatGallery": "Choose from gallery",
+  "supportChatPhoto": "Photo",
+  "supportChatImageLoadFailed": "Could not load the photo",
+  "supportChatClosed": "Your request is closed. If you have more questions, just write here.",
+  "supportChatImageTooLarge": "Image is too large (max 10 MB)",
+  "supportChatEmailTooltip": "Write via email",
+  "supportChatTelegramTooltip": "Message on Telegram",
+  "supportChatEmailCopied": "Email copied: {email}",
+  "supportChatEmailOpenFailed": "Could not open email or copy the address. Contact us at {email}",
+  "@supportChatEmailOpenFailed": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "@supportChatEmailCopied": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersion": "Version {version}",
+  "@appVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "studyRatingReload": "טעינה מחדש",
+  "aiCorrectAnswer": "Correct answer: **{answer}**",
+  "aiOfficialComment": "Official explanation",
+  "aiNoOfficialComment": "No official explanation is available for this question.",
+  "aiSuggestRule": "Which rule applies to this question?",
+  "aiSuggestWhy": "Why is this answer correct?",
+  "aiSuggestExceptions": "Are there exceptions to this rule?",
+  "aiSignInRequired": "Sign in to ask the AI",
+  "aiQuotaWait": "The daily AI limit has been reached. Try again after it resets.",
+  "purchaseLegacyOwnerRequired": "An older App Store purchase needs ownership verification by support. Do not pay again: contact support with your Apple receipt.",
+  "profileAppleRevokeInstructions": "Your account data has been deleted. For an older Apple sign-in, also open Apple Account settings → “Sign in with Apple”, choose this app and stop using your Apple ID.",
+  "profileAppleOpenSettings": "Apple Account settings",
+  "aiTemporaryWait": "AI is temporarily unavailable. Try again later.",
+  "webPayCreationReview": "We need to check this payment. Do not pay again. Open Settings → Support and give this order ID: {order}",
+  "webPayCreationPending": "Your payment request is still processing. Do not pay again. Order: {order}. If the payment page did not open, go to Settings → Support.",
+  "profileAppleRevokePending": "Your account data has been deleted. The request to revoke Apple access has been saved. We will finish revoking access automatically when Apple is available again.",
+  "notificationPromptTitle": "לקבל תזכורות ללימוד?",
+  "notificationPromptBody": "We'll remind you to practise so your streak keeps going and tell you about new app features. You can turn this off in Settings.",
+  "notificationPromptEnable": "הפעלה",
+  "notificationPromptLater": "מאוחר יותר",
+  "premiumBannerSubtitle": "הכנה למבחן התיאוריה",
+  "premiumPlansTitle": "Choose your Premium plan",
+  "premiumRatingValue": "30",
+  "premiumRatingLabel": "שאלות",
+  "premiumPassRateValue": "40",
+  "premiumPassRateLabel": "דקות",
+  "premiumBenefitAiTitle": "AI instructor",
+  "premiumBenefitAiDetail": "for question explanations",
+  "premiumBenefitVoiceTitle": "High-quality",
+  "premiumBenefitVoiceDetail": "Device narration",
+  "premiumBenefitFeedTitle": "Unlimited",
+  "premiumBenefitFeedDetail": "question feed",
+  "rateUs": "דירוג האפליקציה",
+  "rateUsOpenFailed": "Could not open the store. Please try again.",
+  "marathon": "מרתון",
+  "marathonResumeTitle": "להמשיך את המרתון?",
+  "marathonProgress": "{answered} מתוך {total}",
+  "marathonRestart": "התחלה מחדש",
+  "marathonCompleted": "המרתון הושלם",
+  "marathonViewResults": "תוצאות",
+  "marathonOpenFailed": "Could not open the marathon. Please try again.",
+  "marathonSaveFailed": "Could not save the marathon. Please try again before leaving.",
+  "@marathonProgress": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxTitle": "Notifications",
+  "inboxEmpty": "App news and messages about your subscription will appear here",
+  "inboxUnread": "{count, plural, one{{count} unread} other{{count} unread}}",
+  "inboxPremiumStartedTitle": "Premium activated",
+  "inboxPremiumStartedBody": "Premium is active until {date}. Thank you for studying with us!",
+  "inboxPremiumStartedForever": "Premium is active with no end date. Thank you for studying with us!",
+  "inboxPremiumEndedTitle": "Premium has ended",
+  "inboxPremiumEndedBody": "Premium expired on {date}. Renew it to get unlimited access back.",
+  "inboxRenew": "Renew",
+  "inboxUpdateTitle": "Version {version} is out",
+  "inboxUpdateBody": "Update the app to get new features and fixes.",
+  "inboxUpdateAction": "Update",
+  "inboxOpen": "Open",
+  "inboxPictureTitle": "New message",
+  "trainingKeyboardHint": "Numbers — answer · Enter — continue · ←/→ — questions · Esc — back",
+  "examKeyboardHint": "Numbers — answer · ←/→ — questions · Esc — back",
+  "inboxHomeAlert": "{count, plural, one{You have a new notification} other{You have {count} new notifications}}",
+  "progressSyncDeferred": "Progress is saved on this device. Sync will resume when the server is available.",
+  "checkoutStepReturn": "Return to the app",
+  "checkoutAccount": "Premium will be added to this account",
+  "checkoutChangeAccount": "Back to sign in",
+  "checkoutExistingPremium": "You already have Premium. This purchase adds time after your current access ends. It does not cancel any App Store or Google Play auto-renewal.",
+  "checkoutChoosePlan": "Choose your access period",
+  "checkoutReceiptEmailLabel": "Email for receipt",
+  "checkoutPaymentTerms": "One-time payment with no auto-renewal. By choosing “Pay via SBP”, you accept the terms of service. Payment opens on Platega’s secure page; the total, including any fee, is shown before you confirm with your bank.",
+  "checkoutUnavailable": "SBP availability could not be confirmed. Check your connection and refresh payment availability.",
+  "checkoutRetryAvailability": "Check SBP availability",
+  "checkoutCheck": "Check payment",
+  "checkoutContinue": "Continue this payment",
+  "checkoutChooseAgain": "Choose a plan again",
+  "checkoutCanceled": "This payment was not completed or was refunded. If you see a charge, contact support with the order number before paying again.",
+  "checkoutCheckFailed": "Could not check payment. Check your connection and make sure you are signed in to the account that started it. Do not pay again until its result is checked.",
+  "checkoutCreateRetry": "The payment request result could not be received. Your plan and email are retained: retry the same request to recover payment. Contact support if the problem persists.",
+  "checkoutRetryCreate": "Retry the same request",
+  "checkoutSupport": "Payment support",
+  "checkoutOrder": "Order: {order}",
+  "checkoutDurationWeek": "7 days of access",
+  "checkoutDurationQuarter": "90 days of access",
+  "@checkoutOrder": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
+  "checkoutYandex": "Yandex ID",
+  "checkoutTabAccount": "Sign in",
+  "checkoutTabPayment": "Payment",
+  "checkoutTabDone": "Done",
+  "checkoutSignInTitle": "Sign in to your account",
+  "checkoutSignInSubtitle": "Choose the account you use in the app.",
+  "checkoutWaitingTitle": "Checking your payment",
+  "checkoutIssueTitle": "Check your payment status",
+  "checkoutWaitingSubtitle": "The result will appear here once your payment is verified.",
+  "checkoutAccountPaid": "Premium is active on this account",
+  "checkoutStageLabel": "Step {step} of 3: {title}",
+  "checkoutStageCompleted": "Completed",
+  "@checkoutStageLabel": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "referralSettingsTitle": "Invite a friend",
+  "referralPlansTitle": "Enter a promo code",
+  "referralEqualReward": "You both get {days, plural, one{1 day} other{{days} days}} of Premium when your friend uses the code.",
+  "@referralEqualReward": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "referralRules": "A friend uses your code — you get {inviter} days of Premium, they get {friend}.",
+  "@referralRules": {
+    "placeholders": {
+      "inviter": {
+        "type": "int"
+      },
+      "friend": {
+        "type": "int"
+      }
+    }
+  },
+  "referralYourCode": "Your code",
+  "referralCopyCode": "Copy code",
+  "referralShareButton": "Share invitation",
+  "referralInviteCopied": "Invitation copied",
+  "referralStatsInvited": "Friends who used your code: {count}",
+  "@referralStatsInvited": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "referralStatsDays": "Earned: {days, plural, one{{days} day} other{{days} days}}",
+  "@referralStatsDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "referralActivateButton": "Redeem code",
+  "referralActivating": "Redeeming…",
+  "referralSuccessDays": "You received {days, plural, one{{days} day} other{{days} days}} with promo code {code}",
+  "@referralSuccessDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "referralSignInRequired": "Sign in and try again.",
+  "referralSignInButton": "Sign in to get your code",
+  "referralErrorSelf": "This is your code. Enter a friend’s code.",
+  "referralErrorAlreadyUsed": "You’ve already used an invite code.",
+  "referralErrorNotFound": "Code not found. Check the code and try again.",
+  "referralErrorInvalid": "Enter a code using Latin letters or paste an invite link.",
+  "referralErrorRateLimited": "Too many attempts. Try again later.",
+  "referralClaimPending": "Your reward is pending. Try again later with the same code.",
+  "referralClaimError": "Couldn’t check the code. Try again.",
+  "referralShareText": "Israel Theory: Get {days, plural, one{{days} day} other{{days} days}} of Premium with code {code}. Enter it in the app settings or open this link: {link}",
+  "@referralShareText": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "link": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "referralCodeCopied": "Code copied",
+  "referralCopyError": "Couldn’t copy",
+  "referralLoadError": "Couldn’t load your code",
+  "referralRetryButton": "Retry",
+  "promoTitle": "Enter a promo code",
+  "promoFieldTitle": "Promo code",
+  "promoReferralTerms": "Your friend can redeem the code within 7 days of signing up. One friend’s code per account.",
+  "promoReferralIneligible": "Friend codes are only available within 7 days of signing up.",
+  "promoUnavailable": "This promo code is currently unavailable.",
+  "promoExpired": "This promo code has expired.",
+  "promoNotStarted": "This promotion hasn’t started yet.",
+  "promoExhausted": "This promo code has reached its redemption limit.",
+  "promoAlreadyApplied": "This code has already been activated. No additional days were added.",
+  "appName": "תיאוריה ישראל",
+  "supportAttachmentSticker": "[Sticker]",
+  "supportAttachmentVoice": "[Voice message]",
+  "supportAttachmentDocument": "[Document]",
+  "supportAttachmentOther": "[Attachment]",
+  "homeWidgetName": "רצף לימוד",
+  "homeWidgetCurrent": "ימים ברצף",
+  "homeWidgetBest": "שיא אישי",
+  "homeWidgetDone": "סיימת להיום",
+  "homeWidgetContinue": "לשמור על הרצף היום",
+  "homeWidgetStart": "להתחיל רצף חדש",
+  "addToFavorites": "Add to favorites",
+  "removeFromFavorites": "Remove from favorites",
+  "ratingLeagueCadet": "Cadet",
+  "ratingLeagueDriver": "Driver",
+  "ratingLeagueConfident": "Confident",
+  "ratingLeaguePro": "Pro",
+  "ratingLeagueInstructor": "Instructor",
+  "ratingLeagueLegend": "Traffic Legend",
+  "ratingTitle": "דירוג",
+  "ratingTabLeague": "League",
+  "ratingTabSchool": "My group",
+  "ratingCohortJoinHint": "Complete a ticket to join this week’s leaderboard.",
+  "ratingSchoolEmpty": "No points in your driving school group yet this week",
+  "ratingGuestTitle": "תחרות בליגות התיאוריה",
+  "ratingGuestHint": "Sign in to earn points for studying and advance through the leagues",
+  "ratingSignInAction": "Sign in to start",
+  "ratingResultSeasonBadgeTop3": "Hall of Fame \"Top 3\" badge",
+  "ratingResultSeasonBadgeTop5": "Hall of Fame \"Top 5\" badge",
+  "ratingResultWeekTitle": "Weekly results",
+  "ratingResultSeasonTitle": "Season results",
+  "ratingResultPromoted": "Promoted to \"{league}\"!",
+  "@ratingResultPromoted": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultStayed": "You stayed in \"{league}\" league",
+  "@ratingResultStayed": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultDemoted": "Moved to \"{league}\" league",
+  "@ratingResultDemoted": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultSoftReset": "New month! Season starts in \"{league}\" league",
+  "@ratingResultSoftReset": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultPlace": "#{rank} of {total}",
+  "@ratingResultPlace": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingResultMedalGold": "Weekly Gold Medal",
+  "ratingResultMedalSilver": "Weekly Silver Medal",
+  "ratingResultMedalBronze": "Weekly Bronze Medal",
+  "ratingResultContinue": "Awesome!",
+  "ratingHomeLeaguePlace": "{league} · #{rank}",
+  "@ratingHomeLeaguePlace": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      },
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingReminderTitle": "Weekly finale is near!",
+  "ratingReminderBodyPromote": "Less than 4 hours left — you are close to the promotion zone!",
+  "ratingReminderBodyDemote": "Less than 4 hours left — hold your spot in \"{league}\" league!",
+  "@ratingReminderBodyDemote": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRatingReminders": "תזכורת לדירוג השבועי",
+  "settingsRatingRemindersHint": "ביום ראשון בערב, ליד גבול הליגה",
+  "ratingPointsToast": "+{points} rating",
+  "@ratingPointsToast": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingEndsInDaysHours": "{days}d {hours}h",
+  "@ratingEndsInDaysHours": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingEndsInHours": "{hours}h",
+  "@ratingEndsInHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingMetricPlace": "Rank",
+  "ratingMetricTimeLeft": "Ends in",
+  "ratingWeeklyPointsHeader": "Weekly points",
+  "ratingEndsInDays": "{days}d",
+  "@ratingEndsInDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "lavaSubscribe": "Subscribe with automatic renewal via Lava.top",
+  "lavaOn": "Auto-renewal is on",
+  "lavaOff": "Auto-renewal is off",
+  "lavaStop": "Turn off automatic renewal",
+  "lavaConfirm": "Turn off auto-renewal?",
+  "lavaUnknown": "Try again or turn off auto-renewal in My purchases on Lava.top.",
+  "lavaKeep": "Keep auto-renewal",
+  "lavaConfirmAction": "Turn off auto-renewal",
+  "lavaRetain": "You won’t be charged again. You’ll keep Premium until {date}.",
+  "lavaNext": "Next charge on {date}",
+  "lavaMonthly": "{price} a month",
+  "lavaPeriod": "{price} every {days} days",
+  "lavaChecking": "Loading your subscription…",
+  "lavaStopping": "Turning off auto-renewal…",
+  "lavaUnconfirmed": "Cancellation not confirmed",
+  "lavaRetry": "Try again",
+  "lavaErrorTitle": "Subscription status unavailable",
+  "lavaManage": "Manage subscription",
+  "subscriptionSupportAction": "Support",
+  "subscriptionStatusActive": "Active",
+  "subscriptionUntilDate": "Until {date}",
+  "subscriptionNoRenewalTitle": "No auto-renewal",
+  "subscriptionNoRenewalNote": "No further charges",
+  "subscriptionStoreHintApple": "Manage or cancel your subscription in Apple ID settings",
+  "subscriptionStoreHintGoogle": "Manage or cancel your subscription in Google Play",
+  "ratingLeaguesAction": "Leagues",
+  "ratingLeaguesResetNote": "Results on Sunday at 23:59 MSK",
+  "ratingPromoteToLeague": "To {league}",
+  "ratingDemoteToLeague": "Drop to {league}",
+  "ratingStartWeekTitle": "Earn your first points",
+  "ratingActionSolveTicket": "Solve a ticket",
+  "ratingShareRankText": "I'm #{rank} in the {league} league on {appName}! Try to beat me: {url}",
+  "ratingShareLeagueText": "Competing in the {league} league on {appName}! Join me: {url}",
+  "ratingLeagueStepOfTotal": "My league · {tier} of {total}",
+  "ratingLeagueHeroHoldTop": "You’re #{rank}. {count, plural, =1{Keep the lead} other{Stay in the top {count}}} to move up.",
+  "ratingLeagueHeroAimTop": "You’re #{rank}. {count, plural, =1{Finish first} other{Finish in the top {count}}} to move up.",
+  "ratingLeagueHeroDemote": "You’re #{rank}. Finish in the top {count} to stay in this league.",
+  "ratingLeagueHeroMaxSafe": "You’re #{rank} in the highest league.",
+  "ratingLeagueRankUnavailable": "Your group rank isn’t available yet.",
+  "ratingLeagueHereBadge": "You’re here",
+  "mobilePromoApply": "Apply promo code",
+  "mobilePromoApplied": "Promo code applied",
+  "mobilePromoRejected": "Could not apply this code to the plan",
+  "mobilePromoFormat": "Use 3–36 Latin letters, numbers, - or _",
+  "mobileLocalCard": "Bank card",
+  "mobileForeignCard": "Foreign card",
+  "mobileSwitchCard": "Change card",
+  "mobileSwitchNote": "If you haven’t been charged, choose a different card. Don’t pay the previous invoice.",
+  "mobileTitle": "Get Premium",
+  "mobileMonth": "1 month",
+  "mobileHalfYear": "6 months",
+  "mobileSubscribe": "Subscribe for {rate}",
+  "mobileRenewal": "You can turn off auto-renewal in your profile",
+  "mobileProcessing": "Waiting for payment confirmation",
+  "mobileShortWait": "Plans will reappear in a few seconds",
+  "mobileRejected": "Lava declined the request. Check the receipt email or use another address.",
+  "mobileLinkUnavailable": "Lava did not return a payment link",
+  "mobileActivating": "Payment confirmed. Activating Premium",
+  "mobileStatusDelayed": "Status unavailable. Please don’t pay again.",
+  "mobileAlreadyPaid": "If you’ve been charged, don’t pay again.",
+  "mobileOpenError": "Couldn’t open the payment form",
+  "mobileUnavailable": "Couldn’t load details. Check your connection.",
+  "mobilePriceChanged": "The price changed. Review your plan.",
+  "mobileFailed": "Payment failed. Please try again.",
+  "mobileContinue": "Continue payment",
+  "@mobileSubscribe": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingSkip": "דילוג",
+  "onboardingPlanSaveFailed": "שמירת תוכנית הלימוד נכשלה",
+  "onboardingContinue": "המשך",
+  "onboardingContinueFree": "המשך ללא פרימיום",
+  "onboardingStepSemantics": "שלב {step} מתוך {total}",
+  "@onboardingStepSemantics": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingHeroTitle": "מבחן התיאוריה בישראל",
+  "onboardingHeroSubtitle": "תרגול שאלות ממאגר משרד התחבורה",
+  "@onboardingHeroSubtitle": {
+    "placeholders": {
+      "questions": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingSmartTitle": "מה צריך לשפר?",
+  "onboardingSmartSubtitle": "{topics} נושאים, סטטיסטיקה וחזרה על טעויות",
+  "@onboardingSmartSubtitle": {
+    "placeholders": {
+      "topics": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingProgressExample": "דוגמה להתקדמות",
+  "onboardingTopicCrossroads": "חוקי התנועה",
+  "onboardingTopicRegulator": "בטיחות",
+  "onboardingTopicParking": "הכרת הרכב",
+  "onboardingTopicSigns": "תמרורים",
+  "onboardingTopicScore": "{done} מתוך {total}",
+  "@onboardingTopicScore": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingSetupTitle": "דרגת רישיון וקצב לימוד",
+  "onboardingSetupPaceOnlyTitle": "קצב לימוד",
+  "onboardingCategorySection": "דרגת רישיון",
+  "onboardingCategoryAbTitle": "B",
+  "onboardingCategoryAbSubtitle": "רכב פרטי",
+  "onboardingCategoryCdTitle": "C",
+  "onboardingCategoryCdSubtitle": "משאית",
+  "onboardingPaceSection": "זמן לימוד ביום",
+  "onboardingPaceMinutes": "{minutes} דקות ביום",
+  "@onboardingPaceMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPaceCalmSub": "כ־4 שבועות",
+  "onboardingPaceOptimalSub": "כ־18 ימים",
+  "onboardingPaceIntensiveSub": "כ־10 ימים",
+  "onboardingPlanReadyTitle": "תוכנית לימוד עד {date}",
+  "@onboardingPlanReadyTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingPlanReadySubtitle": "דרגה {category} · {minutes} דקות ביום",
+  "@onboardingPlanReadySubtitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPlanReadyPaceOnlySubtitle": "{minutes} דקות ביום",
+  "@onboardingPlanReadyPaceOnlySubtitle": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPlanItemTickets": "{tickets} מבחנים · {questions} שאלות",
+  "@onboardingPlanItemTickets": {
+    "placeholders": {
+      "tickets": {
+        "type": "int"
+      },
+      "questions": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPlanItemExam": "30 שאלות ב־40 דקות, עד 4 טעויות",
+  "@onboardingPlanItemExam": {
+    "placeholders": {
+      "office": {
+        "type": "String"
+      },
+      "extra": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPlanItemOffline": "מבחנים ללא פרסומות גם במצב לא מקוון",
+  "onboardingForecastToday": "היום",
+  "debugSection": "Debug",
+  "debugRestartOnboarding": "Preview onboarding",
+  "independentNotice": "יישומון עצמאי שאינו מייצג את ממשלת ישראל. השאלות אורגנו לצורכי תרגול. המאגר משנים 2019–2021 עשוי להיות שונה מהמבחן העדכני.",
+  "ministrySource": "משרד התחבורה · CC BY · מקור",
+  "contactSupportDirectly": "הצ׳אט אינו זמין כרגע. אפשר לפנות אלינו בדוא״ל או בטלגרם."
+}

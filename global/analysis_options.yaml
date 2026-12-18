@@ -5,6 +5,7 @@ analyzer:
     strict-casts: true
     strict-raw-types: true
   exclude:
+    - "build/**"
     - "**/*.g.dart"
     - "**/build/**"
 

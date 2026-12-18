@@ -1,0 +1,1585 @@
+{
+  "@@locale": "ru",
+  "premiumTrialButton": "Попробовать 3 дня бесплатно",
+  "premiumTrialTerms": "Первые 3 дня бесплатно. Затем {price} каждые 3 месяца с автопродлением. Отмените подписку заранее в {store}, чтобы избежать списания.",
+  "@premiumTrialTerms": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumOfferChanged": "Условия изменились. Проверьте цену и подтвердите ещё раз.",
+  "premiumExistingOrder": "Ранее созданный заказ: {plan} · {price}",
+  "@premiumExistingOrder": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "exam": "Экзамен",
+  "topics": "Темы",
+  "tickets": "Билеты",
+  "passedQuestions": "пройдено вопросов",
+  "passedTickets": "билетов пройдено",
+  "examReadiness": "Готовность к экзамену",
+  "training": "Обучение",
+  "pdd": "Теория",
+  "signs": "Знаки",
+  "video": "Лента",
+  "rules": "Справочник",
+  "signsAndMarkup": "Знаки и разметка",
+  "settings": "Настройки",
+  "showHint": "Показать подсказку",
+  "comment": "Комментарий",
+  "pddPoints": "Теория",
+  "myAnswers": "Мои ответы",
+  "favorites": "Избранное",
+  "questionAddedToFavorites": "Вопрос добавлен в Избранное",
+  "correctAnswer": "Правильный ответ",
+  "yourAnswer": "Ваш ответ",
+  "ticket": "билет",
+  "question": "вопрос",
+  "goalText": "По мере обучения ваш прогресс будет заполняться. Ваша цель – все билеты должны быть заполнены!",
+  "goalTextTopics": "По мере обучения ваш прогресс будет заполняться. Ваша цель – все темы должны быть заполнены!",
+  "confirmAnswer": "Ответить",
+  "nextQuestion": "Следующий вопрос",
+  "resetStats": "Сбросить статистику",
+  "resetStatsConfirm": "Вы уверены, что хотите сбросить всю статистику?",
+  "yes": "Да",
+  "no": "Нет",
+  "cancel": "Отмена",
+  "back": "Назад",
+  "category": "Категория",
+  "categoryAB": "B",
+  "categoryCD": "C",
+  "sound": "Звук",
+  "examPassed": "Экзамен сдан!",
+  "examFailed": "Экзамен не сдан",
+  "continueSession": "Продолжить",
+  "continueSessionSubtitle": "{title} · вопрос {index} из {total}",
+  "@continueSessionSubtitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "continueSessionDismiss": "Убрать",
+  "reportQuestionTooltip": "Сообщить об ошибке",
+  "reportQuestionBody": "Что не так с этим вопросом? Опечатка, неверный ответ, не та картинка — напишите своими словами.",
+  "reportQuestionHint": "Например: в ответе Б опечатка",
+  "reportSend": "Отправить",
+  "reportSent": "Спасибо! Сообщение отправлено",
+  "reportFailed": "Не удалось отправить. Проверьте интернет и попробуйте ещё раз",
+  "correctAnswers": "Правильных ответов",
+  "wrongAnswers": "Неправильных ответов",
+  "shareCardCorrectWord": "{count, plural, one{правильный} few{правильных} many{правильных} other{правильных}}",
+  "@shareCardCorrectWord": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareCardWrongWord": "{count, plural, one{ошибка} few{ошибки} many{ошибок} other{ошибок}}",
+  "@shareCardWrongWord": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "timeLeft": "Осталось времени",
+  "minutes": "мин",
+  "search": "Поиск",
+  "noImage": "Без картинки",
+  "mistakes": "Ошибки",
+  "progressRemaining": "{count, plural, one{До экзамена остался {count} вопрос} few{До экзамена осталось {count} вопроса} many{До экзамена осталось {count} вопросов} other{До экзамена осталось {count} вопросов}}",
+  "@progressRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressDone": "пройдено",
+  "progressCorrect": "верно",
+  "progressWrong": "ошибок",
+  "progressTickets": "билетов",
+  "progressStreakDays": "{count, plural, one{{count} день} few{{count} дня} many{{count} дней} other{{count} дней}}",
+  "@progressStreakDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressAllDone": "Все вопросы пройдены верно",
+  "examQuestionsBadge": "{count} вопросов",
+  "@examQuestionsBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "examMinutesBadge": "{count} минут",
+  "@examMinutesBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "streakStartHint": "Начните тренировку сегодня, чтобы зажечь огонёк",
+  "streakDaysWord": "{count, plural, one{день подряд} few{дня подряд} many{дней подряд} other{дней подряд}}",
+  "@streakDaysWord": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "studentSchoolTitle": "Моя автошкола",
+  "studentSchoolJoinTitle": "Вступление в группу",
+  "studentSchoolTeacher": "Преподаватель",
+  "studentSchoolName": "Ваше имя в группе",
+  "studentSchoolCode": "Код группы",
+  "studentSchoolFind": "Найти группу",
+  "studentSchoolCodeHint": "Код из приглашения",
+  "studentSchoolJoin": "Вступить в группу",
+  "studentSchoolTransfer": "Перейти в эту группу",
+  "studentSchoolTransferNote": "Вы выйдете из группы «{group}».",
+  "@studentSchoolTransferNote": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "studentSchoolConsent": "Разрешаю школе видеть мою историю занятий, включая ответы и пробные экзамены до вступления.",
+  "studentSchoolJoined": "Вы в группе",
+  "studentSchoolStudy": "Перейти к занятиям",
+  "studentSchoolLeave": "Выйти из группы",
+  "studentSchoolLeaveTitle": "Выйти из группы «{group}»?",
+  "@studentSchoolLeaveTitle": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "studentSchoolLeaveNote": "Школа потеряет доступ к вашей статистике.",
+  "studentSchoolAnother": "Ввести другой код",
+  "studentSchoolUnavailable": "Приглашение недействительно. Проверьте код или попросите у преподавателя новую ссылку.",
+  "studentSchoolConflict": "Состав групп изменился. Проверьте группу и подтвердите ещё раз.",
+  "studentSchoolLimit": "Слишком много попыток. Попробуйте через пять минут.",
+  "studentSchoolAccount": "Аккаунт ПДД Израиль",
+  "studentSchoolNameRequired": "Укажите имя для списка группы.",
+  "schoolPortalLogin": "Кабинет автошколы",
+  "schoolPortalBrand": "ПДД Израиль",
+  "schoolPortalEnter": "Войти в кабинет",
+  "schoolPortalSwitch": "Сменить аккаунт",
+  "continueButton": "Продолжить",
+  "personalRecord": "Личный рекорд",
+  "streakTitle": "Серия дней",
+  "streakToday": "Сегодня засчитано",
+  "streakTodayPending": "Сегодня ещё не занимались",
+  "streakNewRecord": "Новый рекорд",
+  "streakNextGoal": "{count, plural, one{Ещё {count} день до {goal}} few{Ещё {count} дня до {goal}} many{Ещё {count} дней до {goal}} other{Ещё {count} дня до {goal}}}",
+  "@streakNextGoal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "goal": {
+        "type": "int"
+      }
+    }
+  },
+  "streakGoalReached": "Все цели взяты — держите темп",
+  "streakCalendarMonthActiveDays": "{count, plural, one{{count} день с занятиями} few{{count} дня с занятиями} many{{count} дней с занятиями} other{{count} дней с занятиями}}",
+  "@streakCalendarMonthActiveDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "streakCalendarPrevMonth": "Предыдущий месяц",
+  "streakCalendarNextMonth": "Следующий месяц",
+  "streakCalendarToday": "Сегодня",
+  "streakCalendarStudied": "День с занятием",
+  "weekdayMon": "Пн",
+  "weekdayTue": "Вт",
+  "weekdayWed": "Ср",
+  "weekdayThu": "Чт",
+  "weekdayFri": "Пт",
+  "weekdaySat": "Сб",
+  "weekdaySun": "Вс",
+  "linkOpenFailed": "Не удалось открыть ссылку",
+  "telegramOpenFailed": "Не удалось открыть Telegram",
+  "techSupport": "Тех. поддержка",
+  "termsOfUse": "Условия использования",
+  "privacyPolicy": "Политика конфиденциальности",
+  "preparation": "Подготовка",
+  "soundsAndNotificationsSection": "Звуки и уведомления",
+  "soundEffects": "Звуки",
+  "voicePremium": "Озвучка с Премиумом",
+  "voicePremiumRequired": "Озвучка доступна с Премиумом",
+  "voiceSpeed": "Скорость озвучки",
+  "voiceSpeedHint": "Удерживайте, чтобы изменить скорость",
+  "voiceSpeedValue": "Скорость {speed}x",
+  "voicePlaybackUnavailable": "Не удалось воспроизвести озвучку. Попробуйте ещё раз.",
+  "@voiceSpeedValue": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketCategorySetting": "Категория билетов",
+  "dataSection": "Данные",
+  "resetStatsDetail": "Будут очищены прогресс по вопросам, результаты экзаменов и избранные вопросы.",
+  "reset": "Сбросить",
+  "statsReset": "Статистика сброшена",
+  "searchByQuestionOrTopic": "Поиск по вопросу или теме",
+  "emptyHere": "Пока здесь пусто",
+  "favoritesEmptyHint": "Отмечай сложные вопросы звёздочкой, и они будут собираться в одном месте для быстрого повторения.",
+  "favoritesSearchEmpty": "По этому запросу ничего не найдено. Попробуй часть формулировки вопроса или название темы.",
+  "practiceAllFavorites": "Пройти всё избранное",
+  "noTopic": "Без темы",
+  "favoriteQuestion": "Избранный вопрос",
+  "ticketNumber": "Билет {number}",
+  "@ticketNumber": {
+    "placeholders": {
+      "number": {
+        "type": "Object"
+      }
+    }
+  },
+  "mistakesTitle": "Работа над ошибками",
+  "noMistakesYet": "Ошибок пока нет",
+  "mistakesEmptyHint": "Когда появятся неверные ответы, здесь можно будет повторить ошибки и пройти общие тесты по слабым темам.",
+  "repeatAllMistakes": "Повторить все ошибки",
+  "mistakeReview": "Разбор ошибки",
+  "mistakeLabel": "Ошибка",
+  "mistakesSmartSectionTitle": "Тренировки по частым ошибкам",
+  "frequentMistakesTestTitle": "Общий тест по частым ошибкам",
+  "frequentMistakesTestSubtitle": "{count, plural, one{{count} вопрос} few{{count} вопроса} many{{count} вопросов} other{{count} вопросов}} — слабые темы и похожие ситуации",
+  "@frequentMistakesTestSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "frequentMistakesDrillTitle": "Сложные вопросы за всё время",
+  "frequentMistakesDrillSubtitle": "{count, plural, one{{count} вопрос} few{{count} вопроса} many{{count} вопросов} other{{count} вопросов}}, в которых вы ошибались чаще всего",
+  "@frequentMistakesDrillSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weakTopicsTitle": "Слабые темы",
+  "weakTopicsSubtitle": "Общие тесты по проблемным правилам",
+  "weakTopicMistakeCount": "{count, plural, one{{count} ошибка} few{{count} ошибки} many{{count} ошибок} other{{count} ошибок}}",
+  "@weakTopicMistakeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weakTopicTestMeta": "Тест: {testCount} из {totalCount}",
+  "@weakTopicTestMeta": {
+    "placeholders": {
+      "testCount": {
+        "type": "int"
+      },
+      "totalCount": {
+        "type": "int"
+      }
+    }
+  },
+  "weakTopicFullTestMeta": "{count, plural, one{Тест: {count} вопрос} few{Тест: {count} вопроса} many{Тест: {count} вопросов} other{Тест: {count} вопросов}}",
+  "@weakTopicFullTestMeta": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "showAllWeakTopics": "Показать все темы ({count})",
+  "@showAllWeakTopics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hideExtraWeakTopics": "Свернуть",
+  "currentMistakesTitle": "Текущие ошибки",
+  "activeMistakesClearedTitle": "Текущие ошибки исправлены",
+  "activeMistakesClearedHint": "Закрепите проблемные темы в общих тестах выше.",
+  "mistakeRepeatCount": "Ошибок: {count}",
+  "@mistakeRepeatCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nothingFoundTryAnother": "Ничего не найдено. Попробуйте другое слово.",
+  "pddSearchEmpty": "Ничего не найдено. Попробуйте номер раздела или ключевое слово.",
+  "noQuestions": "Нет вопросов",
+  "hint": "Подсказка",
+  "questionOfTotal": "Вопрос {current} из {total}",
+  "@questionOfTotal": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "finishButton": "Завершить",
+  "hideHint": "Скрыть подсказку",
+  "myMistakes": "Мои ошибки",
+  "noQuestionsToReview": "Нет вопросов для разбора",
+  "zoomIn": "Увеличить",
+  "trainingRepeatMistakes": "Повторить ошибки",
+  "done": "Готово",
+  "close": "Закрыть",
+  "next": "Следующий",
+  "notAnsweredThisQuestion": "Вы не ответили на этот вопрос",
+  "description": "Описание",
+  "folkNameLabel": "Народное название",
+  "examAdditionalTitle": "Дополнительные вопросы",
+  "examAdditionalQuestionOfTotal": "Доп. вопрос {current} из {total}",
+  "@examAdditionalQuestionOfTotal": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "examResultTimeout": "Время вышло. Попробуйте снова в спокойном темпе.",
+  "valueOfTotal": "{value} из {total}",
+  "@valueOfTotal": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "examAdditionalBlock": "Дополнительный блок",
+  "examTimeSpent": "Затраченное время",
+  "examMainBlockErrors": "Ошибок",
+  "backToTraining": "Вернуться к обучению",
+  "share": "Поделиться",
+  "copiedToClipboard": "Скопировано в буфер обмена",
+  "examShareText": "{result}\nВерных ответов: {correct} из {total}\n\n{title}\n{url}",
+  "@examShareText": {
+    "placeholders": {
+      "result": {
+        "type": "String"
+      },
+      "correct": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "notifStreakTitle1": "Серия под угрозой",
+  "notifStreakBody1": "Потренируйся и сохрани огонёк 🔥",
+  "notifStreakTitle2": "Ты слишком близко, чтобы бросать",
+  "notifStreakBody2": "Каждый день приближает к экзамену",
+  "notifStreakTitle3": "🔥 Огонёк вот-вот погаснет",
+  "notifStreakBody3": "Зайди и ответь на пару вопросов",
+  "notifStreakTitle4": "День почти прошёл",
+  "notifStreakBody4": "А тренировки сегодня не было",
+  "notifStreakTitle5": "Твой рекорд под угрозой",
+  "notifStreakBody5": "Сохрани его одним заходом",
+  "notifStreakTitle6": "Экзамен ближе, чем кажется",
+  "notifStreakBody6": "Потренируйся сегодня",
+  "notifChannelName": "Напоминания о серии",
+  "notifChannelDesc": "Чтобы вы не теряли серию тренировок",
+  "dataLoadError": "Не удалось загрузить данные. Проверьте подключение и попробуйте снова.",
+  "themeSetting": "Тема оформления",
+  "themeSystem": "Как на устройстве",
+  "themeLight": "Светлая",
+  "themeDark": "Тёмная",
+  "themeChoose": "Тема оформления",
+  "notificationsSetting": "Напоминания о серии",
+  "notificationsHint": "Каждый день в 20:00, если серия не закрыта",
+  "studyVoiceOn": "Выключить озвучку вопросов",
+  "studyVoiceOff": "Включить озвучку вопросов",
+  "studyVoiceUnavailable": "Для этого языка нет системного голоса. Установите голос в настройках устройства.",
+  "feedSignIn": "Войти",
+  "studyRatingUnavailable": "Не удалось загрузить рейтинг. Проверьте интернет.",
+  "studyRatingStaleAt": "Нет связи. Показан рейтинг на {time}.",
+  "@studyRatingStaleAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "studyRatingYou": "Вы",
+  "pddSettingsItem": "Правила, знаки и разметка",
+  "appLoading": "Загрузка…",
+  "appLoadingFailed": "Не удалось открыть приложение",
+  "authSuccess": "Вход выполнен успешно",
+  "authFailed": "Вход не удался. Попробуйте ещё раз.",
+  "authErrorCancelled": "Вход не завершён. Выберите аккаунт ещё раз.",
+  "authErrorApple": "Не удалось войти через Apple. Проверьте вход в Аккаунт Apple в настройках.",
+  "authErrorProvider": "Не удалось войти. Попробуйте ещё раз.",
+  "authErrorGoogleServices": "Вход через Google недоступен. Проверьте сервисы Google Play.",
+  "authErrorNetwork": "Нет связи, попробуйте другую сеть",
+  "authErrorTimeout": "Ответ не пришёл вовремя. Попробуйте ещё раз.",
+  "authErrorAppKey": "Эта версия приложения устарела. Обновите её в магазине и войдите снова.",
+  "authErrorCredential": "Не удалось подтвердить вход. Выберите свой аккаунт ещё раз.",
+  "authErrorServer": "Вход временно недоступен. Попробуйте через пару минут.",
+  "authErrorResponse": "Не удалось завершить вход. Попробуйте ещё раз.",
+  "authRetry": "Повторить",
+  "payRestoreSuccess": "Покупки восстановлены.",
+  "payRestoreNone": "Подходящих покупок не нашлось. Войдите в тот аккаунт магазина, с которого платили.",
+  "payErrorStoreUnavailable": "{store} сейчас недоступен. Попробуйте позже.",
+  "@payErrorStoreUnavailable": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "payErrorStoreRefused": "Оплата не прошла. Проверьте способ оплаты в {store}.",
+  "@payErrorStoreRefused": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "payErrorSwitchedToSbp": "Google Play не смог провести оплату. Мы переключили на оплату через СБП — нажмите кнопку ещё раз.",
+  "purchaseStorePending": "Магазин ожидает завершения предыдущей покупки. Завершите её в Google Play или дождитесь подтверждения платежа.",
+  "purchaseAccountMismatch": "Эта покупка связана с другим аккаунтом ПДД. Войдите в аккаунт, с которого совершали покупку, и восстановите её.",
+  "payErrorGeneric": "Покупка не завершилась. Если деньги списались, нажмите «Восстановить».",
+  "payErrorUnexpected": "Что-то пошло не так. Попробуйте ещё раз.",
+  "authSessionTemporary": "Вход выполнен. Телефон не смог сохранить сессию: после перезапуска потребуется войти снова.",
+  "authTitle": "Вход в аккаунт",
+  "authDescription": "Сохраните премиум-доступ и статистику при смене или переустановке устройства",
+  "authAppleSafariHint": "Чтобы войти с Face ID без ввода данных, откройте сайт в Safari через меню браузера. Встроенный браузер может попросить email и пароль Apple.",
+  "authApple": "Продолжить с Apple ID",
+  "authGoogle": "Продолжить с Google",
+  "authYandex": "Продолжить с Яндекс ID",
+  "authTelegram": "Продолжить с Telegram",
+  "authTelegramWaitingTitle": "Подтверждение в Telegram",
+  "authTelegramWaitingDesc": "Открываем Telegram... Нажмите кнопку «Запустить» в боте @{botName}, чтобы войти в аккаунт.",
+  "@authTelegramWaitingDesc": {
+    "placeholders": {
+      "botName": {
+        "type": "String"
+      }
+    }
+  },
+  "authTelegramOpenAgain": "Открыть Telegram ещё раз",
+  "authDevQuickLogin": "Быстрый вход для тестов",
+  "authDevSelectAccount": "Выберите тестовый аккаунт",
+  "authDevTester1": "Тестировщик 1 (код: DEVTEST1)",
+  "authDevTester2": "Тестировщик 2 (код: DEVTEST2)",
+  "authDevTester1Name": "Тестировщик 1",
+  "authDevTester2Name": "Тестировщик 2",
+  "accountDeleted": "Аккаунт и данные удалены",
+  "accountDeleteFailed": "Не удалось удалить аккаунт. Проверьте подключение и попробуйте ещё раз.",
+  "studyCorrectShort": "Верно",
+  "purchaseVerificationPending": "Оплата прошла, но доступ ещё не подтверждён. Не платите повторно: нажмите «Восстановить» при включённом интернете.",
+  "notifAdminChannelName": "Сообщения приложения",
+  "noticeImageBanner": "Информационный баннер",
+  "noticeAcknowledge": "Понятно",
+  "noticeOpen": "Открыть",
+  "pushMessagesSetting": "Новости приложения",
+  "pushMessagesHint": "Пуши об обновлениях и важных событиях",
+  "webQuarter": "3 месяца",
+  "webPaymentSoon": "Оплата скоро появится",
+  "webPaymentInfo": "Доступ на 3 месяца без автопродления. Оплата на сайте пока не подключена.",
+  "webWeek": "1 неделя",
+  "webPayButton": "Оплатить через СБП",
+  "webPayInfo": "Разовая оплата без автопродления. Премиум откроется и в приложении на телефоне — войдите в нём тем же аккаунтом.",
+  "sbpPayInfoApp": "Разовая оплата без автопродления. Премиум включится сразу после оплаты и будет работать на всех ваших устройствах с этим аккаунтом.",
+  "webPayTariffs": "Тарифы",
+  "webPayEmailTitle": "Оплата через СБП",
+  "webPayEmailBody": "Оплату через СБП подключаем в ближайшие дни. Оставьте почту — напишем, как только она заработает. На неё же придёт чек.",
+  "webPayEmailHint": "Электронная почта",
+  "webPayEmailInvalid": "Проверьте адрес почты",
+  "webPayNotify": "Сообщить мне",
+  "webPayFailed": "Не получилось открыть оплату. Проверьте интернет и попробуйте ещё раз.",
+  "webPayNoConnection": "Нет связи, попробуйте другую сеть",
+  "webPayCheckUnreachable": "Нет связи — не удалось проверить оплату. Если вы оплатили, Премиум включится сам",
+  "webPayNeedsAccount": "Для оплаты войдите через Google, Яндекс или Apple: тестовый вход оплату не принимает.",
+  "webPayLiveBody": "Укажите почту для чека. Дальше откроется оплата через СБП — по QR-коду или в приложении банка. Премиум включится сразу после оплаты.",
+  "webPayProceed": "Перейти к оплате",
+  "webPayPending": "Платёж обрабатывается. Премиум включится сам в течение нескольких минут — платить повторно не нужно.",
+  "webPayCanceled": "Оплата не завершена. Деньги не списаны.",
+  "webPaySaved": "Спасибо! Напишем на {email}, как только оплата заработает",
+  "@webPaySaved": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateTitle": "Вышло обновление",
+  "appUpdateBody": "В новой версии — улучшения и исправления. Обновите приложение, чтобы пользоваться ими.",
+  "appUpdateVersion": "Версия {version}",
+  "appUpdateAction": "Обновить",
+  "appUpdateLater": "Позже",
+  "appUpdateReadyTitle": "Обновление готово",
+  "appUpdateReadyBody": "Новая версия уже скачана. Перезапустите приложение, чтобы установить её.",
+  "appUpdateRestart": "Перезапустить",
+  "appUpdateOpenFailed": "Не удалось открыть обновление. Попробуйте позже.",
+  "@appUpdateVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "profile": "Профиль",
+  "signInCardTitle": "Войти в аккаунт",
+  "signInCardSubtitle": "Сохранить прогресс и премиум",
+  "achievementAwardTitle": "Новое достижение",
+  "achievementAwardPosition": "{position} из {total}",
+  "@achievementAwardPosition": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "achievements": "Достижения",
+  "achievementsEarnedCount": "{count} из {total}",
+  "@achievementsEarnedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementLevelFormat": "Ур. {level} из {total}",
+  "@achievementLevelFormat": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementSemanticsLabel": "{title}, уровень {level} из {total}",
+  "@achievementSemanticsLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "level": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementProgressFormat": "{current} из {target}",
+  "@achievementProgressFormat": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "target": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementTitleStreak": "Без пропусков",
+  "achievementTitleCoverage": "Эрудит",
+  "achievementTitleTickets": "Билет за билетом",
+  "achievementTitleAttempts": "Неутомимый",
+  "achievementTitleExams": "Экзаменатор",
+  "achievementTitleFlawless": "Без единой ошибки",
+  "achievementTitleMistakes": "Работа над ошибками",
+  "achievementDescStreak": "Лучшая серия дней подряд с занятиями",
+  "achievementDescCoverage": "Решено разных вопросов из базы",
+  "achievementDescTickets": "Билеты, решённые на «сдал»",
+  "achievementDescAttempts": "Всего ответов, включая повторные",
+  "achievementDescExams": "Сданные пробные экзамены",
+  "achievementDescFlawless": "Экзамены, сданные без ошибок",
+  "achievementDescMistakes": "Вопросы, в которых ошибался, а потом ответил верно",
+  "achievementTitleRank": "Покоритель рейтинга",
+  "achievementDescRank": "Лучшее место в недельном рейтинге",
+  "achievementRankTop": "Топ-{count}",
+  "@achievementRankTop": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementRankFirst": "1 место",
+  "achievementMetalBronze": "Бронза",
+  "achievementMetalSilver": "Серебро",
+  "achievementMetalGold": "Золото",
+  "achievementMetalPlatinum": "Платина",
+  "paywallPriceUnavailable": "Не удалось загрузить цену",
+  "paywallLoadingPrice": "Загружаем цену…",
+  "paywallReloadPrice": "Обновить цену",
+  "paywallLava": "Оплатить через Lava.top",
+  "paywallLink": "Открыть ссылку",
+  "paywallPlatega": "Оплатить через Platega",
+  "paywallSubscribe": "Оформить подписку",
+  "paywallStoreGoogle": "Google Play",
+  "paywallMethodSbp": "СБП",
+  "paywallStoreApple": "настройках Apple ID",
+  "paywallTitle": "Готовьтесь\nбез ограничений",
+  "paywallPlanQuarter": "3 месяца",
+  "paywallPlanWeek": "1 неделя",
+  "paywallEveryQuarter": "каждые 3 месяца",
+  "paywallEveryWeek": "каждую неделю",
+  "paywallBadgeBest": "Выгодно",
+  "paywallRenewal": "Продлевается автоматически. Отменить можно в любой момент в {store}.",
+  "@paywallRenewal": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "paywallTerms": "Условия",
+  "paywallPrivacy": "Конфиденциальность",
+  "paywallRestore": "Восстановить",
+  "studySecondsLeft": "{seconds} с",
+  "@studySecondsLeft": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "studyRetry": "Повторить",
+  "achievementTitleMarathon": "Марафонец",
+  "achievementDescMarathon": "Ответьте на 50, 150, 400 и 800 вопросов за один марафон.",
+  "achievementTitlePerfect": "Отличник ПДД",
+  "achievementDescPerfect": "Билеты, решённые без единой ошибки. Последний уровень — все билеты.",
+  "achievementTitleExamReady": "Готов к экзамену",
+  "achievementDescExamReady": "Сдайте 3, 5, 10 и 20 пробных экзаменов подряд без провала.",
+  "achievementTitleSignsExpert": "Ходячий справочник",
+  "achievementDescSignsExpert": "Откройте 20, 60, 150 и 300 разных знаков в справочнике.",
+  "achievementTitleEarlyBird": "Ранняя пташка",
+  "achievementDescEarlyBird": "Дни, когда вы занимались с 5 до 9 утра.",
+  "achievementTitleNightDriver": "Ночной водитель",
+  "achievementDescNightDriver": "Дни, когда вы занимались с 22:00 до 4:00.",
+  "achievementTitleComeback": "Возвращение",
+  "achievementDescComeback": "Вернитесь к учёбе после перерыва в неделю и больше.",
+  "studyWeeklyScore": "Очки за неделю: {score}",
+  "@studyWeeklyScore": {
+    "description": "Accessible label for the weekly leaderboard button.",
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "avatarOwnPhoto": "Моё фото",
+  "avatarCone": "Дорожный конус",
+  "paymentRegionUnavailable": "Оплата недоступна в вашем регионе",
+  "languageSetting": "Язык",
+  "languageSystem": "По умолчанию (системный)",
+  "interfaceSection": "Интерфейс",
+  "@languageSetting": {
+    "description": "Пункт настроек выбора языка интерфейса"
+  },
+  "@languageSystem": {
+    "description": "Выбор системного языка по умолчанию"
+  },
+  "@interfaceSection": {
+    "description": "Заголовок секции настроек интерфейса"
+  },
+  "premiumAccessTitle": "Премиум доступ",
+  "premiumBannerValidUntil": "Действует\nдо {date}",
+  "@premiumBannerValidUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumBannerActive": "АКТИВЕН",
+  "profileProviderGoogle": "Google Аккаунт",
+  "profileProviderYandex": "Яндекс ID",
+  "profileSignedOut": "Вы вышли из аккаунта",
+  "profileDeleteConfirmTitle": "Удалить аккаунт?",
+  "profileDeleteConfirmBody": "Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту.",
+  "profileDeleteConfirmAction": "Удалить",
+  "profileSignOutAction": "Выйти из аккаунта",
+  "profileDeleteAccountAction": "Удалить аккаунт и данные",
+  "subscriptionNoExpiry": "Бессрочно",
+  "subscriptionManageAppStore": "Управлять в App Store",
+  "subscriptionManageGooglePlay": "Управлять в Google Play",
+  "restorePurchases": "Восстановить покупки",
+  "yandexSignInTitle": "Вход с Яндекс ID",
+  "yandexPageLoadFailed": "Страница входа Яндекса не загрузилась. Проверьте соединение.",
+  "yandexPageRetry": "Повторить",
+  "feedLoadFailed": "Не удалось загрузить вопросы",
+  "feedEmpty": "Нет вопросов для отображения",
+  "feedSwipeHint": "Свайпай",
+  "feedLimitRemaining": "{remaining} из {limit}",
+  "@feedLimitRemaining": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "streakBadge": "{count} ПОДРЯД",
+  "@streakBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "streakTitle5": "Старт идеальный!",
+  "streakSubtitle5": "Мотор прогрет, жми дальше!",
+  "streakTitle10": "В потоке без ошибок!",
+  "streakSubtitle10": "Ты отлично чувствуешь дорогу!",
+  "streakTitle20": "Огненный форсаж!",
+  "streakSubtitle20": "Билет за билетом! Инспектор в шоке!",
+  "streakTitle50": "Легенда автошколы!",
+  "streakSubtitle50": "Тебя уже ничто не остановит на дороге!",
+  "streakTitle100": "Космический уровень!",
+  "streakSubtitle100": "Экзамен сдашь даже с закрытыми глазами!",
+  "premiumCelebrationPurchasedTitle": "Премиум открыт!",
+  "premiumCelebrationGrantedTitle": "Вам выдан Премиум!",
+  "premiumCelebrationPurchasedBody": "Спасибо за поддержку! Все возможности уже открыты.",
+  "premiumCelebrationGrantedBody": "Все возможности уже открыты — пользуйтесь!",
+  "premiumCelebrationUntil": "Доступ до {date}",
+  "@premiumCelebrationUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumCelebrationLifetime": "Доступ навсегда",
+  "premiumCelebrationAction": "Отлично!",
+  "aiSheetTitle": "ИИ-Автоинструктор",
+  "aiLoadError": "Не удалось получить ответ. Проверьте интернет-соединение и попробуйте еще раз.",
+  "aiLoadFailed": "Не удалось загрузить ответ",
+  "aiThinking": "ИИ анализирует ситуацию на дороге...",
+  "aiTyping": "Нейросеть печатает ответ...",
+  "aiInputHint": "Задайте вопрос нейросети...",
+  "aiLimitExhausted": "Лимит {limit} вопросов исчерпан",
+  "@aiLimitExhausted": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "aiGoPremium": "Premium — до 200 вопросов ИИ в сутки",
+  "supportChatTitle": "Поддержка",
+  "supportChatSubtitle": "Поддержка ПДД Израиль",
+  "supportChatPlaceholder": "Напишите сообщение...",
+  "supportChatEmptyTitle": "Чат с поддержкой",
+  "supportChatEmptySubtitle": "Напишите любой вопрос о билетах, правилах или приложении — мы поможем разобраться.",
+  "supportChatRetry": "Повторить",
+  "supportManagerName": "Менеджер Сергей",
+  "supportChatCamera": "Сделать снимок",
+  "supportChatGallery": "Выбрать из галереи",
+  "supportChatPhoto": "Фотография",
+  "supportChatImageLoadFailed": "Не удалось загрузить фото",
+  "supportChatClosed": "Обращение завершено. Если появятся вопросы — просто напишите сюда.",
+  "supportChatImageTooLarge": "Изображение слишком большое (макс. 10 МБ)",
+  "supportChatEmailTooltip": "Написать на почту",
+  "supportChatTelegramTooltip": "Написать в Telegram",
+  "supportChatEmailCopied": "Почта скопирована: {email}",
+  "supportChatEmailOpenFailed": "Не удалось открыть почту или скопировать адрес. Напишите нам: {email}",
+  "@supportChatEmailOpenFailed": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "@supportChatEmailCopied": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersion": "Версия {version}",
+  "@appVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "studyRatingReload": "Обновить",
+  "aiCorrectAnswer": "Правильный ответ: **{answer}**",
+  "aiOfficialComment": "Официальный комментарий",
+  "aiNoOfficialComment": "Для этого вопроса официальный комментарий отсутствует.",
+  "aiSuggestRule": "Какое правило применяется в этом вопросе?",
+  "aiSuggestWhy": "Почему верен именно этот ответ?",
+  "aiSuggestExceptions": "Есть ли исключения из этого правила?",
+  "aiSignInRequired": "Войдите в аккаунт для вопросов ИИ",
+  "aiQuotaWait": "Дневной лимит ИИ исчерпан. Попробуйте после обновления лимита.",
+  "@aiCorrectAnswer": {
+    "placeholders": {
+      "answer": {
+        "type": "String"
+      }
+    }
+  },
+  "purchaseLegacyOwnerRequired": "Старую покупку App Store нужно связать с аккаунтом через поддержку. Не платите повторно: напишите в поддержку и приложите чек Apple.",
+  "profileAppleRevokeInstructions": "Данные аккаунта удалены. Для старого входа через Apple также откройте настройки Apple Account → «Вход с Apple», выберите приложение и прекратите использование Apple ID.",
+  "profileAppleOpenSettings": "Настройки Apple Account",
+  "aiTemporaryWait": "ИИ временно недоступен. Попробуйте позже.",
+  "webPayCreationReview": "Нужно проверить эту оплату. Не платите повторно. Откройте «Настройки → Поддержка» и укажите номер заказа: {order}",
+  "webPayCreationPending": "Запрос оплаты ещё обрабатывается. Не платите повторно. Заказ: {order}. Если страница оплаты не открылась, обратитесь в «Настройки → Поддержка».",
+  "@webPayCreationReview": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
+  "@webPayCreationPending": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
+  "profileAppleRevokePending": "Данные аккаунта удалены. Запрос на отзыв доступа Apple сохранён. Мы завершим отзыв автоматически, когда сервис Apple снова станет доступен.",
+  "notificationPromptTitle": "Не пропускайте важное",
+  "notificationPromptBody": "Напомним о занятиях, чтобы не прерывать серию, и расскажем о новых функциях приложения. Отключить можно в настройках.",
+  "notificationPromptEnable": "Включить уведомления",
+  "notificationPromptLater": "Не сейчас",
+  "premiumBannerSubtitle": "Сдайте экзамен с первого раза с нашим приложением",
+  "premiumPlansTitle": "Выберите свой Премиум",
+  "premiumRatingValue": "30",
+  "premiumRatingLabel": "вопросов",
+  "premiumPassRateValue": "40",
+  "premiumPassRateLabel": "минут",
+  "premiumBenefitAiTitle": "ИИ-инструктор",
+  "premiumBenefitAiDetail": "для разбора вопросов",
+  "premiumBenefitVoiceTitle": "Качественная",
+  "premiumBenefitVoiceDetail": "системная озвучка",
+  "premiumBenefitFeedTitle": "Безлимитная",
+  "premiumBenefitFeedDetail": "лента вопросов",
+  "rateUs": "Оцените нас",
+  "rateUsOpenFailed": "Не удалось открыть магазин. Попробуйте ещё раз.",
+  "marathon": "Марафон",
+  "marathonResumeTitle": "Продолжить марафон?",
+  "marathonProgress": "{answered} из {total}",
+  "marathonRestart": "Сбросить и начать сначала",
+  "marathonCompleted": "Марафон пройден!",
+  "marathonViewResults": "Посмотреть результат",
+  "marathonOpenFailed": "Не удалось открыть марафон. Попробуйте ещё раз.",
+  "marathonSaveFailed": "Не удалось сохранить марафон. Попробуйте ещё раз перед выходом.",
+  "@marathonProgress": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxTitle": "Уведомления",
+  "inboxEmpty": "Здесь появятся новости приложения и сообщения о вашей подписке",
+  "inboxUnread": "{count, plural, one{{count} непрочитанное} few{{count} непрочитанных} many{{count} непрочитанных} other{{count} непрочитанного}}",
+  "@inboxUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxPremiumStartedTitle": "Премиум активирован",
+  "inboxPremiumStartedBody": "Премиум действует до {date}. Спасибо, что готовитесь с нами!",
+  "@inboxPremiumStartedBody": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxPremiumStartedForever": "Премиум действует без ограничения срока. Спасибо, что готовитесь с нами!",
+  "inboxPremiumEndedTitle": "Премиум закончился",
+  "inboxPremiumEndedBody": "Срок Премиума истёк {date}. Продлите его, чтобы вернуть безлимит.",
+  "@inboxPremiumEndedBody": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxRenew": "Продлить",
+  "inboxUpdateTitle": "Вышла версия {version}",
+  "@inboxUpdateTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxUpdateBody": "Обновите приложение, чтобы получить новые возможности и исправления.",
+  "inboxUpdateAction": "Обновить",
+  "inboxOpen": "Открыть",
+  "inboxPictureTitle": "Новое сообщение",
+  "@inboxPictureTitle": {
+    "description": "Inbox list title of an admin message that is only a picture"
+  },
+  "trainingKeyboardHint": "Цифры — ответ · Enter — продолжить · ←/→ — вопросы · Esc — назад",
+  "examKeyboardHint": "Цифры — ответ · ←/→ — вопросы · Esc — назад",
+  "inboxHomeAlert": "{count, plural, one{У вас новое уведомление} few{У вас {count} новых уведомления} many{У вас {count} новых уведомлений} other{У вас {count} новых уведомления}}",
+  "@inboxHomeAlert": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressSyncDeferred": "Прогресс сохранён на устройстве. Синхронизация продолжится, когда сервер станет доступен.",
+  "checkoutStepReturn": "Вернитесь в приложение",
+  "checkoutAccount": "Премиум будет подключён к аккаунту",
+  "checkoutChangeAccount": "Вернуться к входу",
+  "checkoutExistingPremium": "У вас уже есть Премиум. Покупка добавит выбранный срок после действующего доступа. Автопродление в App Store или Google Play этой оплатой не отключается.",
+  "checkoutChoosePlan": "Выберите срок доступа",
+  "checkoutReceiptEmailLabel": "Почта для чека",
+  "checkoutPaymentTerms": "Разовая оплата без автопродления. Нажимая «Оплатить через СБП», вы принимаете пользовательское соглашение. Оплата откроется на защищённой странице Platega; итоговая сумма, включая возможную комиссию, будет показана до подтверждения в банке.",
+  "checkoutUnavailable": "Сейчас не удалось подтвердить доступность СБП. Проверьте подключение и попробуйте обновить страницу оплаты.",
+  "checkoutRetryAvailability": "Проверить доступность СБП",
+  "checkoutCheck": "Проверить оплату",
+  "checkoutContinue": "Вернуться к этому платежу",
+  "checkoutChooseAgain": "Выбрать тариф заново",
+  "checkoutCanceled": "Этот платёж не завершён или возвращён. Если вы видите списание, обратитесь в поддержку с номером заказа перед повторной оплатой.",
+  "checkoutCheckFailed": "Не удалось проверить платёж. Проверьте интернет и убедитесь, что вошли в аккаунт, с которого начали оплату. Не платите повторно до проверки результата.",
+  "checkoutCreateRetry": "Не удалось получить результат запроса. Выбранный тариф и почта сохранены: повторите тот же запрос, чтобы восстановить оплату. Если проблема остаётся, обратитесь в поддержку.",
+  "checkoutRetryCreate": "Повторить тот же запрос",
+  "checkoutSupport": "Поддержка по оплате",
+  "checkoutOrder": "Заказ: {order}",
+  "checkoutDurationWeek": "7 дней доступа",
+  "checkoutDurationQuarter": "90 дней доступа",
+  "@checkoutOrder": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
+  "checkoutYandex": "Яндекс ID",
+  "checkoutTabAccount": "Вход",
+  "checkoutTabPayment": "Оплата",
+  "checkoutTabDone": "Готово",
+  "checkoutSignInTitle": "Войдите в аккаунт",
+  "checkoutSignInSubtitle": "Выберите аккаунт, который используете в приложении.",
+  "checkoutWaitingTitle": "Проверяем оплату",
+  "checkoutIssueTitle": "Проверьте статус оплаты",
+  "checkoutWaitingSubtitle": "Результат появится здесь после проверки платежа.",
+  "checkoutAccountPaid": "Премиум подключён к аккаунту",
+  "checkoutStageLabel": "Шаг {step} из 3: {title}",
+  "checkoutStageCompleted": "Завершён",
+  "@checkoutStageLabel": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "referralSettingsTitle": "Пригласить друга",
+  "referralPlansTitle": "Ввести промокод",
+  "referralEqualReward": "По {days, plural, one{{days} дню} few{{days} дня} many{{days} дней} other{{days} дня}} Premium вам и другу после активации кода",
+  "@referralEqualReward": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "referralRules": "Друг активирует ваш код — вам +{inviter} дня, ему +{friend} дня Премиума.",
+  "@referralRules": {
+    "placeholders": {
+      "inviter": {
+        "type": "int"
+      },
+      "friend": {
+        "type": "int"
+      }
+    }
+  },
+  "referralYourCode": "Ваш код",
+  "referralCopyCode": "Скопировать код",
+  "referralShareButton": "Отправить приглашение",
+  "referralInviteCopied": "Приглашение скопировано",
+  "referralStatsInvited": "Активировали код: {count}",
+  "@referralStatsInvited": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "referralStatsDays": "Начислено: {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}}",
+  "@referralStatsDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "referralActivateButton": "Активировать",
+  "referralActivating": "Активируем…",
+  "referralSuccessDays": "Начислено {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}} по промокоду {code}",
+  "@referralSuccessDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "referralSignInRequired": "Войдите в аккаунт и повторите попытку.",
+  "referralSignInButton": "Войти и получить код",
+  "referralErrorSelf": "Это ваш код. Введите код друга.",
+  "referralErrorAlreadyUsed": "Вы уже активировали код приглашения.",
+  "referralErrorNotFound": "Код не найден. Проверьте его.",
+  "referralErrorInvalid": "Введите код латиницей или вставьте ссылку приглашения.",
+  "referralErrorRateLimited": "Слишком много попыток. Повторите позже.",
+  "referralClaimPending": "Начисление ещё идёт. Попробуйте позже с тем же кодом.",
+  "referralClaimError": "Не удалось проверить код. Попробуйте ещё раз.",
+  "referralShareText": "ПДД Израиль: {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}} Премиума по коду {code}. Введите код в настройках приложения или откройте ссылку: {link}",
+  "@referralShareText": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "link": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "referralCodeCopied": "Код скопирован",
+  "referralCopyError": "Не удалось скопировать",
+  "referralLoadError": "Не удалось загрузить ваш код",
+  "referralRetryButton": "Повторить",
+  "promoTitle": "Ввести промокод",
+  "promoFieldTitle": "Промокод",
+  "promoReferralTerms": "Друг может активировать код в первые 7 дней после регистрации. Один код друга на аккаунт.",
+  "promoReferralIneligible": "Код друга доступен только в первые 7 дней после регистрации.",
+  "promoUnavailable": "Этот промокод сейчас недоступен.",
+  "promoExpired": "Срок действия промокода истёк.",
+  "promoNotStarted": "Акция ещё не началась.",
+  "promoExhausted": "Лимит активаций этого промокода исчерпан.",
+  "promoAlreadyApplied": "Этот код уже был активирован. Повторно дни не начисляются.",
+  "appName": "ПДД Израиль",
+  "supportAttachmentSticker": "[Стикер]",
+  "supportAttachmentVoice": "[Голосовое сообщение]",
+  "supportAttachmentDocument": "[Документ]",
+  "supportAttachmentOther": "[Вложение]",
+  "homeWidgetName": "Серия занятий",
+  "homeWidgetCurrent": "Дней подряд",
+  "homeWidgetBest": "Рекорд дней",
+  "homeWidgetDone": "Сегодня засчитано",
+  "homeWidgetContinue": "Сохрани серию сегодня",
+  "homeWidgetStart": "Начни новую серию",
+  "addToFavorites": "Добавить в избранное",
+  "removeFromFavorites": "Убрать из избранного",
+  "ratingLeagueCadet": "Курсант",
+  "ratingLeagueDriver": "Водитель",
+  "ratingLeagueConfident": "Уверенный",
+  "ratingLeaguePro": "Профи",
+  "ratingLeagueInstructor": "Инструктор",
+  "ratingLeagueLegend": "Легенда ПДД",
+  "ratingTitle": "Рейтинг",
+  "ratingTabLeague": "Лига",
+  "ratingTabSchool": "Моя группа",
+  "ratingCohortJoinHint": "Решите билет, чтобы попасть в рейтинг этой недели.",
+  "ratingSchoolEmpty": "В группе автошколы пока нет очков на этой неделе",
+  "ratingGuestTitle": "Соревнуйтесь в лигах ПДД",
+  "ratingGuestHint": "Войдите, чтобы копить очки за занятия и подниматься по лигам",
+  "ratingSignInAction": "Войти и начать",
+  "ratingResultSeasonBadgeTop3": "Значок Зала славы «Топ-3»",
+  "ratingResultSeasonBadgeTop5": "Значок Зала славы «Топ-5»",
+  "ratingResultWeekTitle": "Итоги недели",
+  "ratingResultSeasonTitle": "Итоги сезона",
+  "ratingResultPromoted": "Повышение! Новая лига — «{league}»",
+  "@ratingResultPromoted": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultStayed": "Вы сохранили место в лиге «{league}»",
+  "@ratingResultStayed": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultDemoted": "Переход в лигу «{league}»",
+  "@ratingResultDemoted": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultSoftReset": "Новый месяц! Старт сезона в лиге «{league}»",
+  "@ratingResultSoftReset": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingResultPlace": "{rank} место из {total}",
+  "@ratingResultPlace": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingResultMedalGold": "Золотая медаль недели",
+  "ratingResultMedalSilver": "Серебряная медаль недели",
+  "ratingResultMedalBronze": "Бронзовая медаль недели",
+  "ratingResultContinue": "Отлично!",
+  "ratingHomeLeaguePlace": "{league} · #{rank}",
+  "@ratingHomeLeaguePlace": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      },
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingReminderTitle": "Финал недели уже близко!",
+  "ratingReminderBodyPromote": "До итогов меньше 4 часов — вы рядом с зоной повышения!",
+  "ratingReminderBodyDemote": "До итогов меньше 4 часов — удержите место в лиге «{league}»!",
+  "@ratingReminderBodyDemote": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRatingReminders": "Напоминания о рейтинге недели",
+  "settingsRatingRemindersHint": "В воскресенье вечером, если вы рядом с границей лиги",
+  "ratingPointsToast": "+{points} в рейтинг",
+  "@ratingPointsToast": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingEndsInDaysHours": "{days} д. {hours} ч.",
+  "@ratingEndsInDaysHours": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingEndsInHours": "{hours} ч.",
+  "@ratingEndsInHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingMetricPlace": "Место",
+  "ratingMetricTimeLeft": "До итогов",
+  "ratingWeeklyPointsHeader": "Очки за неделю",
+  "ratingEndsInDays": "{days} дн.",
+  "@ratingEndsInDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "lavaSubscribe": "Подписка с автопродлением через Lava.top",
+  "lavaOn": "Автопродление включено",
+  "lavaOff": "Автопродление отключено",
+  "lavaStop": "Отключить автопродление",
+  "lavaConfirm": "Отключить автопродление?",
+  "lavaUnknown": "Попробуйте ещё раз или отключите автопродление в разделе «Мои покупки» на Lava.top.",
+  "lavaKeep": "Оставить как есть",
+  "lavaConfirmAction": "Отключить автопродление",
+  "lavaRetain": "Новых списаний не будет. Премиум останется до {date}.",
+  "lavaNext": "Следующее списание — {date}",
+  "lavaMonthly": "{price} в месяц",
+  "lavaPeriod": "{price} каждые {days} дней",
+  "lavaChecking": "Загружаем данные подписки…",
+  "lavaStopping": "Отключаем автопродление…",
+  "lavaUnconfirmed": "Отключение не подтверждено",
+  "lavaRetry": "Повторить",
+  "lavaErrorTitle": "Статус подписки недоступен",
+  "lavaManage": "Управлять подпиской",
+  "subscriptionSupportAction": "Техподдержка",
+  "subscriptionStatusActive": "Активен",
+  "subscriptionUntilDate": "До {date}",
+  "@subscriptionUntilDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "subscriptionNoRenewalTitle": "Без автопродления",
+  "subscriptionNoRenewalNote": "Новых списаний не будет",
+  "subscriptionStoreHintApple": "Управление и отмена подписки — в настройках Apple ID",
+  "subscriptionStoreHintGoogle": "Управление и отмена подписки — в Google Play",
+  "@lavaRetain": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@lavaNext": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@lavaMonthly": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "@lavaPeriod": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeaguesAction": "Лиги",
+  "ratingLeaguesResetNote": "Итоги в воскресенье в 23:59 МСК",
+  "ratingPromoteToLeague": "В лигу «{league}»",
+  "@ratingPromoteToLeague": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingDemoteToLeague": "Понижение в «{league}»",
+  "@ratingDemoteToLeague": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingStartWeekTitle": "Наберите первые очки",
+  "ratingActionSolveTicket": "Решить билет",
+  "ratingShareRankText": "Я на {rank}-м месте в лиге «{league}» в {appName}! Попробуй обогнать: {url}",
+  "@ratingShareRankText": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "league": {
+        "type": "String"
+      },
+      "appName": {
+        "type": "String"
+      },
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingShareLeagueText": "Соревнуюсь в лиге «{league}» в {appName}! Присоединяйся: {url}",
+  "@ratingShareLeagueText": {
+    "placeholders": {
+      "league": {
+        "type": "String"
+      },
+      "appName": {
+        "type": "String"
+      },
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "ratingLeagueStepOfTotal": "Моя лига · {tier} из {total}",
+  "@ratingLeagueStepOfTotal": {
+    "placeholders": {
+      "tier": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroHoldTop": "{rank}-е место. Для повышения {count, plural, =1{сохраните лидерство} other{удержитесь в топ-{count}}}.",
+  "@ratingLeagueHeroHoldTop": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroAimTop": "{rank}-е место. Для повышения {count, plural, =1{займите первое место} other{войдите в топ-{count}}}.",
+  "@ratingLeagueHeroAimTop": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroDemote": "{rank}-е место. Чтобы остаться в лиге, войдите в топ-{count}.",
+  "@ratingLeagueHeroDemote": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueHeroMaxSafe": "{rank}-е место в высшей лиге.",
+  "@ratingLeagueHeroMaxSafe": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingLeagueRankUnavailable": "Место в группе пока неизвестно.",
+  "ratingLeagueHereBadge": "Вы здесь",
+  "mobilePromoApply": "Применить промокод",
+  "mobilePromoApplied": "Промокод применён",
+  "mobilePromoRejected": "Не удалось применить код к этому тарифу",
+  "mobilePromoFormat": "От 3 до 36 символов — латинские буквы, цифры, - и _",
+  "mobileLocalCard": "Банковская карта",
+  "mobileForeignCard": "Иностранная карта",
+  "mobileSwitchCard": "Сменить карту",
+  "mobileSwitchNote": "Если деньги не списались, выберите другую карту. Не оплачивайте прежний счёт.",
+  "mobileTitle": "Оформить Премиум",
+  "mobileMonth": "1 месяц",
+  "mobileHalfYear": "6 месяцев",
+  "mobileSubscribe": "Подписаться за {rate}",
+  "mobileRenewal": "Автопродление можно отключить в профиле",
+  "mobileProcessing": "Ждём подтверждения оплаты",
+  "mobileShortWait": "Тарифы появятся через несколько секунд",
+  "mobileRejected": "Lava не приняла запрос. Проверьте почту для чека или укажите другую.",
+  "mobileLinkUnavailable": "Lava не вернула ссылку на оплату",
+  "mobileActivating": "Платёж подтверждён. Подключаем Премиум",
+  "mobileStatusDelayed": "Статус пока недоступен. Повторно платить не нужно.",
+  "mobileAlreadyPaid": "Если деньги списались, повторно платить не нужно.",
+  "mobileOpenError": "Не удалось открыть оплату",
+  "mobileUnavailable": "Не удалось загрузить данные. Проверьте подключение.",
+  "mobilePriceChanged": "Стоимость изменилась. Проверьте тариф.",
+  "mobileFailed": "Оплата не прошла. Попробуйте ещё раз.",
+  "mobileContinue": "Продолжить оплату",
+  "@mobileSubscribe": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingSkip": "Пропустить",
+  "onboardingPlanSaveFailed": "Не удалось сохранить план занятий.",
+  "onboardingContinue": "Далее",
+  "onboardingContinueFree": "Продолжить без Премиума",
+  "onboardingStepSemantics": "Шаг {step} из {total}",
+  "@onboardingStepSemantics": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingHeroTitle": "Теория вождения в Израиле",
+  "onboardingHeroSubtitle": "Практика на вопросах Минтранса Израиля",
+  "onboardingSmartTitle": "Сразу видно,\nчто подтянуть",
+  "onboardingSmartSubtitle": "{topics} темы, статистика и работа над ошибками",
+  "@onboardingSmartSubtitle": {
+    "placeholders": {
+      "topics": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingProgressExample": "Пример прогресса",
+  "onboardingTopicCrossroads": "Правила",
+  "onboardingTopicRegulator": "Безопасность",
+  "onboardingTopicParking": "Устройство автомобиля",
+  "onboardingTopicSigns": "Знаки и разметка",
+  "onboardingTopicScore": "{done} из {total}",
+  "@onboardingTopicScore": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingSetupTitle": "Категория и темп",
+  "onboardingSetupPaceOnlyTitle": "Темп занятий",
+  "onboardingCategorySection": "Категория",
+  "onboardingCategoryAbTitle": "B",
+  "onboardingCategoryAbSubtitle": "Легковые автомобили",
+  "onboardingCategoryCdTitle": "C",
+  "onboardingCategoryCdSubtitle": "Грузовики",
+  "onboardingPaceSection": "Время в день",
+  "onboardingPaceMinutes": "{minutes} мин в день",
+  "@onboardingPaceMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPaceCalmSub": "~4 недели",
+  "onboardingPaceOptimalSub": "~18 дней",
+  "onboardingPaceIntensiveSub": "~10 дней",
+  "onboardingPlanReadyTitle": "План занятий\nдо {date}",
+  "@onboardingPlanReadyTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingPlanReadySubtitle": "Категория {category} · {minutes} мин в день",
+  "@onboardingPlanReadySubtitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPlanReadyPaceOnlySubtitle": "{minutes} мин в день",
+  "@onboardingPlanReadyPaceOnlySubtitle": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPlanItemTickets": "Билетов — {tickets}, вопросов — {questions}",
+  "@onboardingPlanItemTickets": {
+    "placeholders": {
+      "tickets": {
+        "type": "int"
+      },
+      "questions": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPlanItemExam": "Экзамен · 30 вопросов за 40 минут, до 4 ошибок",
+  "onboardingPlanItemOffline": "Билеты доступны офлайн и без рекламы",
+  "onboardingForecastToday": "Сегодня",
+  "debugSection": "Отладка",
+  "debugRestartOnboarding": "Открыть предпросмотр онбординга",
+  "independentNotice": "Независимое приложение. Не представляет государственные органы Израиля. Вопросы сгруппированы для тренировки. Текст базы 2019–2021 гг. может отличаться от экзамена.",
+  "ministrySource": "Минтранс Израиля · CC BY · Источник",
+  "contactSupportDirectly": "Чат пока недоступен. Напишите нам на почту или в Telegram."
+}
