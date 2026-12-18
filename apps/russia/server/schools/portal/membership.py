@@ -57,6 +57,12 @@ def student_group(account_id, operation, data):
             "version": version,
         }
 
+    # Private Worker RPC only. No learner, group or instructor details leave the portal.
+    if operation == "retention":
+        return 200, {
+            "active": active is not None,
+            "endedAt": latest.ended_at.isoformat() if latest and latest.ended_at else None,
+        }
     if operation == "mine":
         return 200, snapshot()
     if operation == "leave":
