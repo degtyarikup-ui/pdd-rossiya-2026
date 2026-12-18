@@ -57,8 +57,9 @@ Apple либо токен Яндекса, и выдаёт сессию прил�
 `test/auth_jwt_claim_test.dart`, `test/auth_login_recovery_test.dart`,
 `server/install-notifier/test-apple-web-callback.mjs`.
 
-После правок обработчика требуется `npx wrangler deploy` из
-`server/install-notifier`; после Dart/HTML — `./scripts/deploy_web.sh ru`.
+После слияния правок обработчика в main из `server/install-notifier/`
+выполните `npm run check:release`, затем `npm run deploy`.
+После правок Dart или HTML из корня приложения запустите `./scripts/deploy_web.sh ru`.
 
 ## Обновление веб-кэша
 

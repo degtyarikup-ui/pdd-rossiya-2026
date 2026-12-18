@@ -139,10 +139,12 @@ Telegram-группы (`errors`), как при запуске по распис
 | `worker.js` | маршруты `/api/admin/social/*`, `/s/v/<токен>` и часовой крон |
 | `get_google_token.py` | получение refresh token Google |
 
-Деплой после правок — как обычно:
+После слияния правок в main из каталога `server/install-notifier/` проверьте
+действующую версию и выполните [штатное обновление](README.md#обновление-действующего-сервера).
 
 ```bash
-npx wrangler deploy
+npm run check:release
+npm run deploy
 ```
 
 ## Ограничения, о которых стоит знать

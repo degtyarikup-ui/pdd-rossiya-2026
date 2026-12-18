@@ -160,7 +160,8 @@ npx wrangler kv key list --binding INSTALLS --prefix user: > ../../output/kv-use
 # резервная копия профилей/заказов: значения user:, pay_order:, payment_ledger:,
 # pay_tx:, user_progress: выгрузить скриптом в output/ (в git не класть)
 node --test test-*.mjs && npx wrangler deploy --dry-run
-npx wrangler deploy                               # только после «да» владельца
+npm run check:release                            # сверить main и текущую версию Worker
+npm run deploy                                   # только после «да» владельца
 ```
 
 Сразу после деплоя: вход Google на старой Android-сборке из Play, вход Apple и
