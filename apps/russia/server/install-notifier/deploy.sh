@@ -20,6 +20,12 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
+# The production project is already configured. Do not rotate its secrets
+# or create a new namespace when updating the existing deployment.
+if grep -qE '^name[[:space:]]*=[[:space:]]*"pdd-install-notifier"' wrangler.toml; then
+  exec node release_guard.mjs --deploy
+fi
+
 # Запускаем wrangler без глобальной установки (через npx).
 WR="npx --yes wrangler@4"
 

@@ -64,10 +64,20 @@ function safeEquals(a, b) {
   return diff === 0 && x.length > 0;
 }
 
-async function platega(env, path, body, operation = body ? 'create' : 'status') {
+function interruptedFetch(error) {
+  if (['AbortError', 'TimeoutError'].includes(error?.name) || error?.retryable === false) return false;
+  const code = error?.cause?.code || error?.code;
+  if (code) return ['ECONNRESET', 'EAI_AGAIN', 'EPIPE', 'UND_ERR_SOCKET'].includes(code);
+  const message = error?.message || '';
+  return !/time(?:d)?\s*out|abort|certificate|\b(?:tls|ssl)\b/i.test(message) &&
+    /\b(network(?:error)?|fetch failed|failed to fetch|connection (?:lost|closed|reset)|disconnected|socket hang up)\b/i.test(message);
+}
+
+async function platega(env, path, body, operation = body ? 'create' : 'status', probe) {
   let response;
   try {
-    response = await fetch((env.PLATEGA_API || PLATEGA_API) + path, {
+    const url = (env.PLATEGA_API || PLATEGA_API) + path;
+    const init = {
       method: body ? 'POST' : 'GET',
       headers: { 'content-type': 'application/json', 'X-MerchantId': env.PLATEGA_MERCHANT_ID, 'X-Secret': env.PLATEGA_SECRET },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -75,7 +85,21 @@ async function platega(env, path, body, operation = body ? 'create' : 'status') 
       signal: AbortSignal.timeout(operation === 'create' ? 20000 : 7000),
       // workerd supports manual/follow. Never forward merchant credentials on a redirect.
       redirect: 'manual',
-    });
+    };
+    const started = Date.now();
+    try {
+      response = await fetch(url, init);
+    } catch (error) {
+      // Only the private scheduled status GET can retry a quick disconnect.
+      // Share the original deadline. Never retry HTTP errors, body parsing,
+      // account work, callbacks, or either of the provider POSTs.
+      if (!probe?.allowRetry || init.method !== 'GET' || operation !== 'status' ||
+          init.signal.aborted || Date.now() - started >= 2000 || !interruptedFetch(error)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 100));
+      if (init.signal.aborted) throw error;
+      probe.retried = true;
+      response = await fetch(url, init);
+    }
   } catch (error) {
     const code = ['AbortError', 'TimeoutError'].includes(error?.name) ? 'payment_provider_timeout' : 'payment_provider_unavailable';
     throw new PaymentError('payment provider unavailable', 503, { code, operation });
@@ -99,7 +123,16 @@ async function platega(env, path, body, operation = body ? 'create' : 'status') 
   return data;
 }
 
-export async function readPaymentTransaction(env, txId) { return platega(env, '/transaction/' + encodeURIComponent(txId)); }
+export async function readPaymentTransaction(env, txId, probe) {
+  const tx = await platega(env, '/transaction/' + encodeURIComponent(txId), null, 'status', probe);
+  if (probe) {
+    // A malformed/unknown status cannot count as a clean recovery.
+    const status = typeof tx.status === 'string' ? tx.status.toUpperCase() : '';
+    probe.checked = ['PENDING', 'CONFIRMED', 'CANCELED', 'FAILED', 'CHARGEBACKED'].includes(status);
+    if (!status.trim()) probe.deferred = true;
+  }
+  return tx;
+}
 
 async function reportPaymentFailure(env, operation, error, order, user, response) {
   const account = user || { id: order.userId, name: order.name, email: order.accountEmail, provider: order.provider };
@@ -315,7 +348,7 @@ export async function settleOrder(env, order, deps) {
   // Оплаченный заказ ещё может вернуться возвратом (CHARGEBACKED).
   if (order.status === 'chargebacked' || order.status === 'mismatch') return order;
   if (!order.txId) return order; // Unknown create is never retried as a POST.
-  return applyPaymentStatus(env, order, deps, await readPaymentTransaction(env, order.txId));
+  return applyPaymentStatus(env, order, deps, await readPaymentTransaction(env, order.txId, deps?.paymentProbe));
 }
 
 async function applyPaymentStatus(env, order, deps, tx) {
@@ -491,7 +524,7 @@ export async function reconcilePayment(env, userId, body, deps) {
   if (supplied === null && !['creating', 'creation_unknown'].includes(order.status)) return order;
   const txId = supplied ?? order.txId ?? await findPaymentTransaction(env, order);
   if (order.txId && order.txId !== txId) throw new PaymentError('payment transaction mismatch', 409);
-  const tx = await readPaymentTransaction(env, txId);
+  const tx = await readPaymentTransaction(env, txId, deps?.paymentProbe);
   if (tx.payload !== orderId) throw new PaymentError('payment payload mismatch', 409);
   order.txId = txId; order.requirePayload = true;
   if (order.status === 'creating') order.status = 'creation_unknown';
@@ -527,6 +560,11 @@ export async function refreshPaymentOrder(env, order, deps) {
     return await reconcilePayment(env, order.userId, { order: order.orderId }, deps);
   } catch (error) {
     if (!(error instanceof PaymentError)) throw error;
+    // An empty/ambiguous export is inconclusive, not a provider outage.
+    if (deps?.paymentProbe) {
+      deps.paymentProbe.checked = false;
+      if (error.diagnosticCode) deps.paymentProbe.deferred = true;
+    }
     console.warn('Unlinked SBP order lookup deferred', error.diagnosticCode || error.status);
     return order;
   }

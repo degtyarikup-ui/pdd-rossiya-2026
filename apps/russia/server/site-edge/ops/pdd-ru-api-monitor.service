@@ -1,0 +1,19 @@
+[Unit]
+Description=Check PDD API routes from Russian ISP networks
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=pdd-ru-api-monitor
+StateDirectoryMode=0700
+LoadCredential=heartbeat-token:/etc/pdd-ops/heartbeat-token
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/pdd-ru-api-monitor/ru_api_monitor.py
+TimeoutStartSec=165
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

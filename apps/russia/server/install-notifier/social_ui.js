@@ -721,7 +721,12 @@ window.scOpenPlanWizard = function (cfg) {
 window.scBulk = async function (action) {
   var ids = scPicked(); if (!ids.length) return;
   if (action === 'delete' && !confirm('Удалить ' + ids.length + ' видео из списка?')) return;
-  await scApi('posts/bulk', { ids: ids, action: action });
+  try {
+    await scApi('posts/bulk', { ids: ids, action: action });
+  } catch (error) {
+    scToast('Действие не выполнено: ' + error.message, true);
+    return;
+  }
   scSelected = {}; scToast('Готово'); await loadSocial(true);
 };
 

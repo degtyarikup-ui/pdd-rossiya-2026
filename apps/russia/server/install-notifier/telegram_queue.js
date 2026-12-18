@@ -13,7 +13,7 @@ export const requiresTelegramTopic = topic => topic === 'subscriptions' || topic
 // Delivery to a missing topic must never spill financial or operational
 // notices into the general chat, even on Telegram's thread-not-found response.
 export const requiresOpsThread = key => typeof key === 'string' &&
-  (key.startsWith('lava_alert:') || key.startsWith('pdd-vps-') || key.startsWith('lava_paid:'));
+  (key.startsWith('lava_alert:') || key.startsWith('platega_alert:') || key.startsWith('pdd-vps-') || key.startsWith('lava_paid:'));
 
 export function telegramChatId(env) {
   const id = env?.CHAT_ID ? String(env.CHAT_ID) : '';

@@ -31,6 +31,8 @@ import { getUsdRate } from './economy_fx.js';
 import { getCloudflareBilling } from './economy_cloudflare.js';
 import { handleEconomyAdmin } from './economy_admin.js';
 import { monitorLavaCatalog } from './ops_lava_monitor.js';
+import { monitorPlatega } from './ops_platega_monitor.js';
+import { receiveRuApiMonitor } from './ops_ru_api_monitor.js';
 import { monitorPublicApi, monitorVps, receiveVpsSnapshot } from './ops_vps_monitor.js';
 import { postNewExpenses } from './ops_expenses.js';
 import { mapAdminReads } from './admin_reads.js';
@@ -80,7 +82,7 @@ import { verifyStorePurchase, claimPurchase, refreshStoreEntitlement, storeEntit
 import { setEntitlement, extendEntitlement } from './entitlements.js';
 import { accountTokenForUserId } from './store_account.js';
 import { deleteAccountDocuments, executeAppleRevocation } from './apple_account.js';
-import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, refreshPaymentOrder } from './payments.js';
+import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, refreshPaymentOrder, PaymentError } from './payments.js';
 import { accountLookupCode, handleAuth, authorizeUserRequest, revokeUserSessions, readSession, sessionAccountId } from './user_auth.js';
 import { refreshProviderKeyCaches } from './provider_keys.js';
 import { readAiRequest, AiRequestError, AI_PROVIDER_TIMEOUT_MS, AI_FAILURE_REASONS, aiHttpFailure } from './ai_request.js';
@@ -951,7 +953,7 @@ export function buildReportMessage(b, user = null) {
 // Крон автопостинга (см. wrangler.toml). Раз в пять минут, а не раз в час:
 // он же доводит до конца публикации, которые Cloudflare оборвал на полпути.
 const HOURLY_CRON = '*/5 * * * *';
-const CRON_TASKS = new Set(['task_lifecycle', 'cloudflare_billing', 'economy_fx', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'subscription_topic', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'public_api', 'lava_catalog', 'expense_notifications']);
+const CRON_TASKS = new Set(['task_lifecycle', 'cloudflare_billing', 'economy_fx', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'subscription_topic', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'public_api', 'lava_catalog', 'platega_monitor', 'expense_notifications']);
 // Marks which scheduled task failed; the error itself is passed on unchanged.
 const cronTask = (task, work) => Promise.resolve().then(() => (typeof work === 'function' ? work() : work)).catch(error => {
   if (error && typeof error === 'object') { try { error.cronTask = task; } catch (_) {} }
@@ -3252,6 +3254,7 @@ const workerHandlers = {
     }
     const url = new URL(request.url);
 
+    if (url.pathname === '/_internal/vps-ru-api') return receiveRuApiMonitor(request, env, sendTelegram);
     if (url.pathname === '/_internal/vps-ops') return receiveVpsSnapshot(request, env);
     if (url.pathname === '/api/store/apple/notifications') return handleStoreNotification(request, env, 'appstore');
     if (url.pathname === '/api/store/google/notifications') return handleStoreNotification(request, env, 'googleplay');
@@ -4369,7 +4372,7 @@ const workerHandlers = {
       try { return jsonResponse(await readCatalog(env), 200, headers); }
       catch { return jsonResponse({ error: 'catalog_unavailable' }, 503, headers); }
     }
-    if (url.pathname === '/api/pay/status' && request.method === 'GET') {
+    if ((url.pathname === '/api/pay/status' || url.pathname === '/api/pay/globalping-status') && request.method === 'GET') {
       return jsonResponse({ ok: true, available: webPaymentsLive(env), methods: ['sbp'] }, 200, { 'Cache-Control': 'no-store' });
     }
     if (url.pathname === '/api/pay/lead' && request.method === 'POST') {
@@ -4948,6 +4951,9 @@ const workerHandlers = {
       const subscriptions = () => cronTask('reconcile', () => reconcileSubscriptions(env));
       ctx.waitUntil(payments);
       ctx.waitUntil(payments.then(subscriptions, subscriptions));
+      // An alert failure must not block subscriptions or replay account work.
+      ctx.waitUntil(payments.then(scan => cronTask('platega_monitor',
+        () => monitorPlatega(env, notify, scan, event.scheduledTime || Date.now())), () => {}));
       ctx.waitUntil(cronTask('retention', scanRetention(env)));
       if (env.TELEGRAM && env.BOT_TOKEN && env.CHAT_ID) {
         const queue = env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env)));
@@ -5179,12 +5185,26 @@ export async function handleAccountMaintenance(path, request, env) {
     const raw = await env.INSTALLS.get('user:' + env.__ACCOUNT_ID);
     if (raw) await refreshUserStoreEntitlement(env, JSON.parse(raw));
   } else {
-    const { orderId } = await request.json();
+    const { orderId, retryStatus } = await request.json();
     const raw = await env.INSTALLS.get('pay_order:' + orderId);
     if (raw) {
       const order = JSON.parse(raw);
       if (order.userId !== env.__ACCOUNT_ID) return jsonResponse({ error: 'wrong account' }, 403);
-      await refreshPaymentOrder(env, order, { jsonResponse, sendTelegram, esc, trackStats });
+      const paymentProbe = { allowRetry: retryStatus === true };
+      try {
+        await refreshPaymentOrder(env, order, { jsonResponse, sendTelegram, esc, trackStats, paymentProbe });
+      } catch (error) {
+        // A 5xx keeps AccountState's rollback semantics. Never convert a
+        // storage failure or a payload/ownership mismatch into success.
+        if (!(error instanceof PaymentError) || !error.diagnosticCode) throw error;
+        return jsonResponse({ ok: false }, 503, {
+          'x-pdd-sbp-check': 'deferred', 'x-pdd-sbp-retried': paymentProbe.retried ? '1' : '0',
+        });
+      }
+      return jsonResponse({ ok: true }, 200, {
+        'x-pdd-sbp-check': paymentProbe.deferred ? 'deferred' : paymentProbe.checked ? 'checked' : 'skipped',
+        'x-pdd-sbp-retried': paymentProbe.retried ? '1' : '0',
+      });
     }
   }
   return jsonResponse({ ok: true });
