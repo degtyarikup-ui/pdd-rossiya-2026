@@ -63,6 +63,7 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
   int _pollCount = 0;
   bool _checking = false;
   bool _done = false;
+  TelegramAuthResult? _pendingResult;
   static const int _maxPollAttempts = 60; // 60 * 1.5s = 90s
 
   @override
@@ -79,6 +80,7 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flowRevision++;
+    _pendingResult = null;
     _pollTimer?.cancel();
     _transport.close();
     super.dispose();
@@ -87,6 +89,10 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (_foreground && _pendingResult != null) {
+      setState(() {});
+      return;
+    }
     // Вернулись из Telegram — проверяем сразу, не дожидаясь таймера.
     if (_foreground && _pollTimer != null && _error == null) {
       _checkStatus(_pollTimer!);
@@ -104,6 +110,7 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
     _tgUrl = null;
     _checking = false;
     _done = false;
+    _pendingResult = null;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -248,15 +255,15 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
           final token = data['token'] as String;
           final expiresAt = DateTime.parse(data['expiresAt'] as String);
 
-          if (mounted) {
-            Navigator.of(context).pop(
-              TelegramAuthResult(
-                user: user,
-                token: token,
-                expiresAt: expiresAt,
-              ),
+          _pollTimer = null;
+          _challenge = null;
+          setState(() {
+            _pendingResult = TelegramAuthResult(
+              user: user,
+              token: token,
+              expiresAt: expiresAt,
             );
-          }
+          });
         } else if (data['status'] == 'invalid') {
           timer.cancel();
           if (mounted) setState(() => _error = appL10n.authErrorServer);
@@ -296,8 +303,33 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
     }
   }
 
+  void _finishConfirmation(TelegramAuthResult result) {
+    if (!mounted ||
+        !identical(result, _pendingResult) ||
+        !_foreground ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _pendingResult = null;
+    if (!result.expiresAt.isAfter(DateTime.now())) {
+      setState(() => _error = appL10n.authErrorTimeout);
+      return;
+    }
+    Navigator.of(context).pop<TelegramAuthResult>(result);
+  }
+
   @override
   Widget build(BuildContext context) {
+    // A dialog can cover this sheet while the one-time claim is in flight.
+    // Wait for our own route to become current again, without polling twice.
+    final result = _pendingResult;
+    if (result != null &&
+        _foreground &&
+        ModalRoute.isCurrentOf(context) == true) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _finishConfirmation(result),
+      );
+    }
     final colors = AppColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 

@@ -580,6 +580,118 @@ void main() {
     },
   );
 
+  for (final scenario in ['normal', 'covered', 'cancel', 'expired', 'paused']) {
+    testWidgets(
+      'confirmed Telegram sheet only returns to its own route ($scenario)',
+      (tester) async {
+        final pending = Completer<http.Response>();
+        var checks = 0;
+        final transport = TelegramAuthTransport(
+          hosts: hosts,
+          client: MockClient((request) async {
+            if (request.method == 'GET') return http.Response(healthBody, 200);
+            if (request.url.path.endsWith('/request')) return challenge();
+            checks++;
+            return pending.future;
+          }),
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: Text('home')),
+          ),
+        );
+        final context = tester.element(find.text('home'));
+        final navigator = Navigator.of(context);
+        final results = <TelegramAuthResult?>[];
+        unawaited(
+          showModalBottomSheet<TelegramAuthResult>(
+            context: context,
+            isScrollControlled: true,
+            builder: (_) => TelegramAuthSheet(
+              transport: transport,
+              openTelegram: () async {},
+            ),
+          ).then(results.add),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(checks, 1);
+
+        final covered = ['covered', 'cancel', 'expired'].contains(scenario);
+        if (covered) {
+          unawaited(
+            showDialog<bool>(
+              context: context,
+              builder: (_) => const AlertDialog(title: Text('other dialog')),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        if (scenario == 'paused') {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+        }
+        pending.complete(
+          http.Response(
+            jsonEncode({
+              'ok': true,
+              'status': 'confirmed',
+              'token': 'test-session',
+              'expiresAt': DateTime.now()
+                  .add(Duration(days: scenario == 'expired' ? -1 : 1))
+                  .toIso8601String(),
+              'user': {
+                'id': 'telegram_test',
+                'provider': 'telegram',
+                'name': 'Test',
+                'email': '',
+              },
+            }),
+            200,
+          ),
+        );
+        await tester.pump();
+        if (scenario == 'paused') {
+          expect(results, isEmpty);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+        if (covered) {
+          await tester.pump(const Duration(seconds: 4));
+          expect(results, isEmpty);
+          expect(find.text('other dialog'), findsOneWidget);
+          navigator.pop(false);
+          if (scenario == 'cancel') navigator.pop();
+        }
+        await tester.pumpAndSettle();
+        if (scenario == 'expired') {
+          expect(find.text(appL10n.authErrorTimeout), findsOneWidget);
+          expect(results, isEmpty);
+          navigator.pop();
+          await tester.pumpAndSettle();
+        }
+        expect(checks, 1);
+        expect(results, hasLength(1));
+        if (scenario == 'expired' || scenario == 'cancel') {
+          expect(results.single, isNull);
+        } else {
+          expect(results.single?.user.id, 'telegram_test');
+        }
+        expect(find.text('home'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('disposed sheet cannot accept a late one-time claim response', (
     tester,
   ) async {
