@@ -25,7 +25,6 @@ enum ErrorCategory { auth, purchase, app }
 class ErrorReporter {
   ErrorReporter({
     this.endpoint = BackendConfig.notifierUrl,
-    this.secret = BackendConfig.notifierSecret,
     this.suppressTestAuthAndProducts = const bool.fromEnvironment('GAME_DEBUG'),
     http.Client? client,
     Future<Map<String, dynamic>> Function()? metadata,
@@ -42,7 +41,6 @@ class ErrorReporter {
   /// Dev APKs must not turn expected OAuth/store setup failures into alerts.
   final bool suppressTestAuthAndProducts;
   final String endpoint;
-  final String secret;
   final http.Client _client;
   final Future<Map<String, dynamic>> Function() _metadata;
   final Map<String, String> Function() _headers;
@@ -204,7 +202,7 @@ class ErrorReporter {
 
   Future<void> _serialize(Map<String, dynamic>? event) {
     _tail = _tail.then((_) async {
-      if (!endpoint.startsWith('https://') || secret.isEmpty) return;
+      if (!endpoint.startsWith('https://')) return;
       try {
         final prefs = await SharedPreferences.getInstance();
         final now = DateTime.now().millisecondsSinceEpoch;
@@ -291,7 +289,7 @@ class ErrorReporter {
                     headers: {
                       ..._headers(),
                       'content-type': 'application/json',
-                      'x-install-secret': secret,
+                      'x-pdd-app': BackendConfig.appId,
                     },
                     body: jsonEncode({'installId': installId, 'events': batch}),
                   )

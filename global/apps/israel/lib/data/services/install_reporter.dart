@@ -15,13 +15,7 @@ import 'package:pdd_israel/data/services/browser_info_stub.dart'
 import 'package:pdd_israel/data/services/network_retry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Отправляет ОДНО уведомление в Telegram при первой установке приложения —
-/// аналог «нового пользователя» в логах.
-///
-/// Архитектура: приложение шлёт событие на серверный прокси (Cloudflare
-/// Worker), а тот уже дёргает Telegram Bot API. Токен бота в код приложения
-/// НЕ попадает — он лежит в секрете воркера.
-///
+/// First successful delivery records this installation in the Israel DB.
 /// Правила надёжности:
 /// - Полностью «fire-and-forget»: любые ошибки/оффлайн проглатываются и
 ///   никогда не ломают и не тормозят запуск приложения.
@@ -31,16 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class InstallReporter {
   InstallReporter._();
 
-  /// URL воркера. Можно вставить прямо сюда (заменить PASTE_WORKER_URL_HERE),
-  /// либо передавать при сборке через `--dart-define=INSTALL_NOTIFY_URL=...`.
-  /// Адрес и секрет — общие с формой жалоб на вопрос (см. BackendConfig).
   static const String _endpoint = BackendConfig.notifierUrl;
-
-  /// Опциональный общий секрет (защита эндпоинта от постороннего спама).
-  /// Если задан на воркере — собирай приложение с тем же
-  /// `--dart-define=INSTALL_NOTIFY_SECRET=...`.
-  static const String _secret = BackendConfig.notifierSecret;
-
   static const String _keyInstallId = 'install_id';
   static const String _keyPendingNew = 'install_pending_new_v1';
   static const String _keyReported = 'install_reported';
@@ -125,7 +110,7 @@ class InstallReporter {
           Uri.parse(host),
           headers: {
             'content-type': 'application/json',
-            if (_secret.isNotEmpty) 'x-install-secret': _secret,
+            'x-pdd-app': BackendConfig.appId,
           },
           body: body,
         ),

@@ -1,3 +1,4 @@
+import 'package:pdd_israel/l10n/l10n.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -202,8 +203,7 @@ class AppNotice {
 /// not reappear offline. A failed request leaves existing local reminders alone.
 class RemoteNotificationsService {
   RemoteNotificationsService._()
-    : _metricsSecret = BackendConfig.notifierSecret,
-      _client = http.Client(),
+    : _client = http.Client(),
       _now = DateTime.now,
       _userProvider = (() => AuthService.instance.currentUser),
       _receivesPushOverride = null;
@@ -211,18 +211,15 @@ class RemoteNotificationsService {
   RemoteNotificationsService.forTesting({
     required http.Client client,
     UserProfile? Function()? userProvider,
-    String metricsSecret = BackendConfig.notifierSecret,
     bool? receivesPush,
     DateTime Function()? now,
-  }) : _metricsSecret = metricsSecret,
-       _client = client,
+  }) : _client = client,
        _now = now ?? DateTime.now,
        _userProvider = userProvider ?? (() => AuthService.instance.currentUser),
        _receivesPushOverride = receivesPush;
   final bool? _receivesPushOverride;
   final http.Client _client;
   final DateTime Function() _now;
-  final String _metricsSecret;
   final UserProfile? Function() _userProvider;
   static final instance = RemoteNotificationsService._();
   static String get platform => kIsWeb
@@ -439,6 +436,7 @@ class RemoteNotificationsService {
       final revision = AuthService.instance.accountRevision;
       final query = {
         'app': CountryConfig.current.code,
+        'language': appL10n.localeName,
         'platform': platform,
         'imageBanners': '1',
         'imagePopups': '1',
@@ -521,7 +519,6 @@ class RemoteNotificationsService {
   ) {
     _metricsTail = _metricsTail.then((_) async {
       try {
-        if (_metricsSecret.isEmpty) return;
         _prefs ??= await SharedPreferences.getInstance();
         final now = DateTime.now().millisecondsSinceEpoch;
         final queueKey = '${_prefix}metrics_queue';
@@ -559,10 +556,9 @@ class RemoteNotificationsService {
             .take(50)
             .toList();
         if (batch.isEmpty) return;
-        final headers =
-            Map<String, String>.from(AuthService.instance.serverHeaders)
-              ..['content-type'] = 'application/json'
-              ..['x-install-secret'] = _metricsSecret;
+        final headers = Map<String, String>.from(
+          AuthService.instance.serverHeaders,
+        )..['content-type'] = 'application/json';
         final installId = await InstallReporter.installationId();
         // Do not attribute a queued event to a different account during sign-in.
         if ((_userProvider()?.id ?? '') != currentAccount) return;
@@ -698,7 +694,9 @@ class RemoteNotificationsService {
           appId: appId,
           messagingSenderId: sender,
           projectId: project,
-          iosBundleId: const String.fromEnvironment('IL_FIREBASE_IOS_BUNDLE_ID'),
+          iosBundleId: const String.fromEnvironment(
+            'IL_FIREBASE_IOS_BUNDLE_ID',
+          ),
         ),
       );
       _firebaseReady = true;

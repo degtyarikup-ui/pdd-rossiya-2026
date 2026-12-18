@@ -31,7 +31,6 @@ enum UsageFeature {
 class UsageReporter {
   UsageReporter({
     this.endpoint = BackendConfig.notifierUrl,
-    this.secret = BackendConfig.notifierSecret,
     http.Client? client,
     DateTime Function()? now,
   }) : _client = client ?? http.Client(),
@@ -46,7 +45,6 @@ class UsageReporter {
       _testInstance = reporter;
   static const queueKey = 'usage_events_v1';
   final String endpoint;
-  final String secret;
   final http.Client _client;
   final DateTime Function() _now;
   DateTime? _nextAttemptAt;
@@ -79,7 +77,7 @@ class UsageReporter {
     int? timestamp,
   }) {
     _tail = _tail.then((_) async {
-      if (!endpoint.startsWith('https://') || secret.isEmpty) return;
+      if (!endpoint.startsWith('https://')) return;
       if (eventId != null && _eventIds.contains(eventId)) return;
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -133,7 +131,7 @@ class UsageReporter {
               Uri.parse(host).replace(path: '/api/usage', query: ''),
               headers: {
                 'content-type': 'application/json',
-                'x-install-secret': secret,
+                'x-pdd-app': BackendConfig.appId,
               },
               body: body,
             ),

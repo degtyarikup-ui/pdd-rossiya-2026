@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import worker from '../worker.js';
+import { digest, hex } from '../http.js';
+
+function fixture() {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(readFileSync(new URL('../migrations/0001_israel.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../migrations/0002_study.sql',import.meta.url),'utf8'));
+  const limiter = {limit:()=>({success:true})};
+  const env = {COUNTRY:'il',IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
+    prepare(query) {
+      const statement = sql.prepare(query);
+      let args = [];
+      return {
+        bind(...values) { args = values.map(v => v instanceof ArrayBuffer ? new Uint8Array(v) : v); return this; },
+        first:()=>statement.get(...args),
+        all:()=>({results:statement.all(...args)}),
+        run:()=>{
+          const total = () => sql.prepare('SELECT total_changes() AS n').get().n;
+          const before = total();
+          statement.run(...args);
+          return {meta:{changes:total()-before}};
+        },
+      };
+    },
+    batch(queries) {
+      sql.exec('BEGIN');
+      try {
+        const results = queries.map(q => ({...q.all(),meta:sql.prepare('SELECT changes() AS changes').get()}));
+        sql.exec('COMMIT');
+        return results;
+      } catch(e) { sql.exec('ROLLBACK'); throw e; }
+    },
+  }};
+  const call = (path,body,headers={})=>worker.fetch(new Request('https://example.invalid'+path,{
+    method:body === undefined ? 'GET' : 'POST',
+    headers:{'content-type':'application/json','x-pdd-app':'online.pdddrive.israel',...headers},
+    body:JSON.stringify(body),
+  }),env);
+  return {call,sql,env};
+}
+const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+async function login(sql,id) {
+  const token = 'il_'+random();
+  sql.prepare('INSERT INTO il_accounts(id,profile,created) VALUES(?,?,?)').run(id,'{}',Date.now());
+  sql.prepare('INSERT INTO il_sessions VALUES(?,?,?)').run(await digest(token),id,Date.now()+100000);
+  return {authorization:'Bearer '+token};
+}
+
+test('configuration pins the IL worker and a single IL database without domain routes',()=>{
+  const config = readFileSync(new URL('../wrangler.toml',import.meta.url),'utf8');
+  assert.match(config,/^name = "pdd-israel-api"/);
+  assert.equal(config.match(/database_id = /g).length,1);
+  assert.match(config,/database_name = "pdd-israel-db"/);
+  assert.doesNotMatch(config,/routes?\s*=|script_name|kv_namespaces|services|durable_objects/);
+});
+test('isolation, health, throttling and unavailable providers',async()=>{
+  const {call,env} = fixture();
+  assert.equal((await call('/health')).status,200);
+  assert.equal((await call('/api/notifications?app=ru')).status,403);
+  assert.equal((await call('/',{country:'ru',kind:'new'})).status,403);
+  assert.equal((await call('/',{country:'il'},{'x-pdd-app':'other'})).status,403);
+  assert.equal((await call('/api/user/progress')).status,401);
+  assert.equal((await call('/api/auth/session',{provider:'apple',credential:'bad'})).status,401);
+  assert.equal((await call('/api/auth/session',{provider:'google',credential:'bad'})).status,501);
+  env.COUNTRY='other';
+  assert.equal((await call('/health')).status,503);
+  env.COUNTRY='il';
+  env.IL_LIMIT={limit:()=>({success:false})};
+  assert.equal((await call('/health')).status,429);
+});
+test('idempotent telemetry, no raw device ID, reports for all classes',async()=>{
+  const {call,sql} = fixture();
+  const device = random().slice(0,32);
+  for(let i=0;i<2;i++){
+    assert.equal((await call('/',{country:'il',kind:'new',install_id:device})).status,200);
+    assert.equal((await call('/api/usage',{installId:device,events:[{id:'abc',ts:1,feature:'feed'}]})).status,200);
+  }
+  assert.equal(sql.prepare('select count(*) n from il_events').get().n,1);
+  assert.equal(sql.prepare('select count(*) n from il_installs').get().n,1);
+  assert.notEqual(sql.prepare('select device from il_installs').get().device,device);
+  for (const category of ['B','A','C1','C','D','1']) {
+    assert.equal((await call('/',{country:'il',kind:'report',question_id:'1',category,message:'בדיקה'})).status,200);
+  }
+  assert.equal(sql.prepare('select count(*) n from il_reports').get().n,6);
+});
+test('guest support checks the credential on text and photos and receives operator replies',async()=>{
+  const {call,sql} = fixture();
+  const key = random(), clientId='guest_v2_'+await digest(key), headers={'x-support-secret':key};
+  const body = {clientId,text:'בדיקה',imageBase64:btoa('\xff\xd8\xff'+'a'.repeat(760000))};
+  const result = await (await call('/api/support/send',body,headers)).json();
+  assert.equal(result.message.text,body.text);
+  const file = result.message.imageUrl+'&clientId='+clientId;
+  assert.equal((await call(file)).status,403);
+  assert.equal((await (await call(file,undefined,headers)).arrayBuffer()).byteLength,760003);
+  const path = '/api/support/messages?clientId='+clientId;
+  assert.equal((await call(path,undefined,{'x-support-secret':random()})).status,403);
+  sql.prepare("INSERT INTO il_messages(id,client,sender,text,ts) VALUES('reply',?,'support','OK',?)").run(clientId,result.message.ts+1);
+  const thread = await (await call(path,undefined,headers)).json();
+  assert.deepEqual(thread.messages.map(m=>m.text),[body.text,'OK']);
+});
+test('six categories, versioned merge, favourites, resets, account isolation and deletion',async()=>{
+  const {call,sql} = fixture();
+  const userId='apple_test', headers = await login(sql,userId);
+  const read = '/api/user/progress';
+  const sync = progress=>call(read+'/sync',{userId,progress},headers);
+  assert.equal((await call(read+'?userId=other',undefined,headers)).status,403);
+  const data = {favoritesC1:['a'],favoriteStatesC1:{a:{present:true,updatedAt:1}}};
+  for (const c of ['B','A','C1','C','D','1']) data['questionProgress'+c]={q:{answeredAt:4}};
+  assert.equal((await sync(data)).status,200);
+  await sync({favoriteStatesC1:{a:{present:false,updatedAt:2}},questionProgressC:{q:{answeredAt:2}}});
+  const {progress} = await (await call(read,undefined,headers)).json();
+  assert.deepEqual(progress.favoritesC1,[]);
+  for (const c of ['B','A','C1','C','D','1']) assert.equal(progress['questionProgress'+c].q.answeredAt,4);
+  assert.equal(progress.game,undefined);
+  await sync({resetAt:5});
+  assert.deepEqual((await (await sync(data)).json()).progress.questionProgress1,{});
+  assert.equal((await (await call('/api/user/sync',{id:userId,isPremium:true},headers)).json()).isPremium,false);
+  assert.equal((await call('/api/user/delete',{userId},headers)).status,200);
+  assert.equal((await call(read,undefined,headers)).status,401);
+});
+test('the same offline answer is credited once, on both leaderboards',async()=>{
+  const {sql,call} = fixture();
+  const userId = 'apple_first', headers = await login(sql,userId);
+  const sync = ()=>call('/api/user/progress/sync',{userId,progress:{
+    questionProgressC1:{'12':{isCorrect:true,answeredAt:10}},
+    ticketProgressD:{'22':{totalAnswered:30,correctAnswers:26,answeredAt:12}},
+  }},headers);
+  const results = await Promise.all([sync(),sync()]);
+  const points = await Promise.all(results.map(async r=>(await r.json()).ratingAwarded));
+  assert.deepEqual(points.sort(),[0,135]);
+  const overview = await (await call('/api/user/rating/overview',undefined,headers)).json();
+  assert.equal(overview.weekScore,135);
+  assert.equal(overview.seasonScore,135);
+  assert.equal(overview.cohort.me.rank,1);
+  const month = await (await call('/api/user/rating/season',undefined,headers)).json();
+  assert.equal(month.me.score,135);
+});
+
+test('invitation applies once, never to self or an older account',async()=>{
+  const {sql,call} = fixture();
+  const a = await login(sql,'apple_a'), b = await login(sql,'apple_b');
+  sql.exec("UPDATE il_accounts SET created=created-10000 WHERE id='apple_a'");
+  sql.exec("UPDATE il_accounts SET profile=json_object('email',id)");
+  const info = async h=>(await call('/api/user/referral',undefined,h)).json();
+  const claim = async (code,h)=>(await call('/api/user/promo/claim',{code},h)).json();
+  const one = (await info(a)).code, two = (await info(b)).code;
+  assert.equal((await claim(one,a)).error,'cannot_refer_self');
+  assert.equal((await claim(two,a)).error,'referral_ineligible');
+  const applied = await claim(one,b);
+  assert.equal(applied.daysAdded,2);
+  assert.equal(applied.alreadyApplied,false);
+  const again = await claim(one,b);
+  assert.equal(again.alreadyApplied,true);
+  assert.equal(again.premiumExpiresAt,applied.premiumExpiresAt);
+  assert.equal((await info(a)).invitedCount,1);
+});

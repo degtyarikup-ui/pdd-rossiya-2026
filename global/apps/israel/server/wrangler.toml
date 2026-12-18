@@ -1,0 +1,26 @@
+name = "pdd-israel-api"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+COUNTRY = "il"
+
+[[d1_databases]]
+binding = "IL_DB"
+database_name = "pdd-israel-db"
+database_id = "c069acbd-e2cf-4843-98c0-31bda12758b4"
+
+[[ratelimits]]
+name = "IL_LIMIT"
+namespace_id = "49527189"
+simple = { limit = 90, period = 60 }
+
+[[ratelimits]]
+name = "IL_SEND_LIMIT"
+namespace_id = "49527190"
+simple = { limit = 12, period = 60 }
+
+[triggers]
+crons = ["23 2 * * *"]

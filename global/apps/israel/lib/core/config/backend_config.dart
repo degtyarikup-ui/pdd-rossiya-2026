@@ -1,57 +1,11 @@
-/// Единственная серверная точка приложения — Cloudflare Worker, который
-/// пересылает события в Telegram (исходники: `server/install-notifier/`).
-///
-/// Через него идут: пинг о новой установке ([InstallReporter]) и жалобы на
-/// вопросы ([QuestionReportService]). Токен бота живёт в секрете воркера и в
-/// приложение не попадает.
-///
-/// Использование режимов отправляется пакетами через UsageReporter;
-/// обучение продолжает работать офлайн.
-library;
-
+/// The native clients and their background jobs use the same Israel-only API.
+/// There is deliberately no cross-country failover or inherited build URL.
 class BackendConfig {
   BackendConfig._();
   static const appHost = String.fromEnvironment('IL_APP_HOST');
-
-  /// Адрес воркера. Переопределяется при сборке:
-  /// `--dart-define=INSTALL_NOTIFY_URL=...`
-  static const String notifierUrl = String.fromEnvironment(
-    'IL_INSTALL_NOTIFY_URL',
-    defaultValue: '',
-  );
-
-  /// Общий секрет для защиты эндпоинта от постороннего спама. Если на воркере
-  /// задан SHARED_SECRET — собирать приложение с тем же значением через
-  /// `--dart-define=INSTALL_NOTIFY_SECRET=...`.
-  static const String notifierSecret = String.fromEnvironment(
-    'IL_INSTALL_NOTIFY_SECRET',
-    defaultValue: '',
-  );
-
-  /// Запасной адрес того же воркера на нашем домене. У части операторов
-  /// маршрут до `*.workers.dev` нестабилен — тогда вход и отправка отчётов
-  /// автоматически пробуют этот адрес. Пока DNS для него не настроен, запрос
-  /// к нему мгновенно завершается ошибкой, и приложение остаётся на основном.
-  static const String notifierFallbackUrl = String.fromEnvironment(
-    'IL_INSTALL_NOTIFY_FALLBACK_URL',
-    defaultValue: '',
-  );
-
-  /// Адреса воркера по порядку: основной, затем запасной. Запасной
-  /// подключается только к боевому воркеру: тестовая сборка с другим адресом
-  /// не должна случайно писать в боевой.
-  static List<String> get notifierHosts => [
-    notifierUrl,
-    if (hasNotifier &&
-        notifierFallbackUrl.startsWith('https://') &&
-        notifierFallbackUrl != notifierUrl)
-      notifierFallbackUrl,
-  ];
-
-  /// На холодном старте отправляем статистику через прямой адрес API.
-  /// Для тестового сервера notifierHosts содержит только его собственный URL.
-  static List<String> get telemetryHosts => notifierHosts.reversed.toList();
-
-  /// Настроен ли адрес (иначе сетевые функции просто молчат).
-  static bool get hasNotifier => notifierUrl.startsWith('https://');
+  static const appId = 'online.pdddrive.israel';
+  static const notifierUrl = 'https://pdd-israel-api.sergei-pdd.workers.dev';
+  static const notifierHosts = [notifierUrl];
+  static const telemetryHosts = notifierHosts;
+  static const hasNotifier = true;
 }

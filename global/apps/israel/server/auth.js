@@ -1,0 +1,62 @@
+import { createRemoteJWKSet, jwtVerify, errors } from 'jose';
+import { ApiError, digest, hex, json, requireThat, text } from './http.js';
+
+const google = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+const apple = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
+
+async function identity(env, body) {
+  const {provider, credential} = body;
+  requireThat(typeof credential === 'string' && credential.length > 0);
+  const isApple = provider === 'apple';
+  requireThat(isApple || (provider === 'google' && env.IL_GOOGLE_AUDIENCE), 501, 'provider_not_configured');
+  let payload;
+  try {
+    ({payload} = await jwtVerify(credential, isApple ? apple : google, {
+      algorithms: ['RS256'],
+      issuer: isApple ? 'https://appleid.apple.com' : ['accounts.google.com','https://accounts.google.com'],
+      audience: isApple ? 'online.pdddrive.israel' : env.IL_GOOGLE_AUDIENCE,
+      requiredClaims: ['sub', 'exp', 'iat'],
+      maxTokenAge: '1h', clockTolerance: 30,
+    }));
+  } catch (err) {
+    if (err instanceof errors.JOSEError && !(err instanceof errors.JWKSTimeout)) {
+      throw new ApiError(401, 'invalid_identity');
+    }
+    throw new ApiError(503, 'provider_unavailable');
+  }
+  requireThat(typeof payload.sub === 'string' && /^[\w.-]{1,200}$/.test(payload.sub), 401);
+  const email = [true,'true'].includes(payload.email_verified) ? text(payload.email, 256) : '';
+  return {
+    id: provider + '_' + payload.sub, provider, email,
+    name: text(payload.name, 80) || text(body.name, 80),
+  };
+}
+
+export async function login(env, body) {
+  const profile = await identity(env, body);
+  const db = env.IL_DB;
+  const now = Date.now();
+  const expires = now + 30 * 86400000;
+  const token = 'il_' + hex(crypto.getRandomValues(new Uint8Array(32)));
+  const [, , record] = await db.batch([
+    db.prepare('INSERT OR IGNORE INTO il_accounts(id,profile,created) VALUES(?,?,?)')
+      .bind(profile.id, JSON.stringify(profile), now),
+    db.prepare('INSERT INTO il_sessions(digest,account,expires) VALUES(?,?,?)')
+      .bind(await digest(token), profile.id, expires),
+    db.prepare('SELECT profile,created FROM il_accounts WHERE id=?').bind(profile.id),
+  ]);
+  const row = record.results[0];
+  const user = {...JSON.parse(row.profile), createdAt: new Date(row.created).toISOString()};
+  return json({ok:true, token, expiresAt:new Date(expires).toISOString(), user});
+}
+
+export async function session(request, db) {
+  const auth = request.headers.get('authorization') || '';
+  requireThat(/^Bearer il_[a-f0-9]{64}$/.test(auth),401,'session_required');
+  const hash = await digest(auth.slice(7));
+  const account = await db.prepare(
+    'SELECT account AS id,premium_until FROM il_sessions JOIN il_accounts ON id=account WHERE digest=? AND expires>?'
+  ).bind(hash,Date.now()).first();
+  requireThat(account,401,'expired_session');
+  return {...account, hash};
+}

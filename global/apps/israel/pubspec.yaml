@@ -2,7 +2,7 @@ name: pdd_israel
 description: Independent Israeli driving theory study app
 publish_to: none
 resolution: workspace
-version: 0.4.0+4
+version: 0.5.0+5
 
 environment:
   sdk: ^3.11.4

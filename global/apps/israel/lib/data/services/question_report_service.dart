@@ -1,3 +1,5 @@
+import 'package:pdd_israel/data/models/ticket_category.dart';
+import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/data/services/install_reporter.dart';
 import 'dart:convert';
 
@@ -10,15 +12,7 @@ import 'package:pdd_israel/data/services/auth_service.dart';
 import 'package:pdd_israel/data/services/notifier_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Отправка жалобы на конкретный вопрос: «здесь опечатка», «ответ неверный»,
-/// «картинка не та».
-///
-/// Уходит в тот же Cloudflare Worker, что и пинги об установке, а он
-/// пересылает сообщение в Telegram-чат (см. `server/install-notifier/`).
-///
-/// Почему не письмо: mailto открывает почтовый клиент, которого у части
-/// людей просто нет, а у остальных это лишний экран и повод передумать. До
-/// отправки доходили бы единицы. Форма внутри приложения — два касания.
+/// Send feedback to the Israel question review queue.
 class QuestionReportService {
   QuestionReportService._();
 
@@ -60,7 +54,10 @@ class QuestionReportService {
         if (questionText != null && questionText.isNotEmpty)
           'question_text': questionText,
         if (ticketNumber != null && ticketNumber > 0) 'ticket': ticketNumber,
-        if (category == 'ab' || category == 'cd') 'category': category,
+        'language': appL10n.localeName,
+        for (final item in TicketCategory.values)
+          if (category == item.name || category == item.label)
+            'category': item.label,
         if (topic != null && topic.isNotEmpty) 'topic': topic,
         if (mode != null && mode.isNotEmpty) 'mode': mode,
         'country': CountryConfig.current.code,

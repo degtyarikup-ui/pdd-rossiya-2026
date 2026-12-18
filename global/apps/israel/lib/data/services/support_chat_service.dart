@@ -22,7 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Управляет постоянным ID клиента (привязка к аккаунту или устройству),
 /// кэшированием истории в [SharedPreferences] и сетевыми запросами к
-/// Cloudflare Worker, пересылающему сообщения в темы Telegram.
+/// израильскому Cloudflare Worker.
 class SupportChatService {
   SupportChatService._();
   static final SupportChatService instance = SupportChatService._();

@@ -47,8 +47,7 @@ class TelegramAuthTransport {
   bool _closed = false;
   Map<String, String> get _headers => {
     'content-type': 'application/json',
-    if (BackendConfig.notifierSecret.isNotEmpty)
-      'x-install-secret': BackendConfig.notifierSecret,
+    'x-pdd-app': BackendConfig.appId,
   };
 
   void _wanted(bool Function() stillWanted) {

@@ -425,8 +425,7 @@ class AuthService extends ChangeNotifier {
       DateTime.now().isBefore(_sessionExpiresAt!);
   Map<String, String> get serverHeaders => {
     'content-type': 'application/json',
-    if (BackendConfig.notifierSecret.isNotEmpty)
-      'x-install-secret': BackendConfig.notifierSecret,
+    'x-pdd-app': BackendConfig.appId,
     if (hasServerSession) 'authorization': 'Bearer $_sessionToken',
   };
 
@@ -647,9 +646,7 @@ class AuthService extends ChangeNotifier {
       clientId: defaultTargetPlatform == TargetPlatform.iOS
           ? googleClientId
           : null,
-      // No serverClientId on Android: the app's Android OAuth clients live
-      // in other Cloud projects than the Web client, and Google rejects
-      // the pair (DEVELOPER_ERROR). Android sends an access token instead.
+      serverClientId: googleWebClientId.isEmpty ? null : googleWebClientId,
     );
     final account = await _providerRequest(
       attempt,
@@ -711,11 +708,7 @@ class AuthService extends ChangeNotifier {
       provider: AuthProviderType.google,
       createdAt: DateTime.now(),
     );
-    // Web always sends a signed ID token, including on Android browsers.
-    final credential =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-        ? authentication.accessToken
-        : authentication.idToken;
+    final credential = authentication.idToken;
     return _completeSignIn(attempt, profile, credential);
   }
 
