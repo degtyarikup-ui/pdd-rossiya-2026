@@ -6071,4 +6071,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ratingLeagueRewardUnlocked => 'Unlocked';
+
+  @override
+  String get mobilePromoApply => 'Apply promo code';
+
+  @override
+  String get mobilePromoApplied => 'Promo code applied';
+
+  @override
+  String get mobilePromoRejected => 'Could not apply this code to the plan';
+
+  @override
+  String get mobilePromoFormat => 'Use 3–36 Latin letters, numbers, - or _';
+
+  @override
+  String get mobileLocalCard => 'Russian card';
+
+  @override
+  String get mobileForeignCard => 'Foreign card';
+
+  @override
+  String get mobileSwitchCard => 'Change card';
+
+  @override
+  String get mobileSwitchNote =>
+      'If you haven’t been charged, choose a different card. Don’t pay the previous invoice.';
+
+  @override
+  String get mobileTitle => 'Get Premium';
+
+  @override
+  String get mobileMonth => '1 month';
+
+  @override
+  String get mobileHalfYear => '6 months';
+
+  @override
+  String mobileSubscribe(String rate) {
+    return 'Subscribe for $rate';
+  }
+
+  @override
+  String get mobileRenewal => 'You can turn off auto-renewal in your profile';
+
+  @override
+  String get mobileProcessing => 'Waiting for payment confirmation';
+
+  @override
+  String get mobileShortWait => 'Plans will reappear in a few seconds';
+
+  @override
+  String get mobileRejected =>
+      'Lava declined the request. Check the receipt email or use another address.';
+
+  @override
+  String get mobileLinkUnavailable => 'Lava did not return a payment link';
+
+  @override
+  String get mobileActivating => 'Payment confirmed. Activating Premium';
+
+  @override
+  String get mobileStatusDelayed =>
+      'Status unavailable. Please don’t pay again.';
+
+  @override
+  String get mobileAlreadyPaid => 'If you’ve been charged, don’t pay again.';
+
+  @override
+  String get mobileOpenError => 'Couldn’t open the payment form';
+
+  @override
+  String get mobileUnavailable =>
+      'Couldn’t load details. Check your connection.';
+
+  @override
+  String get mobilePriceChanged => 'The price changed. Review your plan.';
+
+  @override
+  String get mobileFailed => 'Payment failed. Please try again.';
+
+  @override
+  String get mobileContinue => 'Continue payment';
 }

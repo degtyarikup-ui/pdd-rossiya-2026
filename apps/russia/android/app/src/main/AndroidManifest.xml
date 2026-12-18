@@ -69,6 +69,15 @@
                 <data android:scheme="ru.pdd.pddapp" android:host="premium" />
             </intent-filter>
         </activity>
+        <activity android:name=".LavaReturnActivity"
+            android:exported="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="pdd-ru-pay" android:host="return"/>
+            </intent-filter>
+        </activity>
         <!-- 3D-игра на Godot (game_godot/): свой процесс — движок не перезапускается
              внутри одного процесса и закрывает его при выходе. Класс есть только
              в сборке с движком (scripts/godot_android_assets.sh).

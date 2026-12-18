@@ -285,6 +285,35 @@ void main() {
   });
 
   test(
+    'management retains the USD price and defaults legacy orders to RUB',
+    () async {
+      final data = {
+        'state': 'paid',
+        'amount': 1.74,
+        'period': 'MONTHLY',
+        'expiresAt': '2030-01-19T10:00:00Z',
+        'renewing': true,
+        'reference': 'current',
+      };
+      for (final currency in [null, 'USD']) {
+        await http.runWithClient(
+          () async {
+            final plan = await LavaSubscription.manage();
+            expect(plan?.currency, currency ?? 'RUB');
+            expect(plan?.amount, 1.74);
+          },
+          () => MockClient(
+            (_) async => http.Response(
+              jsonEncode({...data, 'currency': ?currency}),
+              200,
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
     'a cancellation response for another contract cannot confirm success',
     () async {
       await http.runWithClient(
@@ -385,7 +414,9 @@ void main() {
                               isScrollControlled: true,
                               useSafeArea: true,
                               backgroundColor: Colors.transparent,
-                              barrierColor: Colors.black.withValues(alpha: 0.52),
+                              barrierColor: Colors.black.withValues(
+                                alpha: 0.52,
+                              ),
                               sheetAnimationStyle: AnimationStyle.noAnimation,
                               constraints: const BoxConstraints(maxWidth: 600),
                               builder: (_) => SubscriptionManagementSheet(
@@ -462,69 +493,57 @@ void main() {
       );
 
       // 2. Dark mode: error / unconfirmed
-      await http.runWithClient(
-        () async {
-          await openSheet(
-            theme: AppTheme.darkTheme,
-            store: 'lava',
-            expiresAt: DateTime(2027, 1, 15, 0, 1),
-          );
-          await tester.pumpAndSettle();
-          expect(find.text(appL10n.lavaErrorTitle), findsOneWidget);
-          expect(find.text(appL10n.lavaRetry), findsOneWidget);
-          expect(
-            find.text(appL10n.subscriptionSupportAction),
-            findsOneWidget,
-          );
-          await shot('dark_error');
-          expect(tester.takeException(), isNull);
-        },
-        () => MockClient((_) async => http.Response('{}', 502)),
-      );
+      await http.runWithClient(() async {
+        await openSheet(
+          theme: AppTheme.darkTheme,
+          store: 'lava',
+          expiresAt: DateTime(2027, 1, 15, 0, 1),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(appL10n.lavaErrorTitle), findsOneWidget);
+        expect(find.text(appL10n.lavaRetry), findsOneWidget);
+        expect(find.text(appL10n.subscriptionSupportAction), findsOneWidget);
+        await shot('dark_error');
+        expect(tester.takeException(), isNull);
+      }, () => MockClient((_) async => http.Response('{}', 502)));
 
       // 3. Dark mode: App Store & One-time (no Lava contract)
-      await http.runWithClient(
-        () async {
+      await http.runWithClient(() async {
+        await openSheet(
+          theme: AppTheme.darkTheme,
+          store: 'appstore',
+          expiresAt: DateTime(2027, 1, 15, 0, 1),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(appL10n.subscriptionManageAppStore), findsOneWidget);
+        expect(find.textContaining('2027'), findsOneWidget);
+        await shot('dark_appstore');
+
+        await openSheet(
+          theme: AppTheme.darkTheme,
+          store: null,
+          expiresAt: DateTime(2027, 1, 15, 0, 1),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(appL10n.subscriptionNoRenewalTitle), findsOneWidget);
+        expect(find.text(appL10n.done), findsNothing);
+        expect(find.textContaining('2027'), findsOneWidget);
+        await shot('dark_onetime');
+
+        // 4. Narrow phone + large text across locales (ru/en/kk)
+        tester.view.physicalSize = const Size(320, 700);
+        for (final lang in ['ru', 'en', 'kk']) {
           await openSheet(
             theme: AppTheme.darkTheme,
-            store: 'appstore',
+            store: 'googleplay',
             expiresAt: DateTime(2027, 1, 15, 0, 1),
+            language: lang,
+            textScale: 1.6,
           );
           await tester.pumpAndSettle();
-          expect(find.text(appL10n.subscriptionManageAppStore), findsOneWidget);
-          expect(find.textContaining('2027'), findsOneWidget);
-          await shot('dark_appstore');
-
-          await openSheet(
-            theme: AppTheme.darkTheme,
-            store: null,
-            expiresAt: DateTime(2027, 1, 15, 0, 1),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.text(appL10n.subscriptionNoRenewalTitle),
-            findsOneWidget,
-          );
-          expect(find.text(appL10n.done), findsNothing);
-          expect(find.textContaining('2027'), findsOneWidget);
-          await shot('dark_onetime');
-
-          // 4. Narrow phone + large text across locales (ru/en/kk)
-          tester.view.physicalSize = const Size(320, 700);
-          for (final lang in ['ru', 'en', 'kk']) {
-            await openSheet(
-              theme: AppTheme.darkTheme,
-              store: 'googleplay',
-              expiresAt: DateTime(2027, 1, 15, 0, 1),
-              language: lang,
-              textScale: 1.6,
-            );
-            await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull);
-          }
-        },
-        () => MockClient((_) async => http.Response('{"state":"none"}', 200)),
-      );
+          expect(tester.takeException(), isNull);
+        }
+      }, () => MockClient((_) async => http.Response('{"state":"none"}', 200)));
 
       await tester.pumpWidget(const SizedBox());
     },
@@ -534,27 +553,24 @@ void main() {
     tester,
   ) async {
     var supportOpened = 0;
-    await http.runWithClient(
-      () async {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.darkTheme,
-            locale: const Locale('ru'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(
-              body: LavaManagement(onOpenSupport: () => supportOpened++),
-            ),
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          locale: const Locale('ru'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: LavaManagement(onOpenSupport: () => supportOpened++),
           ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text(appL10n.lavaRetry), findsOneWidget);
-        expect(find.text(appL10n.subscriptionSupportAction), findsOneWidget);
-        await tester.tap(find.text(appL10n.subscriptionSupportAction));
-        await tester.pumpAndSettle();
-        expect(supportOpened, 1);
-      },
-      () => MockClient((_) async => http.Response('{}', 502)),
-    );
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(appL10n.lavaRetry), findsOneWidget);
+      expect(find.text(appL10n.subscriptionSupportAction), findsOneWidget);
+      await tester.tap(find.text(appL10n.subscriptionSupportAction));
+      await tester.pumpAndSettle();
+      expect(supportOpened, 1);
+    }, () => MockClient((_) async => http.Response('{}', 502)));
   });
 }

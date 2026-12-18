@@ -1,18 +1,21 @@
 import { tokenHash } from './user_auth.js';
 import { abuseBudget } from './request_security.js';
 import { lavaAction } from './lava.js';
+import { readPaywallButtons } from './premium_offers.js';
 
 const denied = () => Response.json({ error: 'forbidden' }, { status: 403 });
 const RETURN = 'https://api.pdd-drive.app/api/lava/return/';
 
-// The build gate limits rollout. The existing app session, app key and the
-// serialized account owner check still authorize every operation.
 export async function mobileCheckout(request, env, user, data) {
-  const build = request.headers.get('x-pdd-checkout');
   if (!user?.id || user.id !== data.userId || user.id !== env.__ACCOUNT_ID ||
-      !['android', 'ios'].includes(data.platform) || !build || build.length !== 64 ||
-      !env.LAVA_MOBILE_DIGEST || await tokenHash(build) !== env.LAVA_MOBILE_DIGEST) return denied();
+      !env.__ACCOUNT_CHECKPOINT || !['android', 'ios'].includes(data.platform)) return denied();
+  const build = request.headers.get('x-pdd-checkout');
   const create = data.action === 'create';
+  if (build !== null) {
+    // Continue to validate the rollout selector sent by older internal builds.
+    if (!/^[a-f0-9]{64}$/.test(build) || !env.LAVA_MOBILE_DIGEST ||
+        await tokenHash(build) !== env.LAVA_MOBILE_DIGEST) return denied();
+  }
   if (create && (typeof data.attempt !== 'string' || !/^[a-f0-9]{64}$/.test(data.attempt))) {
     return Response.json({ error: 'invalid_attempt' }, { status: 400 });
   }
@@ -20,6 +23,16 @@ export async function mobileCheckout(request, env, user, data) {
   await abuseBudget(request, env, 'lava-' + action, {
     identity: user.id, limit: create ? 8 : 60, globalLimit: 12000, windowMs: 300000,
   });
+  // Keep reading in-flight orders if the administrator hides the button.
+  // Validate the current config before allowing a store build to create an invoice.
+  if (create && build === null) {
+    const settings = await readPaywallButtons(env);
+    if (!settings.ok) return Response.json({ error: 'buttons_unavailable' }, { status: 503 });
+    const { standard, lava } = await settings.json();
+    const enabled = (standard?.enabled === true && standard.action === 'lava') ||
+      (lava?.enabled === true && (lava.action ?? 'lava') === 'lava');
+    if (!enabled) return Response.json({ error: 'checkout_disabled' }, { status: 409 });
+  }
   return lavaAction(env, user, action, data, RETURN + data.platform);
 }
 

@@ -77,12 +77,18 @@ async function buttonsState(storage, change) {
   return json(next);
 }
 
+export async function readPaywallButtons(env) {
+  return await accountRpc(env, buttonKey, '/_offers/catalog', { operation: 'buttons' }) ||
+    json({ error: 'buttons_unavailable' }, 503);
+}
+
 export async function paywallButtons(request, env) {
+  if (request.method === 'GET') return readPaywallButtons(env);
   const body = { operation: 'buttons' };
   if (request.method === 'POST') {
     try { body.change = await request.json(); }
     catch { return json({ error: 'invalid_buttons' }, 400); }
-  } else if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+  } else return json({ error: 'method_not_allowed' }, 405);
   return await accountRpc(env, buttonKey, '/_offers/catalog', body) || json({ error: 'buttons_unavailable' }, 503);
 }
 

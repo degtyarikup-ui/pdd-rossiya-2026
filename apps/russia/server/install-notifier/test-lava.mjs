@@ -407,6 +407,42 @@ for (const platform of ['android', 'ios']) {
   });
 }
 
+for (const slot of ['standard', 'lava']) {
+  test('store checkout follows the selected admin action in ' + slot, async t => {
+    const { env, states, mock } = setup(t);
+    await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+    const token = await session(env, id);
+    await worker.fetch(request('/api/paywall-buttons'), env);
+    const settings = states.get('paywall-buttons');
+    const select = (enabled, action) => settings.put('paywall-buttons', {
+      revision: 2,
+      standard: { enabled: true, action: 'plans', label: '' },
+      lava: { enabled: false, action: 'link', label: '', url: 'https://example.org' },
+      [slot]: { enabled, action, label: '' },
+    });
+    const send = (action, data = {}, auth = token) =>
+      worker.fetch(request('/api/user/lava', {
+        userId: id, platform: 'android', action, cardCurrencies: true, ...data,
+      }, auth), env);
+    const input = { attempt: 'a'.repeat(64), consent: true, email, period, amount, currency };
+    await select(true, 'plans');
+    assert.equal((await send('create', input)).status, 409);
+    await select(false, 'lava');
+    assert.equal((await send('create', input)).status, 409);
+    await select(true, 'lava');
+    assert.equal((await send('create', input, null)).status, 401);
+    assert.equal((await send('create', { ...input, userId: 'google_other' })).status, 403);
+    const catalog = await (await send('checkout')).json();
+    assert.ok(catalog.plans.some(plan => plan.currency === 'USD'));
+    assert.equal(mock.calls.filter(call => call.method === 'POST').length, 0);
+    assert.equal((await (await send('create', input)).json()).created, true);
+    await select(true, 'plans');
+    assert.equal((await send('create', input)).status, 409);
+    assert.equal((await (await send('checkout')).json()).state, 'pending');
+    assert.equal(mock.calls.filter(call => call.method === 'POST').length, 1);
+  });
+}
+
 for (const status of [400, 500]) {
   test('mobile invoice refusal ' + status + ' does not leak details or submit a second invoice', async t => {
     const { env, mock } = setup(t);

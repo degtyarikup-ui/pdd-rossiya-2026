@@ -2152,5 +2152,37 @@
   "ratingLeagueRankUnavailable": "Топтағы орныңыз әзірге белгісіз.",
   "ratingLeagueHereBadge": "Сіз осындасыз",
   "ratingLeagueGarageReward": "Көлік түсі: {paint}",
-  "ratingLeagueRewardUnlocked": "Ашылды"
+  "ratingLeagueRewardUnlocked": "Ашылды",
+  "mobilePromoApply": "Промокодты қолдану",
+  "mobilePromoApplied": "Промокод қолданылды",
+  "mobilePromoRejected": "Промокод осы тарифке қолданылмады",
+  "mobilePromoFormat": "3–36 таңба — латын әріптері, сандар, - және _",
+  "mobileLocalCard": "РФ картасы",
+  "mobileForeignCard": "Шетел картасы",
+  "mobileSwitchCard": "Картаны өзгерту",
+  "mobileSwitchNote": "Ақша алынбаса, басқа картаны таңдаңыз. Алдыңғы шотты төлемеңіз.",
+  "mobileTitle": "Премиумды қосу",
+  "mobileMonth": "1 ай",
+  "mobileHalfYear": "6 ай",
+  "mobileSubscribe": "Жазылу · {rate}",
+  "mobileRenewal": "Автоматты ұзартуды профильде өшіруге болады",
+  "mobileProcessing": "Төлемнің расталуын күтіп отырмыз",
+  "mobileShortWait": "Тарифтер бірнеше секундтан кейін шығады",
+  "mobileRejected": "Lava сұрауды қабылдамады. Чекке арналған поштаны тексеріңіз немесе басқа мекенжайды көрсетіңіз.",
+  "mobileLinkUnavailable": "Lava төлем сілтемесін жібермеді",
+  "mobileActivating": "Төлем расталды. Премиум қосылуда",
+  "mobileStatusDelayed": "Күйі әзірге белгісіз. Қайта төлемеңіз.",
+  "mobileAlreadyPaid": "Ақша алынса, қайта төлемеңіз.",
+  "mobileOpenError": "Төлем бетін ашу мүмкін болмады",
+  "mobileUnavailable": "Деректер жүктелмеді. Байланысты тексеріңіз.",
+  "mobilePriceChanged": "Баға өзгерді. Тарифті тексеріңіз.",
+  "mobileFailed": "Төлем өтпеді. Қайталап көріңіз.",
+  "mobileContinue": "Төлемді жалғастыру",
+  "@mobileSubscribe": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  }
 }

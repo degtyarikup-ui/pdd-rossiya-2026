@@ -13,6 +13,7 @@ import 'package:pdd_app/data/services/device_region.dart';
 import 'package:pdd_app/data/services/paywall_buttons.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
+import 'package:pdd_app/presentation/widgets/mobile_checkout_sheet.dart';
 import 'package:pdd_app/presentation/widgets/premium_benefits_screen.dart';
 import 'package:pdd_app/presentation/widgets/premium_plans_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -236,6 +237,7 @@ void main() {
           first,
         ];
         var current = <String, Object>{};
+        var checkouts = 0;
         try {
           await http.runWithClient(
             () async {
@@ -264,26 +266,17 @@ void main() {
                   expect(find.byType(ElevatedButton), findsOneWidget);
                   final action = item['action'];
                   urls.clear();
+                  checkouts = 0;
                   await tester.tap(find.text(item['label'] as String));
                   await tester.pumpAndSettle();
                   if (action == 'plans') {
                     expect(find.byType(PremiumPlansSheet), findsOneWidget);
                     expect(urls, isEmpty);
                   } else if (action == 'lava') {
-                    final link = urls.single;
-                    expect(
-                      link.removeFragment().toString(),
-                      'https://pdd-drive.app/lava/',
-                    );
-                    expect(
-                      Uri.splitQueryString(link.fragment)['from'],
-                      platform == TargetPlatform.android ? 'android' : 'ios',
-                    );
-                    expect(link.toString(), isNot(contains(owner)));
-                    expect(
-                      link.toString(),
-                      isNot(contains('test_session_token')),
-                    );
+                    expect(find.byType(MobileCheckoutSheet), findsOneWidget);
+                    expect(find.byType(AuthModalSheet), findsNothing);
+                    expect(urls, isEmpty);
+                    expect(checkouts, 1);
                   } else {
                     expect(
                       urls.single.toString(),
@@ -298,11 +291,26 @@ void main() {
                 }
               }
             },
-            () => MockClient(
-              (r) async => r.url.path == '/api/paywall-buttons'
-                  ? http.Response.bytes(utf8.encode(jsonEncode(current)), 200)
-                  : http.Response('{}', 404),
-            ),
+            () => MockClient((r) async {
+              if (r.url.path == '/api/paywall-buttons') {
+                return http.Response.bytes(
+                  utf8.encode(jsonEncode(current)),
+                  200,
+                );
+              }
+              if (r.url.path == '/api/user/lava') {
+                checkouts++;
+                expect(r.headers['authorization'], 'Bearer test_session_token');
+                final body = jsonDecode(r.body) as Map<String, dynamic>;
+                expect(body['userId'], owner);
+                expect(body['action'], 'checkout');
+                return http.Response(
+                  '{"state":"ready","plans":[{"period":"MONTHLY","amount":145,"currency":"RUB"}]}',
+                  200,
+                );
+              }
+              return http.Response('{}', 404);
+            }),
           );
         } finally {
           debugDefaultTargetPlatformOverride = null;

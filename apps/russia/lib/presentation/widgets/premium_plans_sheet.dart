@@ -6,6 +6,8 @@ import 'package:pdd_app/l10n/l10n.dart';
 
 import 'dart:async';
 import 'package:pdd_app/data/services/lava_subscription.dart';
+import 'package:pdd_app/data/services/mobile_checkout.dart';
+import 'package:pdd_app/presentation/widgets/mobile_checkout_sheet.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -33,9 +35,11 @@ class PremiumPlansSheet extends StatefulWidget {
 
   final String source;
 
-  // Both buttons use the same account-bound checkout and return path.
-  static Future<PremiumPlansResult?> openLava(BuildContext context) async {
-    if (!kIsWeb && !PaywallButtons.managed) return null;
+  static Future<PremiumPlansResult?> openLava(
+    BuildContext context, {
+    String source = 'general',
+  }) async {
+    if (!kIsWeb && !MobileCheckout.enabled) return null;
     if (!context.mounted) return null;
     final auth = AuthService.instance;
     try {
@@ -52,22 +56,23 @@ class PremiumPlansSheet extends StatefulWidget {
         );
         return null;
       }
+      if (MobileCheckout.enabled) {
+        final checkout = MobileCheckout();
+        AnalyticsService.instance.trackPaywallPlansOpened(source: source);
+        return await _showSheet(
+          context,
+          (sheet) => MobileCheckoutSheet(
+            checkout: checkout,
+            onPaid: () => Navigator.of(sheet).pop(PremiumPlansResult.purchased),
+          ),
+        );
+      }
       final opened = await launchUrl(
-        LavaSubscription.checkout(
-          user.id,
-          origin: kIsWeb
-              ? LavaOrigin.web
-              : defaultTargetPlatform == TargetPlatform.iOS
-              ? LavaOrigin.ios
-              : LavaOrigin.android,
-        ),
+        LavaSubscription.checkout(user.id, origin: LavaOrigin.web),
         mode: LaunchMode.externalApplication,
         webOnlyWindowName: '_self',
       );
       if (!opened) throw StateError('open');
-      if (context.mounted && !kIsWeb) {
-        return PremiumPlansResult.webPayment;
-      }
     } catch (_) {
       if (context.mounted) {
         AppToast.show(
@@ -83,7 +88,12 @@ class PremiumPlansSheet extends StatefulWidget {
   static Future<PremiumPlansResult?> show(
     BuildContext context, {
     String source = 'general',
-  }) {
+  }) => _showSheet(context, (_) => PremiumPlansSheet(source: source));
+
+  static Future<PremiumPlansResult?> _showSheet(
+    BuildContext context,
+    WidgetBuilder builder,
+  ) {
     HapticFeedbackHelper.tap();
     return showModalBottomSheet<PremiumPlansResult>(
       context: context,
@@ -103,7 +113,7 @@ class PremiumPlansSheet extends StatefulWidget {
         maxWidth: 600,
         maxHeight: MediaQuery.sizeOf(context).height * 0.92,
       ),
-      builder: (_) => PremiumPlansSheet(source: source),
+      builder: builder,
     );
   }
 
