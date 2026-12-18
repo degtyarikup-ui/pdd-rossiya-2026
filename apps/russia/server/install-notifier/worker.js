@@ -37,7 +37,7 @@ import { monitorPublicApi, monitorVps, receiveVpsSnapshot } from './ops_vps_moni
 import { postNewExpenses } from './ops_expenses.js';
 import { mapAdminReads } from './admin_reads.js';
 import { observeSubscription } from './subscription_events.js';
-import { premiumBanner, premiumContextLines, premiumDate } from './premium_message.js';
+import { premiumBanner, premiumContextLines, premiumDate, premiumPurchaseEntryLine } from './premium_message.js';
 import { metadataFields, acquisitionFields, mergeAcquisition, attributionLines, installSourceLines, deviceLine, attributedDestination, marketingSource, siteSourceKey, SOURCE_LABELS } from './attribution.js';
 import { storeReportSnapshot } from './store_reports.js';
 import { renderDailyChart, pngBase64 } from './daily_chart.js';
@@ -782,6 +782,7 @@ export function buildPremiumPurchaseMessage(p) {
     `• <b>Email:</b> ${email}`,
     `• <b>Оплата:</b> ${storeStr}`,
     `• <b>Автопродление:</b> ${p.autoRenewEnabled === true ? 'да' : p.autoRenewEnabled === false ? 'нет' : 'неизвестно'}`, '',
+    p.renewal ? null : premiumPurchaseEntryLine(p.purchaseEntry),
     ...premiumContextLines(p, esc),
     p.id ? `• <b>ID аккаунта:</b> <code>${esc(String(p.id).slice(0, 120))}</code>` : null,
     p.expiresAt ? `• <b>Действует до:</b> ${premiumDate(p.expiresAt)}` : '• <b>Действует:</b> Навсегда',
@@ -863,6 +864,7 @@ async function logStorePurchase(env, user, verified, details = {}) {
       ? verified.paymentNumber ?? await verified.getPaymentNumber?.()
       : null;
     const msg = buildPremiumPurchaseMessage({ ...user, ...details, tier, store, platform, price, purchaseDate: verified.purchaseDate,
+      purchaseEntry: details.purchaseEntry,
       expiresAt: verified.expiresAt, orderId: verified.orderId, renewal: verified.renewal, paymentNumber,
       autoRenewEnabled: verified.autoRenewEnabled, accountCode: await accountLookupCode(user.id) });
     const notification = await sendTelegram(env, msg, key, { topic: 'purchases' });
@@ -4315,7 +4317,8 @@ const workerHandlers = {
       user.storeVerifiedAtByStore = { ...(user.storeVerifiedAtByStore || {}), [store]: Date.now() };
       user.autoRenewEnabled = verified.autoRenewEnabled;
       user.storeVerifiedAt = Date.now();
-      if (store !== 'appstore' && (!isTrialProduct(verified.reference.productId) || verified.reference.paid === true)) {
+      if (store !== 'appstore' && !verified.reference.isTest && !verified.reference.refunded && verified.reference.paid !== false &&
+          (!isTrialProduct(verified.reference.productId) || verified.reference.paid === true)) {
         user.purchasedAt = new Date().toISOString();
       } else if (store === 'appstore' && !verified.reference.isTest && verified.reference.paid !== false && !verified.reference.refunded &&
           Number.isFinite(verified.purchaseDate) && verified.purchaseDate > (Date.parse(user.purchasedAt) || 0)) {
@@ -4331,7 +4334,7 @@ const workerHandlers = {
 
       try {
         const trialConversion = await observeSubscription(env, user, verified, sendTelegram);
-        await logStorePurchase(env, user, verified, { tier, tierName, price, trialConversion });
+        await logStorePurchase(env, user, verified, { tier, tierName, price, trialConversion, purchaseEntry: body.purchaseEntry });
       } catch (_) { console.error('Purchase saved; notification unavailable'); }
 
       return jsonResponse({

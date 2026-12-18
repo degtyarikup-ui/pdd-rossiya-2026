@@ -589,6 +589,7 @@ class PremiumService extends ChangeNotifier {
     required String productId,
     required String purchaseToken,
     String? transactionId,
+    bool fromOnboarding = false,
   }) async {
     _purchaseVerificationFailure = PurchaseVerificationFailure.unavailable;
     final auth = AuthService.instance;
@@ -614,6 +615,7 @@ class PremiumService extends ChangeNotifier {
           // Google Play still requires its opaque purchase token.
           if (store != 'appstore') 'purchaseToken': purchaseToken,
           'transactionId': ?transactionId,
+          if (fromOnboarding) 'purchaseEntry': 'onboarding',
           'country': CountryConfig.current.code,
         }),
       );
@@ -756,6 +758,7 @@ class PremiumService extends ChangeNotifier {
     required int expectedPriceRub,
     String method = 'sbp',
     bool checkout = false,
+    bool fromOnboarding = false,
     String? campaignId,
   }) async {
     if (!kIsWeb) {
@@ -787,6 +790,7 @@ class PremiumService extends ChangeNotifier {
           'email': email.trim(),
           'method': method,
           if (kIsWeb && checkout) 'checkout': 'sbp',
+          if (fromOnboarding) 'purchaseEntry': 'onboarding',
           if (kIsWeb && checkout && campaignId != null)
             'noticeCampaignId': campaignId,
           'app': CountryConfig.current.code,

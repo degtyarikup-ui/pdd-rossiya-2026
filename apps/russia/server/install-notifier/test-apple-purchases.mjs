@@ -151,6 +151,7 @@ test('restoring an App Store receipt logs only a current paid period and uses Ap
     { patch: { purchaseDate: Date.now() - 31 * 86400000 }, active: true },
     { patch: { purchaseDate: Date.now() + 3600000 }, active: true },
     { patch: {}, active: true, shouldLog: true },
+    { patch: { transactionReason: 'PURCHASE' }, active: true, shouldLog: true },
   ];
   for (const { patch, status, active, shouldLog = false } of cases) {
     const records = new Map(), effects = [];
@@ -165,7 +166,7 @@ test('restoring an App Store receipt logs only a current paid period and uses Ap
     const token = await signSession(e, { user: { id, provider: 'apple' }, expiresAt: Date.now() + 60000, generation: '' });
     const restore = () => worker.fetch(new Request('https://test/api/user/purchase', {
       method: 'POST', headers: { 'x-install-secret': e.SHARED_SECRET, authorization: `Bearer ${token}` },
-      body: JSON.stringify({ ...body, price: '99 ₽' }),
+      body: JSON.stringify({ ...body, productId: data.productId, price: '99 ₽', purchaseEntry: 'onboarding' }),
     }), e);
     let historyRequests = 0;
     await withApple(async url => {
@@ -184,7 +185,7 @@ test('restoring an App Store receipt logs only a current paid period and uses Ap
       }
     });
     assert.equal(records.has('notified_purch:123'), shouldLog);
-    assert.equal(historyRequests, Number(shouldLog));
+    assert.equal(historyRequests, Number(shouldLog && data.transactionReason === 'RENEWAL'));
     const profile = JSON.parse(records.get('user:' + id));
     // Legacy Apple receipts can grant access without a price. The profile keeps
     // the verified receipt date while the purchase feed requires proof of payment.
@@ -200,7 +201,10 @@ test('restoring an App Store receipt logs only a current paid period and uses Ap
       assert.equal(effect.item.revenue.money?.milliunits || 0, data.price || 0);
     }
     if (shouldLog) {
-      assert.ok(purchaseEffects[0].text.startsWith('🔄\n<b>Продление Premium</b>'));
+      const initialPurchase = data.transactionReason === 'PURCHASE';
+      if (initialPurchase) assert.match(purchaseEffects[0].text, /<b>Покупка Premium<\/b>/);
+      else assert.ok(purchaseEffects[0].text.startsWith('🔄\n<b>Продление Premium</b>'));
+      assert.equal(purchaseEffects[0].text.includes('Переход к оплате:</b> онбординг'), initialPurchase);
       assert.match(purchaseEffects[0].text, /0,99\s*\$/);
       assert.doesNotMatch(purchaseEffects[0].text, /99 ₽/);
       assert.ok(purchaseEffects[0].text.includes('Дата оплаты:</b> ' + premiumDate(data.purchaseDate)));

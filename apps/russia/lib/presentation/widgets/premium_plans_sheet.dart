@@ -31,7 +31,13 @@ import 'package:url_launcher/url_launcher.dart';
 enum PremiumPlansResult { purchased, webPayment, referral }
 
 class PremiumPlansSheet extends StatefulWidget {
-  const PremiumPlansSheet({super.key, this.source = 'general'});
+  const PremiumPlansSheet({
+    super.key,
+    this.source = 'general',
+    this.fromOnboarding = false,
+  });
+
+  final bool fromOnboarding;
 
   final String source;
 
@@ -88,7 +94,11 @@ class PremiumPlansSheet extends StatefulWidget {
   static Future<PremiumPlansResult?> show(
     BuildContext context, {
     String source = 'general',
-  }) => _showSheet(context, (_) => PremiumPlansSheet(source: source));
+    bool fromOnboarding = false,
+  }) => _showSheet(
+    context,
+    (_) => PremiumPlansSheet(source: source, fromOnboarding: fromOnboarding),
+  );
 
   static Future<PremiumPlansResult?> _showSheet(
     BuildContext context,
@@ -342,6 +352,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
       final result = await IapService.instance.buyProduct(
         tier,
         expectedOffer: expected,
+        fromOnboarding: widget.fromOnboarding,
       );
       if (mounted) {
         setState(() => _isLoading = false);
@@ -472,6 +483,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         context: context,
         tier: tier,
         live: _sbpLive,
+        fromOnboarding: widget.fromOnboarding,
         expectedPriceRub: catalog.amount(tier),
       );
       if (!mounted || result == null) return;

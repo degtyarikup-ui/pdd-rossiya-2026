@@ -8,6 +8,8 @@
 | Задача | Начальная точка |
 | --- | --- |
 | Запуск и инициализация | `lib/main.dart` |
+| Первый запуск, пропуск и восстановление | [Онбординг](onboarding.md) |
+| Доступ к автошколам | `lib/core/config/school_pilot.dart` и [ограничения сборки](onboarding.md#автошколы) |
 | Экран | `lib/presentation/screens/<экран>/` |
 | Общий UI | `lib/presentation/widgets/` |
 | Маскот и загрузчики | [WebP-анимация](mascot-webp.md), [3D-модель](mascot-3d.md), [векторные эксперименты](mascot-loader.md) |

@@ -55,7 +55,7 @@ async function login(env, id = 'google_1') {
     async () => ({ id, name: 'Анна', email: 'anna@example.com', provider: 'google', createdAt: new Date().toISOString() }));
   return (await r.json()).token;
 }
-const callback = (env, body, secret = 'secret-1') => worker.fetch(req('/api/pay/platega/callback', body, null,
+const callback = (env, body, secret = env.PLATEGA_SECRET) => worker.fetch(req('/api/pay/platega/callback', body, null,
   { 'X-MerchantId': 'merchant-1', 'X-Secret': secret }), env);
 const user = env => JSON.parse(env.INSTALLS.data.get('user:google_1') || 'null');
 function captureIncidents(env) {
@@ -305,6 +305,42 @@ test('сбой сохранения после создания СБП не ра
   }
 });
 
+
+test('СБП: источник онбординга записывается при создании заказа и сохраняется при повторе', async () => {
+  const { settleOrder } = await import('./payments.js');
+  const fake = fakePlatega();
+  try {
+    for (const [purchaseEntry, expected] of [
+      ['onboarding', true],
+      [undefined, false],
+      ['profile', false],
+    ]) {
+      const env = baseEnv();
+      const token = await login(env);
+      const profile = {
+        id: 'google_1', provider: 'google',
+        createdAt: '2025-01-01T00:00:00.000Z',
+      };
+      await env.INSTALLS.put('user:' + profile.id, JSON.stringify(profile));
+      const body = { email: 'receipt@example.com', tier: 'weekly', method: 'sbp', client: 'android' };
+      const response = await worker.fetch(req('/api/user/pay-intent', { ...body, purchaseEntry }, token), env);
+      const { order: orderId } = await response.json();
+      const repeated = await worker.fetch(req('/api/user/pay-intent', {
+        ...body, purchaseEntry: expected ? undefined : 'onboarding',
+      }, token), env);
+      assert.equal((await repeated.json()).order, orderId);
+      const order = JSON.parse(await env.INSTALLS.get('pay_order:' + orderId));
+      assert.equal(order.context.purchaseEntry, expected ? 'onboarding' : undefined);
+
+      fake.txs.get(order.txId).status = 'CONFIRMED';
+      env.BOT_TOKEN = 'test'; env.CHAT_ID = 'test';
+      const messages = [];
+      await settleOrder(env, order, { esc: String, sendTelegram: async (_env, message) => messages.push(message) });
+      assert.equal(messages.length, 1);
+      assert.equal(messages[0].includes('Переход к оплате:</b> онбординг'), expected);
+    }
+  } finally { fake.restore(); }
+});
 
 test('СБП: контекст Android сохраняется в заказе, HTML экранируется, старый клиент неизвестен', async () => {
   const fake = fakePlatega();

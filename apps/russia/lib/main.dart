@@ -6,6 +6,8 @@ import 'package:pdd_app/presentation/screens/school_login_screen.dart';
 import 'package:pdd_app/data/services/web_checkout_route.dart';
 import 'package:pdd_app/presentation/screens/premium_web_checkout_screen.dart';
 import 'package:pdd_app/data/services/notification_inbox_service.dart';
+import 'package:pdd_app/data/services/onboarding_service.dart';
+import 'package:pdd_app/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:pdd_app/data/services/referral_service.dart';
 import 'package:pdd_app/data/services/usage_reporter.dart';
 
@@ -204,6 +206,13 @@ Future<Widget> _initializeApplication(
     }
   }
 
+  await OnboardingService.instance
+      .init(
+        isAuthenticated: AuthService.instance.isAuthenticated,
+        existingAtLaunch: InstallReporter.isExistingInstallation,
+      )
+      .timeout(const Duration(seconds: 2), onTimeout: () {});
+
   // Инициализация облачной синхронизации прогресса и системы рейтинга.
   ProgressSyncService.instance.init(progressDataSource);
   unawaited(
@@ -333,11 +342,24 @@ class PddApp extends ConsumerStatefulWidget {
 
 class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
+  static const _initialScreen = kDebugMode
+      ? String.fromEnvironment('SCREEN', defaultValue: 'home')
+      : 'home';
+  late bool _showOnboarding;
   late final String? _launchInvite;
   @override
   void initState() {
     super.initState();
     _launchInvite = schoolPilotEnabled ? widget.startupInvite?.take() : null;
+    _showOnboarding =
+        _schoolLogin == null &&
+        _schoolGroup == null &&
+        _launchInvite == null &&
+        widget.webAuthReturn == null &&
+        _checkout == null &&
+        (_initialScreen == 'onboarding' ||
+            (_initialScreen == 'home' &&
+                OnboardingService.instance.shouldShow));
     WidgetsBinding.instance.addObserver(this);
     // Operator replies while the app is open: a sound and a banner that opens the chat.
     SupportInbox.instance.onSound = () =>
@@ -363,7 +385,16 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
     SupportInbox.instance.start();
     if (_schoolLogin == null &&
         _schoolGroup == null &&
-        (widget.webAuthReturn != null || widget.referralPrompt != null)) {
+        (widget.webAuthReturn != null ||
+            (widget.referralPrompt != null && !_showOnboarding))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showStartupPrompt());
+    }
+  }
+
+  void _completeOnboardingTransition() {
+    if (!mounted || !_showOnboarding) return;
+    setState(() => _showOnboarding = false);
+    if (widget.referralPrompt != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showStartupPrompt());
     }
   }
@@ -474,9 +505,6 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
     // Effective system language can change without replacing AppSettings.
     TtsService.instance.updateLanguage(appSettings.effectiveLanguageCode);
 
-    final String initialScreen = kDebugMode
-        ? const String.fromEnvironment('SCREEN', defaultValue: 'home')
-        : 'home';
     Widget getInitialWidget() {
       final school = _schoolLogin;
       if (school != null) {
@@ -501,7 +529,13 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
       if (widget.webAuthReturn != null) {
         return const HomeScreen(initialIndex: 3);
       }
-      switch (initialScreen) {
+      if (_showOnboarding) {
+        return OnboardingScreen(
+          preview: _initialScreen == 'onboarding',
+          onCompleted: _completeOnboardingTransition,
+        );
+      }
+      switch (_initialScreen) {
         case 'game':
           return const HomeScreen(initialIndex: 1);
         case 'games':

@@ -28,12 +28,23 @@ class PremiumBenefitsScreen extends StatefulWidget {
     this.lockedGame,
     this.lockedFeature,
     this.source,
+    this.onDismissed,
+    this.onBack,
+    this.dismissLabel,
+    this.fromOnboarding = false,
   });
 
   /// The Premium-only game that opened the screen, named above the headline.
   final String? lockedGame;
   final String? lockedFeature;
   final String? source;
+
+  /// Optional host callback used when embedded (e.g. as the final onboarding
+  /// paywall step) instead of popping a pushed dialog route.
+  final ValueChanged<bool?>? onDismissed;
+  final VoidCallback? onBack;
+  final String? dismissLabel;
+  final bool fromOnboarding;
 
   @override
   State<PremiumBenefitsScreen> createState() => _PremiumBenefitsScreenState();
@@ -65,6 +76,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
 
   String get _analyticsSource =>
       widget.source ??
+      (widget.fromOnboarding ? 'onboarding' : null) ??
       (widget.lockedGame != null
           ? 'locked_game'
           : widget.lockedFeature != null
@@ -124,6 +136,23 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     super.dispose();
   }
 
+  void _dismiss([bool? result]) {
+    if (widget.onDismissed case final onDismissed?) {
+      onDismissed(result);
+    } else {
+      Navigator.of(context).pop(result);
+    }
+  }
+
+  void _handleEscape() {
+    if (_showingPlans || ModalRoute.of(context)?.isCurrent == false) return;
+    if (widget.onBack case final onBack?) {
+      onBack();
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   Future<void> _showPlans(PaywallDestination target) async {
     if (_showingPlans) return;
     setState(() => _showingPlans = true);
@@ -151,7 +180,11 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     }
     final result = target.action == PaywallAction.lava
         ? await PremiumPlansSheet.openLava(context, source: _analyticsSource)
-        : await PremiumPlansSheet.show(context, source: _analyticsSource);
+        : await PremiumPlansSheet.show(
+            context,
+            source: _analyticsSource,
+            fromOnboarding: widget.fromOnboarding,
+          );
     if (!mounted) return;
     setState(() {
       _showingPlans = false;
@@ -168,7 +201,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
       if (!mounted) return;
     }
     if (result != null) {
-      Navigator.of(context).pop(result != PremiumPlansResult.webPayment);
+      _dismiss(result != PremiumPlansResult.webPayment);
     }
   }
 
@@ -232,14 +265,8 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     final compact = _buttons.standard && _buttons.lava;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(
-          LogicalKeyboardKey.escape,
-          includeRepeats: false,
-        ): () {
-          if (!_showingPlans && ModalRoute.of(context)?.isCurrent != false) {
-            Navigator.of(context).maybePop();
-          }
-        },
+        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+            _handleEscape,
       },
       child: Focus(
         autofocus: true,
@@ -405,6 +432,22 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                       if (_buttons.standard && _buttons.lava)
                                         const SizedBox(height: 10),
                                       if (_buttons.lava) _action(second: true),
+                                      if (widget.dismissLabel case final label?)
+                                        TextButton(
+                                          key: const ValueKey(
+                                            'premium-dismiss-offer',
+                                          ),
+                                          onPressed: _showingPlans
+                                              ? null
+                                              : _dismiss,
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: AppColors.white,
+                                          ),
+                                          child: Text(
+                                            label,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),
@@ -424,13 +467,21 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                       child: PremiumPressFeedback(
                         pressedScale: .94,
                         child: Tooltip(
-                          message: MaterialLocalizations.of(
-                            context,
-                          ).closeButtonTooltip,
+                          message: widget.onBack == null
+                              ? MaterialLocalizations.of(
+                                  context,
+                                ).closeButtonTooltip
+                              : MaterialLocalizations.of(
+                                  context,
+                                ).backButtonTooltip,
                           child: AppChromeIconButton(
-                            key: const ValueKey('premium-close-benefits'),
-                            icon: Icons.close_rounded,
-                            onTap: () => Navigator.of(context).pop(),
+                            key: widget.onBack == null
+                                ? const ValueKey('premium-close-benefits')
+                                : const ValueKey('onboarding-back'),
+                            icon: widget.onBack == null
+                                ? Icons.close_rounded
+                                : Icons.arrow_back_ios_new_rounded,
+                            onTap: widget.onBack ?? _dismiss,
                             backgroundColor: AppColors.primaryText,
                             iconColor: AppColors.white,
                           ),

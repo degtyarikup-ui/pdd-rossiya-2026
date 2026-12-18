@@ -318,4 +318,59 @@ void main() {
       },
     );
   }
+  testWidgets('Embedded offer keeps both configured actions and a free exit', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    var exits = 0;
+    var backs = 0;
+    try {
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              locale: const Locale('ru'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: PremiumBenefitsScreen(
+                fromOnboarding: true,
+                onBack: () => backs++,
+                onDismissed: (_) => exits++,
+                dismissLabel: appL10n.onboardingContinueFree,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Тарифы'), findsOneWidget);
+          expect(find.text('Оформить подписку в РФ'), findsOneWidget);
+          await tester.tap(find.byKey(const ValueKey('onboarding-back')));
+          await tester.pumpAndSettle();
+          expect(backs, 1);
+          expect(exits, 0);
+          await tester.tap(find.byKey(const ValueKey('premium-dismiss-offer')));
+          await tester.pumpAndSettle();
+          expect(exits, 1);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/api/paywall-buttons') {
+            return http.Response.bytes(
+              utf8.encode(jsonEncode({...config, 'revision': 100})),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+    } finally {
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetPhysicalSize();
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }
