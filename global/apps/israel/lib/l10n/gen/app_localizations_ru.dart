@@ -504,7 +504,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось воспроизвести озвучку. Попробуйте ещё раз.';
 
   @override
-  String get ticketCategorySetting => 'Категория билетов';
+  String get ticketCategorySetting => 'Категория прав';
 
   @override
   String get dataSection => 'Данные';
@@ -827,7 +827,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notificationsSetting => 'Напоминания о серии';
 
   @override
-  String get notificationsHint => 'Каждый день в 20:00, если серия не закрыта';
+  String get notificationsHint =>
+      'Каждый день в 20:00, если вы ещё не занимались';
 
   @override
   String get studyVoiceOn => 'Выключить озвучку вопросов';
@@ -844,7 +845,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get studyRatingUnavailable =>
-      'Не удалось загрузить рейтинг. Проверьте интернет.';
+      'Не удалось загрузить рейтинг. Проверьте подключение к интернету.';
 
   @override
   String studyRatingStaleAt(String time) {
@@ -855,7 +856,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get studyRatingYou => 'Вы';
 
   @override
-  String get pddSettingsItem => 'Правила, знаки и разметка';
+  String get pddSettingsItem => 'Вопросы и ответы, знаки и разметка';
 
   @override
   String get appLoading => 'Загрузка…';
@@ -2389,7 +2390,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ratingLeaguesAction => 'Лиги';
 
   @override
-  String get ratingLeaguesResetNote => 'Итоги в воскресенье в 23:59 МСК';
+  String get ratingLeaguesResetNote => 'Итоги недели в воскресенье';
 
   @override
   String ratingPromoteToLeague(String league) {
@@ -2569,14 +2570,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onboardingHeroTitle => 'Теория вождения в Израиле';
 
   @override
-  String get onboardingHeroSubtitle => 'Практика на вопросах Минтранса Израиля';
+  String get onboardingHeroSubtitle =>
+      'Тренируйтесь на вопросах Минтранса Израиля';
 
   @override
   String get onboardingSmartTitle => 'Сразу видно,\nчто подтянуть';
 
   @override
   String onboardingSmartSubtitle(int topics) {
-    return '$topics темы, статистика и работа над ошибками';
+    return 'Темы для тренировки — $topics. Статистика и работа над ошибками';
   }
 
   @override
@@ -2684,4 +2686,14 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get contactSupportDirectly =>
       'Чат пока недоступен. Напишите нам на почту или в Telegram.';
+
+  @override
+  String feedQuestionBadge(int ticket, int number) {
+    return 'Билет $ticket · Вопрос $number';
+  }
+
+  @override
+  String feedQuestionNumber(int number) {
+    return 'Вопрос $number';
+  }
 }

@@ -895,7 +895,7 @@ abstract class AppLocalizations {
   /// No description provided for @ticketCategorySetting.
   ///
   /// In ru, this message translates to:
-  /// **'Категория билетов'**
+  /// **'Категория прав'**
   String get ticketCategorySetting;
 
   /// No description provided for @dataSection.
@@ -1405,7 +1405,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsHint.
   ///
   /// In ru, this message translates to:
-  /// **'Каждый день в 20:00, если серия не закрыта'**
+  /// **'Каждый день в 20:00, если вы ещё не занимались'**
   String get notificationsHint;
 
   /// No description provided for @studyVoiceOn.
@@ -1435,7 +1435,7 @@ abstract class AppLocalizations {
   /// No description provided for @studyRatingUnavailable.
   ///
   /// In ru, this message translates to:
-  /// **'Не удалось загрузить рейтинг. Проверьте интернет.'**
+  /// **'Не удалось загрузить рейтинг. Проверьте подключение к интернету.'**
   String get studyRatingUnavailable;
 
   /// No description provided for @studyRatingStaleAt.
@@ -1453,7 +1453,7 @@ abstract class AppLocalizations {
   /// No description provided for @pddSettingsItem.
   ///
   /// In ru, this message translates to:
-  /// **'Правила, знаки и разметка'**
+  /// **'Вопросы и ответы, знаки и разметка'**
   String get pddSettingsItem;
 
   /// No description provided for @appLoading.
@@ -4039,7 +4039,7 @@ abstract class AppLocalizations {
   /// No description provided for @ratingLeaguesResetNote.
   ///
   /// In ru, this message translates to:
-  /// **'Итоги в воскресенье в 23:59 МСК'**
+  /// **'Итоги недели в воскресенье'**
   String get ratingLeaguesResetNote;
 
   /// No description provided for @ratingPromoteToLeague.
@@ -4314,7 +4314,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingHeroSubtitle.
   ///
   /// In ru, this message translates to:
-  /// **'Практика на вопросах Минтранса Израиля'**
+  /// **'Тренируйтесь на вопросах Минтранса Израиля'**
   String get onboardingHeroSubtitle;
 
   /// No description provided for @onboardingSmartTitle.
@@ -4326,7 +4326,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingSmartSubtitle.
   ///
   /// In ru, this message translates to:
-  /// **'{topics} темы, статистика и работа над ошибками'**
+  /// **'Темы для тренировки — {topics}. Статистика и работа над ошибками'**
   String onboardingSmartSubtitle(int topics);
 
   /// No description provided for @onboardingProgressExample.
@@ -4508,6 +4508,18 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Чат пока недоступен. Напишите нам на почту или в Telegram.'**
   String get contactSupportDirectly;
+
+  /// No description provided for @feedQuestionBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Билет {ticket} · Вопрос {number}'**
+  String feedQuestionBadge(int ticket, int number);
+
+  /// No description provided for @feedQuestionNumber.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вопрос {number}'**
+  String feedQuestionNumber(int number);
 }
 
 class _AppLocalizationsDelegate

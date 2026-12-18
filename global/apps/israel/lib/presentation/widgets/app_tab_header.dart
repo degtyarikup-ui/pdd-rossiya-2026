@@ -9,11 +9,7 @@ import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 /// Единая шапка главных разделов («Обучение», «Игры», «Профиль»):
 /// название раздела слева и ряд квадратных кнопок 40×40 справа.
 class AppTabHeader extends StatelessWidget {
-  const AppTabHeader({
-    super.key,
-    required this.title,
-    this.actions = const [],
-  });
+  const AppTabHeader({super.key, required this.title, this.actions = const []});
 
   final String title;
   final List<Widget> actions;
@@ -30,10 +26,10 @@ class AppTabHeader extends StatelessWidget {
             child: Semantics(
               header: true,
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: Text(
                     title,
                     maxLines: 1,

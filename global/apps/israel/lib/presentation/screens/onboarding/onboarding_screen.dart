@@ -451,7 +451,8 @@ class _OnboardingTopBar extends StatelessWidget {
                                     children: [
                                       ColoredBox(color: colors.gray),
                                       AnimatedFractionallySizedBox(
-                                        alignment: Alignment.centerLeft,
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
                                         widthFactor: progress,
                                         duration: disableAnimations
                                             ? Duration.zero

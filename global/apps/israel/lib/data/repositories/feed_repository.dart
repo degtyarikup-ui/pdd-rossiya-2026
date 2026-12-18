@@ -1,4 +1,6 @@
 import 'dart:math';
+import 'dart:ui' show Locale;
+import 'package:pdd_israel/l10n/l10n.dart';
 
 import 'package:pdd_israel/data/models/feed_item.dart';
 import 'package:pdd_israel/data/models/question.dart';
@@ -26,6 +28,7 @@ class FeedRepository {
     Set<String>? excludeQuestionIds,
     String? lang,
   }) async {
+    final l10n = lookupAppLocalizations(Locale(lang ?? 'ru'));
     final random = Random();
     final List<Question> allQuestions = await _questionsDataSource.loadTickets(
       category,
@@ -59,24 +62,9 @@ class FeedRepository {
         final qNum = q.questionNumber;
         final qProgress = userProgress[q.id] as Map<String, dynamic>?;
 
-        final String badge;
-        if (tNum > 0) {
-          if (lang == 'en') {
-            badge = 'Ticket $tNum · Question $qNum';
-          } else if (lang == 'he') {
-            badge = 'שאלון $tNum · שאלה $qNum';
-          } else {
-            badge = 'Билет $tNum · Вопрос $qNum';
-          }
-        } else {
-          if (lang == 'en') {
-            badge = 'Question $qNum';
-          } else if (lang == 'he') {
-            badge = 'שאלה $qNum';
-          } else {
-            badge = 'Вопрос $qNum';
-          }
-        }
+        final badge = tNum > 0
+            ? l10n.feedQuestionBadge(tNum, qNum)
+            : l10n.feedQuestionNumber(qNum);
 
         final item = FeedItem(
           id: 'q_${q.id}',

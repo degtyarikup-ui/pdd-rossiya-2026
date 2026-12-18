@@ -165,7 +165,10 @@ class PremiumBannerCard extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        Align(alignment: Alignment.centerRight, child: artwork),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: artwork,
+                        ),
                       ],
                     );
                   }
@@ -173,7 +176,12 @@ class PremiumBannerCard extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 18, 10, 18),
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            18,
+                            18,
+                            10,
+                            18,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,

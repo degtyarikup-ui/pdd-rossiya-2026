@@ -9,36 +9,36 @@ class AppLocalizationsHe extends AppLocalizations {
   AppLocalizationsHe([String locale = 'he']) : super(locale);
 
   @override
-  String get premiumTrialButton => 'Try 3 days free';
+  String get premiumTrialButton => 'ניסיון חינם ל־3 ימים';
 
   @override
   String premiumTrialTerms(String price, String store) {
-    return 'Free for 3 days, then $price every 3 months with automatic renewal. Cancel in advance in $store to avoid a charge.';
+    return '3 ימים בחינם, ואחר כך $price כל 3 חודשים בחידוש אוטומטי. כדי להימנע מחיוב, יש לבטל מראש דרך $store.';
   }
 
   @override
   String get premiumOfferChanged =>
-      'The offer has changed. Review the price and confirm again.';
+      'ההצעה השתנתה. יש לבדוק את המחיר ולאשר שוב.';
 
   @override
   String premiumExistingOrder(String plan, String price) {
-    return 'Existing order: $plan · $price';
+    return 'הזמנה קיימת: $plan · $price';
   }
 
   @override
-  String get exam => 'מבחן';
+  String get exam => 'מבחן לדוגמה';
 
   @override
   String get topics => 'נושאים';
 
   @override
-  String get tickets => 'מבחנים';
+  String get tickets => 'שאלונים';
 
   @override
-  String get passedQuestions => 'questions passed';
+  String get passedQuestions => 'שאלות שהושלמו';
 
   @override
-  String get passedTickets => 'tickets passed';
+  String get passedTickets => 'שאלונים שהושלמו';
 
   @override
   String get examReadiness => 'מוכנות למבחן';
@@ -53,7 +53,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get signs => 'תמרורים';
 
   @override
-  String get video => 'שאלות';
+  String get video => 'רצף שאלות';
 
   @override
   String get rules => 'מדריך';
@@ -68,19 +68,19 @@ class AppLocalizationsHe extends AppLocalizations {
   String get showHint => 'הצגת רמז';
 
   @override
-  String get comment => 'Comment';
+  String get comment => 'הסבר';
 
   @override
   String get pddPoints => 'תיאוריה';
 
   @override
-  String get myAnswers => 'My answers';
+  String get myAnswers => 'התשובות שלי';
 
   @override
   String get favorites => 'מועדפים';
 
   @override
-  String get questionAddedToFavorites => 'Question added to Favorites';
+  String get questionAddedToFavorites => 'השאלה נוספה למועדפים';
 
   @override
   String get correctAnswer => 'תשובה נכונה';
@@ -89,18 +89,18 @@ class AppLocalizationsHe extends AppLocalizations {
   String get yourAnswer => 'התשובה שלך';
 
   @override
-  String get ticket => 'ticket';
+  String get ticket => 'שאלון';
 
   @override
-  String get question => 'question';
+  String get question => 'שאלה';
 
   @override
   String get goalText =>
-      'As you learn, your progress will fill up. Your goal is to fill in all the tickets!';
+      'כאן אפשר לעקוב אחר ההתקדמות. המטרה היא להשלים את כל השאלונים!';
 
   @override
   String get goalTextTopics =>
-      'As you learn, your progress will fill in. Your goal is to complete all topics!';
+      'כאן אפשר לעקוב אחר ההתקדמות. המטרה היא להשלים את כל הנושאים!';
 
   @override
   String get confirmAnswer => 'אישור תשובה';
@@ -112,8 +112,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get resetStats => 'איפוס הסטטיסטיקה';
 
   @override
-  String get resetStatsConfirm =>
-      'Are you sure you want to reset all statistics?';
+  String get resetStatsConfirm => 'לאפס את כל הנתונים הסטטיסטיים?';
 
   @override
   String get yes => 'כן';
@@ -143,38 +142,38 @@ class AppLocalizationsHe extends AppLocalizations {
   String get examPassed => 'עברת את המבחן!';
 
   @override
-  String get examFailed => 'המבחן לא עבר בהצלחה';
+  String get examFailed => 'לא עברת את המבחן';
 
   @override
-  String get continueSession => 'Continue';
+  String get continueSession => 'המשך';
 
   @override
   String continueSessionSubtitle(String title, int index, int total) {
-    return '$title · question $index of $total';
+    return '$title · שאלה $index מתוך $total';
   }
 
   @override
-  String get continueSessionDismiss => 'Remove';
+  String get continueSessionDismiss => 'הסרה';
 
   @override
-  String get reportQuestionTooltip => 'Report an error';
+  String get reportQuestionTooltip => 'דיווח על טעות';
 
   @override
   String get reportQuestionBody =>
-      'What\'s wrong with this question? A typo, wrong answer, wrong picture - write in your own words.';
+      'מה הבעיה בשאלה? אפשר לתאר במילים שלך שגיאת כתיב, תשובה שגויה או תמונה לא מתאימה.';
 
   @override
-  String get reportQuestionHint =>
-      'For example: there is a typo in the second answer';
+  String get reportQuestionHint => 'לדוגמה, יש שגיאת כתיב בתשובה השנייה';
 
   @override
-  String get reportSend => 'Submit';
+  String get reportSend => 'שליחה';
 
   @override
-  String get reportSent => 'Thank you! Message sent';
+  String get reportSent => 'תודה! ההודעה נשלחה';
 
   @override
-  String get reportFailed => 'Failed to send. Check the Internet and try again';
+  String get reportFailed =>
+      'השליחה נכשלה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.';
 
   @override
   String get correctAnswers => 'תשובות נכונות';
@@ -187,8 +186,8 @@ class AppLocalizationsHe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'correct',
-      one: 'correct',
+      other: 'נכונות',
+      one: 'נכונה',
     );
     return '$_temp0';
   }
@@ -198,14 +197,14 @@ class AppLocalizationsHe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'mistakes',
-      one: 'mistake',
+      other: 'טעויות',
+      one: 'טעות',
     );
     return '$_temp0';
   }
 
   @override
-  String get timeLeft => 'Time left';
+  String get timeLeft => 'זמן שנותר';
 
   @override
   String get minutes => 'דקות';
@@ -214,7 +213,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get search => 'חיפוש';
 
   @override
-  String get noImage => 'No picture';
+  String get noImage => 'אין תמונה';
 
   @override
   String get mistakes => 'טעויות';
@@ -234,7 +233,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get progressWrong => 'טעויות';
 
   @override
-  String get progressTickets => 'מבחנים';
+  String get progressTickets => 'שאלונים';
 
   @override
   String progressStreakDays(int count) {
@@ -259,107 +258,113 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String streakDaysWord(num count) {
-    return 'ימים ברצף';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ימים ברצף',
+      one: 'יום ברצף',
+    );
+    return '$_temp0';
   }
 
   @override
-  String get studentSchoolTitle => 'My driving school';
+  String get studentSchoolTitle => 'בית הספר שלי לנהיגה';
 
   @override
-  String get studentSchoolJoinTitle => 'Join a group';
+  String get studentSchoolJoinTitle => 'הצטרפות לקבוצה';
 
   @override
-  String get studentSchoolTeacher => 'Instructor';
+  String get studentSchoolTeacher => 'מורה לנהיגה';
 
   @override
-  String get studentSchoolName => 'Your name in the group';
+  String get studentSchoolName => 'השם שלך בקבוצה';
 
   @override
-  String get studentSchoolCode => 'Group code';
+  String get studentSchoolCode => 'קוד הקבוצה';
 
   @override
-  String get studentSchoolFind => 'Find group';
+  String get studentSchoolFind => 'חיפוש קבוצה';
 
   @override
-  String get studentSchoolCodeHint => 'Code from your invitation';
+  String get studentSchoolCodeHint => 'הקוד מההזמנה';
 
   @override
-  String get studentSchoolJoin => 'Join group';
+  String get studentSchoolJoin => 'הצטרפות לקבוצה';
 
   @override
-  String get studentSchoolTransfer => 'Switch to this group';
+  String get studentSchoolTransfer => 'מעבר לקבוצה זו';
 
   @override
   String studentSchoolTransferNote(String group) {
-    return 'You will leave “$group”.';
+    return 'המעבר יגרום לעזיבת הקבוצה ״$group״.';
   }
 
   @override
   String get studentSchoolConsent =>
-      'Allow this school to see my study history, including answers and mock exams from before I joined.';
+      'אני מאשר/ת לבית הספר לצפות בהיסטוריית הלימוד שלי, כולל תשובות ומבחני תרגול מלפני ההצטרפות.';
 
   @override
-  String get studentSchoolJoined => 'You’re in the group';
+  String get studentSchoolJoined => 'הצטרפת לקבוצה';
 
   @override
-  String get studentSchoolStudy => 'Continue studying';
+  String get studentSchoolStudy => 'המשך הלימוד';
 
   @override
-  String get studentSchoolLeave => 'Leave group';
+  String get studentSchoolLeave => 'עזיבת הקבוצה';
 
   @override
   String studentSchoolLeaveTitle(String group) {
-    return 'Leave “$group”?';
+    return 'לעזוב את הקבוצה ״$group״?';
   }
 
   @override
   String get studentSchoolLeaveNote =>
-      'The school will lose access to your study history.';
+      'לבית הספר לא תהיה עוד גישה להיסטוריית הלימוד שלך.';
 
   @override
-  String get studentSchoolAnother => 'Enter another code';
+  String get studentSchoolAnother => 'הזנת קוד אחר';
 
   @override
   String get studentSchoolUnavailable =>
-      'This invitation is no longer valid. Check the code or ask your instructor for a new link.';
+      'תוקף ההזמנה פג. כדאי לבדוק את הקוד או לבקש מהמורה קישור חדש.';
 
   @override
   String get studentSchoolConflict =>
-      'Your membership changed. Check the group and confirm again.';
+      'החברות בקבוצה השתנתה. יש לבדוק את הקבוצה ולאשר שוב.';
 
   @override
   String get studentSchoolLimit =>
-      'Too many attempts. Try again in five minutes.';
+      'יותר מדי ניסיונות. אפשר לנסות שוב בעוד חמש דקות.';
 
   @override
-  String get studentSchoolAccount => 'Israel Theory account';
+  String get studentSchoolAccount => 'חשבון תיאוריה ישראל';
 
   @override
-  String get studentSchoolNameRequired => 'Enter a name for the group roster.';
+  String get studentSchoolNameRequired => 'יש להזין שם לרשימת התלמידים.';
 
   @override
-  String get schoolPortalLogin => 'Driving school portal';
+  String get schoolPortalLogin => 'פורטל בית הספר לנהיגה';
 
   @override
-  String get schoolPortalBrand => 'Israel Theory';
+  String get schoolPortalBrand => 'תיאוריה ישראל';
 
   @override
-  String get schoolPortalEnter => 'Enter school portal';
+  String get schoolPortalEnter => 'כניסה לפורטל בית הספר';
 
   @override
-  String get schoolPortalSwitch => 'Switch account';
+  String get schoolPortalSwitch => 'החלפת חשבון';
 
   @override
   String get continueButton => 'המשך';
 
   @override
-  String get personalRecord => 'Personal best';
+  String get personalRecord => 'שיא אישי';
 
   @override
   String get streakTitle => 'רצף לימוד';
 
   @override
-  String get streakToday => 'היום הושלם';
+  String get streakToday => 'התרגול להיום הושלם';
 
   @override
   String get streakTodayPending => 'עדיין לא למדת היום';
@@ -414,19 +419,19 @@ class AppLocalizationsHe extends AppLocalizations {
   String get weekdaySun => 'א׳';
 
   @override
-  String get linkOpenFailed => 'Failed to open link';
+  String get linkOpenFailed => 'לא ניתן לפתוח את הקישור';
 
   @override
-  String get telegramOpenFailed => 'Failed to open Telegram';
+  String get telegramOpenFailed => 'לא ניתן לפתוח את Telegram';
 
   @override
   String get techSupport => 'תמיכה';
 
   @override
-  String get termsOfUse => 'Terms of Use';
+  String get termsOfUse => 'תנאי שימוש';
 
   @override
-  String get privacyPolicy => 'Privacy Policy';
+  String get privacyPolicy => 'מדיניות פרטיות';
 
   @override
   String get preparation => 'הכנה';
@@ -438,25 +443,24 @@ class AppLocalizationsHe extends AppLocalizations {
   String get soundEffects => 'אפקטים קוליים';
 
   @override
-  String get voicePremium => 'Premium narration';
+  String get voicePremium => 'הקראה בפרימיום';
 
   @override
-  String get voicePremiumRequired => 'Narration is available with Premium';
+  String get voicePremiumRequired => 'ההקראה זמינה למנויי פרימיום';
 
   @override
-  String get voiceSpeed => 'Narration speed';
+  String get voiceSpeed => 'מהירות ההקראה';
 
   @override
-  String get voiceSpeedHint => 'Hold to change speed';
+  String get voiceSpeedHint => 'לחיצה ארוכה לשינוי המהירות';
 
   @override
   String voiceSpeedValue(String speed) {
-    return 'Speed ${speed}x';
+    return 'מהירות ×$speed';
   }
 
   @override
-  String get voicePlaybackUnavailable =>
-      'Narration could not be played. Please try again.';
+  String get voicePlaybackUnavailable => 'ההקראה נכשלה. אפשר לנסות שוב.';
 
   @override
   String get ticketCategorySetting => 'דרגת רישיון';
@@ -466,160 +470,142 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get resetStatsDetail =>
-      'Progress on questions, exam results and favorite questions will be cleared.';
+      'ההתקדמות בשאלות, תוצאות המבחנים והשאלות המועדפות יימחקו.';
 
   @override
-  String get reset => 'Reset';
+  String get reset => 'איפוס';
 
   @override
-  String get statsReset => 'Statistics reset';
+  String get statsReset => 'הנתונים הסטטיסטיים אופסו';
 
   @override
-  String get searchByQuestionOrTopic => 'Search by question or topic';
+  String get searchByQuestionOrTopic => 'חיפוש לפי שאלה או נושא';
 
   @override
-  String get emptyHere => 'Empty here for now';
+  String get emptyHere => 'עדיין אין כאן שאלות';
 
   @override
   String get favoritesEmptyHint =>
-      'Mark difficult questions with a star, and they will be collected in one place for quick review.';
+      'אפשר לסמן שאלות קשות בכוכב כדי לחזור אליהן בקלות כאן.';
 
   @override
   String get favoritesSearchEmpty =>
-      'Nothing was found for this request. Try part of the question wording or the title of the topic.';
+      'לא נמצאו תוצאות. כדאי לנסות חלק מנוסח השאלה או משם הנושא.';
 
   @override
-  String get practiceAllFavorites => 'Go through all favorites';
+  String get practiceAllFavorites => 'תרגול כל המועדפים';
 
   @override
-  String get noTopic => 'No topic';
+  String get noTopic => 'ללא נושא';
 
   @override
-  String get favoriteQuestion => 'Favorite question';
+  String get favoriteQuestion => 'שאלה מועדפת';
 
   @override
   String ticketNumber(Object number) {
-    return 'מבחן $number';
+    return 'שאלון $number';
   }
 
   @override
-  String get mistakesTitle => 'Working on errors';
+  String get mistakesTitle => 'תרגול טעויות';
 
   @override
-  String get noMistakesYet => 'No errors yet';
+  String get noMistakesYet => 'עוד אין טעויות';
 
   @override
   String get mistakesEmptyHint =>
-      'When incorrect answers appear, here you can review errors and take general tests on weak topics.';
+      'כאן אפשר לחזור על תשובות שגויות ולתרגל נושאים שדורשים חיזוק.';
 
   @override
-  String get repeatAllMistakes => 'Repeat all errors';
+  String get repeatAllMistakes => 'חזרה על כל הטעויות';
 
   @override
-  String get mistakeReview => 'Error analysis';
+  String get mistakeReview => 'ניתוח הטעות';
 
   @override
-  String get mistakeLabel => 'Error';
+  String get mistakeLabel => 'טעות';
 
   @override
-  String get mistakesSmartSectionTitle => 'Tests on frequent errors';
+  String get mistakesSmartSectionTitle => 'מבחנים על טעויות נפוצות';
 
   @override
-  String get frequentMistakesTestTitle => 'General test on frequent errors';
+  String get frequentMistakesTestTitle => 'מבחן משולב על טעויות נפוצות';
 
   @override
   String frequentMistakesTestSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count questions',
-      one: '$count question',
-    );
-    return '$_temp0 — weak topics and similar situations';
+    return '$count שאלות בנושאים שדורשים חיזוק ובמצבים דומים';
   }
 
   @override
-  String get frequentMistakesDrillTitle => 'Hardest questions over time';
+  String get frequentMistakesDrillTitle => 'השאלות הקשות ביותר לאורך זמן';
 
   @override
   String frequentMistakesDrillSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count questions',
-      one: '$count question',
-    );
-    return '$_temp0 you missed most often';
+    return '$count השאלות שבהן טעית הכי הרבה';
   }
 
   @override
-  String get weakTopicsTitle => 'Weak topics';
+  String get weakTopicsTitle => 'נושאים לחיזוק';
 
   @override
-  String get weakTopicsSubtitle => 'General tests on challenging rules';
+  String get weakTopicsSubtitle => 'מבחנים משולבים על כללים מאתגרים';
 
   @override
   String weakTopicMistakeCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count errors',
-      one: '$count error',
+      other: '$count טעויות',
+      one: 'טעות אחת',
     );
     return '$_temp0';
   }
 
   @override
   String weakTopicTestMeta(int testCount, int totalCount) {
-    return 'Test: $testCount of $totalCount';
+    return 'מבחן: $testCount מתוך $totalCount';
   }
 
   @override
   String weakTopicFullTestMeta(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Test: $count questions',
-      one: 'Test: $count question',
-    );
-    return '$_temp0';
+    return 'מבחן של $count שאלות';
   }
 
   @override
   String showAllWeakTopics(int count) {
-    return 'Show all topics ($count)';
+    return 'כל הנושאים ($count)';
   }
 
   @override
-  String get hideExtraWeakTopics => 'Show less';
+  String get hideExtraWeakTopics => 'הצגת פחות';
 
   @override
-  String get currentMistakesTitle => 'Current errors';
+  String get currentMistakesTitle => 'טעויות לתרגול';
 
   @override
-  String get activeMistakesClearedTitle => 'Current errors cleared';
+  String get activeMistakesClearedTitle => 'כל הטעויות תוקנו';
 
   @override
   String get activeMistakesClearedHint =>
-      'Reinforce challenging topics with the general tests above.';
+      'אפשר לחזק את הנושאים הקשים בעזרת המבחנים שלמעלה.';
 
   @override
   String mistakeRepeatCount(int count) {
-    return 'Errors: $count';
+    return 'מספר הטעויות: $count';
   }
 
   @override
-  String get nothingFoundTryAnother => 'Nothing found. Try another word.';
+  String get nothingFoundTryAnother => 'לא נמצאו תוצאות. כדאי לנסות מילה אחרת.';
 
   @override
   String get pddSearchEmpty =>
-      'Nothing found. Try the section number or keyword.';
+      'לא נמצאו תוצאות. כדאי לנסות מספר סעיף או מילת מפתח.';
 
   @override
-  String get noQuestions => 'No questions';
+  String get noQuestions => 'אין שאלות';
 
   @override
-  String get hint => 'Hint';
+  String get hint => 'רמז';
 
   @override
   String questionOfTotal(int current, int total) {
@@ -633,16 +619,16 @@ class AppLocalizationsHe extends AppLocalizations {
   String get hideHint => 'הסתרת רמז';
 
   @override
-  String get myMistakes => 'My mistakes';
+  String get myMistakes => 'הטעויות שלי';
 
   @override
-  String get noQuestionsToReview => 'No questions to review';
+  String get noQuestionsToReview => 'אין שאלות לחזרה';
 
   @override
-  String get zoomIn => 'Enlarge';
+  String get zoomIn => 'הגדלה';
 
   @override
-  String get trainingRepeatMistakes => 'Repeat mistakes';
+  String get trainingRepeatMistakes => 'חזרה על הטעויות';
 
   @override
   String get done => 'סיום';
@@ -654,20 +640,20 @@ class AppLocalizationsHe extends AppLocalizations {
   String get next => 'הבא';
 
   @override
-  String get notAnsweredThisQuestion => 'You did not answer this question';
+  String get notAnsweredThisQuestion => 'לא ענית על שאלה זו';
 
   @override
-  String get description => 'Description';
+  String get description => 'תיאור';
 
   @override
-  String get folkNameLabel => 'Common name';
+  String get folkNameLabel => 'שם נפוץ';
 
   @override
-  String get examAdditionalTitle => 'Additional questions';
+  String get examAdditionalTitle => 'שאלות נוספות';
 
   @override
   String examAdditionalQuestionOfTotal(int current, int total) {
-    return 'Additional question $current of $total';
+    return 'שאלה נוספת $current מתוך $total';
   }
 
   @override
@@ -679,7 +665,7 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
-  String get examAdditionalBlock => 'Additional block';
+  String get examAdditionalBlock => 'מקבץ נוסף';
 
   @override
   String get examTimeSpent => 'זמן שחלף';
@@ -688,13 +674,13 @@ class AppLocalizationsHe extends AppLocalizations {
   String get examMainBlockErrors => 'טעויות';
 
   @override
-  String get backToTraining => 'Return to training';
+  String get backToTraining => 'חזרה לתרגול';
 
   @override
   String get share => 'שיתוף';
 
   @override
-  String get copiedToClipboard => 'Copied to clipboard';
+  String get copiedToClipboard => 'הועתק ללוח';
 
   @override
   String examShareText(
@@ -704,7 +690,7 @@ class AppLocalizationsHe extends AppLocalizations {
     String title,
     String url,
   ) {
-    return '$result\nCorrect answers: $correct of $total\n\n$title\n$url';
+    return '$result\nתשובות נכונות: $correct מתוך $total\n\n$title\n$url';
   }
 
   @override
@@ -717,41 +703,41 @@ class AppLocalizationsHe extends AppLocalizations {
   String get notifStreakTitle2 => 'כמעט שם';
 
   @override
-  String get notifStreakBody2 => 'כמה דקות של תרגול היום יקרבו אותך למבחן';
+  String get notifStreakBody2 => 'כל תרגול מקרב אותך למבחן';
 
   @override
   String get notifStreakTitle3 => 'עוד שאלה אחת';
 
   @override
-  String get notifStreakBody3 => 'כמה דקות של תרגול היום יקרבו אותך למבחן';
+  String get notifStreakBody3 => 'אפשר להתחיל עכשיו בכמה שאלות קצרות';
 
   @override
   String get notifStreakTitle4 => 'היום עומד להסתיים';
 
   @override
-  String get notifStreakBody4 => 'כמה דקות של תרגול היום יקרבו אותך למבחן';
+  String get notifStreakBody4 => 'עדיין יש זמן לתרגל היום';
 
   @override
   String get notifStreakTitle5 => 'שומרים על השיא';
 
   @override
-  String get notifStreakBody5 => 'כמה דקות של תרגול היום יקרבו אותך למבחן';
+  String get notifStreakBody5 => 'תרגול קצר יעזור לך לשמור על הרצף';
 
   @override
   String get notifStreakTitle6 => 'ממשיכים להתכונן';
 
   @override
-  String get notifStreakBody6 => 'כמה דקות של תרגול היום יקרבו אותך למבחן';
+  String get notifStreakBody6 => 'זה הזמן לחזור על השאלות של היום';
 
   @override
-  String get notifChannelName => 'Series reminders';
+  String get notifChannelName => 'תזכורות לרצף הלימוד';
 
   @override
-  String get notifChannelDesc => 'So you don\'t lose your practice streak';
+  String get notifChannelDesc => 'כדי לשמור על רצף התרגול';
 
   @override
   String get dataLoadError =>
-      'Failed to load data. Check your connection and try again.';
+      'טעינת הנתונים נכשלה. כדאי לבדוק את החיבור ולנסות שוב.';
 
   @override
   String get themeSetting => 'מראה';
@@ -791,300 +777,297 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String studyRatingStaleAt(String time) {
-    return 'No connection. Showing the rating as of $time.';
+    return 'אין חיבור. מוצג הדירוג נכון לשעה $time.';
   }
 
   @override
   String get studyRatingYou => 'אני';
 
   @override
-  String get pddSettingsItem => 'חוקי התנועה, תמרורים וסימונים';
+  String get pddSettingsItem => 'שאלות ותשובות, תמרורים וסימונים';
 
   @override
-  String get appLoading => 'Loading…';
+  String get appLoading => 'בטעינה…';
 
   @override
-  String get appLoadingFailed => 'Could not open the app';
+  String get appLoadingFailed => 'לא ניתן לפתוח את האפליקציה';
 
   @override
-  String get authSuccess => 'Login successful';
+  String get authSuccess => 'הכניסה הצליחה';
 
   @override
-  String get authFailed => 'Sign-in didn\'t work. Please try again.';
+  String get authFailed => 'הכניסה נכשלה. אפשר לנסות שוב.';
 
   @override
-  String get authErrorCancelled =>
-      'Sign-in wasn\'t completed. Choose your account again.';
+  String get authErrorCancelled => 'הכניסה לא הושלמה. יש לבחור שוב את החשבון.';
 
   @override
   String get authErrorApple =>
-      'Apple sign-in failed. Check your Apple Account in Settings.';
+      'הכניסה דרך Apple נכשלה. יש לבדוק את חשבון Apple בהגדרות.';
 
   @override
-  String get authErrorProvider => 'Sign-in failed. Try again.';
+  String get authErrorProvider => 'הכניסה נכשלה. אפשר לנסות שוב.';
 
   @override
   String get authErrorGoogleServices =>
-      'Google sign-in is unavailable. Check Google Play services.';
+      'הכניסה דרך Google אינה זמינה. יש לבדוק את שירותי Google Play.';
 
   @override
-  String get authErrorNetwork => 'No connection, try another network';
+  String get authErrorNetwork => 'אין חיבור. כדאי לנסות רשת אחרת.';
 
   @override
-  String get authErrorTimeout => 'Sign-in took too long. Try again.';
+  String get authErrorTimeout => 'תם הזמן לכניסה. אפשר לנסות שוב.';
 
   @override
   String get authErrorAppKey =>
-      'This version of the app is out of date. Update it in the store and sign in again.';
+      'גרסת האפליקציה ישנה. יש לעדכן אותה בחנות ולהיכנס שוב.';
 
   @override
   String get authErrorCredential =>
-      'Couldn’t verify your sign-in. Select your account again.';
+      'לא ניתן לאמת את הכניסה. יש לבחור שוב את החשבון.';
 
   @override
   String get authErrorServer =>
-      'Sign-in is temporarily unavailable. Try again in a few minutes.';
+      'הכניסה אינה זמינה כרגע. אפשר לנסות שוב בעוד כמה דקות.';
 
   @override
-  String get authErrorResponse => 'Couldn’t finish signing in. Try again.';
+  String get authErrorResponse => 'לא ניתן להשלים את הכניסה. אפשר לנסות שוב.';
 
   @override
-  String get authRetry => 'Try again';
+  String get authRetry => 'ניסיון נוסף';
 
   @override
-  String get payRestoreSuccess => 'Purchases restored.';
+  String get payRestoreSuccess => 'הרכישות שוחזרו.';
 
   @override
   String get payRestoreNone =>
-      'No purchases found. Sign in to the store account you paid with.';
+      'לא נמצאו רכישות. יש להיכנס לחשבון החנות ששימש לתשלום.';
 
   @override
   String payErrorStoreUnavailable(String store) {
-    return '$store is unavailable. Try again later.';
+    return 'החנות $store אינה זמינה. אפשר לנסות שוב מאוחר יותר.';
   }
 
   @override
   String payErrorStoreRefused(String store) {
-    return 'Payment failed. Check your payment method in $store.';
+    return 'התשלום נכשל. יש לבדוק את אמצעי התשלום בחנות $store.';
   }
 
   @override
   String get payErrorSwitchedToSbp =>
-      'Google Play couldn\'t process the payment. We\'ve switched you to SBP — tap the button again.';
+      'התשלום דרך Google Play נכשל. עברנו לתשלום דרך SBP. יש ללחוץ שוב על הכפתור.';
 
   @override
   String get purchaseStorePending =>
-      'The store is waiting for the previous purchase to finish. Complete it in Google Play or wait for payment confirmation.';
+      'החנות ממתינה להשלמת רכישה קודמת. אפשר להשלים אותה ב־Google Play או להמתין לאישור התשלום.';
 
   @override
   String get purchaseAccountMismatch =>
-      'This purchase is linked to another PDD account. Sign in to the account you used to make the purchase, then restore it.';
+      'הרכישה מקושרת לחשבון תיאוריה אחר. כדי לשחזר אותה יש להיכנס לחשבון ששימש לרכישה.';
 
   @override
   String get payErrorGeneric =>
-      'Purchase incomplete. If you were charged, tap Restore.';
+      'הרכישה לא הושלמה. אם בוצע חיוב, יש לבחור בשחזור.';
 
   @override
-  String get payErrorUnexpected => 'Something went wrong. Please try again.';
+  String get payErrorUnexpected => 'משהו השתבש. אפשר לנסות שוב.';
 
   @override
   String get authSessionTemporary =>
-      'Login completed. The phone was unable to save the session: after restarting, you will need to log in again.';
+      'הכניסה הצליחה, אך לא נשמרה במכשיר. בהפעלה הבאה יהיה צורך להיכנס שוב.';
 
   @override
-  String get authTitle => 'Account login';
+  String get authTitle => 'כניסה לחשבון';
 
   @override
   String get authDescription =>
-      'Maintain premium access and statistics when changing or reinstalling your device';
+      'שמירת המנוי והנתונים הסטטיסטיים גם אחרי החלפת מכשיר או התקנה מחדש';
 
   @override
   String get authAppleSafariHint =>
-      'To log in with Face ID without entering data, open the site in Safari through the browser menu. The built-in browser may ask for your Apple email and password.';
+      'לכניסה עם Face ID ללא הקלדה, יש לפתוח את האתר ב־Safari דרך תפריט הדפדפן. הדפדפן המובנה עשוי לבקש את כתובת הדוא״ל והסיסמה של Apple.';
 
   @override
-  String get authApple => 'Continue with Apple ID';
+  String get authApple => 'המשך עם Apple ID';
 
   @override
-  String get authGoogle => 'Continue with Google';
+  String get authGoogle => 'המשך עם Google';
 
   @override
-  String get authYandex => 'Continue with Yandex ID';
+  String get authYandex => 'המשך עם Yandex ID';
 
   @override
-  String get authTelegram => 'Continue with Telegram';
+  String get authTelegram => 'המשך עם Telegram';
 
   @override
-  String get authTelegramWaitingTitle => 'Confirmation in Telegram';
+  String get authTelegramWaitingTitle => 'אישור ב־Telegram';
 
   @override
   String authTelegramWaitingDesc(String botName) {
-    return 'Opening Telegram... Press the \"Start\" button in @$botName to sign in.';
+    return 'פותחים את Telegram… לכניסה יש ללחוץ על ״התחלה״ בבוט ‎@$botName‎.';
   }
 
   @override
-  String get authTelegramOpenAgain => 'Open Telegram again';
+  String get authTelegramOpenAgain => 'פתיחה חוזרת של Telegram';
 
   @override
-  String get authDevQuickLogin => 'Quick test login';
+  String get authDevQuickLogin => 'כניסת בדיקה מהירה';
 
   @override
-  String get authDevSelectAccount => 'Select test account';
+  String get authDevSelectAccount => 'בחירת חשבון בדיקה';
 
   @override
-  String get authDevTester1 => 'Tester 1 (code: DEVTEST1)';
+  String get authDevTester1 => 'בודק 1 (קוד DEVTEST1)';
 
   @override
-  String get authDevTester2 => 'Tester 2 (code: DEVTEST2)';
+  String get authDevTester2 => 'בודק 2 (קוד DEVTEST2)';
 
   @override
-  String get authDevTester1Name => 'Tester 1';
+  String get authDevTester1Name => 'בודק 1';
 
   @override
-  String get authDevTester2Name => 'Tester 2';
+  String get authDevTester2Name => 'בודק 2';
 
   @override
-  String get accountDeleted => 'Account and data deleted';
+  String get accountDeleted => 'החשבון והנתונים נמחקו';
 
   @override
   String get accountDeleteFailed =>
-      'Failed to delete account. Check your connection and try again.';
+      'מחיקת החשבון נכשלה. כדאי לבדוק את החיבור ולנסות שוב.';
 
   @override
   String get studyCorrectShort => 'נכון';
 
   @override
   String get purchaseVerificationPending =>
-      'Payment went through, but access isn\'t confirmed yet. Don\'t pay again: tap “Restore” while you\'re online.';
+      'התשלום התקבל, אך הגישה טרם אושרה. אין לשלם שוב. יש להתחבר לאינטרנט ולבחור בשחזור.';
 
   @override
-  String get notifAdminChannelName => 'Application messages';
+  String get notifAdminChannelName => 'הודעות מהאפליקציה';
 
   @override
-  String get noticeImageBanner => 'Information banner';
+  String get noticeImageBanner => 'הודעת מידע';
 
   @override
-  String get noticeAcknowledge => 'Got it';
+  String get noticeAcknowledge => 'הבנתי';
 
   @override
-  String get noticeOpen => 'Open';
+  String get noticeOpen => 'פתיחה';
 
   @override
-  String get pushMessagesSetting => 'Application news';
+  String get pushMessagesSetting => 'חדשות האפליקציה';
 
   @override
-  String get pushMessagesHint =>
-      'Push notifications about updates and important events';
+  String get pushMessagesHint => 'התראות על עדכונים ואירועים חשובים';
 
   @override
-  String get webQuarter => '3 months';
+  String get webQuarter => '3 חודשים';
 
   @override
-  String get webPaymentSoon => 'Payment coming soon';
+  String get webPaymentSoon => 'התשלום יהיה זמין בקרוב';
 
   @override
   String get webPaymentInfo =>
-      'Access to 3 months without auto-renewal. Payment on the site is not yet connected.';
+      'גישה ל־3 חודשים ללא חידוש אוטומטי. התשלום באתר עדיין אינו זמין.';
 
   @override
-  String get webWeek => '1 week';
+  String get webWeek => 'שבוע אחד';
 
   @override
-  String get webPayButton => 'Pay via SBP';
+  String get webPayButton => 'תשלום דרך SBP';
 
   @override
   String get webPayInfo =>
-      'One-time payment without auto-renewal. Premium will also open in the application on your phone - log in to it with the same account.';
+      'תשלום חד־פעמי ללא חידוש אוטומטי. הגישה לפרימיום תיפתח גם באפליקציה בטלפון בכניסה לאותו חשבון.';
 
   @override
   String get sbpPayInfoApp =>
-      'One-time payment without auto-renewal. Premium will be activated immediately after payment and will work on all your devices with this account.';
+      'תשלום חד־פעמי ללא חידוש אוטומטי. פרימיום יופעל מיד לאחר התשלום בכל המכשירים המחוברים לחשבון הזה.';
 
   @override
-  String get webPayTariffs => 'Tariffs';
+  String get webPayTariffs => 'מסלולים';
 
   @override
-  String get webPayEmailTitle => 'Payment through SBP';
+  String get webPayEmailTitle => 'תשלום דרך SBP';
 
   @override
   String get webPayEmailBody =>
-      'We will connect payment through SBP in the coming days. Leave your email and we\'ll write you as soon as it\'s up and running. The receipt will be sent to the same address.';
+      'בקרוב יתאפשר תשלום דרך SBP. אפשר להשאיר כתובת דוא״ל כדי לקבל עדכון כשהשירות יופעל. גם הקבלה תישלח לכתובת זו.';
 
   @override
-  String get webPayEmailHint => 'Email';
+  String get webPayEmailHint => 'דוא״ל';
 
   @override
-  String get webPayEmailInvalid => 'Check your email address';
+  String get webPayEmailInvalid => 'יש לבדוק את כתובת הדוא״ל';
 
   @override
-  String get webPayNotify => 'Notify me';
+  String get webPayNotify => 'עדכנו אותי';
 
   @override
   String get webPayFailed =>
-      'Couldn\'t open the payment. Check your internet and try again.';
+      'לא ניתן לפתוח את דף התשלום. כדאי לבדוק את החיבור ולנסות שוב.';
 
   @override
-  String get webPayNoConnection => 'No connection, try another network';
+  String get webPayNoConnection => 'אין חיבור. כדאי לנסות רשת אחרת.';
 
   @override
   String get webPayCheckUnreachable =>
-      'No connection — couldn’t check your payment. If you paid, Premium will turn on by itself';
+      'אין חיבור ולכן לא ניתן לבדוק את התשלום. אם שילמת, פרימיום יופעל אוטומטית.';
 
   @override
   String get webPayNeedsAccount =>
-      'To pay, log in via Google, Yandex or Apple: test login does not accept payment.';
+      'לתשלום יש להיכנס דרך Google,‏ Yandex או Apple. אין אפשרות לשלם בחשבון בדיקה.';
 
   @override
   String get webPayLiveBody =>
-      'Enter your email for the receipt. Next, payment will open through SBP - using a QR code or in the bank’s application. Premium will be activated immediately after payment.';
+      'יש להזין דוא״ל לקבלת קבלה. התשלום דרך SBP יתבצע באמצעות קוד QR או באפליקציית הבנק. פרימיום יופעל מיד לאחר התשלום.';
 
   @override
-  String get webPayProceed => 'Proceed to payment';
+  String get webPayProceed => 'מעבר לתשלום';
 
   @override
   String get webPayPending =>
-      'The payment is being processed. Premium will turn on by itself within a few minutes — no need to pay again.';
+      'התשלום בטיפול. פרימיום יופעל אוטומטית תוך כמה דקות. אין צורך לשלם שוב.';
 
   @override
-  String get webPayCanceled =>
-      'Payment wasn\'t completed. No money was charged.';
+  String get webPayCanceled => 'התשלום לא הושלם. לא בוצע חיוב.';
 
   @override
   String webPaySaved(String email) {
-    return 'Thank you! We\'ll email $email when payments become available';
+    return 'תודה! נשלח הודעה לכתובת $email כשהתשלומים יהיו זמינים.';
   }
 
   @override
-  String get appUpdateTitle => 'Update has been released';
+  String get appUpdateTitle => 'עדכון חדש זמין';
 
   @override
   String get appUpdateBody =>
-      'The new version contains improvements and fixes. Please update the app to use them.';
+      'הגרסה החדשה כוללת שיפורים ותיקונים. כדי ליהנות מהם יש לעדכן את האפליקציה.';
 
   @override
   String appUpdateVersion(String version) {
-    return 'Version $version';
+    return 'גרסה $version';
   }
 
   @override
-  String get appUpdateAction => 'Update';
+  String get appUpdateAction => 'עדכון';
 
   @override
-  String get appUpdateLater => 'Later';
+  String get appUpdateLater => 'מאוחר יותר';
 
   @override
-  String get appUpdateReadyTitle => 'Update ready';
+  String get appUpdateReadyTitle => 'העדכון מוכן';
 
   @override
   String get appUpdateReadyBody =>
-      'New version has already been downloaded. Restart the application to install it.';
+      'הגרסה החדשה כבר ירדה למכשיר. כדי להתקין אותה יש להפעיל מחדש את האפליקציה.';
 
   @override
-  String get appUpdateRestart => 'Restart';
+  String get appUpdateRestart => 'הפעלה מחדש';
 
   @override
   String get appUpdateOpenFailed =>
-      'The update could not be opened. Please try again later.';
+      'לא ניתן לפתוח את העדכון. אפשר לנסות שוב מאוחר יותר.';
 
   @override
   String get profile => 'פרופיל';
@@ -1096,11 +1079,11 @@ class AppLocalizationsHe extends AppLocalizations {
   String get signInCardSubtitle => 'שמירת ההתקדמות ומנוי הפרימיום';
 
   @override
-  String get achievementAwardTitle => 'New achievement';
+  String get achievementAwardTitle => 'הישג חדש';
 
   @override
   String achievementAwardPosition(int position, int total) {
-    return '$position of $total';
+    return '$position מתוך $total';
   }
 
   @override
@@ -1113,17 +1096,17 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String achievementLevelFormat(int level, int total) {
-    return 'Lv. $level from $total';
+    return 'שלב $level מתוך $total';
   }
 
   @override
   String achievementSemanticsLabel(String title, int level, int total) {
-    return '$title, level $level from $total';
+    return '$title, שלב $level מתוך $total';
   }
 
   @override
   String achievementProgressFormat(int current, int target) {
-    return '$current from $target';
+    return '$current מתוך $target';
   }
 
   @override
@@ -1133,7 +1116,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get achievementTitleCoverage => 'ידע נרחב';
 
   @override
-  String get achievementTitleTickets => 'פתרון מבחנים';
+  String get achievementTitleTickets => 'פתרון שאלונים';
 
   @override
   String get achievementTitleAttempts => 'התמדה';
@@ -1148,75 +1131,72 @@ class AppLocalizationsHe extends AppLocalizations {
   String get achievementTitleMistakes => 'תיקון טעויות';
 
   @override
-  String get achievementDescStreak =>
-      'Longest run of consecutive days with practice';
+  String get achievementDescStreak => 'רצף ימי התרגול הארוך ביותר';
 
   @override
-  String get achievementDescCoverage =>
-      'Various questions solved from the database';
+  String get achievementDescCoverage => 'מספר השאלות השונות שפתרת מהמאגר';
 
   @override
-  String get achievementDescTickets => 'Passed tickets';
+  String get achievementDescTickets => 'שאלונים שהושלמו';
 
   @override
-  String get achievementDescAttempts => 'Total answers, including repeat ones';
+  String get achievementDescAttempts => 'סך כל התשובות, כולל ניסיונות חוזרים';
 
   @override
-  String get achievementDescExams => 'Trial exams passed';
+  String get achievementDescExams => 'מבחני תרגול שעברת';
 
   @override
-  String get achievementDescFlawless => 'Exams passed without errors';
+  String get achievementDescFlawless => 'מבחנים שעברת ללא טעויות';
 
   @override
-  String get achievementDescMistakes =>
-      'Questions in which I was wrong and then answered correctly';
+  String get achievementDescMistakes => 'שאלות שבהן טעית ואחר כך ענית נכון';
 
   @override
   String get achievementTitleRank => 'דירוג';
 
   @override
-  String get achievementDescRank => 'Best position in the weekly ranking';
+  String get achievementDescRank => 'המקום הטוב ביותר בדירוג השבועי';
 
   @override
   String achievementRankTop(int count) {
-    return 'Top-$count';
+    return 'בין $count הראשונים';
   }
 
   @override
-  String get achievementRankFirst => '1st place';
+  String get achievementRankFirst => 'מקום ראשון';
 
   @override
-  String get achievementMetalBronze => 'Bronze';
+  String get achievementMetalBronze => 'ארד';
 
   @override
-  String get achievementMetalSilver => 'Silver';
+  String get achievementMetalSilver => 'כסף';
 
   @override
-  String get achievementMetalGold => 'Gold';
+  String get achievementMetalGold => 'זהב';
 
   @override
-  String get achievementMetalPlatinum => 'Platinum';
+  String get achievementMetalPlatinum => 'פלטינה';
 
   @override
-  String get paywallPriceUnavailable => 'Couldn’t load the price';
+  String get paywallPriceUnavailable => 'טעינת המחיר נכשלה';
 
   @override
-  String get paywallLoadingPrice => 'Loading price…';
+  String get paywallLoadingPrice => 'טוענים את המחיר…';
 
   @override
-  String get paywallReloadPrice => 'Reload price';
+  String get paywallReloadPrice => 'טעינת המחיר מחדש';
 
   @override
-  String get paywallLava => 'Pay with Lava.top';
+  String get paywallLava => 'תשלום דרך Lava.top';
 
   @override
-  String get paywallLink => 'Open link';
+  String get paywallLink => 'פתיחת קישור';
 
   @override
-  String get paywallPlatega => 'Pay via Platega';
+  String get paywallPlatega => 'תשלום דרך Platega';
 
   @override
-  String get paywallSubscribe => 'Subscribe';
+  String get paywallSubscribe => 'רכישת מנוי';
 
   @override
   String get paywallStoreGoogle => 'Google Play';
@@ -1225,39 +1205,39 @@ class AppLocalizationsHe extends AppLocalizations {
   String get paywallMethodSbp => 'SBP';
 
   @override
-  String get paywallStoreApple => 'Apple ID settings';
+  String get paywallStoreApple => 'הגדרות Apple ID';
 
   @override
-  String get paywallTitle => 'Prepare\nwithout limits';
+  String get paywallTitle => 'להתכונן\nבלי הגבלה';
 
   @override
-  String get paywallPlanQuarter => '3 months';
+  String get paywallPlanQuarter => '3 חודשים';
 
   @override
-  String get paywallPlanWeek => '1 week';
+  String get paywallPlanWeek => 'שבוע אחד';
 
   @override
-  String get paywallEveryQuarter => 'every 3 months';
+  String get paywallEveryQuarter => 'כל 3 חודשים';
 
   @override
-  String get paywallEveryWeek => 'every week';
+  String get paywallEveryWeek => 'בכל שבוע';
 
   @override
-  String get paywallBadgeBest => 'Best value';
+  String get paywallBadgeBest => 'הכי משתלם';
 
   @override
   String paywallRenewal(String store) {
-    return 'Automatically renewed. You can cancel at any time in $store.';
+    return 'המנוי מתחדש אוטומטית. ניתן לבטל אותו בכל עת דרך $store.';
   }
 
   @override
-  String get paywallTerms => 'Terms';
+  String get paywallTerms => 'תנאים';
 
   @override
-  String get paywallPrivacy => 'Privacy';
+  String get paywallPrivacy => 'פרטיות';
 
   @override
-  String get paywallRestore => 'Restore';
+  String get paywallRestore => 'שחזור';
 
   @override
   String studySecondsLeft(int seconds) {
@@ -1265,56 +1245,53 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
-  String get studyRetry => 'נסה שוב';
+  String get studyRetry => 'ניסיון נוסף';
 
   @override
   String get achievementTitleMarathon => 'מרתון';
 
   @override
   String get achievementDescMarathon =>
-      'Answer 50, 150, 400 and 800 questions in a single marathon.';
+      'יש לענות על 50, 150, 400 ו־800 שאלות במרתון אחד.';
 
   @override
   String get achievementTitlePerfect => 'מצטיין בתיאוריה';
 
   @override
   String get achievementDescPerfect =>
-      'Tickets solved without a single mistake. The top level is every ticket.';
+      'שאלונים שנפתרו ללא טעויות. כדי להגיע לשלב הגבוה ביותר יש לפתור כך את כולם.';
 
   @override
   String get achievementTitleExamReady => 'מוכנות למבחן';
 
   @override
   String get achievementDescExamReady =>
-      'Pass 3, 5, 10 and 20 practice exams in a row without failing.';
+      'יש לעבור 3, 5, 10 ו־20 מבחני תרגול ברצף ללא כישלון.';
 
   @override
   String get achievementTitleSignsExpert => 'מומחה לתמרורים';
 
   @override
   String get achievementDescSignsExpert =>
-      'Open 20, 60, 150 and 300 different signs in the reference.';
+      'יש לפתוח 20, 60, 150 ו־300 תמרורים שונים במדריך.';
 
   @override
   String get achievementTitleEarlyBird => 'משכימי קום';
 
   @override
-  String get achievementDescEarlyBird =>
-      'Days you practised between 5 and 9 a.m.';
+  String get achievementDescEarlyBird => 'ימים שבהם תרגלת בין 05:00 ל־09:00.';
 
   @override
   String get achievementTitleNightDriver => 'לימודי לילה';
 
   @override
-  String get achievementDescNightDriver =>
-      'Days you practised between 10 p.m. and 4 a.m.';
+  String get achievementDescNightDriver => 'ימים שבהם תרגלת בין 22:00 ל־04:00.';
 
   @override
   String get achievementTitleComeback => 'חזרה ללימודים';
 
   @override
-  String get achievementDescComeback =>
-      'Return to practice after a break of a week or longer.';
+  String get achievementDescComeback => 'חזרה לתרגול לאחר הפסקה של שבוע לפחות.';
 
   @override
   String studyWeeklyScore(int score) {
@@ -1322,81 +1299,80 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
-  String get avatarOwnPhoto => 'My photo';
+  String get avatarOwnPhoto => 'התמונה שלי';
 
   @override
-  String get avatarCone => 'Traffic cone';
+  String get avatarCone => 'קונוס תנועה';
 
   @override
-  String get paymentRegionUnavailable =>
-      'Payment is not available in your region';
+  String get paymentRegionUnavailable => 'התשלום אינו זמין באזור שלך';
 
   @override
-  String get languageSetting => 'Language';
+  String get languageSetting => 'שפה';
 
   @override
-  String get languageSystem => 'System default';
+  String get languageSystem => 'לפי שפת המכשיר';
 
   @override
   String get interfaceSection => 'ממשק';
 
   @override
-  String get premiumAccessTitle => 'Premium access';
+  String get premiumAccessTitle => 'גישת פרימיום';
 
   @override
   String premiumBannerValidUntil(String date) {
-    return 'Valid\nuntil $date';
+    return 'בתוקף\nעד $date';
   }
 
   @override
-  String get premiumBannerActive => 'ACTIVE';
+  String get premiumBannerActive => 'פעיל';
 
   @override
-  String get profileProviderGoogle => 'Google account';
+  String get profileProviderGoogle => 'חשבון Google';
 
   @override
   String get profileProviderYandex => 'Yandex ID';
 
   @override
-  String get profileSignedOut => 'You have signed out';
+  String get profileSignedOut => 'יצאת מהחשבון';
 
   @override
-  String get profileDeleteConfirmTitle => 'Delete account?';
+  String get profileDeleteConfirmTitle => 'למחוק את החשבון?';
 
   @override
   String get profileDeleteConfirmBody =>
-      'This will permanently delete your profile and the premium access linked to your account.';
+      'הפרופיל שלך וגישת הפרימיום המשויכת לחשבון יימחקו לצמיתות.';
 
   @override
-  String get profileDeleteConfirmAction => 'Delete';
+  String get profileDeleteConfirmAction => 'מחיקה';
 
   @override
-  String get profileSignOutAction => 'Sign out';
+  String get profileSignOutAction => 'יציאה מהחשבון';
 
   @override
-  String get profileDeleteAccountAction => 'Delete account and data';
+  String get profileDeleteAccountAction => 'מחיקת החשבון והנתונים';
 
   @override
-  String get subscriptionNoExpiry => 'No expiry date';
+  String get subscriptionNoExpiry => 'ללא תאריך תפוגה';
 
   @override
-  String get subscriptionManageAppStore => 'Manage in App Store';
+  String get subscriptionManageAppStore => 'ניהול ב־App Store';
 
   @override
-  String get subscriptionManageGooglePlay => 'Manage in Google Play';
+  String get subscriptionManageGooglePlay => 'ניהול ב־Google Play';
 
   @override
-  String get restorePurchases => 'Restore purchases';
+  String get restorePurchases => 'שחזור רכישות';
 
   @override
-  String get yandexSignInTitle => 'Sign in with Yandex ID';
+  String get yandexSignInTitle => 'כניסה עם Yandex ID';
 
   @override
   String get yandexPageLoadFailed =>
-      'The Yandex sign-in page didn’t load. Check your connection.';
+      'דף הכניסה של Yandex לא נטען. כדאי לבדוק את החיבור.';
 
   @override
-  String get yandexPageRetry => 'Try again';
+  String get yandexPageRetry => 'ניסיון נוסף';
 
   @override
   String get feedLoadFailed => 'טעינת השאלות נכשלה';
@@ -1405,7 +1381,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get feedEmpty => 'אין שאלות להצגה';
 
   @override
-  String get feedSwipeHint => 'החלקה';
+  String get feedSwipeHint => 'החלקה למעלה';
 
   @override
   String feedLimitRemaining(int remaining, int limit) {
@@ -1414,91 +1390,90 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String streakBadge(int count) {
-    return '$count IN A ROW';
+    return '$count ברצף';
   }
 
   @override
-  String get streakTitle5 => 'Perfect start!';
+  String get streakTitle5 => 'התחלה מצוינת!';
 
   @override
-  String get streakSubtitle5 => 'The engine\'s warm, keep going!';
+  String get streakSubtitle5 => 'המנוע התחמם, ממשיכים!';
 
   @override
-  String get streakTitle10 => 'In the flow, no mistakes!';
+  String get streakTitle10 => 'איזה קצב, בלי טעויות!';
 
   @override
-  String get streakSubtitle10 => 'You feel the road perfectly!';
+  String get streakSubtitle10 => 'יש לך תחושה מצוינת לכביש!';
 
   @override
-  String get streakTitle20 => 'Full throttle!';
+  String get streakTitle20 => 'במלוא המהירות!';
 
   @override
-  String get streakSubtitle20 =>
-      'Ticket after ticket! The inspector is stunned!';
+  String get streakSubtitle20 => 'מבחן אחרי מבחן, כל הכבוד!';
 
   @override
-  String get streakTitle50 => 'Driving school legend!';
+  String get streakTitle50 => 'אגדה בבית הספר לנהיגה!';
 
   @override
-  String get streakSubtitle50 => 'Nothing will stop you on the road now!';
+  String get streakSubtitle50 => 'שום דבר לא עוצר אותך עכשיו!';
 
   @override
-  String get streakTitle100 => 'Out-of-this-world level!';
+  String get streakTitle100 => 'רמה מעולם אחר!';
 
   @override
-  String get streakSubtitle100 =>
-      'You\'ll pass the exam even with your eyes closed!';
+  String get streakSubtitle100 => 'המבחן כבר נראה קל!';
 
   @override
-  String get premiumCelebrationPurchasedTitle => 'Premium unlocked!';
+  String get premiumCelebrationPurchasedTitle => 'פרימיום נפתח!';
 
   @override
-  String get premiumCelebrationGrantedTitle => 'You\'ve got Premium!';
+  String get premiumCelebrationGrantedTitle => 'יש לך פרימיום!';
 
   @override
   String get premiumCelebrationPurchasedBody =>
-      'Thank you for your support! Everything is unlocked.';
+      'תודה על התמיכה! כל התכונות זמינות עכשיו.';
 
   @override
-  String get premiumCelebrationGrantedBody => 'Everything is unlocked — enjoy!';
+  String get premiumCelebrationGrantedBody => 'כל התכונות פתוחות, בהצלחה!';
 
   @override
   String premiumCelebrationUntil(String date) {
-    return 'Access until $date';
+    return 'גישה עד $date';
   }
 
   @override
-  String get premiumCelebrationLifetime => 'Lifetime access';
+  String get premiumCelebrationLifetime => 'גישה לכל החיים';
 
   @override
-  String get premiumCelebrationAction => 'Great!';
+  String get premiumCelebrationAction => 'מעולה!';
 
   @override
-  String get aiSheetTitle => 'AI driving instructor';
+  String get aiSheetTitle => 'מורה נהיגה עם בינה מלאכותית';
 
   @override
   String get aiLoadError =>
-      'Couldn\'t get a response. Check your internet connection and try again.';
+      'לא התקבלה תשובה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.';
 
   @override
-  String get aiLoadFailed => 'Couldn\'t load the answer';
+  String get aiLoadFailed => 'טעינת התשובה נכשלה';
 
   @override
-  String get aiThinking => 'AI is analyzing the road situation...';
+  String get aiThinking => 'מנתחים את המצב בכביש…';
 
   @override
-  String get aiTyping => 'The AI is typing the answer...';
+  String get aiTyping => 'התשובה נכתבת…';
 
   @override
-  String get aiInputHint => 'Ask the AI a question...';
+  String get aiInputHint => 'שאלה למורה החכם…';
 
   @override
   String aiLimitExhausted(int limit) {
-    return 'The limit of $limit questions is used up';
+    return 'מכסת השאלות נוצלה במלואה ($limit)';
   }
 
   @override
-  String get aiGoPremium => 'Premium — up to 200 AI questions a day';
+  String get aiGoPremium =>
+      'בפרימיום אפשר לשאול את המורה החכם עד 200 שאלות ביום';
 
   @override
   String get supportChatTitle => 'תמיכה';
@@ -1507,59 +1482,59 @@ class AppLocalizationsHe extends AppLocalizations {
   String get supportChatSubtitle => 'תמיכה בתיאוריה ישראל';
 
   @override
-  String get supportChatPlaceholder => 'Type a message...';
+  String get supportChatPlaceholder => 'כתיבת הודעה…';
 
   @override
-  String get supportChatEmptyTitle => 'Support chat';
+  String get supportChatEmptyTitle => 'צ׳אט תמיכה';
 
   @override
   String get supportChatEmptySubtitle =>
-      'Ask any question about tickets, rules or the app — we\'re here to help.';
+      'יש לך שאלה על מבחנים, חוקים או האפליקציה? אנחנו כאן כדי לעזור.';
 
   @override
-  String get supportChatRetry => 'Retry';
+  String get supportChatRetry => 'ניסיון נוסף';
 
   @override
-  String get supportManagerName => 'Manager Sergei';
+  String get supportManagerName => 'סרגיי מצוות התמיכה';
 
   @override
-  String get supportChatCamera => 'Take photo';
+  String get supportChatCamera => 'צילום תמונה';
 
   @override
-  String get supportChatGallery => 'Choose from gallery';
+  String get supportChatGallery => 'בחירה מהגלריה';
 
   @override
-  String get supportChatPhoto => 'Photo';
+  String get supportChatPhoto => 'תמונה';
 
   @override
-  String get supportChatImageLoadFailed => 'Could not load the photo';
+  String get supportChatImageLoadFailed => 'לא ניתן לטעון את התמונה';
 
   @override
   String get supportChatClosed =>
-      'Your request is closed. If you have more questions, just write here.';
+      'הפנייה נסגרה. לשאלות נוספות אפשר פשוט לכתוב כאן.';
 
   @override
-  String get supportChatImageTooLarge => 'Image is too large (max 10 MB)';
+  String get supportChatImageTooLarge => 'התמונה גדולה מדי (עד 10 מ״ב)';
 
   @override
-  String get supportChatEmailTooltip => 'Write via email';
+  String get supportChatEmailTooltip => 'שליחת דוא״ל';
 
   @override
-  String get supportChatTelegramTooltip => 'Message on Telegram';
+  String get supportChatTelegramTooltip => 'הודעה ב־Telegram';
 
   @override
   String supportChatEmailCopied(String email) {
-    return 'Email copied: $email';
+    return 'כתובת הדוא״ל הועתקה: $email';
   }
 
   @override
   String supportChatEmailOpenFailed(String email) {
-    return 'Could not open email or copy the address. Contact us at $email';
+    return 'לא ניתן לפתוח את הדוא״ל או להעתיק את הכתובת. אפשר לכתוב לנו ל־$email';
   }
 
   @override
   String appVersion(String version) {
-    return 'Version $version';
+    return 'גרסה $version';
   }
 
   @override
@@ -1567,67 +1542,66 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String aiCorrectAnswer(String answer) {
-    return 'Correct answer: **$answer**';
+    return 'התשובה הנכונה: **$answer**';
   }
 
   @override
-  String get aiOfficialComment => 'Official explanation';
+  String get aiOfficialComment => 'הסבר רשמי';
 
   @override
-  String get aiNoOfficialComment =>
-      'No official explanation is available for this question.';
+  String get aiNoOfficialComment => 'אין הסבר רשמי לשאלה זו.';
 
   @override
-  String get aiSuggestRule => 'Which rule applies to this question?';
+  String get aiSuggestRule => 'איזה כלל חל על השאלה הזו?';
 
   @override
-  String get aiSuggestWhy => 'Why is this answer correct?';
+  String get aiSuggestWhy => 'למה זו התשובה הנכונה?';
 
   @override
-  String get aiSuggestExceptions => 'Are there exceptions to this rule?';
+  String get aiSuggestExceptions => 'האם יש חריגים לכלל הזה?';
 
   @override
-  String get aiSignInRequired => 'Sign in to ask the AI';
+  String get aiSignInRequired => 'כדי לשאול את המורה החכם יש להיכנס לחשבון';
 
   @override
   String get aiQuotaWait =>
-      'The daily AI limit has been reached. Try again after it resets.';
+      'מכסת השאלות היומית למורה החכם נוצלה. אפשר לנסות שוב לאחר חידוש המכסה.';
 
   @override
   String get purchaseLegacyOwnerRequired =>
-      'An older App Store purchase needs ownership verification by support. Do not pay again: contact support with your Apple receipt.';
+      'צוות התמיכה צריך לאמת רכישה ישנה ב־App Store. אין לשלם שוב. יש לפנות לתמיכה עם הקבלה של Apple.';
 
   @override
   String get profileAppleRevokeInstructions =>
-      'Your account data has been deleted. For an older Apple sign-in, also open Apple Account settings → “Sign in with Apple”, choose this app and stop using your Apple ID.';
+      'נתוני החשבון נמחקו. אם נכנסת בעבר דרך Apple, יש לפתוח גם את הגדרות חשבון Apple, לבחור ב״התחברות באמצעות Apple״, לבחור באפליקציה זו ולהפסיק את השימוש ב־Apple ID עבורה.';
 
   @override
-  String get profileAppleOpenSettings => 'Apple Account settings';
+  String get profileAppleOpenSettings => 'הגדרות חשבון Apple';
 
   @override
   String get aiTemporaryWait =>
-      'AI is temporarily unavailable. Try again later.';
+      'המורה החכם אינו זמין כרגע. אפשר לנסות שוב מאוחר יותר.';
 
   @override
   String webPayCreationReview(String order) {
-    return 'We need to check this payment. Do not pay again. Open Settings → Support and give this order ID: $order';
+    return 'התשלום דורש בדיקה. אין לשלם שוב. יש לפתוח את התמיכה בהגדרות ולמסור את מספר ההזמנה $order.';
   }
 
   @override
   String webPayCreationPending(String order) {
-    return 'Your payment request is still processing. Do not pay again. Order: $order. If the payment page did not open, go to Settings → Support.';
+    return 'בקשת התשלום עדיין בטיפול. אין לשלם שוב. מספר ההזמנה הוא $order. אם דף התשלום לא נפתח, יש לפנות לתמיכה בהגדרות.';
   }
 
   @override
   String get profileAppleRevokePending =>
-      'Your account data has been deleted. The request to revoke Apple access has been saved. We will finish revoking access automatically when Apple is available again.';
+      'נתוני החשבון נמחקו. הבקשה לביטול הגישה של Apple נשמרה ותושלם אוטומטית כשהשירות יחזור לפעול.';
 
   @override
   String get notificationPromptTitle => 'לקבל תזכורות ללימוד?';
 
   @override
   String get notificationPromptBody =>
-      'We\'ll remind you to practise so your streak keeps going and tell you about new app features. You can turn this off in Settings.';
+      'נזכיר לך לתרגל כדי לשמור על הרצף ונעדכן אותך בתכונות חדשות. אפשר לכבות את ההתראות בהגדרות.';
 
   @override
   String get notificationPromptEnable => 'הפעלה';
@@ -1639,7 +1613,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get premiumBannerSubtitle => 'הכנה למבחן התיאוריה';
 
   @override
-  String get premiumPlansTitle => 'Choose your Premium plan';
+  String get premiumPlansTitle => 'בחירת מסלול פרימיום';
 
   @override
   String get premiumRatingValue => '30';
@@ -1654,28 +1628,28 @@ class AppLocalizationsHe extends AppLocalizations {
   String get premiumPassRateLabel => 'דקות';
 
   @override
-  String get premiumBenefitAiTitle => 'AI instructor';
+  String get premiumBenefitAiTitle => 'מורה חכם';
 
   @override
-  String get premiumBenefitAiDetail => 'for question explanations';
+  String get premiumBenefitAiDetail => 'להסברים על שאלות';
 
   @override
-  String get premiumBenefitVoiceTitle => 'High-quality';
+  String get premiumBenefitVoiceTitle => 'הקראה איכותית';
 
   @override
-  String get premiumBenefitVoiceDetail => 'Device narration';
+  String get premiumBenefitVoiceDetail => 'בקול המכשיר';
 
   @override
-  String get premiumBenefitFeedTitle => 'Unlimited';
+  String get premiumBenefitFeedTitle => 'ללא הגבלה';
 
   @override
-  String get premiumBenefitFeedDetail => 'question feed';
+  String get premiumBenefitFeedDetail => 'שאלות לתרגול';
 
   @override
   String get rateUs => 'דירוג האפליקציה';
 
   @override
-  String get rateUsOpenFailed => 'Could not open the store. Please try again.';
+  String get rateUsOpenFailed => 'לא ניתן לפתוח את החנות. אפשר לנסות שוב.';
 
   @override
   String get marathon => 'מרתון';
@@ -1698,238 +1672,237 @@ class AppLocalizationsHe extends AppLocalizations {
   String get marathonViewResults => 'תוצאות';
 
   @override
-  String get marathonOpenFailed =>
-      'Could not open the marathon. Please try again.';
+  String get marathonOpenFailed => 'לא ניתן לפתוח את המרתון. אפשר לנסות שוב.';
 
   @override
   String get marathonSaveFailed =>
-      'Could not save the marathon. Please try again before leaving.';
+      'לא ניתן לשמור את המרתון. יש לנסות שוב לפני היציאה.';
 
   @override
-  String get inboxTitle => 'Notifications';
+  String get inboxTitle => 'התראות';
 
   @override
-  String get inboxEmpty =>
-      'App news and messages about your subscription will appear here';
+  String get inboxEmpty => 'כאן יוצגו חדשות האפליקציה והודעות על המנוי שלך';
 
   @override
   String inboxUnread(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count unread',
-      one: '$count unread',
+      other: '$count התראות שלא נקראו',
+      one: 'התראה אחת שלא נקראה',
     );
     return '$_temp0';
   }
 
   @override
-  String get inboxPremiumStartedTitle => 'Premium activated';
+  String get inboxPremiumStartedTitle => 'פרימיום הופעל';
 
   @override
   String inboxPremiumStartedBody(String date) {
-    return 'Premium is active until $date. Thank you for studying with us!';
+    return 'פרימיום פעיל עד $date. תודה שבחרת ללמוד איתנו!';
   }
 
   @override
   String get inboxPremiumStartedForever =>
-      'Premium is active with no end date. Thank you for studying with us!';
+      'פרימיום פעיל ללא הגבלת זמן. תודה שבחרת ללמוד איתנו!';
 
   @override
-  String get inboxPremiumEndedTitle => 'Premium has ended';
+  String get inboxPremiumEndedTitle => 'תקופת הפרימיום הסתיימה';
 
   @override
   String inboxPremiumEndedBody(String date) {
-    return 'Premium expired on $date. Renew it to get unlimited access back.';
+    return 'תוקף הפרימיום פג בתאריך $date. חידוש המנוי יחזיר את הגישה ללא הגבלה.';
   }
 
   @override
-  String get inboxRenew => 'Renew';
+  String get inboxRenew => 'חידוש';
 
   @override
   String inboxUpdateTitle(String version) {
-    return 'Version $version is out';
+    return 'גרסה $version זמינה';
   }
 
   @override
-  String get inboxUpdateBody => 'Update the app to get new features and fixes.';
+  String get inboxUpdateBody =>
+      'כדאי לעדכן את האפליקציה כדי לקבל תכונות חדשות ותיקונים.';
 
   @override
-  String get inboxUpdateAction => 'Update';
+  String get inboxUpdateAction => 'עדכון';
 
   @override
-  String get inboxOpen => 'Open';
+  String get inboxOpen => 'פתיחה';
 
   @override
-  String get inboxPictureTitle => 'New message';
+  String get inboxPictureTitle => 'הודעה חדשה';
 
   @override
   String get trainingKeyboardHint =>
-      'Numbers — answer · Enter — continue · ←/→ — questions · Esc — back';
+      'ספרות לבחירת תשובה · Enter להמשך · חצים למעבר בין שאלות · Esc לחזרה';
 
   @override
   String get examKeyboardHint =>
-      'Numbers — answer · ←/→ — questions · Esc — back';
+      'ספרות לבחירת תשובה · חצים למעבר בין שאלות · Esc לחזרה';
 
   @override
   String inboxHomeAlert(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'You have $count new notifications',
-      one: 'You have a new notification',
+      other: 'יש לך $count התראות חדשות',
+      one: 'יש לך התראה חדשה',
     );
     return '$_temp0';
   }
 
   @override
   String get progressSyncDeferred =>
-      'Progress is saved on this device. Sync will resume when the server is available.';
+      'ההתקדמות שמורה במכשיר זה. הסנכרון יתחדש כשהשרת יהיה זמין.';
 
   @override
-  String get checkoutStepReturn => 'Return to the app';
+  String get checkoutStepReturn => 'חזרה לאפליקציה';
 
   @override
-  String get checkoutAccount => 'Premium will be added to this account';
+  String get checkoutAccount => 'פרימיום יתווסף לחשבון הזה';
 
   @override
-  String get checkoutChangeAccount => 'Back to sign in';
+  String get checkoutChangeAccount => 'חזרה לכניסה';
 
   @override
   String get checkoutExistingPremium =>
-      'You already have Premium. This purchase adds time after your current access ends. It does not cancel any App Store or Google Play auto-renewal.';
+      'כבר יש לך פרימיום. הרכישה תאריך את תקופת הגישה הנוכחית. החידוש האוטומטי ב־App Store או ב־Google Play לא יבוטל.';
 
   @override
-  String get checkoutChoosePlan => 'Choose your access period';
+  String get checkoutChoosePlan => 'בחירת תקופת הגישה';
 
   @override
-  String get checkoutReceiptEmailLabel => 'Email for receipt';
+  String get checkoutReceiptEmailLabel => 'דוא״ל לקבלת הקבלה';
 
   @override
   String get checkoutPaymentTerms =>
-      'One-time payment with no auto-renewal. By choosing “Pay via SBP”, you accept the terms of service. Payment opens on Platega’s secure page; the total, including any fee, is shown before you confirm with your bank.';
+      'תשלום חד־פעמי ללא חידוש אוטומטי. בחירה ב״תשלום דרך SBP״ מהווה הסכמה לתנאי השירות. התשלום יתבצע בדף מאובטח של Platega. הסכום הכולל, לרבות עמלות, יוצג לפני האישור בבנק.';
 
   @override
   String get checkoutUnavailable =>
-      'SBP availability could not be confirmed. Check your connection and refresh payment availability.';
+      'לא ניתן לאמת את זמינות SBP. יש לבדוק את החיבור ולרענן את מצב התשלום.';
 
   @override
-  String get checkoutRetryAvailability => 'Check SBP availability';
+  String get checkoutRetryAvailability => 'בדיקת זמינות SBP';
 
   @override
-  String get checkoutCheck => 'Check payment';
+  String get checkoutCheck => 'בדיקת התשלום';
 
   @override
-  String get checkoutContinue => 'Continue this payment';
+  String get checkoutContinue => 'המשך התשלום הזה';
 
   @override
-  String get checkoutChooseAgain => 'Choose a plan again';
+  String get checkoutChooseAgain => 'בחירת מסלול מחדש';
 
   @override
   String get checkoutCanceled =>
-      'This payment was not completed or was refunded. If you see a charge, contact support with the order number before paying again.';
+      'התשלום לא הושלם או שהכסף הוחזר. אם מופיע חיוב, יש לפנות לתמיכה עם מספר ההזמנה לפני תשלום חוזר.';
 
   @override
   String get checkoutCheckFailed =>
-      'Could not check payment. Check your connection and make sure you are signed in to the account that started it. Do not pay again until its result is checked.';
+      'לא ניתן לבדוק את התשלום. יש לבדוק את החיבור ולוודא שנכנסת לחשבון שבו התחיל התשלום. אין לשלם שוב עד לבירור התוצאה.';
 
   @override
   String get checkoutCreateRetry =>
-      'The payment request result could not be received. Your plan and email are retained: retry the same request to recover payment. Contact support if the problem persists.';
+      'לא התקבלה תשובה לבקשת התשלום. המסלול וכתובת הדוא״ל נשמרו. יש לשלוח שוב את אותה בקשה כדי לשחזר את התשלום. אם הבעיה נמשכת, יש לפנות לתמיכה.';
 
   @override
-  String get checkoutRetryCreate => 'Retry the same request';
+  String get checkoutRetryCreate => 'שליחת אותה בקשה שוב';
 
   @override
-  String get checkoutSupport => 'Payment support';
+  String get checkoutSupport => 'תמיכה בתשלומים';
 
   @override
   String checkoutOrder(String order) {
-    return 'Order: $order';
+    return 'הזמנה: $order';
   }
 
   @override
-  String get checkoutDurationWeek => '7 days of access';
+  String get checkoutDurationWeek => 'גישה ל־7 ימים';
 
   @override
-  String get checkoutDurationQuarter => '90 days of access';
+  String get checkoutDurationQuarter => 'גישה ל־90 ימים';
 
   @override
   String get checkoutYandex => 'Yandex ID';
 
   @override
-  String get checkoutTabAccount => 'Sign in';
+  String get checkoutTabAccount => 'כניסה';
 
   @override
-  String get checkoutTabPayment => 'Payment';
+  String get checkoutTabPayment => 'תשלום';
 
   @override
-  String get checkoutTabDone => 'Done';
+  String get checkoutTabDone => 'סיום';
 
   @override
-  String get checkoutSignInTitle => 'Sign in to your account';
+  String get checkoutSignInTitle => 'כניסה לחשבון שלך';
 
   @override
-  String get checkoutSignInSubtitle => 'Choose the account you use in the app.';
+  String get checkoutSignInSubtitle =>
+      'יש לבחור את החשבון שבו משתמשים באפליקציה.';
 
   @override
-  String get checkoutWaitingTitle => 'Checking your payment';
+  String get checkoutWaitingTitle => 'בודקים את התשלום';
 
   @override
-  String get checkoutIssueTitle => 'Check your payment status';
+  String get checkoutIssueTitle => 'בדיקת מצב התשלום';
 
   @override
-  String get checkoutWaitingSubtitle =>
-      'The result will appear here once your payment is verified.';
+  String get checkoutWaitingSubtitle => 'התוצאה תופיע כאן לאחר אימות התשלום.';
 
   @override
-  String get checkoutAccountPaid => 'Premium is active on this account';
+  String get checkoutAccountPaid => 'פרימיום פעיל בחשבון זה';
 
   @override
   String checkoutStageLabel(int step, String title) {
-    return 'Step $step of 3: $title';
+    return 'שלב $step מתוך 3: $title';
   }
 
   @override
-  String get checkoutStageCompleted => 'Completed';
+  String get checkoutStageCompleted => 'הושלם';
 
   @override
-  String get referralSettingsTitle => 'Invite a friend';
+  String get referralSettingsTitle => 'הזמנת חבר';
 
   @override
-  String get referralPlansTitle => 'Enter a promo code';
+  String get referralPlansTitle => 'הזנת קוד הטבה';
 
   @override
   String referralEqualReward(int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,
       locale: localeName,
-      other: '$days days',
-      one: '1 day',
+      other: '$days ימי פרימיום',
+      one: 'יום פרימיום אחד',
     );
-    return 'You both get $_temp0 of Premium when your friend uses the code.';
+    return 'לאחר השימוש בקוד שניכם תקבלו $_temp0.';
   }
 
   @override
   String referralRules(int inviter, int friend) {
-    return 'A friend uses your code — you get $inviter days of Premium, they get $friend.';
+    return 'כשחבר ישתמש בקוד שלך, יתווספו לחשבונך $inviter ימי פרימיום ולחשבון החבר $friend.';
   }
 
   @override
-  String get referralYourCode => 'Your code';
+  String get referralYourCode => 'הקוד שלך';
 
   @override
-  String get referralCopyCode => 'Copy code';
+  String get referralCopyCode => 'העתקת הקוד';
 
   @override
-  String get referralShareButton => 'Share invitation';
+  String get referralShareButton => 'שיתוף ההזמנה';
 
   @override
-  String get referralInviteCopied => 'Invitation copied';
+  String get referralInviteCopied => 'ההזמנה הועתקה';
 
   @override
   String referralStatsInvited(int count) {
-    return 'Friends who used your code: $count';
+    return 'חברים שהשתמשו בקוד שלך: $count';
   }
 
   @override
@@ -1937,127 +1910,126 @@ class AppLocalizationsHe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       days,
       locale: localeName,
-      other: '$days days',
-      one: '$days day',
+      other: '$days ימים',
+      one: 'יום אחד',
     );
-    return 'Earned: $_temp0';
+    return 'צברת $_temp0';
   }
 
   @override
-  String get referralActivateButton => 'Redeem code';
+  String get referralActivateButton => 'מימוש הקוד';
 
   @override
-  String get referralActivating => 'Redeeming…';
+  String get referralActivating => 'מממשים את הקוד…';
 
   @override
   String referralSuccessDays(int days, String code) {
     String _temp0 = intl.Intl.pluralLogic(
       days,
       locale: localeName,
-      other: '$days days',
-      one: '$days day',
+      other: '$days ימים',
+      one: 'יום אחד',
     );
-    return 'You received $_temp0 with promo code $code';
+    return 'קיבלת $_temp0 באמצעות קוד ההטבה $code';
   }
 
   @override
-  String get referralSignInRequired => 'Sign in and try again.';
+  String get referralSignInRequired => 'יש להיכנס לחשבון ולנסות שוב.';
 
   @override
-  String get referralSignInButton => 'Sign in to get your code';
+  String get referralSignInButton => 'יש להיכנס לחשבון לקבלת הקוד שלך';
 
   @override
-  String get referralErrorSelf => 'This is your code. Enter a friend’s code.';
+  String get referralErrorSelf => 'זה הקוד שלך. יש להזין קוד של חבר.';
 
   @override
-  String get referralErrorAlreadyUsed => 'You’ve already used an invite code.';
+  String get referralErrorAlreadyUsed => 'כבר השתמשת בקוד הזמנה.';
 
   @override
   String get referralErrorNotFound =>
-      'Code not found. Check the code and try again.';
+      'הקוד לא נמצא. כדאי לבדוק אותו ולנסות שוב.';
 
   @override
   String get referralErrorInvalid =>
-      'Enter a code using Latin letters or paste an invite link.';
+      'יש להזין קוד באותיות לטיניות או להדביק קישור להזמנה.';
 
   @override
-  String get referralErrorRateLimited => 'Too many attempts. Try again later.';
+  String get referralErrorRateLimited =>
+      'יותר מדי ניסיונות. אפשר לנסות שוב מאוחר יותר.';
 
   @override
   String get referralClaimPending =>
-      'Your reward is pending. Try again later with the same code.';
+      'ההטבה עדיין בטיפול. יש לנסות שוב מאוחר יותר עם אותו קוד.';
 
   @override
-  String get referralClaimError => 'Couldn’t check the code. Try again.';
+  String get referralClaimError => 'בדיקת הקוד נכשלה. אפשר לנסות שוב.';
 
   @override
   String referralShareText(String code, String link, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,
       locale: localeName,
-      other: '$days days',
-      one: '$days day',
+      other: '$days ימי פרימיום',
+      one: 'יום פרימיום אחד',
     );
-    return 'Israel Theory: Get $_temp0 of Premium with code $code. Enter it in the app settings or open this link: $link';
+    return 'תיאוריה ישראל: הקוד $code מעניק $_temp0. אפשר להזין אותו בהגדרות האפליקציה או לפתוח את הקישור $link';
   }
 
   @override
-  String get referralCodeCopied => 'Code copied';
+  String get referralCodeCopied => 'הקוד הועתק';
 
   @override
-  String get referralCopyError => 'Couldn’t copy';
+  String get referralCopyError => 'ההעתקה נכשלה';
 
   @override
-  String get referralLoadError => 'Couldn’t load your code';
+  String get referralLoadError => 'טעינת הקוד שלך נכשלה';
 
   @override
-  String get referralRetryButton => 'Retry';
+  String get referralRetryButton => 'ניסיון נוסף';
 
   @override
-  String get promoTitle => 'Enter a promo code';
+  String get promoTitle => 'הזנת קוד הטבה';
 
   @override
-  String get promoFieldTitle => 'Promo code';
+  String get promoFieldTitle => 'קוד הטבה';
 
   @override
   String get promoReferralTerms =>
-      'Your friend can redeem the code within 7 days of signing up. One friend’s code per account.';
+      'אפשר לממש את הקוד תוך 7 ימים מההרשמה. כל חשבון יכול לממש קוד של חבר אחד בלבד.';
 
   @override
   String get promoReferralIneligible =>
-      'Friend codes are only available within 7 days of signing up.';
+      'אפשר להשתמש בקוד של חבר רק ב־7 הימים הראשונים לאחר ההרשמה.';
 
   @override
-  String get promoUnavailable => 'This promo code is currently unavailable.';
+  String get promoUnavailable => 'קוד ההטבה אינו זמין כעת.';
 
   @override
-  String get promoExpired => 'This promo code has expired.';
+  String get promoExpired => 'תוקף קוד ההטבה פג.';
 
   @override
-  String get promoNotStarted => 'This promotion hasn’t started yet.';
+  String get promoNotStarted => 'המבצע עדיין לא התחיל.';
 
   @override
-  String get promoExhausted =>
-      'This promo code has reached its redemption limit.';
+  String get promoExhausted => 'קוד ההטבה הגיע למכסת המימושים.';
 
   @override
-  String get promoAlreadyApplied =>
-      'This code has already been activated. No additional days were added.';
+  String get promoAlreadyApplied => 'הקוד כבר הופעל. לא נוספו ימים.';
 
   @override
   String get appName => 'תיאוריה ישראל';
 
   @override
-  String get supportAttachmentSticker => '[Sticker]';
+  String get supportAttachmentSticker => '[מדבקה]';
 
   @override
-  String get supportAttachmentVoice => '[Voice message]';
+  String get supportAttachmentVoice => '[הודעה קולית]';
 
   @override
-  String get supportAttachmentDocument => '[Document]';
+  String get supportAttachmentDocument => '[מסמך]';
 
   @override
-  String get supportAttachmentOther => '[Attachment]';
+  String get supportAttachmentOther => '[קובץ מצורף]';
 
   @override
   String get homeWidgetName => 'רצף לימוד';
@@ -2078,120 +2050,120 @@ class AppLocalizationsHe extends AppLocalizations {
   String get homeWidgetStart => 'להתחיל רצף חדש';
 
   @override
-  String get addToFavorites => 'Add to favorites';
+  String get addToFavorites => 'הוספה למועדפים';
 
   @override
-  String get removeFromFavorites => 'Remove from favorites';
+  String get removeFromFavorites => 'הסרה מהמועדפים';
 
   @override
-  String get ratingLeagueCadet => 'Cadet';
+  String get ratingLeagueCadet => 'תלמיד נהיגה';
 
   @override
-  String get ratingLeagueDriver => 'Driver';
+  String get ratingLeagueDriver => 'נהג';
 
   @override
-  String get ratingLeagueConfident => 'Confident';
+  String get ratingLeagueConfident => 'נהג מיומן';
 
   @override
-  String get ratingLeaguePro => 'Pro';
+  String get ratingLeaguePro => 'מקצוען';
 
   @override
-  String get ratingLeagueInstructor => 'Instructor';
+  String get ratingLeagueInstructor => 'מורה נהיגה';
 
   @override
-  String get ratingLeagueLegend => 'Traffic Legend';
+  String get ratingLeagueLegend => 'אגדת כביש';
 
   @override
   String get ratingTitle => 'דירוג';
 
   @override
-  String get ratingTabLeague => 'League';
+  String get ratingTabLeague => 'ליגה';
 
   @override
-  String get ratingTabSchool => 'My group';
+  String get ratingTabSchool => 'הקבוצה שלי';
 
   @override
   String get ratingCohortJoinHint =>
-      'Complete a ticket to join this week’s leaderboard.';
+      'כדי להצטרף לדירוג השבועי יש להשלים שאלון.';
 
   @override
   String get ratingSchoolEmpty =>
-      'No points in your driving school group yet this week';
+      'בקבוצת הלימוד שלך עדיין לא נצברו נקודות השבוע';
 
   @override
   String get ratingGuestTitle => 'תחרות בליגות התיאוריה';
 
   @override
   String get ratingGuestHint =>
-      'Sign in to earn points for studying and advance through the leagues';
+      'כניסה לחשבון מאפשרת לצבור נקודות על לימוד ולעלות בליגות';
 
   @override
-  String get ratingSignInAction => 'Sign in to start';
+  String get ratingSignInAction => 'כניסה והתחלה';
 
   @override
-  String get ratingResultSeasonBadgeTop3 => 'Hall of Fame \"Top 3\" badge';
+  String get ratingResultSeasonBadgeTop3 => 'תג שלושת הראשונים בהיכל התהילה';
 
   @override
-  String get ratingResultSeasonBadgeTop5 => 'Hall of Fame \"Top 5\" badge';
+  String get ratingResultSeasonBadgeTop5 => 'תג חמשת הראשונים בהיכל התהילה';
 
   @override
-  String get ratingResultWeekTitle => 'Weekly results';
+  String get ratingResultWeekTitle => 'תוצאות השבוע';
 
   @override
-  String get ratingResultSeasonTitle => 'Season results';
+  String get ratingResultSeasonTitle => 'תוצאות העונה';
 
   @override
   String ratingResultPromoted(String league) {
-    return 'Promoted to \"$league\"!';
+    return 'עלית לליגת ״$league״!';
   }
 
   @override
   String ratingResultStayed(String league) {
-    return 'You stayed in \"$league\" league';
+    return 'נשארת בליגת ״$league״';
   }
 
   @override
   String ratingResultDemoted(String league) {
-    return 'Moved to \"$league\" league';
+    return 'עברת לליגת ״$league״';
   }
 
   @override
   String ratingResultSoftReset(String league) {
-    return 'New month! Season starts in \"$league\" league';
+    return 'חודש חדש! העונה מתחילה בליגת ״$league״';
   }
 
   @override
   String ratingResultPlace(int rank, int total) {
-    return '#$rank of $total';
+    return 'מקום $rank מתוך $total';
   }
 
   @override
-  String get ratingResultMedalGold => 'Weekly Gold Medal';
+  String get ratingResultMedalGold => 'מדליית זהב שבועית';
 
   @override
-  String get ratingResultMedalSilver => 'Weekly Silver Medal';
+  String get ratingResultMedalSilver => 'מדליית כסף שבועית';
 
   @override
-  String get ratingResultMedalBronze => 'Weekly Bronze Medal';
+  String get ratingResultMedalBronze => 'מדליית ארד שבועית';
 
   @override
-  String get ratingResultContinue => 'Awesome!';
+  String get ratingResultContinue => 'כל הכבוד!';
 
   @override
   String ratingHomeLeaguePlace(String league, int rank) {
-    return '$league · #$rank';
+    return '$league · מקום $rank';
   }
 
   @override
-  String get ratingReminderTitle => 'Weekly finale is near!';
+  String get ratingReminderTitle => 'סיום השבוע מתקרב!';
 
   @override
   String get ratingReminderBodyPromote =>
-      'Less than 4 hours left — you are close to the promotion zone!';
+      'נותרו פחות מ־4 שעות. עוד קצת ואפשר לעלות ליגה!';
 
   @override
   String ratingReminderBodyDemote(String league) {
-    return 'Less than 4 hours left — hold your spot in \"$league\" league!';
+    return 'נותרו פחות מ־4 שעות. זה הזמן לשמור על המקום שלך בליגת ״$league״!';
   }
 
   @override
@@ -2202,142 +2174,142 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String ratingPointsToast(int points) {
-    return '+$points rating';
+    return 'נוספו $points נקודות לדירוג';
   }
 
   @override
   String ratingEndsInDaysHours(int days, int hours) {
-    return '${days}d ${hours}h';
+    return '$days ימ׳ ו־$hours שע׳';
   }
 
   @override
   String ratingEndsInHours(int hours) {
-    return '${hours}h';
+    return '$hours שע׳';
   }
 
   @override
-  String get ratingMetricPlace => 'Rank';
+  String get ratingMetricPlace => 'מקום';
 
   @override
-  String get ratingMetricTimeLeft => 'Ends in';
+  String get ratingMetricTimeLeft => 'זמן לסיום';
 
   @override
-  String get ratingWeeklyPointsHeader => 'Weekly points';
+  String get ratingWeeklyPointsHeader => 'נקודות השבוע';
 
   @override
   String ratingEndsInDays(int days) {
-    return '${days}d';
+    return '$days ימ׳';
   }
 
   @override
-  String get lavaSubscribe => 'Subscribe with automatic renewal via Lava.top';
+  String get lavaSubscribe => 'מנוי בחידוש אוטומטי דרך Lava.top';
 
   @override
-  String get lavaOn => 'Auto-renewal is on';
+  String get lavaOn => 'החידוש האוטומטי פעיל';
 
   @override
-  String get lavaOff => 'Auto-renewal is off';
+  String get lavaOff => 'החידוש האוטומטי כבוי';
 
   @override
-  String get lavaStop => 'Turn off automatic renewal';
+  String get lavaStop => 'כיבוי החידוש האוטומטי';
 
   @override
-  String get lavaConfirm => 'Turn off auto-renewal?';
+  String get lavaConfirm => 'לכבות את החידוש האוטומטי?';
 
   @override
   String get lavaUnknown =>
-      'Try again or turn off auto-renewal in My purchases on Lava.top.';
+      'אפשר לנסות שוב או לכבות את החידוש האוטומטי ב״רכישות שלי״ באתר Lava.top.';
 
   @override
-  String get lavaKeep => 'Keep auto-renewal';
+  String get lavaKeep => 'להשאיר את החידוש האוטומטי פעיל';
 
   @override
-  String get lavaConfirmAction => 'Turn off auto-renewal';
+  String get lavaConfirmAction => 'כיבוי החידוש האוטומטי';
 
   @override
   String lavaRetain(String date) {
-    return 'You won’t be charged again. You’ll keep Premium until $date.';
+    return 'לא יהיו חיובים נוספים. פרימיום יישאר פעיל עד $date.';
   }
 
   @override
   String lavaNext(String date) {
-    return 'Next charge on $date';
+    return 'החיוב הבא בתאריך $date';
   }
 
   @override
   String lavaMonthly(String price) {
-    return '$price a month';
+    return '$price לחודש';
   }
 
   @override
   String lavaPeriod(String price, int days) {
-    return '$price every $days days';
+    return '$price כל $days ימים';
   }
 
   @override
-  String get lavaChecking => 'Loading your subscription…';
+  String get lavaChecking => 'טוענים את פרטי המנוי…';
 
   @override
-  String get lavaStopping => 'Turning off auto-renewal…';
+  String get lavaStopping => 'מכבים את החידוש האוטומטי…';
 
   @override
-  String get lavaUnconfirmed => 'Cancellation not confirmed';
+  String get lavaUnconfirmed => 'הביטול לא אושר';
 
   @override
-  String get lavaRetry => 'Try again';
+  String get lavaRetry => 'ניסיון נוסף';
 
   @override
-  String get lavaErrorTitle => 'Subscription status unavailable';
+  String get lavaErrorTitle => 'מצב המנוי אינו זמין';
 
   @override
-  String get lavaManage => 'Manage subscription';
+  String get lavaManage => 'ניהול המנוי';
 
   @override
-  String get subscriptionSupportAction => 'Support';
+  String get subscriptionSupportAction => 'תמיכה';
 
   @override
-  String get subscriptionStatusActive => 'Active';
+  String get subscriptionStatusActive => 'פעיל';
 
   @override
   String subscriptionUntilDate(String date) {
-    return 'Until $date';
+    return 'עד $date';
   }
 
   @override
-  String get subscriptionNoRenewalTitle => 'No auto-renewal';
+  String get subscriptionNoRenewalTitle => 'ללא חידוש אוטומטי';
 
   @override
-  String get subscriptionNoRenewalNote => 'No further charges';
+  String get subscriptionNoRenewalNote => 'אין חיובים נוספים';
 
   @override
   String get subscriptionStoreHintApple =>
-      'Manage or cancel your subscription in Apple ID settings';
+      'אפשר לנהל או לבטל את המנוי בהגדרות Apple ID';
 
   @override
   String get subscriptionStoreHintGoogle =>
-      'Manage or cancel your subscription in Google Play';
+      'אפשר לנהל או לבטל את המנוי ב־Google Play';
 
   @override
-  String get ratingLeaguesAction => 'Leagues';
+  String get ratingLeaguesAction => 'ליגות';
 
   @override
-  String get ratingLeaguesResetNote => 'Results on Sunday at 23:59 MSK';
+  String get ratingLeaguesResetNote => 'תוצאות השבוע ביום ראשון';
 
   @override
   String ratingPromoteToLeague(String league) {
-    return 'To $league';
+    return 'עלייה לליגת $league';
   }
 
   @override
   String ratingDemoteToLeague(String league) {
-    return 'Drop to $league';
+    return 'ירידה לליגת $league';
   }
 
   @override
-  String get ratingStartWeekTitle => 'Earn your first points';
+  String get ratingStartWeekTitle => 'צבירת נקודות ראשונות';
 
   @override
-  String get ratingActionSolveTicket => 'Solve a ticket';
+  String get ratingActionSolveTicket => 'פתרון שאלון';
 
   @override
   String ratingShareRankText(
@@ -2346,17 +2318,17 @@ class AppLocalizationsHe extends AppLocalizations {
     String appName,
     String url,
   ) {
-    return 'I\'m #$rank in the $league league on $appName! Try to beat me: $url';
+    return 'אני במקום $rank בליגת $league באפליקציית $appName! אפשר לנסות לעקוף אותי כאן: $url';
   }
 
   @override
   String ratingShareLeagueText(String league, String appName, String url) {
-    return 'Competing in the $league league on $appName! Join me: $url';
+    return 'אני מתחרה בליגת $league באפליקציית $appName! הצטרפו אליי: $url';
   }
 
   @override
   String ratingLeagueStepOfTotal(int tier, int total) {
-    return 'My league · $tier of $total';
+    return 'הליגה שלי · $tier מתוך $total';
   }
 
   @override
@@ -2364,10 +2336,10 @@ class AppLocalizationsHe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Stay in the top $count',
-      one: 'Keep the lead',
+      other: 'להישאר בין $count הראשונים',
+      one: 'לשמור על ההובלה',
     );
-    return 'You’re #$rank. $_temp0 to move up.';
+    return 'המקום שלך הוא $rank. כדי לעלות ליגה יש $_temp0.';
   }
 
   @override
@@ -2375,109 +2347,108 @@ class AppLocalizationsHe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Finish in the top $count',
-      one: 'Finish first',
+      other: 'לסיים בין $count הראשונים',
+      one: 'לסיים במקום הראשון',
     );
-    return 'You’re #$rank. $_temp0 to move up.';
+    return 'המקום שלך הוא $rank. כדי לעלות ליגה יש $_temp0.';
   }
 
   @override
   String ratingLeagueHeroDemote(int rank, int count) {
-    return 'You’re #$rank. Finish in the top $count to stay in this league.';
+    return 'המקום שלך הוא $rank. כדי להישאר בליגה יש לסיים בין $count הראשונים.';
   }
 
   @override
   String ratingLeagueHeroMaxSafe(int rank) {
-    return 'You’re #$rank in the highest league.';
+    return 'הגעת למקום $rank בליגה הגבוהה ביותר.';
   }
 
   @override
   String get ratingLeagueRankUnavailable =>
-      'Your group rank isn’t available yet.';
+      'המיקום שלך בקבוצה עדיין אינו זמין.';
 
   @override
-  String get ratingLeagueHereBadge => 'You’re here';
+  String get ratingLeagueHereBadge => 'כאן המקום שלך';
 
   @override
-  String get mobilePromoApply => 'Apply promo code';
+  String get mobilePromoApply => 'מימוש קוד הטבה';
 
   @override
-  String get mobilePromoApplied => 'Promo code applied';
+  String get mobilePromoApplied => 'קוד ההטבה הופעל';
 
   @override
-  String get mobilePromoRejected => 'Could not apply this code to the plan';
+  String get mobilePromoRejected => 'לא ניתן לממש את הקוד במסלול הזה';
 
   @override
-  String get mobilePromoFormat => 'Use 3–36 Latin letters, numbers, - or _';
+  String get mobilePromoFormat =>
+      'יש להזין 3 עד 36 תווים באותיות לטיניות, ספרות, מקף או קו תחתון';
 
   @override
-  String get mobileLocalCard => 'Bank card';
+  String get mobileLocalCard => 'כרטיס בנקאי';
 
   @override
-  String get mobileForeignCard => 'Foreign card';
+  String get mobileForeignCard => 'כרטיס זר';
 
   @override
-  String get mobileSwitchCard => 'Change card';
+  String get mobileSwitchCard => 'החלפת כרטיס';
 
   @override
   String get mobileSwitchNote =>
-      'If you haven’t been charged, choose a different card. Don’t pay the previous invoice.';
+      'אם לא בוצע חיוב, יש לבחור כרטיס אחר. אין לשלם את דרישת התשלום הקודמת.';
 
   @override
-  String get mobileTitle => 'Get Premium';
+  String get mobileTitle => 'הצטרפות לפרימיום';
 
   @override
-  String get mobileMonth => '1 month';
+  String get mobileMonth => 'חודש אחד';
 
   @override
-  String get mobileHalfYear => '6 months';
+  String get mobileHalfYear => '6 חודשים';
 
   @override
   String mobileSubscribe(String rate) {
-    return 'Subscribe for $rate';
+    return 'רכישת מנוי ב־$rate';
   }
 
   @override
-  String get mobileRenewal => 'You can turn off auto-renewal in your profile';
+  String get mobileRenewal => 'אפשר לכבות את החידוש האוטומטי בפרופיל';
 
   @override
-  String get mobileProcessing => 'Waiting for payment confirmation';
+  String get mobileProcessing => 'ממתינים לאישור התשלום';
 
   @override
-  String get mobileShortWait => 'Plans will reappear in a few seconds';
+  String get mobileShortWait => 'המסלולים יוצגו שוב בעוד כמה שניות';
 
   @override
   String get mobileRejected =>
-      'Lava declined the request. Check the receipt email or use another address.';
+      'Lava דחתה את הבקשה. יש לבדוק את כתובת הדוא״ל לקבלה או להזין כתובת אחרת.';
 
   @override
-  String get mobileLinkUnavailable => 'Lava did not return a payment link';
+  String get mobileLinkUnavailable => 'לא התקבל קישור לתשלום מ־Lava';
 
   @override
-  String get mobileActivating => 'Payment confirmed. Activating Premium';
+  String get mobileActivating => 'התשלום אושר. מפעילים את פרימיום';
 
   @override
-  String get mobileStatusDelayed =>
-      'Status unavailable. Please don’t pay again.';
+  String get mobileStatusDelayed => 'המצב אינו זמין. אין לשלם שוב.';
 
   @override
-  String get mobileAlreadyPaid => 'If you’ve been charged, don’t pay again.';
+  String get mobileAlreadyPaid => 'אם בוצע חיוב, אין לשלם שוב.';
 
   @override
-  String get mobileOpenError => 'Couldn’t open the payment form';
+  String get mobileOpenError => 'לא ניתן לפתוח את טופס התשלום';
 
   @override
-  String get mobileUnavailable =>
-      'Couldn’t load details. Check your connection.';
+  String get mobileUnavailable => 'טעינת הפרטים נכשלה. יש לבדוק את החיבור.';
 
   @override
-  String get mobilePriceChanged => 'The price changed. Review your plan.';
+  String get mobilePriceChanged => 'המחיר השתנה. יש לבדוק את המסלול.';
 
   @override
-  String get mobileFailed => 'Payment failed. Please try again.';
+  String get mobileFailed => 'התשלום נכשל. אפשר לנסות שוב.';
 
   @override
-  String get mobileContinue => 'Continue payment';
+  String get mobileContinue => 'המשך התשלום';
 
   @override
   String get onboardingSkip => 'דילוג';
@@ -2585,23 +2556,24 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String onboardingPlanItemTickets(int tickets, int questions) {
-    return '$tickets מבחנים · $questions שאלות';
+    return '$tickets שאלונים · $questions שאלות';
   }
 
   @override
   String get onboardingPlanItemExam => '30 שאלות ב־40 דקות, עד 4 טעויות';
 
   @override
-  String get onboardingPlanItemOffline => 'מבחנים ללא פרסומות גם במצב לא מקוון';
+  String get onboardingPlanItemOffline =>
+      'השאלונים זמינים גם ללא אינטרנט וללא פרסומות';
 
   @override
   String get onboardingForecastToday => 'היום';
 
   @override
-  String get debugSection => 'Debug';
+  String get debugSection => 'ניפוי שגיאות';
 
   @override
-  String get debugRestartOnboarding => 'Preview onboarding';
+  String get debugRestartOnboarding => 'תצוגה מקדימה של מסכי הפתיחה';
 
   @override
   String get independentNotice =>
@@ -2613,4 +2585,14 @@ class AppLocalizationsHe extends AppLocalizations {
   @override
   String get contactSupportDirectly =>
       'הצ׳אט אינו זמין כרגע. אפשר לפנות אלינו בדוא״ל או בטלגרם.';
+
+  @override
+  String feedQuestionBadge(int ticket, int number) {
+    return 'שאלון $ticket · שאלה $number';
+  }
+
+  @override
+  String feedQuestionNumber(int number) {
+    return 'שאלה $number';
+  }
 }

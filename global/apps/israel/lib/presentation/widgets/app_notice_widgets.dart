@@ -109,7 +109,9 @@ class AppNoticeDialog extends StatelessWidget {
                   ),
                 ),
               Padding(
-                padding: EdgeInsets.only(right: hasImage && !compact ? 0 : 32),
+                padding: EdgeInsetsDirectional.only(
+                  end: hasImage && !compact ? 0 : 32,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: texts,
@@ -169,9 +171,9 @@ class AppNoticeDialog extends StatelessWidget {
             ),
             child: SingleChildScrollView(child: content),
           ),
-          Positioned(
+          PositionedDirectional(
             top: 8,
-            right: 8,
+            end: 8,
             child: NoticeCloseButton(
               onPressed: () => Navigator.of(context).pop(false),
               overImage: hasImage && !compact,
@@ -224,9 +226,9 @@ extension on AppNoticeDialog {
                 ),
               ),
             ),
-            Positioned(
+            PositionedDirectional(
               top: 8,
-              right: 8,
+              end: 8,
               child: NoticeCloseButton(
                 onPressed: () => Navigator.of(context).pop(false),
                 overImage: true,
@@ -327,9 +329,9 @@ class AppNoticeBanner extends StatelessWidget {
                 ),
               ),
             ),
-            Positioned(
+            PositionedDirectional(
               top: 4,
-              right: 4,
+              end: 4,
               child: NoticeCloseButton(onPressed: onDismiss, overImage: image),
             ),
           ],
@@ -366,8 +368,10 @@ class AppNoticeBanner extends StatelessWidget {
       );
     }
     final chipColor = accent.withValues(alpha: colors.isDark ? .18 : .08);
-    final tintLuminance =
-        Color.alphaBlend(chipColor, colors.cardBackground).computeLuminance();
+    final tintLuminance = Color.alphaBlend(
+      chipColor,
+      colors.cardBackground,
+    ).computeLuminance();
     final accentLuminance = accent.computeLuminance();
     final contrast =
         (math.max(tintLuminance, accentLuminance) + .05) /
@@ -410,7 +414,7 @@ class AppNoticeBanner extends StatelessWidget {
                   ],
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 24),
+                      padding: const EdgeInsetsDirectional.only(end: 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

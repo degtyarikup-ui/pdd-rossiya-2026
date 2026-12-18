@@ -561,8 +561,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
             ),
 
             // 4. Floating AI & Favorite controls (bottom right corner, above bottom nav bar)
-            Positioned(
-              right: AppDimensions.screenPadding,
+            Positioned.directional(
+              textDirection: Directionality.of(context),
+              end: AppDimensions.screenPadding,
               bottom: 24,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -678,9 +679,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                   return SizedBox(
                     height: 3.5,
                     child: LinearProgressIndicator(
-                      value: (isAnswered)
-                          ? 1.0
-                          : progress,
+                      value: (isAnswered) ? 1.0 : progress,
                       backgroundColor: colors.cardBackground.withValues(
                         alpha: 0.5,
                       ),

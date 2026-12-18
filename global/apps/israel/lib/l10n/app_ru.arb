@@ -252,7 +252,7 @@
       }
     }
   },
-  "ticketCategorySetting": "Категория билетов",
+  "ticketCategorySetting": "Категория прав",
   "dataSection": "Данные",
   "resetStatsDetail": "Будут очищены прогресс по вопросам, результаты экзаменов и избранные вопросы.",
   "reset": "Сбросить",
@@ -444,12 +444,12 @@
   "themeDark": "Тёмная",
   "themeChoose": "Тема оформления",
   "notificationsSetting": "Напоминания о серии",
-  "notificationsHint": "Каждый день в 20:00, если серия не закрыта",
+  "notificationsHint": "Каждый день в 20:00, если вы ещё не занимались",
   "studyVoiceOn": "Выключить озвучку вопросов",
   "studyVoiceOff": "Включить озвучку вопросов",
   "studyVoiceUnavailable": "Для этого языка нет системного голоса. Установите голос в настройках устройства.",
   "feedSignIn": "Войти",
-  "studyRatingUnavailable": "Не удалось загрузить рейтинг. Проверьте интернет.",
+  "studyRatingUnavailable": "Не удалось загрузить рейтинг. Проверьте подключение к интернету.",
   "studyRatingStaleAt": "Нет связи. Показан рейтинг на {time}.",
   "@studyRatingStaleAt": {
     "placeholders": {
@@ -459,7 +459,7 @@
     }
   },
   "studyRatingYou": "Вы",
-  "pddSettingsItem": "Правила, знаки и разметка",
+  "pddSettingsItem": "Вопросы и ответы, знаки и разметка",
   "appLoading": "Загрузка…",
   "appLoadingFailed": "Не удалось открыть приложение",
   "authSuccess": "Вход выполнен успешно",
@@ -1339,7 +1339,7 @@
     }
   },
   "ratingLeaguesAction": "Лиги",
-  "ratingLeaguesResetNote": "Итоги в воскресенье в 23:59 МСК",
+  "ratingLeaguesResetNote": "Итоги недели в воскресенье",
   "ratingPromoteToLeague": "В лигу «{league}»",
   "@ratingPromoteToLeague": {
     "placeholders": {
@@ -1491,9 +1491,9 @@
     }
   },
   "onboardingHeroTitle": "Теория вождения в Израиле",
-  "onboardingHeroSubtitle": "Практика на вопросах Минтранса Израиля",
+  "onboardingHeroSubtitle": "Тренируйтесь на вопросах Минтранса Израиля",
   "onboardingSmartTitle": "Сразу видно,\nчто подтянуть",
-  "onboardingSmartSubtitle": "{topics} темы, статистика и работа над ошибками",
+  "onboardingSmartSubtitle": "Темы для тренировки — {topics}. Статистика и работа над ошибками",
   "@onboardingSmartSubtitle": {
     "placeholders": {
       "topics": {
@@ -1581,5 +1581,24 @@
   "debugRestartOnboarding": "Открыть предпросмотр онбординга",
   "independentNotice": "Независимое приложение. Не представляет государственные органы Израиля. Вопросы сгруппированы для тренировки. Текст базы 2019–2021 гг. может отличаться от экзамена.",
   "ministrySource": "Минтранс Израиля · CC BY · Источник",
-  "contactSupportDirectly": "Чат пока недоступен. Напишите нам на почту или в Telegram."
+  "contactSupportDirectly": "Чат пока недоступен. Напишите нам на почту или в Telegram.",
+  "feedQuestionBadge": "Билет {ticket} · Вопрос {number}",
+  "feedQuestionNumber": "Вопрос {number}",
+  "@feedQuestionBadge": {
+    "placeholders": {
+      "ticket": {
+        "type": "int"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "@feedQuestionNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  }
 }

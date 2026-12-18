@@ -67,6 +67,7 @@ class ShareResultCard extends StatelessWidget {
     return DefaultTextStyle(
       style: const TextStyle(
         fontFamily: AppTheme.fontFamily,
+        fontFamilyFallback: ['NotoSansHebrew'],
         color: Colors.white,
         decoration: TextDecoration.none,
       ),

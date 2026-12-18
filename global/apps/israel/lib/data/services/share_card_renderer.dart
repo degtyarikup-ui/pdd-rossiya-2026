@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'package:pdd_israel/l10n/l10n.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -46,7 +47,9 @@ class ShareCardRenderer {
       final rootElement = RenderObjectToWidgetAdapter<RenderBox>(
         container: repaintBoundary,
         child: Directionality(
-          textDirection: TextDirection.ltr,
+          textDirection: appL10n.localeName == 'he'
+              ? TextDirection.rtl
+              : TextDirection.ltr,
           child: MediaQuery(
             // Пользовательский масштаб шрифта не должен ломать вёрстку
             // карточки: она рендерится в файл фиксированного размера.

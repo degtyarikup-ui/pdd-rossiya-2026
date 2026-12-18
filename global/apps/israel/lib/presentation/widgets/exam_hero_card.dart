@@ -175,9 +175,16 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
 
               return Stack(
                 children: [
-                  // Векторная иллюстрация в правом углу
+                  // Only mirror the placement. Keep the lettering and signs intact.
                   Positioned.fromRect(
-                    rect: art,
+                    rect: Directionality.of(context) == TextDirection.rtl
+                        ? Rect.fromLTWH(
+                            cardW - art.right,
+                            art.top,
+                            art.width,
+                            art.height,
+                          )
+                        : art,
                     child: IgnorePointer(
                       child: CustomPaint(
                         key: const ValueKey('exam-hero-art'),
@@ -249,7 +256,7 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
     Size measure(String text, TextStyle style) {
       final painter = TextPainter(
         text: TextSpan(text: text, style: baseStyle.merge(style)),
-        textDirection: TextDirection.ltr,
+        textDirection: Directionality.of(context),
         textScaler: textScaler,
       )..layout();
       final size = painter.size;

@@ -124,6 +124,13 @@ class AppSettingsController extends StateNotifier<AppSettings> {
     state = state.copyWith(languageCode: value);
     updateAppLocale(Locale(state.effectiveLanguageCode));
     await _dataSource.saveAppSettings(state);
+    // Replace already scheduled messages in the newly selected language.
+    await StreakNotifier.instance.refreshStreakReminder(
+      await _dataSource.loadStreak(),
+    );
+    await StreakNotifier.instance.refreshRatingReminder(
+      RatingService.instance.overview,
+    );
   }
 
   // Методы онбординга категории удалены вместе с модальным окном «На чём
@@ -582,8 +589,13 @@ final feedItemsProvider = FutureProvider<List<FeedItem>>((ref) async {
   return repo.generateFeedItems(category: category, count: 60, lang: lang);
 });
 
-final authServiceProvider = ChangeNotifierProvider<AuthService>((ref) {
-  return AuthService.instance;
+// AuthService lives across app roots, just like RatingService and PremiumService.
+// A new locale or app root must not inherit a disposed notifier.
+final authServiceProvider = Provider<AuthService>((ref) {
+  final service = AuthService.instance;
+  service.addListener(ref.notifyListeners);
+  ref.onDispose(() => service.removeListener(ref.notifyListeners));
+  return service;
 });
 
 final currentUserProvider = Provider<UserProfile?>((ref) {

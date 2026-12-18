@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:pdd_israel/data/models/achievement.dart';
+import 'package:pdd_israel/presentation/screens/profile/widgets/achievement_badge.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/data/models/rating_models.dart';
@@ -103,9 +105,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
 
     final hasSeasonBadge =
         result.isSeason && (result.badge == 'top3' || result.badge == 'top5');
-    final hasRewards =
-        result.medal != null ||
-        hasSeasonBadge;
+    final hasRewards = result.medal != null || hasSeasonBadge;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -132,11 +132,11 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
             const SizedBox(height: 18),
             Center(
               child: hasSeasonBadge
-                  ? Image.asset(
-                      'assets/images/achievements/rank_4.webp',
-                      width: 100,
-                      height: 100,
-                      fit: BoxFit.contain,
+                  ? const AchievementBadge(
+                      id: AchievementId.rank,
+                      imageLevel: 4,
+                      unlocked: true,
+                      size: 100,
                     )
                   : result.oldLeague != result.newLeague
                   ? Row(
@@ -240,15 +240,10 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
       ),
     );
   }
-
 }
 
 class _RewardRow extends StatelessWidget {
-  const _RewardRow({
-    this.icon,
-    this.color,
-    required this.label,
-  });
+  const _RewardRow({this.icon, this.color, required this.label});
 
   final IconData? icon;
   final Color? color;
@@ -266,8 +261,7 @@ class _RewardRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (icon != null)
-            Icon(icon, size: 22, color: color ?? colors.accent),
+          if (icon != null) Icon(icon, size: 22, color: color ?? colors.accent),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

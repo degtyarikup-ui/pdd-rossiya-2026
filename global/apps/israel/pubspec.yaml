@@ -2,7 +2,7 @@ name: pdd_israel
 description: Independent Israeli driving theory study app
 publish_to: none
 resolution: workspace
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: ^3.11.4
@@ -78,6 +78,19 @@ flutter:
         - asset: assets/fonts/Onest-Bold.ttf
           weight: 700
         - asset: assets/fonts/Onest-ExtraBold.ttf
+          weight: 800
+
+    - family: NotoSansHebrew
+      fonts:
+        - asset: assets/fonts/NotoSansHebrew-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansHebrew-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSansHebrew-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSansHebrew-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NotoSansHebrew-ExtraBold.ttf
           weight: 800
 
   assets:

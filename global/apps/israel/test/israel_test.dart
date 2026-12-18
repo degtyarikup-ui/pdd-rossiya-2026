@@ -135,6 +135,25 @@ void main() {
     await tester.tap(find.byTooltip(appL10n.settings).first);
     await render('settings');
     expect(find.text(appL10n.languageSetting), findsWidgets);
+    for (final entry in {
+      'he': 'עברית',
+      'ru': 'Русский',
+      'en': 'English',
+    }.entries) {
+      await tester.tap(find.text(appL10n.languageSetting).first);
+      await render('language picker');
+      await tester.tap(find.text(entry.value).last);
+      await render('localised settings');
+      final strings = lookupAppLocalizations(Locale(entry.key));
+      final title = find.text(strings.settings);
+      expect(title, findsWidgets);
+      expect(find.text(strings.ticketCategorySetting), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(title.first)),
+        entry.key == 'he' ? TextDirection.rtl : TextDirection.ltr,
+      );
+      expect((await progress.loadAppSettings()).languageCode, entry.key);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
   });

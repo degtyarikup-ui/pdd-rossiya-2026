@@ -30,6 +30,7 @@ class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       fontFamily: fontFamily,
+      fontFamilyFallback: const ['NotoSansHebrew'],
       scaffoldBackgroundColor: c.background,
       primaryColor: c.accent,
       extensions: [c],

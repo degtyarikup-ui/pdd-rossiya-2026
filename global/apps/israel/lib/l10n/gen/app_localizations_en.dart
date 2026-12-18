@@ -26,25 +26,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get exam => 'Exam';
+  String get exam => 'Mock exam';
 
   @override
   String get topics => 'Topics';
 
   @override
-  String get tickets => 'Tickets';
+  String get tickets => 'Practice sets';
 
   @override
-  String get passedQuestions => 'questions passed';
+  String get passedQuestions => 'questions answered';
 
   @override
-  String get passedTickets => 'tickets passed';
+  String get passedTickets => 'sets completed';
 
   @override
   String get examReadiness => 'Readiness for the exam';
 
   @override
-  String get training => 'Training';
+  String get training => 'Study';
 
   @override
   String get pdd => 'Theory';
@@ -89,18 +89,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get yourAnswer => 'Your answer';
 
   @override
-  String get ticket => 'ticket';
+  String get ticket => 'set';
 
   @override
   String get question => 'question';
 
   @override
   String get goalText =>
-      'As you learn, your progress will fill up. Your goal is to fill in all the tickets!';
+      'Your progress grows as you study. Try to complete every practice set.';
 
   @override
   String get goalTextTopics =>
-      'As you learn, your progress will fill in. Your goal is to complete all topics!';
+      'Track your progress as you work through each topic.';
 
   @override
   String get confirmAnswer => 'Answer';
@@ -240,7 +240,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get progressWrong => 'errors';
 
   @override
-  String get progressTickets => 'tickets';
+  String get progressTickets => 'sets';
 
   @override
   String progressStreakDays(int count) {
@@ -254,7 +254,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get progressAllDone => 'All questions passed correctly';
+  String get progressAllDone => 'You answered every question correctly';
 
   @override
   String examQuestionsBadge(int count) {
@@ -374,7 +374,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get personalRecord => 'Personal best';
 
   @override
-  String get streakTitle => 'Day streak';
+  String get streakTitle => 'Study streak';
 
   @override
   String get streakToday => 'Today counts';
@@ -477,7 +477,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceSpeed => 'Narration speed';
 
   @override
-  String get voiceSpeedHint => 'Hold to change speed';
+  String get voiceSpeedHint => 'Press and hold to change speed';
 
   @override
   String voiceSpeedValue(String speed) {
@@ -489,7 +489,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Narration could not be played. Please try again.';
 
   @override
-  String get ticketCategorySetting => 'Category';
+  String get ticketCategorySetting => 'Licence class';
 
   @override
   String get dataSection => 'Data';
@@ -529,7 +529,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String ticketNumber(Object number) {
-    return 'Ticket $number';
+    return 'Set $number';
   }
 
   @override
@@ -540,7 +540,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mistakesEmptyHint =>
-      'When incorrect answers appear, here you can review errors and take general tests on weak topics.';
+      'Review your mistakes here and practise topics you find difficult.';
 
   @override
   String get repeatAllMistakes => 'Repeat all errors';
@@ -555,7 +555,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mistakesSmartSectionTitle => 'Tests on frequent errors';
 
   @override
-  String get frequentMistakesTestTitle => 'General test on frequent errors';
+  String get frequentMistakesTestTitle => 'Mixed practice for common mistakes';
 
   @override
   String frequentMistakesTestSubtitle(int count) {
@@ -586,7 +586,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get weakTopicsTitle => 'Weak topics';
 
   @override
-  String get weakTopicsSubtitle => 'General tests on challenging rules';
+  String get weakTopicsSubtitle => 'Mixed tests on challenging rules';
 
   @override
   String weakTopicMistakeCount(int count) {
@@ -738,10 +738,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get notifStreakTitle1 => 'The series is under threat';
+  String get notifStreakTitle1 => 'Keep your streak going';
 
   @override
-  String get notifStreakBody1 => 'Practice and keep the light burning 🔥';
+  String get notifStreakBody1 =>
+      'A few questions will keep your streak alive 🔥';
 
   @override
   String get notifStreakTitle2 => 'You\'re too close to give up';
@@ -750,22 +751,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifStreakBody2 => 'Every day brings you closer to the exam';
 
   @override
-  String get notifStreakTitle3 => '🔥 The light is about to go out';
+  String get notifStreakTitle3 => 'Keep the flame going 🔥';
 
   @override
-  String get notifStreakBody3 => 'Come in and answer a couple of questions';
+  String get notifStreakBody3 => 'Take a moment to answer a few questions';
 
   @override
   String get notifStreakTitle4 => 'The day is almost over';
 
   @override
-  String get notifStreakBody4 => 'And there was no training today';
+  String get notifStreakBody4 => 'There’s still time to practise today';
 
   @override
   String get notifStreakTitle5 => 'Your record is at risk';
 
   @override
-  String get notifStreakBody5 => 'Save it in one go';
+  String get notifStreakBody5 =>
+      'A short session today keeps your streak going';
 
   @override
   String get notifStreakTitle6 => 'The exam is closer than it seems';
@@ -774,7 +776,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifStreakBody6 => 'Practice today';
 
   @override
-  String get notifChannelName => 'Series reminders';
+  String get notifChannelName => 'Study streak reminders';
 
   @override
   String get notifChannelDesc => 'So you don\'t lose your practice streak';
@@ -803,7 +805,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsHint =>
-      'Every day at 20:00, if you have not yet kept your streak today';
+      'Every day at 20:00 if you haven’t practised yet';
 
   @override
   String get studyVoiceOn => 'Turn off question narration';
@@ -820,18 +822,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get studyRatingUnavailable =>
-      'Failed to load rating. Check the Internet.';
+      'Couldn’t load the leaderboard. Check your connection.';
 
   @override
   String studyRatingStaleAt(String time) {
-    return 'No connection. Showing the rating as of $time.';
+    return 'Offline. Showing the leaderboard from $time.';
   }
 
   @override
   String get studyRatingYou => 'You';
 
   @override
-  String get pddSettingsItem => 'Rules, signs and markings';
+  String get pddSettingsItem => 'Questions and answers, signs and markings';
 
   @override
   String get appLoading => 'Loading…';
@@ -1141,22 +1143,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String achievementsEarnedCount(int count, int total) {
-    return '$count from $total';
+    return '$count of $total';
   }
 
   @override
   String achievementLevelFormat(int level, int total) {
-    return 'Lv. $level from $total';
+    return 'Lv. $level of $total';
   }
 
   @override
   String achievementSemanticsLabel(String title, int level, int total) {
-    return '$title, level $level from $total';
+    return '$title, level $level of $total';
   }
 
   @override
   String achievementProgressFormat(int current, int target) {
-    return '$current from $target';
+    return '$current of $target';
   }
 
   @override
@@ -1166,7 +1168,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get achievementTitleCoverage => 'Erudite';
 
   @override
-  String get achievementTitleTickets => 'Ticket by ticket';
+  String get achievementTitleTickets => 'One set at a time';
 
   @override
   String get achievementTitleAttempts => 'Tireless';
@@ -1178,7 +1180,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get achievementTitleFlawless => 'Without a single error';
 
   @override
-  String get achievementTitleMistakes => 'Work on errors';
+  String get achievementTitleMistakes => 'Learning from mistakes';
 
   @override
   String get achievementDescStreak =>
@@ -1186,26 +1188,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get achievementDescCoverage =>
-      'Various questions solved from the database';
+      'Different questions you’ve answered correctly';
 
   @override
-  String get achievementDescTickets => 'Passed tickets';
+  String get achievementDescTickets => 'Practice sets completed';
 
   @override
   String get achievementDescAttempts => 'Total answers, including repeat ones';
 
   @override
-  String get achievementDescExams => 'Trial exams passed';
+  String get achievementDescExams => 'Mock exams passed';
 
   @override
   String get achievementDescFlawless => 'Exams passed without errors';
 
   @override
   String get achievementDescMistakes =>
-      'Questions in which I was wrong and then answered correctly';
+      'Questions you got right after an earlier mistake';
 
   @override
-  String get achievementTitleRank => 'Conqueror of the rating';
+  String get achievementTitleRank => 'Top of the leaderboard';
 
   @override
   String get achievementDescRank => 'Best position in the weekly ranking';
@@ -1312,7 +1314,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get achievementDescPerfect =>
-      'Tickets solved without a single mistake. The top level is every ticket.';
+      'Practice sets completed without mistakes. Complete them all for the top level.';
 
   @override
   String get achievementTitleExamReady => 'Exam Ready';
@@ -1371,7 +1373,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageSystem => 'System default';
 
   @override
-  String get interfaceSection => 'Interface';
+  String get interfaceSection => 'Appearance';
 
   @override
   String get premiumAccessTitle => 'Premium access';
@@ -1438,7 +1440,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedEmpty => 'No questions to show';
 
   @override
-  String get feedSwipeHint => 'Swipe';
+  String get feedSwipeHint => 'Swipe up';
 
   @override
   String feedLimitRemaining(int remaining, int limit) {
@@ -1466,8 +1468,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get streakTitle20 => 'Full throttle!';
 
   @override
-  String get streakSubtitle20 =>
-      'Ticket after ticket! The inspector is stunned!';
+  String get streakSubtitle20 => 'Another practice set complete!';
 
   @override
   String get streakTitle50 => 'Driving school legend!';
@@ -1547,7 +1548,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportChatEmptySubtitle =>
-      'Ask any question about tickets, rules or the app — we\'re here to help.';
+      'Ask us about practice sets, traffic rules or the app. We’re here to help.';
 
   @override
   String get supportChatRetry => 'Retry';
@@ -2136,7 +2137,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ratingLeagueLegend => 'Traffic Legend';
 
   @override
-  String get ratingTitle => 'Rating';
+  String get ratingTitle => 'Leaderboard';
 
   @override
   String get ratingTabLeague => 'League';
@@ -2146,7 +2147,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ratingCohortJoinHint =>
-      'Complete a ticket to join this week’s leaderboard.';
+      'Complete a practice set to join this week’s leaderboard.';
 
   @override
   String get ratingSchoolEmpty =>
@@ -2229,7 +2230,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsRatingReminders => 'Weekly rating reminders';
+  String get settingsRatingReminders => 'Weekly leaderboard reminders';
 
   @override
   String get settingsRatingRemindersHint =>
@@ -2356,7 +2357,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ratingLeaguesAction => 'Leagues';
 
   @override
-  String get ratingLeaguesResetNote => 'Results on Sunday at 23:59 MSK';
+  String get ratingLeaguesResetNote => 'Weekly results on Sunday';
 
   @override
   String ratingPromoteToLeague(String league) {
@@ -2372,7 +2373,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ratingStartWeekTitle => 'Earn your first points';
 
   @override
-  String get ratingActionSolveTicket => 'Solve a ticket';
+  String get ratingActionSolveTicket => 'Complete a practice set';
 
   @override
   String ratingShareRankText(
@@ -2543,7 +2544,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String onboardingSmartSubtitle(int topics) {
-    return '$topics topics, statistics and mistake review';
+    return '$topics topics, progress tracking and mistake review';
   }
 
   @override
@@ -2630,7 +2631,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPlanItemOffline =>
-      'Practice tickets work offline, with no ads';
+      'Practice sets work offline and have no ads';
 
   @override
   String get onboardingForecastToday => 'Today';
@@ -2651,4 +2652,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get contactSupportDirectly =>
       'Chat is currently unavailable. Contact us by email or Telegram.';
+
+  @override
+  String feedQuestionBadge(int ticket, int number) {
+    return 'Set $ticket · Question $number';
+  }
+
+  @override
+  String feedQuestionNumber(int number) {
+    return 'Question $number';
+  }
 }
