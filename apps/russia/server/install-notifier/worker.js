@@ -89,7 +89,7 @@ export { AccountState } from './account_state.js';
 export { AiQuotaState } from './ai_quota.js';
 import { aiQuota } from './ai_quota.js';
 import { privatePushTopic } from './notification_identity.js';
-import { reconcileAccounts, ReconcilePageFailure } from './account_maintenance.js';
+import { reconcilePayments, reconcileSubscriptions, ReconcilePageFailure } from './account_maintenance.js';
 import { handleStoreNotification, appleNotificationToken } from './store_notifications.js';
 import { handleTelegramAuthRequest, handleTelegramAuthCheck } from './telegram_auth.js';
 import { handleClientIncident, deferIncident, errorCode, isIncidentReported, incidentReportedHeader } from './diagnostics.js';
@@ -4925,7 +4925,12 @@ const workerHandlers = {
             ok: result.ok, ...(result.code ? { code: result.code } : {}) }));
         }
       })));
-      ctx.waitUntil(cronTask('reconcile', () => reconcileAccounts(env)));
+      // Separate failure reporting, same sequential load on KV and AccountState.
+      // Observe both outcomes of the first task without replaying any mutations.
+      const payments = cronTask('reconcile', () => reconcilePayments(env));
+      const subscriptions = () => cronTask('reconcile', () => reconcileSubscriptions(env));
+      ctx.waitUntil(payments);
+      ctx.waitUntil(payments.then(subscriptions, subscriptions));
       if (env.TELEGRAM && env.BOT_TOKEN && env.CHAT_ID) {
         const queue = env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env)));
         ctx.waitUntil(cronTask('subscription_topic', () => queue.fetch('https://telegram/subscription-topic').then(response => {

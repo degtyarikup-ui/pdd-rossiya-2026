@@ -441,10 +441,23 @@ test('reconciliation reports the failing KV step without exposing cursor, accoun
         const fault = () => { throw Object.freeze(Object.assign(new Error(privateMarker), { retryable: true })); };
         const kv = new Storage();
         await kv.put(cursorKey, privateMarker);
-        const attempts = [];
+        const otherKey = scope === 'payments' ? 'reconcile:subscriptions:cursor' : 'reconcile:payments:cursor';
+        await kv.put(otherKey, 'preserved-until-complete');
+        const otherPrefix = scope === 'payments' ? 'user:' : 'pay_order:';
+        await kv.put('user:ok', JSON.stringify({ id: 'ok', verifiedPurchase: true }));
+        await kv.put('pay_order:ok', JSON.stringify({ userId: 'ok', orderId: 'ok', status: 'pending',
+          createdAt: new Date().toISOString() }));
+        const attempts = [], mutations = [];
+        const accounts = { idFromName: id => id, get: id => ({ fetch: async url => {
+          mutations.push([id, new URL(url).pathname]);
+          return Response.json({ ok: true });
+        } }) };
         const installs = {
           get: key => key === cursorKey && failingStage === 'read_cursor' ? fault() : kv.get(key),
           list: async options => {
+            if (options.prefix === otherPrefix) {
+              return { keys: [{ name: otherPrefix + 'ok' }], list_complete: true };
+            }
             if (options.prefix === prefix) {
               assert.equal(options.cursor, privateMarker);
               if (failingStage === 'list') fault();
@@ -455,7 +468,7 @@ test('reconciliation reports the failing KV step without exposing cursor, accoun
           put: (key, value) => key === cursorKey && failingStage === 'save_cursor' ? fault() : kv.put(key, value),
           delete: key => key === cursorKey && failingStage === 'clear_cursor' ? fault() : kv.delete(key),
         };
-        const env = { INSTALLS: installs, ACCOUNTS: {}, BOT_TOKEN: 'test', CHAT_ID: 'test',
+        const env = { INSTALLS: installs, ACCOUNTS: accounts, BOT_TOKEN: 'test', CHAT_ID: 'test',
           TELEGRAM: { idFromName: s => s, get: () => ({ fetch: async (url, options) => {
             if (String(url).endsWith('/incident')) attempts.push(JSON.parse(options.body).incident);
             return Response.json({ ok: true });
@@ -469,6 +482,9 @@ test('reconciliation reports the failing KV step without exposing cursor, accoun
         assert.equal(incidents[0].context.retryable, true);
         assert.ok(!JSON.stringify(incidents).includes(privateMarker));
         assert.equal(await kv.get(cursorKey), privateMarker);
+        assert.deepEqual(mutations, [['ok', scope === 'payments' ? '/_account/refresh' : '/_account/reconcile']],
+          'the other scan must run exactly once');
+        assert.equal(await kv.get(otherKey), undefined, 'other cursor completed despite ' + scope + '.' + failingStage);
       }
     }
   } finally { globalThis.fetch = originalFetch; }
@@ -487,6 +503,36 @@ test('reconciliation reports the failing KV step without exposing cursor, accoun
     assert.equal(sent, 0);
     assert.equal((await state.storage.list({prefix:'q:'})).size, 0);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test('both reconciliation scans can fail independently without advancing cursors or running in parallel', async t => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('offline test'); };
+  t.after(() => { globalThis.fetch = original; });
+  const kv = new Storage(), incidents = [], calls = [];
+  await kv.put('reconcile:payments:cursor', 'first');
+  await kv.put('reconcile:subscriptions:cursor', 'second');
+  kv.list = async ({ prefix, cursor }) => {
+    if (!['pay_order:', 'user:'].includes(prefix)) return { keys: [], list_complete: true };
+    calls.push([prefix, cursor]);
+    await new Promise(resolve => setTimeout(resolve, 1));
+    calls.push(['failed', prefix]);
+    throw new Error('PRIVATE_STORAGE_DETAIL');
+  };
+  const env = { INSTALLS: kv, ACCOUNTS: {}, BOT_TOKEN: 'test', CHAT_ID: 'test',
+    TELEGRAM: { idFromName: s => s, get: () => ({ fetch: async (url, options) => {
+      if (String(url).endsWith('/incident')) incidents.push(JSON.parse(options.body).incident);
+      return Response.json({ ok: true });
+    } }) } };
+  const pending = [];
+  await worker.scheduled({ cron: '*/5 * * * *' }, env, { waitUntil: task => pending.push(task) });
+  while (pending.length) await Promise.all(pending.splice(0));
+  assert.deepEqual(calls, [['pay_order:', 'first'], ['failed', 'pay_order:'], ['user:', 'second'], ['failed', 'user:']]);
+  assert.deepEqual(incidents.map(i => i.code).filter(code => code.includes(':reconcile')).sort(),
+    ['operation_failed:reconcile:payments.list', 'operation_failed:reconcile:subscriptions.list']);
+  assert.equal(await kv.get('reconcile:payments:cursor'), 'first');
+  assert.equal(await kv.get('reconcile:subscriptions:cursor'), 'second');
+  assert.ok(!JSON.stringify(incidents).includes('PRIVATE_STORAGE_DETAIL'));
 });
 
 test('subscription_topic failure preserves task name in cron incident code, and configured topic avoids Telegram API calls', async () => {

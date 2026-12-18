@@ -41,7 +41,7 @@ async function page(env, scope, prefix, operation, select) {
   }
 }
 
-export async function reconcileAccounts(env) {
+export async function reconcilePayments(env) {
   if (!env.ACCOUNTS || !env.INSTALLS) return;
   // KV only discovers candidate keys; authoritative mutations live in AccountState.
   await page(env, 'payments', 'pay_order:', '/_account/reconcile', order => {
@@ -51,6 +51,10 @@ export async function reconcileAccounts(env) {
         (!unresolved && !['pending', 'confirmed', 'creating'].includes(order.status))) return null;
     return { userId: order.userId, orderId: order.orderId };
   });
+}
+
+export async function reconcileSubscriptions(env) {
+  if (!env.ACCOUNTS || !env.INSTALLS) return;
   await page(env, 'subscriptions', 'user:', '/_account/refresh', user =>
     user.id && (user.verifiedPurchase || user.verifiedPurchases) ? { userId: user.id } : null);
 }
