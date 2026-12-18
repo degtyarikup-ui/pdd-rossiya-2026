@@ -93,7 +93,7 @@ export function buildIncidentMessage(event, repeats = 0, overflow = 0, { heading
     event.device ? '📟 ' + escape(event.device) : null,
     event.context?.errorType ? 'Исключение: ' + escape(event.context.errorType) : null,
     event.os ? 'ОС: ' + escape(event.os) : null,
-    event.context?.phase ? 'Загрузка: ' + ({ background: 'в фоне', paywall: 'экран оплаты', purchase: 'попытка покупки' })[event.context.phase] : null,
+    event.context?.phase ? 'Загрузка: ' + ({ background: 'в фоне', paywall: 'экран оплаты', purchase: 'попытка покупки', store_action: 'покупка или восстановление' })[event.context.phase] : null,
     event.context?.stage ? 'Этап: ' + escape(event.context.stage) + (event.context.attempt ? ' · попытка ' + event.context.attempt : '') : null,
     event.context?.supportStage && !details ? 'Этап чтения поддержки: ' + event.context.supportStage : null,
     event.context?.upstreamStatus && !details ? 'HTTP хранилища поддержки: ' + event.context.upstreamStatus : null,

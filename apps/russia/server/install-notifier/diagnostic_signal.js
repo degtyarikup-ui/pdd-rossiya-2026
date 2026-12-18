@@ -50,6 +50,11 @@ export const SIGNAL_FAMILIES = {
     line: 'Нет связи при оплате через СБП',
     hint: 'Проверьте доступность сервера и кабинет Platega. Оплаченные заказы подтверждаются по уведомлению Platega и без приложения.',
   },
+  narration: {
+    title: 'не воспроизводится озвучка вопросов',
+    line: 'Плеер не воспроизвёл озвучку',
+    hint: 'Проверьте воспроизведение на затронутых версиях приложения и устройствах.',
+  },
   app: {
     title: 'сетевые сбои внутри приложения',
     line: 'Нет связи внутри приложения',
@@ -72,6 +77,8 @@ function environmentFamily(operation, code) {
       return network || STORE_DEVICE_CODES.has(code) ? 'store' : null;
     case 'web_payment.start': case 'web_payment.check':
       return network ? 'payment' : null;
+    case 'narration.playback':
+      return code === 'playback_failed' ? 'narration' : null;
     case 'flutter.framework': case 'dart.unhandled': case 'support.send': case 'startup.inbox':
       return network ? 'app' : null;
     default:
@@ -149,7 +156,7 @@ export function buildSpikeMessage(family, spike) {
     'Версии: ' + top(spike.recent.map(item => item[4] || 'не определена'), 3).map(([label, count]) => escape(label) + ' — ' + count).join(' · '),
     '',
     '→ ' + copy.hint,
-    'Все строки: /export_day. Следующее сообщение об этом всплеске — не раньше чем через 3 часа.',
+    'Все строки в /export_day_full. Следующее сообщение об этом всплеске — не раньше чем через 3 часа.',
   ].join('\n');
 }
 
@@ -171,12 +178,12 @@ export function buildSignalDigest(records, now = Date.now()) {
   if (testDevices) lines.push('• Эмуляторы и тестовые устройства — ' + testDevices);
   return [
     '🗂 <b>Фоновые сбои за сутки — ' + quiet.length + '</b>',
-    'В чат по отдельности не приходили: причина — связь или устройство человека. Затронуто установок: ' + installs(quiet) + '.',
+    'Отдельные сообщения об этих событиях не отправлялись. Затронуто установок: ' + installs(quiet) + '.',
     '',
     ...lines,
     '',
     'Чаще всего: ' + top(quiet.map(record => record.operation + ' · ' + baseCode(record.code)), 3)
       .map(([label, count]) => '<code>' + escape(label) + '</code> — ' + count).join('; '),
-    'Ошибки, которые можем исправить мы, и всплески приходят сразу отдельными сообщениями. Все строки: /export_day',
+    'Ошибки, которые можем исправить мы, и всплески приходят сразу отдельными сообщениями. Все строки в /export_day_full',
   ].join('\n');
 }

@@ -4,11 +4,15 @@ const supportGuest = 'guest_v2_' + await supportDigest(supportSecret);
 // Выгрузка журнала ошибок: команды, порядок записей, время и CSV для Excel.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildErrorCsv, errorLogKey, errorLogRecord, errorLevelLabel, exportStart, mskStamp, parseExportCommand } from './telegram_export.js';
+import { buildErrorCsv, compactErrorLog, errorLogKey, errorLogRecord, errorLevelLabel, exportStart, mskStamp, parseExportCommand } from './telegram_export.js';
 
 test('команды: сутки, всё время, справка; с именем бота; чужие сообщения не считаются', () => {
   assert.equal(parseExportCommand('/export_day'), 'day');
   assert.equal(parseExportCommand('/export_all'), 'all');
+  assert.equal(parseExportCommand('/export_day_full@PddLogBot'), 'day_full');
+  assert.equal(parseExportCommand('/EXPORT_ALL_FULL'), 'all_full');
+  assert.equal(parseExportCommand('/export_all_fuller'), null);
+  assert.equal(parseExportCommand('/export_full'), null);
   assert.equal(parseExportCommand('/export_all@PddLogBot'), 'all');
   assert.equal(parseExportCommand('/EXPORT_DAY'), 'day');
   assert.equal(parseExportCommand('/export'), 'help');
@@ -25,6 +29,8 @@ test('ключи журнала идут по времени, а выборка 
   const now = Date.UTC(2026, 9, 11, 12);
   assert.equal(exportStart('day', now), now - 86400000);
   assert.equal(exportStart('all', now), 0);
+  assert.equal(exportStart('day_full', now), now - 86400000);
+  assert.equal(exportStart('all_full', now), 0);
   assert.equal(exportStart('day', 1000), 0);
 });
 
@@ -295,4 +301,83 @@ test('migrated Telegram group still exports from the original log storage identi
     assert.equal((await handleTelegramWebhook(await webhookRequest(env, update), env)).status, 200);
     assert.deepEqual(names, ['-5556420560']);
   } finally { globalThis.fetch = original; }
+});
+
+test('compact log hides only known quiet rows and preserves purchase diagnostics and old data', () => {
+  const quiet = { origin: 'client', category: 'auth', operation: 'auth.provider', code: 'network_error',
+    sent: false, notificationReason: 'environment', level: 'Фон' };
+  const kept = [
+    { ...quiet, origin: 'server' },
+    { ...quiet, sent: true },
+    { ...quiet, notificationReason: undefined },
+    { ...quiet, notificationReason: 'stale' },
+    { ...quiet, notificationReason: 'burst_limit' },
+    { ...quiet, notificationReason: 'grouped' },
+    { ...quiet, category: 'purchase', operation: 'iap.products', context: { phase: 'purchase' } },
+    { ...quiet, category: 'purchase', operation: 'iap.buy' },
+    { ...quiet, category: 'app', operation: 'dart.unhandled' },
+    errorLogRecord({ ...quiet, category: 'purchase', operation: 'iap.init', context: { phase: 'store_action' } },
+      { ts: Date.now(), sent: false, reason: 'environment', level: 'Фон' }),
+    { ...quiet, category: 'purchase', operation: 'premium.verify', code: 'network:tls' },
+    { ...quiet, category: 'purchase', operation: 'iap.complete', level: 'Срочно' },
+    { ...quiet, notificationReason: 'test_device', category: 'purchase', operation: 'iap.process' },
+  ];
+  const records = [quiet, ...kept, { ...quiet, notificationReason: 'test_device' },
+    { ...quiet, operation: 'auth.recovered', code: 'fallback_ok:2x', notificationReason: 'info_only' }];
+  const original = buildErrorCsv(records);
+  assert.deepEqual(compactErrorLog(records), {
+    visible: kept, counts: { background: 1, recovered: 1, test: 1, ownership: 0 },
+  });
+  assert.equal(buildErrorCsv(records), original);
+});
+
+test('ownership grouping requires the specific client and server reason for the same verified account', () => {
+  const ts = Date.now();
+  const server = { origin: 'server', operation: 'api.user.purchase', category: 'purchase', status: 403,
+    code: 'purchase_belongs_to_another_account', userId: 'user-a', ts, receivedAt: ts };
+  const client = { ...server, origin: 'client', operation: 'premium.verify', receivedAt: ts + 500,
+    notificationReason: 'info_only', sent: false };
+  for (const other of [
+    { ...client, code: 'http_403' }, { ...client, userId: 'user-b' }, { ...client, userId: '' },
+    { ...client, ts: ts - 60000 }, { ...client, receivedAt: ts + 60000 },
+    { ...client, status: 409 }, { ...client, sent: true },
+  ]) assert.deepEqual(compactErrorLog([server, other]).visible, [server, other]);
+  assert.deepEqual(compactErrorLog([client]).visible, [client]);
+  const second = { ...client, receivedAt: ts + 600 };
+  assert.deepEqual(compactErrorLog([server, client, second]).visible, [server, second]);
+});
+
+test('compact and full exports share time boundaries, permissions and original 44 CSV columns', async () => {
+  const { queue } = exportSetup();
+  const now = Date.now();
+  const docs = [], messages = [];
+  queue.sendBotDocument = async (thread, file, csv, caption) => docs.push({ thread, file, csv, caption });
+  queue.sendBotMessage = async (thread, text) => messages.push({ thread, text });
+  const run = (cmd, thread = 7) => queue.handleErrorCommand({
+    ...exportUpdate(42, cmd).message, message_thread_id: thread,
+  });
+  const noise = { origin: 'client', category: 'auth', id: 'bg', operation: 'auth.session', code: 'timeout:3x' };
+  await queue.logIncident(noise, false, now, 'environment');
+  await queue.logIncident({ ...noise, id: 'info', operation: 'auth.recovered', code: 'retry_ok:2x' }, false, now, 'info_only');
+  await queue.logIncident({ origin: 'server', id: 'old', operation: 'api.ai.chat', code: 'http_503' }, true, now - 2 * 86400000);
+  await run('/export_day');
+  assert.equal(docs.length, 0);
+  assert.match(messages[0].text, /фон .1.*успешные входы .1.*export_day_full/);
+  await run('/export_all_full', 8);
+  assert.equal(docs.length, 0);
+  assert.match(messages[1].text, /подчате/);
+  await queue.logIncident({ origin: 'client', category: 'purchase', id: 'pay', operation: 'premium.verify', code: 'http_403' }, true, now);
+  for (const cmd of ['/export_day', '/export_day_full', '/export_all', '/export_all_full']) await run(cmd);
+  assert.equal(docs.length, 4);
+  assert.deepEqual(docs.map(d => d.csv.trim().split('\r\n').length - 1), [1, 3, 2, 4]);
+  for (const doc of docs) {
+    assert.equal(doc.thread, 7);
+    assert.equal(doc.csv.split('\r\n')[0].split(';').length, 44);
+    assert.match(doc.csv, /premium.verify;http_403/);
+  }
+  assert.match(docs[0].caption, /export_day_full/);
+  assert.match(docs[1].file, /sutki-full/);
+  assert.match(docs[2].caption, /export_all_full/);
+  assert.doesNotMatch(docs[2].csv, /auth.session|auth.recovered/);
+  assert.equal(docs[3].csv, buildErrorCsv(await queue.readErrorLog(0)));
 });

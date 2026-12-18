@@ -6,7 +6,7 @@ import { processTelegramMessageUpdate } from './support_chat.js';
 import { isReportPhotoUrl } from './report_questions.js';
 import { buildIncidentBatchMessage, incidentBatchIdentity, INCIDENT_BATCH_WINDOW_MS, INCIDENT_BATCH_MAX } from './incident_batch.js';
 import { setupTelegramTopics, TELEGRAM_TOPICS } from './telegram_topics.js';
-import { EXPORT_COMMAND_MAX_AGE_MS, buildErrorCsv, errorLevelLabel, errorLogKey, errorLogRecord, errorLogTime, exportStart, mskStamp, parseExportCommand, ERROR_LOG_PREFIX } from './telegram_export.js';
+import { EXPORT_COMMAND_MAX_AGE_MS, buildErrorCsv, compactErrorLog, errorLevelLabel, errorLogKey, errorLogRecord, errorLogTime, exportStart, mskStamp, parseExportCommand, ERROR_LOG_PREFIX } from './telegram_export.js';
 
 export const requiresTelegramTopic = topic => topic === 'subscriptions' || topic === 'expenses';
 
@@ -350,23 +350,32 @@ export class TelegramQueue {
     const replyThread = message.message_thread_id;
     if (mode === 'help' || !errorsThread || Number(replyThread) !== errorsThread) {
       const text = mode === 'help'
-        ? 'Выгрузка журнала ошибок:\n/export_day — за последние сутки\n/export_all — за всё время работы журнала (раньше записей нет)\nКоманды работают в подчате «Ошибки и падения».'
+        ? 'Журнал ошибок без фона и успешных повторов входа\n/export_day — за сутки\n/export_all — за всё время\n\nВсе записи, включая фон\n/export_day_full — за сутки\n/export_all_full — за всё время\nКоманды работают в подчате «Ошибки и падения».'
         : 'Выгрузка работает в подчате «Ошибки и падения».';
       await this.sendBotMessage(replyThread, text);
       return true;
     }
     const records = await this.readErrorLog(exportStart(mode, now));
+    const daily = mode === 'day' || mode === 'day_full';
+    const label = daily ? 'за последние сутки' : 'за всё время';
     if (!records.length) {
-      await this.sendBotMessage(errorsThread, mode === 'day'
+      await this.sendBotMessage(errorsThread, daily
         ? 'За последние сутки записей об ошибках нет.'
         : 'Записей об ошибках пока нет.');
       return true;
     }
-    const first = records.reduce((min, record) => Math.min(min, errorLogTime(record)), Infinity);
-    const label = mode === 'day' ? 'за последние сутки' : 'за всё время';
-    const caption = `Журнал ошибок ${label}: записей ${records.length}.` + (mode === 'all' ? ` Самая ранняя запись: ${mskStamp(first).slice(0, 10)}.` : '');
-    const fileName = `pdd-errors-${mode === 'day' ? 'sutki' : 'vse'}-${new Date(now + 3 * 3600000).toISOString().slice(0, 10)}.csv`;
-    await this.sendBotDocument(errorsThread, fileName, buildErrorCsv(records.sort((a, b) => errorLogTime(a) - errorLogTime(b))), caption);
+    records.sort((a, b) => errorLogTime(a) - errorLogTime(b));
+    const full = mode.endsWith('_full');
+    const { visible, counts } = full ? { visible: records } : compactErrorLog(records);
+    const summary = full ? '' : ` Из ${records.length} записей отдельно учтены фон (${counts.background}), успешные входы (${counts.recovered}), тесты (${counts.test}) и повторы конфликтов покупки (${counts.ownership}). Полный журнал /export_${mode}_full`;
+    if (!visible.length) {
+      await this.sendBotMessage(errorsThread, `В кратком журнале ${label} нет записей.${summary}`);
+      return true;
+    }
+    const caption = `Журнал ошибок ${label}, записей ${visible.length}.` +
+      (daily ? '' : ` Первая запись от ${mskStamp(errorLogTime(visible[0])).slice(0, 10)}.`) + summary;
+    const fileName = `pdd-errors-${daily ? 'sutki' : 'vse'}${full ? '-full' : ''}-${new Date(now + 3 * 3600000).toISOString().slice(0, 10)}.csv`;
+    await this.sendBotDocument(errorsThread, fileName, buildErrorCsv(visible), caption);
     return true;
   }
   // Записи читаются страницами: за всё время их может накопиться много.

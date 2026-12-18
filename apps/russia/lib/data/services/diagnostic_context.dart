@@ -23,7 +23,7 @@ class DiagnosticContext {
     final input = value ?? const <String, dynamic>{};
     final result = <String, dynamic>{};
     for (final entry in {
-      'phase': {'background', 'paywall', 'purchase'},
+      'phase': {'background', 'paywall', 'purchase', 'store_action'},
       'stage': {
         'availability',
         'query',

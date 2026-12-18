@@ -9,14 +9,12 @@ export const EXPORT_COMMAND_MAX_AGE_MS = 10 * 60000;
 const DAY_MS = 86400000;
 const MSK_OFFSET_MS = 3 * 3600000;
 
-// /export_day, /export_all, /export (справка), в том числе с @имя_бота.
+// Regular commands show actionable rows. The _full variants always include
+// the original records, even if notification policy changes in future.
 export function parseExportCommand(text) {
-  const match = /^\/(export(?:_day|_all)?)(?:@\w+)?(?:\s|$)/i.exec(String(text || '').trim());
+  const match = /^\/export(?:_(day|all)(_full)?)?(?:@\w+)?(?:\s|$)/i.exec(String(text || '').trim());
   if (!match) return null;
-  const name = match[1].toLowerCase();
-  if (name === 'export_day') return 'day';
-  if (name === 'export_all') return 'all';
-  return 'help';
+  return match[1] ? (match[1] + (match[2] || '')).toLowerCase() : 'help';
 }
 
 // Ключ сортируется по времени: записи лежат в хранилище по порядку.
@@ -30,7 +28,48 @@ export const errorLogTime = record => Number.isFinite(record.receivedAt) ? recor
 
 // С какого времени читать журнал для режима выгрузки.
 export function exportStart(mode, now) {
-  return mode === 'day' ? Math.max(0, now - DAY_MS) : 0;
+  return mode === 'day' || mode === 'day_full' ? Math.max(0, now - DAY_MS) : 0;
+}
+
+// Filter on the server's stored delivery decision. Unknown/legacy reasons,
+// delayed reports, server failures and unconfirmed payments stay visible.
+export function compactErrorLog(records) {
+  const counts = { background: 0, recovered: 0, test: 0, ownership: 0 };
+  const conflict = 'purchase_belongs_to_another_account';
+  const serverConflicts = new Map();
+  const visible = records.filter(r => {
+    // Records are ordered by receipt. Pair only an explicit ownership rejection
+    // with one preceding server entry for this account in the same export.
+    if (r.origin === 'server' && r.operation === 'api.user.purchase' && r.status === 403 &&
+        r.code === conflict && r.userId && Number.isFinite(r.receivedAt)) {
+      serverConflicts.set(r.userId, r.receivedAt);
+    }
+    if (r.origin !== 'client' || r.sent || r.level === 'Срочно') return true;
+    const reason = r.notificationReason;
+    // A generic http_403 is ambiguous even if another request failed nearby.
+    if (r.operation === 'premium.verify') {
+      const at = serverConflicts.get(r.userId);
+      if (reason !== 'info_only' || r.status !== 403 || r.code !== conflict ||
+          at == null || !Number.isFinite(r.ts) || !Number.isFinite(r.receivedAt) || r.receivedAt < at ||
+          r.receivedAt - at > 10000 || Math.abs(r.ts - at) > 10000) return true;
+      serverConflicts.delete(r.userId);
+      counts.ownership++;
+    } else if (r.operation === 'auth.recovered' && reason === 'info_only') {
+      counts.recovered++;
+    } else if (r.context?.phase === 'purchase' || r.context?.phase === 'store_action') {
+      return true;
+    } else if (reason === 'test_device' &&
+        (r.category === 'auth' || r.operation === 'iap.init' || r.operation === 'iap.products')) {
+      counts.test++;
+    } else if (reason === 'environment' && r.operation !== 'dart.unhandled' && (r.category !== 'purchase' ||
+        ['iap.init', 'iap.products', 'web_payment.start', 'web_payment.check'].includes(r.operation))) {
+      counts.background++;
+    } else {
+      return true;
+    }
+    return false;
+  });
+  return { visible, counts };
 }
 
 export function errorLogRecord(incident, { ts, sent, level, reason }) {

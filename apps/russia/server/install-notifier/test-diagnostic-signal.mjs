@@ -95,10 +95,12 @@ test('failures we can fix, payment confirmation and server incidents are never m
   assert.equal(diagnosticSignal(client('premium.verify', 'network', { ts: now - 5 * 24 * HOUR, device: 'Google sdk_gphone64_arm64' }), now), null);
 });
 
-test('a narration playback failure is a quiet, non-urgent alert rather than an unhandled application error', () => {
+test('only handled narration playback failures go to their own background family', () => {
   const event = { origin: 'client', category: 'app', operation: 'narration.playback', code: 'playback_failed',
     platform: 'android', ts: Date.now(), context: { sdkCodeHash: 'a'.repeat(16) } };
-  assert.equal(diagnosticSignal(event), null);
+  assert.deepEqual(diagnosticSignal(event), { kind: 'environment', family: 'narration' });
+  assert.equal(diagnosticSignal({ ...event, code: 'sdk_error' }), null);
+  assert.equal(diagnosticSignal({ ...event, operation: 'dart.unhandled' }), null);
   assert.equal(incidentGuide(event).level, 'low');
   const text = buildIncidentMessage(event);
   assert.match(text, /🟡 <b>Не проигралась озвучка вопроса<\/b>/);
@@ -294,4 +296,19 @@ test('Telegram provider is named correctly in ordinary auth and prototype-safe l
   assert.equal(providerLabel('__proto__'), 'Не определён');
   assert.match(buildIncidentMessage({ category: 'auth', operation: 'auth.provider', code: 'sdk_error',
     provider: 'telegram', ts: Date.now() }), /🔑 Вход: Telegram/);
+});
+
+test('narration stays in the digest and alerts only when multiple installs fail', async t => {
+  const f = fixture(t);
+  const narration = { category: 'app', operation: 'narration.playback', code: 'playback_failed' };
+  for (let i = 0; i < 8; i++) await f.send({ ...narration, installation: f.install(1000) });
+  await f.drain();
+  assert.equal(f.delivered.length, 0);
+  const records = await f.queue.readErrorLog(0);
+  assert.equal(records.length, 8);
+  assert.match(buildSignalDigest(records), /Плеер не воспроизвёл озвучку — 8 .установок: 1/);
+  for (let i = 1; i < SIGNAL_SPIKE_MIN_INSTALLS; i++) await f.send(narration);
+  await f.drain();
+  assert.equal(f.delivered.length, 1);
+  assert.match(f.delivered[0].text, /Всплеск: не воспроизводится озвучка/);
 });

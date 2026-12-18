@@ -17,6 +17,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('store actions keep their phase separate from startup diagnostics', () {
+    for (final phase in ['background', 'paywall', 'purchase', 'store_action']) {
+      expect(DiagnosticContext.sanitize({'phase': phase}), {'phase': phase});
+    }
+    expect(DiagnosticContext.sanitize({'phase': 'private'}), isEmpty);
+  });
+
   test('an unlisted plugin code keeps a fingerprint, never the raw value', () {
     final context = ErrorReporter.contextFor(
       error: PlatformException(

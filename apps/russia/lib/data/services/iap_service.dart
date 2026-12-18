@@ -376,7 +376,13 @@ class IapService extends ChangeNotifier {
       // Observe pending payments at startup; query prices only when needed.
     } catch (e) {
       debugPrint('IapService: init exception: $e');
-      _report('iap.init', error: e);
+      // Startup can share its pending connection with a purchase or restore.
+      // Classify at failure time so the active action stays in the short log.
+      _report(
+        'iap.init',
+        error: e,
+        context: {'phase': _paymentBusy ? 'store_action' : _loadPhase.name},
+      );
       _isAvailable = false;
     }
   }
