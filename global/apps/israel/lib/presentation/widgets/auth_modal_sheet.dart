@@ -232,7 +232,7 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
                     ],
 
                     // OAuth Buttons
-                    if (kIsWeb ||
+                    if (!kIsWeb &&
                         Theme.of(context).platform == TargetPlatform.iOS) ...[
                       _buildAuthButton(
                         svgAsset: 'assets/icons/auth/apple.svg',
@@ -280,20 +280,23 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
                       ),
                     const SizedBox(height: 10),
 
-                    _buildAuthButton(
-                      svgAsset: 'assets/icons/auth/yandex.svg',
-                      label: appL10n.authYandex,
-                      onTap: () =>
-                          _handleAuth(() => _auth.signInWithYandex(context)),
-                    ),
+                    if (AuthService.yandexClientId.isNotEmpty)
+                      _buildAuthButton(
+                        svgAsset: 'assets/icons/auth/yandex.svg',
+                        label: appL10n.authYandex,
+                        onTap: () =>
+                            _handleAuth(() => _auth.signInWithYandex(context)),
+                      ),
                     const SizedBox(height: 10),
 
-                    _buildAuthButton(
-                      svgAsset: 'assets/icons/auth/telegram.svg',
-                      label: appL10n.authTelegram,
-                      onTap: () =>
-                          _handleAuth(() => _auth.signInWithTelegram(context)),
-                    ),
+                    if (const bool.fromEnvironment('IL_TELEGRAM_LOGIN'))
+                      _buildAuthButton(
+                        svgAsset: 'assets/icons/auth/telegram.svg',
+                        label: appL10n.authTelegram,
+                        onTap: () => _handleAuth(
+                          () => _auth.signInWithTelegram(context),
+                        ),
+                      ),
                     if (AuthService.debugSignInAvailable) ...[
                       const SizedBox(height: 10),
                       TextButton.icon(

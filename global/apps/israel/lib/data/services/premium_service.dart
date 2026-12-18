@@ -47,6 +47,14 @@ class PremiumCatalog {
 
   static PremiumCatalog? parse(Object? json) {
     if (json is! Map || json['version'] != 1) return null;
+    if (json['nativeOnly'] == true) {
+      return PremiumCatalog._(
+        0,
+        0,
+        Map<String, dynamic>.from(json['storeTrials'] as Map),
+        Map<String, dynamic>.from(json['nativeQuarter'] as Map),
+      );
+    }
     final tariffs = json['tariffs'];
     if (tariffs is! Map) return null;
     final week = tariffs['weekly'], quarter = tariffs['threeMonths'];

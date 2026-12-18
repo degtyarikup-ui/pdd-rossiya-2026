@@ -9,8 +9,9 @@ function fixture() {
   const sql = new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../migrations/0001_israel.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0002_study.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../migrations/0003_admin.sql',import.meta.url),'utf8'));
   const limiter = {limit:()=>({success:true})};
-  const env = {COUNTRY:'il',IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
+  const env = {COUNTRY:'il',IL_LOGIN:limiter,IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
     prepare(query) {
       const statement = sql.prepare(query);
       let args = [];
@@ -157,4 +158,112 @@ test('invitation applies once, never to self or an older account',async()=>{
   assert.equal(again.alreadyApplied,true);
   assert.equal(again.premiumExpiresAt,applied.premiumExpiresAt);
   assert.equal((await info(a)).invitedCount,1);
+});
+
+async function operator(call,env){
+  const password=random();
+  env.IL_ADMIN_HASH=await digest(password);
+  const origin='https://example.invalid';
+  const response=await call('/api/admin/login',{password},{origin});
+  assert.equal(response.status,200);
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  return {origin,cookie,'x-admin-csrf':(await response.json()).csrf};
+}
+test('admin sections require their own login, origin and CSRF token; logout revokes access',async()=>{
+  const {call,env} = fixture();
+  const headers=await operator(call,env);
+  const path='/api/admin/';
+  const panel=await call('/admin');
+  assert.match(panel.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.doesNotMatch(await panel.text(),/игры|игровые|garage|gamePoints/i);
+  for(const section of ['analytics','tasks','links','publications','users','ai','offers','paywall','promocodes','economy','notifications','support','reports','diagnostics']){
+    assert.equal((await call(path+section)).status,401);
+    assert.equal((await call(path+section,undefined,headers)).status,200,section);
+  }
+  for(const h of [{origin:'https://other.invalid'},{'x-admin-csrf':''}]){
+    assert.equal((await call(path+'tasks',{}, {...headers,...h})).status,403);
+  }
+  assert.equal((await call(path+'tasks',{title:'test',detail:'one',state:'todo'},headers)).status,200);
+  assert.equal((await call(path+'logout',{},headers)).status,200);
+  assert.equal((await call(path+'users',undefined,headers)).status,401);
+});
+test('promo codes, limit and idempotent admin grants',async()=>{
+  const {call,env,sql} = fixture();
+  const admin=await operator(call,env),a=await login(sql,'apple_1'),b=await login(sql,'apple_2');
+  const grant={grant:crypto.randomUUID(),account:'apple_1',days:1};
+  await call('/api/admin/users',grant,admin);
+  await call('/api/admin/users',grant,admin);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_grants').get().n,1);
+  const code='ILTEST';
+  assert.equal((await call('/api/admin/promocodes',{code,days:7,quota:1},admin)).status,200);
+  const claim=async h=>(await call('/api/user/promo/claim',{code},h)).json();
+  const first=await claim(a);
+  assert.equal(first.daysAdded,7);
+  assert.equal((await claim(a)).premiumExpiresAt,first.premiumExpiresAt);
+  assert.equal((await claim(b)).error,'promo_exhausted');
+});
+test('IL operator replies to the correct guest and targets notices by language',async()=>{
+  const {call,env} = fixture();
+  const admin=await operator(call,env),key=random(),clientId='guest_v2_'+await digest(key),guest={'x-support-secret':key};
+  await call('/api/support/send',{clientId,text:'שלום'},guest);
+  assert.equal((await call('/api/admin/support',{client:clientId,text:'OK'},admin)).status,200);
+  assert.equal((await (await call('/api/support/messages?clientId='+clientId,undefined,guest)).json()).messages.at(-1).text,'OK');
+  assert.equal((await call('/api/admin/notifications',{language:'he',kind:'news',title:'שלום',body:'בדיקה',days:2,destination:'feed'},admin)).status,200);
+  const feed=async lang=>(await (await call('/api/notifications?app=il&language='+lang)).json()).messages;
+  assert.equal((await feed('he')).length,1);
+  assert.equal((await feed('ru')).length,0);
+});
+test('AI respects quota, locale and login while receipt verification fails closed',async()=>{
+  const {call,env,sql}=fixture();
+  const headers=await login(sql,'google_1');
+  const result=await call('/api/user/purchase',{userId:'google_1',store:'googleplay'},headers);
+  assert.equal(result.status,503);
+  const payload={locale:'he',installationId:random().slice(0,32),questionText:'?',answers:['yes','no'],correctAnswerIndex:1};
+  env.IL_AI={run:async(_,input)=>({response:input.messages[0].content.includes('Hebrew')?'בדיקה':''})};
+  assert.equal((await call('/api/ai/chat',{...payload,userMessage:'?'})).status,401);
+  for(const remaining of [2,1,0])assert.equal((await (await call('/api/ai/chat',payload)).json()).remaining,remaining);
+  assert.equal((await call('/api/ai/chat',payload)).status,429);
+});
+
+test('analytics uses local midnight and unique dates over Jerusalem DST',async()=>{
+  const {analyticsRange}=await import('../periods.js');
+  const spring=analyticsRange(Date.parse('2026-03-27T21:10:00Z'),3);
+  assert.deepEqual(spring.keys,['2026-03-26','2026-03-27','2026-03-28']);
+  assert.equal(spring.start,Date.parse('2026-03-25T22:00:00Z'));
+  const fall=analyticsRange(Date.parse('2026-10-25T21:55:00Z'),2);
+  assert.deepEqual(fall.keys,['2026-10-24','2026-10-25']);
+  assert.equal(fall.start,Date.parse('2026-10-23T21:00:00Z'));
+});
+
+test('only active HTTPS links redirect, stale changes are rejected, admin rotation ends sessions',async()=>{
+  const {call,env}=fixture();
+  const admin=await operator(call,env);
+  const path='/api/admin/links';
+  const item={title:'A',detail:'https://example.org/',state:'active'};
+  assert.equal((await call(path,{...item,detail:'javascript:alert(1)'},admin)).status,400);
+  assert.equal((await call(path,item,admin)).status,200);
+  const [link]=(await (await call(path,undefined,admin)).json()).rows;
+  const go=()=>call('/r/'+link.id);
+  assert.equal((await go()).headers.get('location'),item.detail);
+  assert.equal((await call(path,{...link,updated:0},admin)).status,409);
+  assert.equal((await call(path,{...link,state:'archive'},admin)).status,200);
+  assert.equal((await go()).status,404);
+  env.IL_ADMIN_HASH=await digest(random());
+  assert.equal((await call(path,undefined,admin)).status,401);
+});
+
+test('notification metrics count a device once per event and a stopped campaign disappears',async()=>{
+  const {call,env}=fixture();
+  const admin=await operator(call,env);
+  const path='/api/admin/notifications';
+  await call(path,{language:'*',kind:'popup',title:'Hello',body:'World',days:1,destination:'topics'},admin);
+  const get=async()=> (await (await call(path,undefined,admin)).json()).rows[0];
+  const {id}=await get();
+  const data={installId:random().slice(0,32),events:['view','click'].map(event=>({ts:Date.now(),campaignId:id,event}))};
+  for(let i=0;i<2;i++)assert.equal((await call('/api/notifications/events',data)).status,200);
+  const row=await get();
+  assert.equal(row.views,1);
+  assert.equal(row.clicks,1);
+  assert.equal((await call(path,{action:'stop',id},admin)).status,200);
+  assert.deepEqual((await (await call('/api/notifications')).json()).messages,[]);
 });

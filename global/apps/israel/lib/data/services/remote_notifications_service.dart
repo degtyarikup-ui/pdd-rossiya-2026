@@ -745,6 +745,7 @@ class RemoteNotificationsService {
     final desiredTopics = enabled
         ? {
             'pdd_mobile',
+            'pdd_il_lang_${appL10n.localeName}',
             'pdd_${CountryConfig.current.code}_$platform',
             ..._authorizedTopics,
           }

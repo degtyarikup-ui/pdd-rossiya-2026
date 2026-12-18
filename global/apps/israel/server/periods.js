@@ -23,3 +23,13 @@ export function periods(now) {
   const weekEndsAt = midnight(date.getTime()+7*86400000);
   return {day,week,weekEndsAt,season,seasonEndsAt};
 }
+
+// Walk calendar days in Jerusalem so a DST transition never repeats or skips a date.
+export function analyticsRange(now, days) {
+  const today = Date.parse(periods(now).day + 'T00:00:00Z');
+  const first = today - (days - 1) * 86400000;
+  return {
+    start: Date.parse(midnight(first)),
+    keys: Array.from({length:days}, (_, i) => new Date(first + i * 86400000).toISOString().slice(0,10)),
+  };
+}

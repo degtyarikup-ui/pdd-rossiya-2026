@@ -39,8 +39,8 @@ export async function login(env, body) {
   const expires = now + 30 * 86400000;
   const token = 'il_' + hex(crypto.getRandomValues(new Uint8Array(32)));
   const [, , record] = await db.batch([
-    db.prepare('INSERT OR IGNORE INTO il_accounts(id,profile,created) VALUES(?,?,?)')
-      .bind(profile.id, JSON.stringify(profile), now),
+    db.prepare('INSERT OR IGNORE INTO il_accounts(id,profile,created,platform) VALUES(?,?,?,?)')
+      .bind(profile.id, JSON.stringify(profile), now, text(body.platform,20)),
     db.prepare('INSERT INTO il_sessions(digest,account,expires) VALUES(?,?,?)')
       .bind(await digest(token), profile.id, expires),
     db.prepare('SELECT profile,created FROM il_accounts WHERE id=?').bind(profile.id),

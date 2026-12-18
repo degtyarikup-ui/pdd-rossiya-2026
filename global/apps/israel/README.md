@@ -1,6 +1,6 @@
 # ПДД Израиль
 
-Версия 0.5 использует клиент основного приложения в автономной израильской сборке. Доработки общего приложения не попадают в эту копию автоматически. Начальная версия интерфейса перенесена из дерева репозитория на d6c2985c.
+Версия 0.6 использует клиент основного приложения в автономной израильской сборке. Доработки общего приложения не попадают в эту копию автоматически. Начальная версия интерфейса перенесена из дерева репозитория на d6c2985c.
 
 ## Локальная проверка
 
@@ -13,8 +13,8 @@ python3 content_pipeline/israel/verify_bank.py
 cd apps/israel
 flutter gen-l10n
 flutter test --no-pub
-flutter build apk --debug --target-platform android-arm64
-flutter build ios --simulator --debug --no-codesign
+flutter build apk --debug --target-platform android-arm64 --dart-define-from-file=secrets/production.json
+flutter build ios --simulator --debug --no-codesign --dart-define-from-file=secrets/production.json
 ```
 
 Для пересборки иконок из фирменного векторного маскота используется `python3 tool/build_icons.py` с rsvg-convert.
@@ -26,11 +26,10 @@ flutter build ios --simulator --debug --no-codesign
 - При изменении базы проверьте количество вопросов в TicketCategory и тест на совпадение с данными по всем языкам. Для каждого языка используйте свой набор разрешённых категорий.
 - Вход для гостя в ленту открыт. Озвучка использует установленные системные голоса. Напоминания и история занятий работают локально. Чат поддержки работает через израильский API. Почта и Telegram доступны в шапке чата.
 
-## Подключение служб перед выпуском
+## Подключённые службы и подготовка к выпуску
 
-Значения сборки передаются через локальные параметры Flutter. Не храните ключи и учётные данные в репозитории.
-
-- Для Android и iOS уже подключён [отдельный Worker Израиля](server/README.md). Адрес зафиксирован в BackendConfig. Российских резервных адресов нет. IL_APP_HOST относится только к ссылкам на сайт, указывается без схемы.
-- Для входа нужны IL_GOOGLE_IOS_CLIENT_ID, IL_GOOGLE_WEB_CLIENT_ID, IL_YANDEX_CLIENT_ID и URL-схема IL_GOOGLE_REVERSED_CLIENT_ID в настройках Xcode. Для Google указать этот же Web Client ID в IL_GOOGLE_AUDIENCE воркера. Для веб-входа Apple зарегистрировать идентификатор Apple Services и реализовать callback на израильском сервере. Настроить провайдеров для отдельного пакета и сертификата.
-- Для удалённых уведомлений нужны IL_FIREBASE_PROJECT_ID, IL_FIREBASE_SENDER_ID, IL_FIREBASE_API_KEY, IL_FIREBASE_ANDROID_APP_ID, IL_FIREBASE_IOS_API_KEY, IL_FIREBASE_IOS_APP_ID и IL_FIREBASE_IOS_BUNDLE_ID. На Apple требуются APNs, вход через Apple и группа group.online.pdddrive.israel.streak для приложения и виджета. Проверить на физических устройствах.
-- Зарегистрировать собственные продукты и настроить проверку покупок, ссылки на магазины, документы и поддержку. Тестовая сборка не подтверждает доступность покупок, сетевых функций и права на публикацию.
+- Приложение использует [израильский Worker и D1](server/README.md). Адрес API задан в BackendConfig. IL_APP_HOST относится к сайту и указывается без схемы. В [панели Израиля](https://pdd-israel-api.sergei-pdd.workers.dev/admin) нужен отдельный вход.
+- Локальный secrets/production.json содержит IL_GOOGLE_IOS_CLIENT_ID, IL_GOOGLE_WEB_CLIENT_ID, ENABLE_REMOTE_PUSH и параметры Firebase проекта pdd-israel-theory. Для iOS в secrets/Israel.xcconfig задаётся IL_GOOGLE_REVERSED_CLIENT_ID. Файлы исключены из Git. Для тестов без интеграций можно опустить флаг --dart-define-from-file.
+- Параметры Firebase включают IL_FIREBASE_PROJECT_ID, IL_FIREBASE_SENDER_ID, IL_FIREBASE_API_KEY, IL_FIREBASE_ANDROID_APP_ID, IL_FIREBASE_IOS_API_KEY, IL_FIREBASE_IOS_APP_ID и IL_FIREBASE_IOS_BUNDLE_ID. Отправка и подписки используют только израильский проект. Для Android зарегистрированы отпечатки отладочного сертификата. Для релиза нужны ключ загрузки, настройка подписи вместо debug и отпечатки Play App Signing.
+- Зарегистрированы online.pdddrive.israel и расширения StreakWidget и NotificationService. Проверить привязку group.online.pdddrive.israel.streak к приложению и виджету, профили подписи, APNs в Firebase и входы на физических устройствах. Нативный вход Apple рассчитан на iOS. Веб-входу Apple нужен отдельный Services ID и callback. Яндекс и Telegram требуют отдельных провайдеров и серверной проверки.
+- До запуска продаж нужны карточки приложения и подписки в обоих магазинах, проверка продлений и возвратов, тесты покупок, ссылки на магазины, документы и подтверждение прав на материалы. Сборки 0.6.0 для отладки и симулятора в магазины не отправляются.

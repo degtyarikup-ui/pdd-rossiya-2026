@@ -1,3 +1,5 @@
+import {ready,purchase,accountToken} from './services.js';
+import {promotion} from './config.js';
 import { awardLearningProgress } from './scoring.js';
 import { periods } from './periods.js';
 import { rating, currentLeague } from './rating.js';
@@ -43,12 +45,16 @@ async function sync(db, account, incoming) {
   throw new ApiError(503,'sync_retry');
 }
 
-export async function accountRequest(request, db, route, body, query) {
+export async function accountRequest(request, env, route, body, query) {
+  const db=env.IL_DB;
   const user = await session(request,db);
   for (const id of [body.id,body.userId,query.get('userId')]) {
     requireThat(id == null || id === user.id,403,'wrong_account');
   }
   switch (route) {
+    case 'GET /api/user/store/account-token':return json({accountToken:await accountToken(user.id)});
+    case 'GET /api/user/store/status':return json({configured:ready(env,query.get('store'))});
+    case 'POST /api/user/purchase':return purchase(env,user.id,body);
     case 'GET /api/user/rating/overview':
     case 'GET /api/user/rating/season':
     case 'POST /api/user/rating/ack':
@@ -56,7 +62,7 @@ export async function accountRequest(request, db, route, body, query) {
     case 'GET /api/user/referral':
       return referral(db,user.id);
     case 'POST /api/user/promo/claim':
-      return claim(db,user.id,body.code);
+      return await promotion(db,user.id,body.code) || claim(db,user.id,body.code);
     case 'POST /api/auth/logout':
       await db.prepare('DELETE FROM il_sessions WHERE digest=?').bind(user.hash).run();
       return json({ok:true});

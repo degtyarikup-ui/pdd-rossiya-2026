@@ -3,6 +3,8 @@ main = "worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
 preview_urls = false
+# The admin client is serialized with Function.toString() and must be self-contained.
+keep_names = false
 
 [vars]
 COUNTRY = "il"
@@ -24,3 +26,11 @@ simple = { limit = 12, period = 60 }
 
 [triggers]
 crons = ["23 2 * * *"]
+
+[[ratelimits]]
+name = "IL_LOGIN"
+namespace_id = "49527191"
+simple = { limit = 6, period = 60 }
+
+[ai]
+binding = "IL_AI"
