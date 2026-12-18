@@ -6,14 +6,18 @@
 
 ```bash
 ./tools/setup.sh
+python3 content_pipeline/israel/import_datagov.py --download
+python3 content_pipeline/israel/verify_bank.py
 ```
 
 Скрипт включит защиту от утечки ключей/паролей (`tools/git-hooks/pre-commit`) и подтянет зависимости (`flutter pub get`).
 
+Полная база и иллюстрации не хранятся в Git. Перед сборкой Израиля нужен [импорт данных](content_pipeline/israel/README.md).
+
 ## Как работать
 
 - **Общий баг / дизайн для всех стран:** открывайте папку `global/` → правки в `packages/*`.
-- **Одна страна:** открывайте `global/apps/<country>/` (сейчас готов каркас `apps/israel`).
+- **Одна страна:** открывайте `global/apps/<country>/` (для Израиля `apps/israel`).
 - **Новая страна:** `python3 tools/new_country.py --help`.
 - **Правила для любых нейросетей** (ChatGPT/Codex, Claude Code, Gemini/Antigravity, Cursor, Windsurf, Copilot): [AGENTS.md](AGENTS.md).
 - **Архитектура:** [docs/architecture.md](docs/architecture.md).

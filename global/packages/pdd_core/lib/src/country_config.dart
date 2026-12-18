@@ -44,6 +44,8 @@ class PddUiStrings {
   final String topicsTitle;
   final String topicsSubtitle;
   final String languageLabel;
+  final String licenseClassLabel;
+  final String? sourceUrl;
   final String sourceLabel;
   final String disclaimerText;
   final String questionCounter;
@@ -72,6 +74,8 @@ class PddUiStrings {
     required this.topicsTitle,
     required this.topicsSubtitle,
     required this.languageLabel,
+    this.licenseClassLabel = '',
+    this.sourceUrl,
     required this.sourceLabel,
     required this.disclaimerText,
     required this.questionCounter,
@@ -106,6 +110,7 @@ class CountryConfig {
   final List<LanguageOption> languages;
   final Map<String, PddUiStrings> stringsByLanguage;
   final String bankAssetPath;
+  final List<String> licenseClasses;
   final Color? accentOverride;
 
   CountryConfig({
@@ -119,6 +124,7 @@ class CountryConfig {
     required this.languages,
     required this.stringsByLanguage,
     required this.bankAssetPath,
+    this.licenseClasses = const [],
     this.isRightHandDrive = false,
     this.accentOverride,
   }) : assert(countryCode.trim().isNotEmpty, 'countryCode is required'),

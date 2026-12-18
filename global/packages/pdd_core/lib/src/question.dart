@@ -10,19 +10,25 @@ class LocalizedQuestionContent {
   final List<String> answers;
   final String explanation;
   final String topic;
+  final List<String> licenseClasses;
 
   const LocalizedQuestionContent({
     required this.text,
     required this.answers,
     required this.explanation,
     required this.topic,
+    this.licenseClasses = const [],
   });
 
   factory LocalizedQuestionContent.fromJson(Map<String, dynamic> json) {
     final rawAnswers = json['answers'] as List<dynamic>? ?? const [];
     return LocalizedQuestionContent(
+      licenseClasses: (json['licenseClasses'] as List<dynamic>? ?? const [])
+          .cast<String>(),
       text: (json['text'] as String? ?? '').trim(),
-      answers: rawAnswers.map((e) => e.toString().trim()).toList(growable: false),
+      answers: rawAnswers
+          .map((e) => e.toString().trim())
+          .toList(growable: false),
       explanation: (json['explanation'] as String? ?? '').trim(),
       topic: (json['topic'] as String? ?? '').trim(),
     );
@@ -141,6 +147,23 @@ class QuestionBank {
     final loader = bundle ?? rootBundle;
     final raw = await loader.loadString(assetPath);
     return QuestionBank.fromJsonString(raw);
+  }
+
+  QuestionBank forLicenseClass(String language, String licenseClass) {
+    return QuestionBank(
+      countryCode: countryCode,
+      version: version,
+      sourceName: sourceName,
+      questions: questions
+          .where(
+            (q) =>
+                q.translations[language]?.licenseClasses.contains(
+                  licenseClass,
+                ) ??
+                false,
+          )
+          .toList(growable: false),
+    );
   }
 
   List<Question> sampleForExam(int count, {Random? random}) {

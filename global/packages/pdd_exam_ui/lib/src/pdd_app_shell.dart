@@ -10,11 +10,7 @@ class PddAppShell extends StatefulWidget {
   final CountryConfig config;
   final Future<QuestionBank> Function()? bankLoader;
 
-  const PddAppShell({
-    super.key,
-    required this.config,
-    this.bankLoader,
-  });
+  const PddAppShell({super.key, required this.config, this.bankLoader});
 
   @override
   State<PddAppShell> createState() => _PddAppShellState();
@@ -22,6 +18,7 @@ class PddAppShell extends StatefulWidget {
 
 class _PddAppShellState extends State<PddAppShell> {
   late String _languageCode = widget.config.defaultLanguageCode;
+  String? _licenseClass;
   ThemeMode _themeMode = ThemeMode.system;
   late Future<QuestionBank> _bankFuture;
 
@@ -74,6 +71,8 @@ class _PddAppShellState extends State<PddAppShell> {
         config: widget.config,
         languageCode: _languageCode,
         bankFuture: _bankFuture,
+        licenseClass: _licenseClass ?? widget.config.licenseClasses.firstOrNull,
+        onClassChanged: (code) => setState(() => _licenseClass = code),
         onLanguageChanged: _setLanguage,
         onToggleTheme: _toggleTheme,
       ),

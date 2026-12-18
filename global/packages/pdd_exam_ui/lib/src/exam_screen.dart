@@ -168,11 +168,18 @@ class _PddExamScreenState extends State<PddExamScreen>
       widget.languageCode,
       widget.config.defaultLanguageCode,
     );
-    final submitted = _session.answers[q.id];
+    final answers = _session.answers;
+    final submitted = answers[q.id];
+    // Keep practice navigation cheap even for banks with thousands of items.
+    final total = widget.questions.length;
+    final visible = total > 30 ? 15 : total;
+    final start = (_index - visible ~/ 2).clamp(0, total - visible);
     final isMulti = q.mode == QuestionMode.multiChoice;
     final c = context.colors;
 
     return ListView(
+      key: ValueKey(q.id),
+      primary: false,
       padding: const EdgeInsets.all(AppDimensions.screenPadding),
       children: [
         Text(
@@ -183,18 +190,11 @@ class _PddExamScreenState extends State<PddExamScreen>
         if (q.imageAsset != null) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
-            child: Image.asset(
-              q.imageAsset!,
-              height: 180,
-              fit: BoxFit.contain,
-            ),
+            child: Image.asset(q.imageAsset!, height: 180, fit: BoxFit.contain),
           ),
           const SizedBox(height: 14),
         ],
-        Text(
-          content.text,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
+        Text(content.text, style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 18),
         for (var i = 0; i < content.answers.length; i++) ...[
           PddAnswerTile(
@@ -252,23 +252,25 @@ class _PddExamScreenState extends State<PddExamScreen>
               ],
             ),
           ),
+        ],
+        if (submitted != null && widget.isPractice && _index < total - 1) ...[
           const SizedBox(height: 12),
-          if (_index < widget.questions.length - 1)
-            ElevatedButton(
-              onPressed: () => setState(() {
-                _index++;
-                _pendingMulti.clear();
-              }),
-              child: Text(strings.nextQuestion),
-            ),
+          ElevatedButton(
+            onPressed: () => setState(() {
+              _index++;
+              _pendingMulti.clear();
+            }),
+            child: Text(strings.nextQuestion),
+          ),
         ],
         const SizedBox(height: 18),
         Wrap(
           spacing: 6,
           runSpacing: 6,
-          children: List.generate(widget.questions.length, (i) {
+          children: List.generate(visible, (offset) {
+            final i = start + offset;
             final item = widget.questions[i];
-            final ans = _session.answers[item.id];
+            final ans = answers[item.id];
             return ChoiceChip(
               label: Text('${i + 1}'),
               selected: i == _index,
@@ -362,7 +364,10 @@ class _PddExamScreenState extends State<PddExamScreen>
                       const SizedBox(height: 6),
                       Text(
                         '${strings.correctLabel}: $correctText',
-                        style: TextStyle(color: c.green, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: c.green,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       if (content.explanation.isNotEmpty) ...[
                         const SizedBox(height: 4),

@@ -1,4 +1,4 @@
-package online.pdddrive.pdd_israel
+package online.pdddrive.israel
 
 import io.flutter.embedding.android.FlutterActivity
 

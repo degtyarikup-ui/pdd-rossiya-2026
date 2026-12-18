@@ -11,6 +11,8 @@ class PddHomeScreen extends StatelessWidget {
   final Future<QuestionBank> bankFuture;
   final ValueChanged<String> onLanguageChanged;
   final VoidCallback onToggleTheme;
+  final String? licenseClass;
+  final ValueChanged<String>? onClassChanged;
 
   const PddHomeScreen({
     super.key,
@@ -19,6 +21,8 @@ class PddHomeScreen extends StatelessWidget {
     required this.bankFuture,
     required this.onLanguageChanged,
     required this.onToggleTheme,
+    this.licenseClass,
+    this.onClassChanged,
   });
 
   @override
@@ -57,7 +61,9 @@ class PddHomeScreen extends StatelessWidget {
                 ),
               );
             }
-            final bank = snapshot.data;
+            final bank = licenseClass == null
+                ? snapshot.data
+                : snapshot.data?.forLicenseClass(languageCode, licenseClass!);
             final hasQuestions = bank != null && bank.questions.isNotEmpty;
 
             return Center(
@@ -76,6 +82,26 @@ class PddHomeScreen extends StatelessWidget {
                               label: Text(lang.nativeName),
                               selected: lang.code == languageCode,
                               onSelected: (_) => onLanguageChanged(lang.code),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppDimensions.spacingL),
+                    ],
+                    if (licenseClass != null) ...[
+                      Text(
+                        '${strings.licenseClassLabel} · ${bank?.questions.length ?? 0}',
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final code in config.licenseClasses)
+                            ChoiceChip(
+                              label: Text(
+                                code,
+                                textDirection: TextDirection.ltr,
+                              ),
+                              selected: licenseClass == code,
+                              onSelected: (_) => onClassChanged?.call(code),
                             ),
                         ],
                       ),
@@ -151,7 +177,7 @@ class PddHomeScreen extends StatelessWidget {
                       disclaimerText: strings.disclaimerText,
                       sourceLabel:
                           '${strings.sourceLabel} (${config.officialSourceName})',
-                      sourceUrl: config.officialSourceUrl,
+                      sourceUrl: strings.sourceUrl ?? config.officialSourceUrl,
                     ),
                   ],
                 ),
