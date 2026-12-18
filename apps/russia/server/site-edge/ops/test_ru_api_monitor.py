@@ -7,10 +7,10 @@ from unittest.mock import patch
 import ru_api_monitor as monitor
 
 
-def sample(asn, status="finished", code=200, body='{"ok":true,"available":false}', country="RU"):
+def sample(asn, status="finished", code=200, body='{"ok":true,"available":false}', country="RU", source="target"):
     return {
         "probe": {"asn": asn, "tags": ["eyeball-network"], "country": country},
-        "result": {"status": status, "statusCode": code, "rawBody": body},
+        "result": {"status": status, "statusCode": code, "rawBody": body, "failureSource": source},
     }
 
 
@@ -33,6 +33,15 @@ class MonitorTest(unittest.TestCase):
                 sample(4, "failed"), sample(5, code=503), sample(6, body='{"ok":false}'),
                 sample(7, body='{"ok":true,"available":"true"}'), sample(8, body="invalid")]
         self.assertEqual(monitor.aggregate(rows), {"total": 6, "failed": 5})
+
+    def test_internal_measurement_timeouts_do_not_count_as_network_outages(self):
+        rows = [sample(1), sample(2), sample(3), sample(4, "failed", None, source="target")]
+        rows += [sample(5, "failed", None, source="internal"), sample(6, "failed", None, source="unknown")]
+        rows[4]["result"]["rawOutput"] = "The measurement timed out."
+        del rows[5]["result"]["failureSource"]
+        self.assertEqual(monitor.aggregate(rows), ONE)
+        for n in range(3):
+            self.assertEqual(self.tick(n, monitor.aggregate(rows)), [])
 
     def test_measure_reuses_russian_isp_probes_and_respects_etag(self):
         responses = [

@@ -96,6 +96,10 @@ def aggregate(rows):
         if (probe.get("country") != "RU" or "eyeball-network" not in probe.get("tags", [])
                 or type(asn) is not int or asn <= 0 or result["status"] not in ("finished", "failed")):
             continue
+        # A timeout inside the measurement service says nothing about this ISP.
+        # Use the structured source, never text scraped from the probe output.
+        if result["status"] == "failed" and result.get("failureSource") != "target":
+            continue
         healthy = False
         if result["status"] == "finished" and result.get("statusCode") == 200:
             try:
