@@ -7,6 +7,12 @@ import { ANALYTICS_LOADER_JS } from './analytics_loader.js';
 
 export const ADMIN_UI_STYLES = `
 <style id="admin-ui-enhancements">
+  .country-tabs{display:flex;flex:none;gap:3px;background:#F1F3F6;border-radius:12px;padding:4px;margin:0 0 12px}
+  .country-tabs>*{flex:1;min-width:0;text-align:center;color:#636D7B;font:600 12px/30px var(--font);border-radius:9px;text-decoration:none}
+  .country-tabs a:hover{color:#0574F8;background:#E8ECF1}
+  .country-tabs [aria-current]{color:#17191E;background:white;box-shadow:0 1px 3px #17191E12}
+  @media(min-width:901px){.sidebar.collapsed .country-tabs{display:none}}
+  @media(max-width:900px){.country-tabs{width:155px;margin:0 6px 0 0}}
   .sidebar-context {
     margin: 2px 12px 8px;
     padding: 12px;
@@ -290,7 +296,12 @@ export function enhanceAdminHtml(html) {
     </div>`
   );
 
-  // Работаем только с российской версией — убираем переключатель проекта из сайдбара.
+  // Keep the Russian API pinned. Switch sites by navigation only.
+  result = result.replace('<nav class="sidebar-menu">', `<nav class="sidebar-menu">
+    <div class="country-tabs" role="group" aria-label="Страна">
+      <span aria-current="page">Россия</span>
+      <a id="israel-admin" href="https://pdd-israel-api.sergei-pdd.workers.dev/admin#analytics" rel="noreferrer" referrerpolicy="no-referrer">Израиль</a>
+    </div>`);
   result = result.replace(
     /\s*<div>\s*<div class="project-select-label">Проект<\/div>\s*<select id="sidebar-app-select"[\s\S]*?<\/select>\s*<\/div>/,
     ''
@@ -505,6 +516,18 @@ export const ADMIN_UI_CLIENT_JS = `
   }
   var initial = adminRouteFeature(location.hash ? location.hash.slice(1) : currentFeature);
   var allowed = ['analytics', 'tasks', 'links', 'publications', 'users', 'ai', 'economy', 'promocodes', 'offers', 'paywall', 'notifications'];
+  var israelLink = document.getElementById('israel-admin');
+  if (israelLink) {
+    // Never forward a user ID, arbitrary hash, query string or credentials.
+    function syncCountryLink() {
+      var section = location.hash.slice(1).split('/')[0] || currentFeature;
+      israelLink.hash = allowed.includes(section) ? section : 'analytics';
+    }
+    syncCountryLink();
+    window.addEventListener('hashchange', syncCountryLink);
+    israelLink.addEventListener('click', syncCountryLink);
+    document.querySelector('.sidebar-menu').addEventListener('click', function () { queueMicrotask(syncCountryLink); });
+  }
   if (allowed.indexOf(initial) === -1) initial = 'analytics';
   var initialButton = document.querySelector('.sidebar-menu .nav-item[data-feature="' + initial + '"]');
   if (initialButton) initialButton.click();

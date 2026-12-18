@@ -228,6 +228,10 @@ test('a pasted account code finds the user and is copyable in the card', { timeo
   try {
     const { page, errors } = await fixture.page();
     await page.goto(fixture.app.url + '/admin#users');
+    const other = page.locator('.country-tabs #israel-admin');
+    await other.waitFor();
+    assert.equal(await other.getAttribute('referrerpolicy'), 'no-referrer');
+    assert.equal(await other.getAttribute('href'), 'https://pdd-israel-api.sergei-pdd.workers.dev/admin#users');
     await state(page, 'users-view', 'ready');
     const search = page.getByRole('searchbox', { name: 'Поиск пользователей' });
     const row = page.locator('.uv-row[data-user="google_loading"]');
