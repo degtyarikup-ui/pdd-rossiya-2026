@@ -1268,7 +1268,7 @@ const Tools = (() => {
       if(points.length<2 || AnnotationLine.length(points)<.1)return App.toast("Линия слишком короткая", "warn");
       const ref=App.edit(s=>{
         const id=App.uniqueId('annotation_',s.routes.map(r=>r.id));
-        s.routes.push({id,kind:'annotation',style:opts.annotationStyle,colour:'#20242b',width:.16,points});
+        s.routes.push({id,kind:'annotation',style:opts.annotationStyle,smooth:true,colour:'#20242b',width:.16,points});
         return {t:'route',id};
       });
       App.select(ref);

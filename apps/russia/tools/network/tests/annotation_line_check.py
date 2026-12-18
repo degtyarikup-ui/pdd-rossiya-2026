@@ -36,10 +36,14 @@ with tempfile.TemporaryDirectory(prefix='annotation-lines-',dir=build.ROOT/'scra
         httpd=server.Server(('127.0.0.1',0),server.Handler)
         worker=threading.Thread(target=httpd.serve_forever,daemon=True);worker.start()
         def request(path,body=None):
+            headers = {'Content-Type':'application/json'}
+            if body is not None:
+                headers['X-Local-Token'] = local_token
             req=Request(f'http://127.0.0.1:{httpd.server_port}{path}',data=json.dumps(body).encode() if body is not None else None,
-                        headers={'Content-Type':'application/json'})
+                        headers=headers)
             with urlopen(req,timeout=30) as response:return json.load(response)
         try:
+            local_token = request('/api/local-session')['token']
             scene=request('/api/scene/ticket_1_12')['scene']
             original=copy.deepcopy(scene)
             scene['routes'].append({'id':'choice_А','kind':'choice','label':'А','points':[[1,-20],[5,-20]],'labelPosition':[5,-20],'arrowhead':False})

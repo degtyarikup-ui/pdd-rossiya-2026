@@ -58,7 +58,7 @@ async function clickInclusion() {
   await App.openScene(stored.id);
   assert.doesNotMatch(html(), /Подготовлено Codex|Ожидает вашего одобрения|Автопилот|Тест в игре/);
   assert.match(elements.get('#status').innerHTML, /на одобрении/, 'the scene header distinguishes pending approval from ordinary drafts');
-  assert.equal(elements.get('#include-scene').ariaPressed, 'false');
+  assert.equal(elements.get('#include-scene').ariaChecked, 'false');
   assert.equal(elements.get('#include-scene').hidden, false);
   assert.doesNotMatch(html(), /data-toggle="playable"/, 'assistant approval is a deliberate button, never the ordinary toggle');
   const approvalCalls = () => calls.filter(call => call.path.includes('/include/'));
@@ -72,7 +72,7 @@ async function clickInclusion() {
   assert.equal(approvalCalls().length, 1);
   assert.equal(App.state.S.assistantReview.status, 'approved');
   assert.equal(App.state.S.questionPool, undefined);
-  assert.equal(elements.get('#include-scene').ariaPressed, 'true');
+  assert.equal(elements.get('#include-scene').ariaChecked, 'true');
   assert.doesNotMatch(html(), /data-act="withdraw-approval"/);
   assert.equal(App.state.dirty, false);
   App.undo();
@@ -98,6 +98,6 @@ async function clickInclusion() {
   assert.equal(approvalCalls().length, count, 'failed save cannot approve stale geometry');
   assert.equal(App.state.dirty, true);
   assert.equal(App.state.including, false, 'failed-save guard unlocks the button for retry');
-  assert.equal(elements.get('#include-scene').ariaPressed, 'false');
+  assert.equal(elements.get('#include-scene').ariaChecked, 'false');
   console.log('Codex editor: pending manual edits/test, explicit approval/withdraw/reapproval and failed-save guard PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

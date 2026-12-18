@@ -22,8 +22,23 @@ const AnnotationLine = (() => {
     }
     return out;
   }
+  // Chaikin subdivision only affects the rendered stroke.
+  function rounded(points) {
+    if (points.length < 3) return points;
+    for (let pass = 0; pass < 3; pass++) {
+      const next = [points[0]];
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        for (const t of [.25, .75]) next.push(a.map((v, axis) => v + (b[axis] - v) * t));
+      }
+      next.push(points.at(-1));
+      points = next;
+    }
+    return points;
+  }
   function geometry(route, border=0) {
-    const points=clean(route.points);if(points.length<2 || route.style==='text')return [];
+    let points=clean(route.points);if(points.length<2 || route.style==='text')return [];
+    if (route.smooth === true) points = rounded(points);
     const style=route.style || 'line', both=style==='both', end=style!=='line';
     const width=route.width ?? .16, half=(width+border*2)/2;
     const headLength=Math.min(.8,length(points)*.35), headWidth=Math.max(.26,width*2);

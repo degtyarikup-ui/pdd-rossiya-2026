@@ -201,3 +201,23 @@ body.framing :is(.inspector-shell,.inspect-toggle,.workspace-status,.stage-tools
 #rotation-overlay circle { fill: #234a60; stroke: #c3eeff; stroke-width: 1.5; }
 #rotation-overlay path { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .stage:has(.view:not([data-tool="select"]):not([data-tool="junction"])) #rotation-overlay { display: none; }
+
+.game-switch-track {
+  display: inline-flex;
+  align-items: center;
+  width: 30px;
+  height: 18px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: #596670;
+}
+.game-switch-track::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+}
+#include-scene[aria-checked="true"] .game-switch-track { background: #168552; }
+#include-scene[aria-checked="true"] .game-switch-track::before { transform: translateX(12px); }

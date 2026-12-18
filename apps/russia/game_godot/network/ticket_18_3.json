@@ -2005,7 +2005,7 @@
  "geometry": null,
  "type": "crossroad",
  "procedural": true,
- "reviewed": false,
+ "reviewed": true,
  "regulator": false,
  "staticScene": false,
  "signs": [
@@ -2013,8 +2013,8 @@
    "id": "sign_0",
    "code": "3.30",
    "pos": [
-    -4.7,
-    -5
+    -3.834,
+    -2.986
    ],
    "yaw": 3.141592653589793
   },
@@ -2022,8 +2022,8 @@
    "id": "sign_1",
    "code": "3.29",
    "pos": [
-    4.7,
-    -5
+    3.848,
+    -0.194
    ],
    "yaw": 3.141592653589793
   }
@@ -2034,25 +2034,19 @@
  "compliance": {
   "status": "ok"
  },
- "questionPool": {
-  "sourceQuestionId": "4530d0d832ebcf014616981f6b6ec104",
-  "category": "ab",
-  "ticket": 18,
-  "number": 3
- },
  "assistantReview": {
   "author": "codex",
   "batch": "2026-11-16-fifty-scenes",
-  "status": "pending"
+  "status": "approved"
  },
  "questionView": {
   "centre": [
-   -0.5,
-   -4
+   -0.983,
+   -0.395
   ],
-  "height": 29,
-  "yaw": 0,
-  "pitch": 0.46,
+  "height": 23.562,
+  "yaw": -0.213,
+  "pitch": 0.564,
   "elevation": 0
  }
 }

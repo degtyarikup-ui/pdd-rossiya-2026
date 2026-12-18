@@ -45,10 +45,22 @@ static func head(out: PackedVector3Array, points: PackedVector2Array, head_lengt
 	var side := Vector2(-forward.y,forward.x)*(head_width+border)
 	triangle(out,tip+forward*border*2,base+side-forward*border,base-side-forward*border,y)
 
+static func rounded(points: PackedVector2Array) -> PackedVector2Array:
+	if points.size() < 3: return points
+	for pass_index in 3:
+		var next := PackedVector2Array([points[0]])
+		for i in range(1, points.size()):
+			next.append(points[i-1].lerp(points[i], .25))
+			next.append(points[i-1].lerp(points[i], .75))
+		next.append(points[-1])
+		points = next
+	return points
+
 static func geometry(route: Dictionary, border := 0.0) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var points := clean(route.get("points",[]))
 	if points.size()<2 or route.get("style", "") == "text": return out
+	if route.get("smooth", false): points = rounded(points)
 	var style: String = route.get("style","line")
 	var both := style=="both"
 	var end := style!="line"

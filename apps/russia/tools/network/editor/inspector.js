@@ -1494,6 +1494,7 @@
       const label = `<input type="text" data-text="${field}" aria-label="Текст надписи" placeholder="Например, 3 м" maxlength="120" value="${esc(r.text || "")}">`;
       p.innerHTML = `${head(`<span class="ibadge">${textOnly ? "Тт" : ic("measure")}</span>`, textOnly ? "Надпись" : "Обозначение")}
         ${card("Вид", kind, {cls:"path-sheet"})}
+        ${textOnly ? "" : card("Изгиб", chips("annotation-curve", [{value:"straight",title:"Ломаная"},{value:"smooth",title:"Плавная"}], r.smooth ? "smooth" : "straight"), {cls:"path-inline"})}
         ${card("Текст", label + (textOnly ? button("edit-text", "На сцене", "points", "ghost") : ""), {cls:"path-inline"})}
         ${textOnly
           ? card("Оформление", slider("text-size", "Размер", r.textSize || 1, .4, 4, .1, `${r.textSize || 1}×`)
@@ -1506,6 +1507,7 @@
       bind({...common,
         "edit-text": () => Tools.editText(r),
         ["text:" + field]: value => App.edit(() => { r.text = value.slice(0,120); }, {rebuild:false}),
+        "chip:annotation-curve": value => App.edit(() => { r.smooth = value === "smooth"; }, {rebuild:false}),
         "chip:annotation-style": value => {
           if (AnnotationLine.styles.some(([key]) => key === value)) App.edit(() => { r.style = value; }, {rebuild:false});
         },

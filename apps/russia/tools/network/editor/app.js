@@ -1002,9 +1002,7 @@ const App = (() => {
     const include = $("#include-scene");
     include.hidden = !s || state.id === "mini_regulator";
     include.disabled = !s || !!state.including || !!state.deleting?.includes(state.id);
-    include.className = "btn " + (state.playable ? "on" : "primary");
-    include.ariaPressed = String(state.playable);
-    include.ariaLabel = state.playable ? "Убрать сцену из игры" : "В игру";
+    include.ariaChecked = String(!!state.playable);
     include.dataset.tip = state.playable ? "Убрать сцену из игры" : "Добавить сцену в игру";
     include.onclick = () => setPlayable(!state.playable);
     App.updateWorkspaceStatus?.();

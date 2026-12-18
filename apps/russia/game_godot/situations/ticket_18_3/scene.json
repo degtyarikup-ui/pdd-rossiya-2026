@@ -525,12 +525,12 @@
  ],
  "questionView": {
   "centre": [
-   -0.5,
-   -4
+   -0.983,
+   -0.395
   ],
-  "height": 29,
-  "yaw": 0,
-  "pitch": 0.46,
+  "height": 23.562,
+  "yaw": -0.213,
+  "pitch": 0.564,
   "elevation": 0
  }
 }

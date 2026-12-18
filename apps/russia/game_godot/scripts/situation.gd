@@ -35,6 +35,7 @@ var _badges: Array[Node3D] = []      # name plates over the participants
 var _evidence_on := false            # what set_evidence_visible last asked for
 const EVIDENCE_OUT := 0.52           # s: routes swept up after the answer
 var _evidence_motion: Tween
+var _guide_hide_timer: SceneTreeTimer
 ## Staging may outlive its owner for a few frames while a worker is joined.
 var _staging_owner: WeakRef
 
@@ -108,15 +109,15 @@ static func prepare(situation_id: String, on_done: Callable) -> void:
 		for i in data.actors.size():
 			if not _uses_shared_model(str(data.actors[i].type)):
 				more.append(dir + "actor_%d.glb" % i)
-		# Optional: the route guide (only for a scene without trajectories) and the ticket picture.
+		# Legacy scenes can store the guide as a mesh. Editor routes are drawn from points.
 		var optional: Array = []
-		if data.get("showPlayerGuide", true) != false and (not (data.get("trajectories", []) is Array) or data.trajectories.is_empty()):
+		if data.get("showPlayerGuide", true) != false and not _has_generated_guide(data):
 			optional.append(dir + "guide.glb")
 		var picture := GameUi.picture_name(situation_id)
 		if picture != "":
 			optional.append("res://questions/%s.webp" % picture)
-		PackFiles.fetch_all(more + optional, func(ok2: bool):
-			var parsed := ok2
+		PackFiles.fetch_all(more + optional, func(_all_fetched: bool):
+			var parsed := true
 			for p in first + more:
 				if not PackFiles.exists(p):
 					parsed = false
@@ -124,7 +125,10 @@ static func prepare(situation_id: String, on_done: Callable) -> void:
 				if p.ends_with(".glb"): await (Engine.get_main_loop() as SceneTree).process_frame
 				if not on_done.is_valid(): return
 				if p.ends_with(".glb") and PackFiles.exists(p) and not PackFiles.parse_glb(p):
-					parsed = false
+					if p in optional:
+						PackFiles.forget(p)
+					else:
+						parsed = false
 			if parsed:
 				_ready_ids[situation_id] = true
 			if on_done.is_valid(): on_done.call(parsed)))
@@ -752,11 +756,22 @@ func _tram_render_props() -> Array:
 const TOKEN_BLUE := Color("#0574F8")
 
 
+static func _has_generated_guide(scene_data: Dictionary) -> bool:
+	var trajectories: Variant = scene_data.get("trajectories")
+	if trajectories is Array and not trajectories.is_empty():
+		return true
+	if scene_data.get("showPlayerGuide", true) == false:
+		return false
+	var points: Variant = scene_data.get("playerGuidePoints")
+	if points is Array and points.size() >= 2:
+		return true
+	var spec: Variant = scene_data.get("spec")
+	var exits: Variant = scene_data.get("exits")
+	return spec is Dictionary and exits is Dictionary and spec.get("maneuver", "") != "" and exits.has(spec.maneuver)
+
+
 func _build_evidence(dir: String) -> void:
-	# The question's route lines come from the network's trajectories (what the editor shows);
-	var has_custom_guide: bool = data.get("showPlayerGuide", true) != false and data.get("playerGuidePoints", []).size() >= 2
-	var has_traj: bool = has_custom_guide or (data.trajectories is Array and not data.trajectories.is_empty()) or (data.get("showPlayerGuide", true) != false and data.get("spec") is Dictionary and data.get("exits") is Dictionary and data.spec.get("maneuver", "") != "" and data.exits.has(data.spec.get("maneuver", "")))
-	if has_traj:
+	if _has_generated_guide(data):
 		_guide = _trajectory_guide()
 		add_child(_guide)
 	elif data.get("showPlayerGuide", true) != false and PackFiles.exists(dir + "guide.glb"):
@@ -929,6 +944,9 @@ static func _guide_material(colour: Color) -> StandardMaterial3D:
 func set_evidence_visible(on: bool, animate := false) -> void:
 	if animate and on == _evidence_on: return
 	_evidence_on = on
+	if _guide_hide_timer != null:
+		_guide_hide_timer.timeout.disconnect(_hide_retracted_guide)
+		_guide_hide_timer = null
 	if is_instance_valid(_evidence_motion): _evidence_motion.kill()
 	_evidence_motion = null
 	var has_marks := is_instance_valid(_guide) or not (_evidence.is_empty() and _badges.is_empty())
@@ -998,15 +1016,17 @@ func _move_evidence(on: bool) -> void:
 				if route is Node3D and not route is RouteArrow: (route as Node3D).visible = false)
 	if not on and is_instance_valid(_guide):
 		# Once the last route has been swept up the guide node is hidden, as without motion.
-		var guide := _guide
-		var holder: WeakRef = weakref(self)
-		var last := EVIDENCE_OUT + 0.06 * maxf(0.0, guide.get_child_count() - 1) + 0.05
-		get_tree().create_timer(last, false).timeout.connect(func():
-			var sit: Situation = holder.get_ref()
-			if sit == null or not is_instance_valid(guide) or sit._evidence_on: return
-			guide.visible = false
-			for route in guide.get_children():
-				if route is RouteArrow: (route as RouteArrow).reset())
+		var last := EVIDENCE_OUT + 0.06 * maxf(0.0, _guide.get_child_count() - 1) + 0.05
+		_guide_hide_timer = get_tree().create_timer(last, false)
+		_guide_hide_timer.timeout.connect(_hide_retracted_guide, CONNECT_ONE_SHOT)
+
+
+func _hide_retracted_guide() -> void:
+	_guide_hide_timer = null
+	if _evidence_on or not is_instance_valid(_guide): return
+	_guide.visible = false
+	for route in _guide.get_children():
+		if route is RouteArrow: (route as RouteArrow).reset()
 
 
 ## A letter or plate at rest: its own size, place and colours, shown or hidden.

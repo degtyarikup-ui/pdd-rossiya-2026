@@ -14,6 +14,12 @@ for(const [style] of lines.styles)for(const width of [.08,.16,.6])for(const poin
   assert(geometry.flat().every(Number.isFinite));
   fixtures.push({route,border,geometry});
 }
+for (const style of ['line','arrow','both']) {
+  const route = {style, smooth:true, points:[[0,0],[0,8],[7,9]]};
+  const geometry = lines.geometry(route);
+  assert.notDeepEqual(geometry, lines.geometry({...route, smooth:false}));
+  fixtures.push({route, border:0, geometry});
+}
 const straight=style=>lines.geometry({points:[[0,0],[0,8]],style,width:.16});
 assert(straight('line').every(p=>Math.abs(p[0])<=.081));
 assert(straight('arrow').some(p=>Math.abs(p[0])>.3&&p[1]>6));
