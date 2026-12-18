@@ -22,7 +22,10 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      PddAppShell(config: israelConfig, bankLoader: () async => bank!),
+      PddAppShell(
+        config: israelConfig,
+        bankLoader: () async => reviewedIsraelBank(bank!),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Теория ПДД Израиль'), findsOneWidget);
@@ -32,20 +35,20 @@ void main() {
     );
     if (hasBank) {
       expect(find.text('Экзамен'), findsOneWidget);
-      expect(find.textContaining('1277'), findsOneWidget);
+      expect(find.textContaining('1274'), findsOneWidget);
     }
     await tester.tap(find.text('עברית'));
     await tester.pumpAndSettle();
     final title = find.textContaining('תיאוריה ישראל');
     expect(Directionality.of(tester.element(title)), TextDirection.rtl);
     if (hasBank) {
-      expect(find.textContaining('1273'), findsOneWidget);
+      expect(find.textContaining('1270'), findsOneWidget);
       await tester.tap(find.text('D'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('1317'), findsOneWidget);
+      expect(find.textContaining('1316'), findsOneWidget);
       await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('1327'), findsOneWidget);
+      expect(find.textContaining('1326'), findsOneWidget);
       await tester.tap(find.text('Mock Exam'));
       await tester.pumpAndSettle();
       expect(find.text('Question 1 / 30'), findsOneWidget);

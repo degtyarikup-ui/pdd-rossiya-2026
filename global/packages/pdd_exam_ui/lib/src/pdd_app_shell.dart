@@ -4,13 +4,22 @@ import 'package:pdd_core/pdd_core.dart';
 import 'package:pdd_design/pdd_design.dart';
 
 import 'home_screen.dart';
+import 'study_home.dart';
 
 /// Drop-in root application shell shared by every country app.
 class PddAppShell extends StatefulWidget {
   final CountryConfig config;
   final Future<QuestionBank> Function()? bankLoader;
 
-  const PddAppShell({super.key, required this.config, this.bankLoader});
+  final String? Function(String)? read;
+  final void Function(String, String)? write;
+  const PddAppShell({
+    this.read,
+    this.write,
+    super.key,
+    required this.config,
+    this.bankLoader,
+  });
 
   @override
   State<PddAppShell> createState() => _PddAppShellState();
@@ -25,6 +34,16 @@ class _PddAppShellState extends State<PddAppShell> {
   @override
   void initState() {
     super.initState();
+    final savedTheme = widget.read?.call('theme');
+    if (savedTheme != null) {
+      _themeMode = savedTheme == 'dark' ? ThemeMode.dark : ThemeMode.light;
+    }
+    final saved = widget.read?.call('language');
+    if (widget.config.languages.any((l) => l.code == saved)) {
+      _languageCode = saved!;
+    }
+    final code = widget.read?.call('class');
+    if (widget.config.licenseClasses.contains(code)) _licenseClass = code;
     _bankFuture = widget.bankLoader != null
         ? widget.bankLoader!()
         : QuestionBank.loadFromAsset(widget.config.bankAssetPath);
@@ -32,14 +51,18 @@ class _PddAppShellState extends State<PddAppShell> {
 
   void _setLanguage(String code) {
     if (_languageCode == code) return;
+    widget.write?.call('language', code);
     setState(() => _languageCode = code);
   }
 
   void _toggleTheme() {
+    final dark =
+        _themeMode == ThemeMode.dark ||
+        (_themeMode == ThemeMode.system &&
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
     setState(() {
-      _themeMode = _themeMode == ThemeMode.dark
-          ? ThemeMode.light
-          : ThemeMode.dark;
+      _themeMode = dark ? ThemeMode.light : ThemeMode.dark;
+      widget.write?.call('theme', _themeMode.name);
     });
   }
 
@@ -67,15 +90,31 @@ class _PddAppShellState extends State<PddAppShell> {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: PddHomeScreen(
-        config: widget.config,
-        languageCode: _languageCode,
-        bankFuture: _bankFuture,
-        licenseClass: _licenseClass ?? widget.config.licenseClasses.firstOrNull,
-        onClassChanged: (code) => setState(() => _licenseClass = code),
-        onLanguageChanged: _setLanguage,
-        onToggleTheme: _toggleTheme,
-      ),
+      home: strings.study != null
+          ? StudyHome(
+              config: widget.config,
+              lang: _languageCode,
+              future: _bankFuture,
+              license: _licenseClass ?? widget.config.licenseClasses.first,
+              onLanguage: _setLanguage,
+              onClass: (value) {
+                widget.write?.call('class', value);
+                setState(() => _licenseClass = value);
+              },
+              toggleTheme: _toggleTheme,
+              read: widget.read,
+              write: widget.write,
+            )
+          : PddHomeScreen(
+              config: widget.config,
+              languageCode: _languageCode,
+              bankFuture: _bankFuture,
+              licenseClass:
+                  _licenseClass ?? widget.config.licenseClasses.firstOrNull,
+              onClassChanged: (code) => setState(() => _licenseClass = code),
+              onLanguageChanged: _setLanguage,
+              onToggleTheme: _toggleTheme,
+            ),
     );
   }
 }

@@ -23,6 +23,23 @@ final CountryConfig israelConfig = CountryConfig(
   bankAssetPath: 'assets/content/full_bank.json',
   stringsByLanguage: const {
     'ru': PddUiStrings(
+      study: (
+        home: 'Главная',
+        feed: 'Лента',
+        tickets: 'Билеты',
+        ticket: 'Билет',
+        favorites: 'Избранное',
+        mistakes: 'Ошибки',
+        marathon: 'Марафон',
+        resume: 'Продолжить',
+        restart: 'Начать заново',
+        progress: 'Изучено',
+        emptyFavorites: 'Добавляйте вопросы в избранное с помощью звезды.',
+        emptyMistakes: 'Пока нет ошибок',
+        done: 'Тренировка завершена',
+        settings: 'Настройки',
+        studySets: 'Учебные подборки по 30 вопросов',
+      ),
       appTitle: 'Теория ПДД Израиль',
       examTitle: 'Экзамен',
       examSubtitle: '30 вопросов · 40 минут · до 4 ошибок',
@@ -53,6 +70,23 @@ final CountryConfig israelConfig = CountryConfig(
       emptyBankMessage: 'База вопросов ещё не загружена.',
     ),
     'he': PddUiStrings(
+      study: (
+        home: 'בית',
+        feed: 'פיד',
+        tickets: 'שאלונים',
+        ticket: 'שאלון',
+        favorites: 'מועדפים',
+        mistakes: 'טעויות',
+        marathon: 'מרתון',
+        resume: 'המשך',
+        restart: 'התחלה מחדש',
+        progress: 'נלמדו',
+        emptyFavorites: 'לחצו על הכוכב כדי לשמור שאלות.',
+        emptyMistakes: 'עדיין אין טעויות',
+        done: 'התרגול הסתיים',
+        settings: 'הגדרות',
+        studySets: 'שאלוני תרגול של 30 שאלות',
+      ),
       appTitle: 'תיאוריה ישראל',
       examTitle: 'מבחן תיאוריה',
       examSubtitle: '30 שאלות · 40 דקות · עד 4 טעויות',
@@ -84,6 +118,23 @@ final CountryConfig israelConfig = CountryConfig(
       emptyBankMessage: 'מאגר השאלות טרם נטען.',
     ),
     'en': PddUiStrings(
+      study: (
+        home: 'Home',
+        feed: 'Feed',
+        tickets: 'Tickets',
+        ticket: 'Ticket',
+        favorites: 'Favorites',
+        mistakes: 'Mistakes',
+        marathon: 'Marathon',
+        resume: 'Continue',
+        restart: 'Start over',
+        progress: 'Mastered',
+        emptyFavorites: 'Use the star to save questions here.',
+        emptyMistakes: 'No mistakes yet',
+        done: 'Practice complete',
+        settings: 'Settings',
+        studySets: 'Practice sets of 30 questions',
+      ),
       appTitle: 'Israel Theory Prep',
       examTitle: 'Mock Exam',
       examSubtitle: '30 questions · 40 min · max 4 mistakes',
@@ -115,4 +166,15 @@ final CountryConfig israelConfig = CountryConfig(
       emptyBankMessage: 'Question bank has not been imported yet.',
     ),
   },
+);
+
+// Conflicts with Regulation 9 and the current young-driver escort program.
+// Keep the original snapshot intact for comparison with the next MOT update.
+QuestionBank reviewedIsraelBank(QuestionBank source) => QuestionBank(
+  countryCode: source.countryCode,
+  version: source.version,
+  sourceName: source.sourceName,
+  questions: source.questions
+      .where((q) => !const {'il_0049', 'il_0266', 'il_0267'}.contains(q.id))
+      .toList(),
 );

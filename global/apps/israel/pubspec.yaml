@@ -2,12 +2,13 @@ name: pdd_israel
 description: Independent Israel driving theory test app (data.gov.il open question bank).
 publish_to: none
 resolution: workspace
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.11.4
 
 dependencies:
+  shared_preferences: ^2.5.5
   flutter:
     sdk: flutter
   pdd_core:

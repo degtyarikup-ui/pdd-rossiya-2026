@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'study_progress.dart';
 
 import 'package:flutter/material.dart';
 import 'package:pdd_core/pdd_core.dart';
@@ -9,6 +10,9 @@ class PddExamScreen extends StatefulWidget {
   final String languageCode;
   final List<Question> questions;
   final bool isPractice;
+  final StudyProgress? progress;
+  final String? title;
+  final bool marathon;
 
   const PddExamScreen({
     super.key,
@@ -16,6 +20,9 @@ class PddExamScreen extends StatefulWidget {
     required this.languageCode,
     required this.questions,
     required this.isPractice,
+    this.progress,
+    this.title,
+    this.marathon = false,
   });
 
   @override
@@ -44,6 +51,15 @@ class _PddExamScreenState extends State<PddExamScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.marathon) {
+      for (final entry in widget.progress!.choices.entries) {
+        _session.submit(entry.key, {entry.value}, _session.startedAt);
+      }
+      _index = widget.questions.indexWhere(
+        (q) => !widget.progress!.choices.containsKey(q.id),
+      );
+      if (_index < 0) _index = 0;
+    }
     WidgetsBinding.instance.addObserver(this);
     if (!widget.isPractice) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
@@ -104,6 +120,9 @@ class _PddExamScreenState extends State<PddExamScreen>
     setState(() {
       final accepted = _session.submit(q.id, selected, DateTime.now());
       _pendingMulti.clear();
+      if (accepted) {
+        widget.progress?.answer(q, selected, marathon: widget.marathon);
+      }
       if (accepted && !_session.isFinished && !widget.isPractice) {
         final next = widget.questions.indexWhere(
           (item) => !_session.answers.containsKey(item.id),
@@ -130,9 +149,23 @@ class _PddExamScreenState extends State<PddExamScreen>
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.isPractice ? strings.practiceTitle : strings.examTitle,
+            widget.title ??
+                (widget.isPractice ? strings.practiceTitle : strings.examTitle),
           ),
           actions: [
+            if (!done && widget.progress != null)
+              IconButton(
+                tooltip: strings.study!.favorites,
+                onPressed: () => setState(
+                  () => widget.progress!.toggle(widget.questions[_index].id),
+                ),
+                icon:
+                    widget.progress!.favorites.contains(
+                      widget.questions[_index].id,
+                    )
+                    ? Icon(Icons.star_rounded, color: c.gold)
+                    : const Icon(Icons.star_outline_rounded),
+              ),
             if (!done && !widget.isPractice)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -253,7 +286,7 @@ class _PddExamScreenState extends State<PddExamScreen>
             ),
           ),
         ],
-        if (submitted != null && widget.isPractice && _index < total - 1) ...[
+        if (submitted != null && widget.isPractice && !_session.isFinished) ...[
           const SizedBox(height: 12),
           ElevatedButton(
             onPressed: () => setState(() {
@@ -308,13 +341,16 @@ class _PddExamScreenState extends State<PddExamScreen>
   Widget _buildResults(BuildContext context, PddUiStrings strings) {
     final c = context.colors;
     final passed = _session.outcome == ExamOutcome.passed;
-    final title = switch (_session.outcome) {
-      ExamOutcome.passed => strings.passedTitle,
-      ExamOutcome.expired => strings.expiredTitle,
-      _ => strings.failedTitle,
-    };
+    final title = widget.isPractice && strings.study != null
+        ? strings.study!.done
+        : switch (_session.outcome) {
+            ExamOutcome.passed => strings.passedTitle,
+            ExamOutcome.expired => strings.expiredTitle,
+            _ => strings.failedTitle,
+          };
 
     return ListView(
+      key: const ValueKey("results"),
       padding: const EdgeInsets.all(AppDimensions.screenPadding),
       children: [
         Container(

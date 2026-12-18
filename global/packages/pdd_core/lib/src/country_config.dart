@@ -35,7 +35,26 @@ class LanguageOption {
       isRtl ? TextDirection.rtl : TextDirection.ltr;
 }
 
+typedef StudyLabels = ({
+  String home,
+  String feed,
+  String tickets,
+  String ticket,
+  String favorites,
+  String mistakes,
+  String marathon,
+  String resume,
+  String restart,
+  String progress,
+  String emptyFavorites,
+  String emptyMistakes,
+  String done,
+  String settings,
+  String studySets,
+});
+
 class PddUiStrings {
+  final StudyLabels? study;
   final String appTitle;
   final String examTitle;
   final String examSubtitle;
@@ -66,6 +85,7 @@ class PddUiStrings {
   final String emptyBankMessage;
 
   const PddUiStrings({
+    this.study,
     required this.appTitle,
     required this.examTitle,
     required this.examSubtitle,
