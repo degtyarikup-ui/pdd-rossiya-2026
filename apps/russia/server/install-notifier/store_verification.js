@@ -1,5 +1,6 @@
 import { storeProducts, isTrialProduct } from './store_products.js';
 import { accountTokenForUserId } from './store_account.js';
+import { checkResubscription } from './apple_resubscription.js';
 import { putUserRecord } from './user_store.js';
 import { entitlementsOf, setEntitlement } from './entitlements.js';
 import { SignJWT, importPKCS8, decodeJwt } from 'jose';
@@ -254,7 +255,8 @@ export async function verifyStorePurchase(body, env, userId, { refresh = false }
   // A transaction describes one billing period. Its expiry never changes
   // on renewal, so refresh (and restoring an older period) must look up
   // the current subscription instead of repeatedly checking the old receipt.
-  if (refresh || (!data.revocationDate && !active)) {
+  let confirmedCurrent = false;
+  if (refresh || data.isUpgraded || (!data.revocationDate && !active)) {
     const statuses = await fetchJson(`https://${host}/inApps/v1/subscriptions/${transactionId}`, { headers });
     if (statuses.environment !== data.environment || statuses.bundleId !== bundleId || !Array.isArray(statuses.data)) {
       throw new StoreError('invalid subscription status');
@@ -282,6 +284,7 @@ export async function verifyStorePurchase(body, env, userId, { refresh = false }
       autoRenewEnabled = renewal.autoRenewStatus === 1 ? true : renewal.autoRenewStatus === 0 ? false : null;
       if (latest.status === 4 && Number.isFinite(renewal.gracePeriodExpiresDate)) expiresDate = Math.max(expiresDate, renewal.gracePeriodExpiresDate);
     }
+    confirmedCurrent = latest.status === 1 && !sandbox && !data.isUpgraded;
     active = [1, 4].includes(latest.status) && !data.revocationDate && expiresDate > Date.now();
   }
   return { active, autoRenewEnabled, freeTrial: appleFreeTrial(data),
@@ -293,6 +296,13 @@ export async function verifyStorePurchase(body, env, userId, { refresh = false }
     renewal: data.transactionReason === 'RENEWAL', orderId: String(data.transactionId), key: `appstore:${data.originalTransactionId}`,
     money: { milliunits: data.price, currency: data.currency },
     getPaymentNumber: () => applePaymentNumber(host, headers, data),
+    // Only an authenticated, current production status may supply proof.
+    resubscriptionProof: confirmedCurrent && active && data.appAccountToken ? async oldId => {
+      const page = await fetchJson(`https://${host}/inApps/v2/history/${data.transactionId}?sort=DESCENDING`, { headers });
+      if (page.environment !== 'Production' || page.bundleId !== bundleId ||
+          page.hasMore !== false || !Array.isArray(page.signedTransactions)) return null;
+      return checkResubscription(env, userId, oldId, data, page.signedTransactions.map(t => decodeJwt(t)));
+    } : null,
     accountingTransactions: (initialTransaction.transactionId === data.transactionId ? [data] : [initialTransaction, data]).map(transaction => ({
       orderId: String(transaction.transactionId), purchaseDate: transaction.purchaseDate,
       money: { milliunits: transaction.price, currency: transaction.currency },
@@ -329,10 +339,38 @@ export async function claimPurchase(env, userId, verified) {
     if (!owner && !legacyAppleClaimsOpen(env)) throw new StoreError('legacy purchase owner required', 409);
   }
   const response = await stub.fetch('https://purchase-claims/claim', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId }),
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId, purchaseDate: verified.purchaseDate }),
   });
-  if (response.status === 403) throw new StoreError('purchase belongs to another account', 403);
+  if (response.status === 403) {
+    // Normal purchases never depend on history. Only a conflicting, token-bound
+    // Apple receipt can enter this path. Timeouts must not mutate ownership.
+    if (verified.reference?.store === 'appstore' && verified.reference.environment === 'Production' &&
+        verified.accountToken && verified.active && env.ACCOUNTS && env.__ACCOUNT_ID === userId) {
+      const proof = await withStoreDeadline(prepareResubscription(stub, env, userId, verified), 12000);
+      if (proof && Date.parse(proof.current.expiresAt) > Date.now()) {
+        const moved = await stub.fetch('https://purchase-claims/resubscribe', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ userId, expectedOwner: proof.oldId, start: proof.start }),
+        });
+        if (moved.ok) return proof.current;
+        if (moved.status !== 403) throw new StoreError('purchase ownership unavailable');
+      }
+    }
+    throw new StoreError('purchase belongs to another account', 403);
+  }
   if (!response.ok) throw new StoreError('purchase ownership unavailable');
+  return verified;
+}
+
+async function prepareResubscription(stub, env, userId, verified) {
+  const owner = await stub.fetch('https://purchase-claims/owner');
+  if (!owner.ok) throw new StoreError('purchase ownership unavailable');
+  const oldId = (await owner.json()).userId;
+  if (!oldId || oldId === userId) return null;
+  const current = await verifyStorePurchase(verified.reference, env, userId, { refresh: true });
+  if (current.key !== verified.key || current.orderId !== verified.orderId || !current.resubscriptionProof) return null;
+  const start = await current.resubscriptionProof(oldId);
+  return start ? { oldId, start, current } : null;
 }
 
 /** Срок источника-стора: неактивная (отозванная) покупка не даёт доступа даже с будущей датой. */
@@ -359,6 +397,15 @@ export async function refreshStoreEntitlement(env, user, { deadlineMs = REFRESH_
     try {
       // A status read keeps the saved entitlement rather than wait on the store.
       const verified = await withStoreDeadline(verifyStorePurchase(reference, env, user.id, { refresh: true }), deadlineMs);
+      // An old profile may still have an expired reference. A tokenless
+      // renewal must never reactivate it after a change of owner.
+      if (store === 'appstore' && verified.active && !verified.accountToken && env.PURCHASE_CLAIMS) {
+        const claims = env.PURCHASE_CLAIMS;
+        const owner = await claims.get(claims.idFromName(verified.key)).fetch('https://purchase-claims/owner');
+        if (!owner.ok) continue;
+        const ownerId = (await owner.json()).userId;
+        if (ownerId && ownerId !== user.id) continue;
+      }
       setEntitlement(user, store, storeEntitlementExpiry(verified));
       references[store] = verified.reference;
       verifiedAt[store] = Date.now();

@@ -499,7 +499,7 @@ export class AccountState {
       response = await handlers.handleAccountRating(path, request, env);
     } else {
       const handlers = await import('./worker.js');
-      response = path === '/_account/reconcile' || path === '/_account/refresh' || path === '/_account/iap-event'
+      response = path === '/_account/reconcile' || path === '/_account/refresh' || path === '/_account/iap-event' || path === '/_account/apple-resubscription'
         ? await handlers.handleAccountMaintenance(path, request, env)
         : await handlers.handleAccountHttp(request, env);
     }

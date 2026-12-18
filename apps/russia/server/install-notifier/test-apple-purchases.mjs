@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPair, exportPKCS8, SignJWT } from 'jose';
-import { verifyStorePurchase, refreshStoreEntitlement } from './store_verification.js';
+import { PurchaseClaims } from './purchase_claims.js';
+import { resubscriptionStart, reconcileAppleResubscription } from './apple_resubscription.js';
+import { fixture, request as fixtureRequest, session } from './fixture-account.mjs';
+import { accountRead } from './account_state.js';
+import { verifyStorePurchase, refreshStoreEntitlement, claimPurchase } from './store_verification.js';
 import worker, { handleAccountMaintenance } from './worker.js';
 import { signSession } from './user_auth.js';
 import { accountTokenForUserId } from './store_account.js';
@@ -445,4 +449,140 @@ test('verified trial, cancellation and first paid order go to their own Telegram
   for (const message of messages.filter(item => item.options.topic === 'purchases')) {
     assert.ok(message.text.includes('<b>Код аккаунта:</b> <code>PDD-906F1DE2BD77</code>'));
   }
+});
+
+async function resubFixture() {
+  const oldId = 'apple_previous', id = 'yandex_new';
+  const oldToken = await accountTokenForUserId(oldId), newToken = await accountTokenForUserId(id);
+  const now = Date.now();
+  const current = transaction({ appAccountToken: newToken, inAppOwnershipType: 'PURCHASED',
+    transactionReason: 'PURCHASE', purchaseDate: now - 10000, price: 99000 });
+  const trial = { ...current, transactionId: '122', isUpgraded: true,
+    purchaseDate: now - 15000, price: 0, offerDiscountType: 'FREE_TRIAL' };
+  const previous = { ...current, appAccountToken: oldToken, transactionId: '101',
+    purchaseDate: now - 90000000, expiresDate: now - 20000 };
+  const source = { id: oldId, verifiedPurchases: { appstore: { ...body, transactionId: '101', environment: 'Production' } },
+    entitlements: { appstore: { expiresAt: new Date(previous.expiresDate).toISOString() } } };
+  const records = new Map([['user:' + id, JSON.stringify({ id, entitlements: { referral: { expiresAt: '2099-01-01' } } })]]);
+  const data = new Map([['owner', oldId]]);
+  const claims = new PurchaseClaims({ storage: { get: k => data.get(k),
+    transaction: fn => fn({ get: k => data.get(k), put: (k,v) => data.set(k,v) }) } });
+  const e = { ...env, __ACCOUNT_ID: id, __DURABLE_EFFECTS: [],
+    INSTALLS: { get: async k => records.get(k), put: async (k,v) => records.set(k,v) },
+    ACCOUNTS: { idFromName: k => k, get: k => ({ fetch: async () => {
+      assert.equal(k, oldId); return Response.json({ value: JSON.stringify(source) });
+    } }) },
+    PURCHASE_CLAIMS: { idFromName: k => k, get: k => ({ fetch: (url, opts) => {
+      assert.equal(k, 'appstore:100'); return claims.fetch(new Request(url, opts));
+    } }) } };
+  const history = [trial, current, previous];
+  const fetch = u => {
+    const path = new URL(u).pathname;
+    if (path.includes('/history/')) return historyResponse(history);
+    if (path.includes('/subscriptions/')) return statusResponse(current, 1,
+      { environment: 'Production', originalTransactionId: '100', autoRenewStatus: 1 });
+    return signed(current).then(signedTransactionInfo => Response.json({ signedTransactionInfo }));
+  };
+  return { oldId, id, oldToken, newToken, current, trial, previous, history, source, records, data, claims, e, fetch };
+}
+
+test('Apple resubscription requires a new purchase after a lapse, including upgraded trial', async () => {
+  const { oldToken, newToken, current, trial, previous, history } = await resubFixture();
+  const check = (list, latest = current) => resubscriptionStart(list, latest, previous, oldToken, newToken);
+  assert.equal(check(history), trial.purchaseDate);
+  assert.equal(check([current, previous]), current.purchaseDate);
+  for (const patch of [{ appAccountToken: oldToken }, { appAccountToken: undefined },
+      { inAppOwnershipType: 'FAMILY_SHARED' }, { transactionReason: 'RENEWAL' },
+      { revocationDate: Date.now() }, { environment: 'Sandbox' }, { purchaseDate: previous.expiresDate }]) {
+    assert.equal(check([{ ...trial, ...patch }, current, previous]), null);
+  }
+  for (const patch of [{ appAccountToken: undefined }, { transactionId: '102' }, { isUpgraded: true },
+      { expiresDate: current.expiresDate }, { originalTransactionId: '200' }]) {
+    assert.equal(check([current, { ...previous, ...patch }]), null);
+  }
+  assert.equal(check(history, { ...current, isUpgraded: true }), null);
+  assert.equal(check(history, { ...current, revocationDate: 1 }), null);
+  assert.equal(check(history, { ...current, transactionId: '102' }), null);
+});
+
+test('Apple support recovery uses current paid receipt, preserves referral and is idempotent', async () => {
+  const { e, id, current, data, records, source, fetch, claims, oldId } = await resubFixture();
+  const before = JSON.stringify(source);
+  const run = () => handleAccountMaintenance('/_account/apple-resubscription',
+    new Request('https://internal/', { method: 'POST', body: JSON.stringify(body) }), e);
+  await withApple(fetch, async () => {
+    assert.equal((await run()).status, 200);
+    assert.equal(data.get('owner'), id);
+    const user = JSON.parse(records.get('user:' + id));
+    assert.equal(user.entitlements.appstore.expiresAt, new Date(current.expiresDate).toISOString());
+    assert.equal(user.premiumSource, 'referral');
+    assert.equal(user.autoRenewEnabled, true);
+    assert.equal(user.verifiedPurchases.appstore.transactionId, body.transactionId);
+    assert.equal(JSON.stringify(source), before);
+    const count = e.__DURABLE_EFFECTS.length;
+    assert.equal((await run()).status, 200);
+    assert.equal(e.__DURABLE_EFFECTS.length, count);
+    const stale = await claims.fetch(new Request('https://purchase-claims/resubscribe', {
+      method: 'POST', body: JSON.stringify({ expectedOwner: oldId, userId: 'google_other', start: Date.now() }) }));
+    assert.equal(stale.status, 403);
+    assert.equal(data.get('owner'), id);
+  });
+});
+
+test('Apple purchase checks both profiles, proof completeness and current status before changing a claim', async () => {
+  for (const mode of ['active','target','expired','grace','missing','partial','missingToken','ok']) {
+    const { id, oldId, e, source, current, data, history, fetch, records } = await resubFixture();
+    if (mode === 'active') source.entitlements.appstore.expiresAt = '2099-01-01';
+    if (mode === 'target') records.set('user:' + id, JSON.stringify({id, entitlements:{appstore:{expiresAt:null}}}));
+    if (mode === 'missing') delete source.verifiedPurchases;
+    const api = u => {
+      if (mode === 'partial' && u.includes('/history/')) return historyResponse(history, { hasMore:true });
+      if (u.includes('/subscriptions/')) {
+        if (mode === 'missingToken') return statusResponse({ ...current, appAccountToken: undefined });
+        if (mode === 'expired' || mode === 'grace') return statusResponse(current, mode === 'expired' ? 2 : 4);
+      }
+      return fetch(u);
+    };
+    await withApple(api, async () => {
+      const verified = await verifyStorePurchase(body,e,id);
+      if (mode === 'ok') {
+        assert.equal((await claimPurchase(e,id,verified)).orderId, current.transactionId);
+        assert.equal(data.get('owner'), id);
+      } else {
+        await assert.rejects(claimPurchase(e,id,verified), /another account/);
+        assert.equal(data.get('owner'), oldId);
+      }
+    });
+  }
+});
+
+test('expired operator request cannot invoke a repair', async () => {
+  const env = { INSTALLS: { get: () => JSON.stringify({ userId:'apple_test', transactionId:'123',
+    productId:body.productId, until: Date.now()-1 }) }, ACCOUNTS: { idFromName: () => assert.fail() } };
+  await reconcileAppleResubscription(env);
+});
+
+for (const repair of [false, true]) test('Apple resubscription through AccountState and ' +
+    (repair ? 'maintenance' : 'session'), async () => {
+  const { e, id, oldId, current, source, data, fetch } = await resubFixture();
+  const { env: runtime, restart } = fixture();
+  Object.assign(runtime, env, { PURCHASE_CLAIMS: e.PURCHASE_CLAIMS });
+  await runtime.INSTALLS.put('user:' + oldId, JSON.stringify(source));
+  await runtime.INSTALLS.put('user:' + id, JSON.stringify({id,provider:'yandex'}));
+  await runtime.INSTALLS.put('ops:apple-resubscription:v1',
+    JSON.stringify({ ...body, userId:id, until:Date.now()+300000 }));
+  await withApple(fetch, async () => {
+    if (repair) await reconcileAppleResubscription(runtime);
+    else {
+      const r = await worker.fetch(fixtureRequest('/api/user/purchase', body, await session(runtime,id)), runtime);
+      assert.equal(r.status,200);
+    }
+    restart(id);
+    const saved = JSON.parse(await accountRead(runtime,id,'user:'+id));
+    assert.equal(saved.isPremium,true);
+    assert.equal(saved.premiumExpiresAt,new Date(current.expiresDate).toISOString());
+    assert.equal(saved.autoRenewEnabled,true);
+    assert.equal(data.get('owner'),id);
+    assert.deepEqual(JSON.parse(await accountRead(runtime,oldId,'user:'+oldId)),source);
+  });
 });

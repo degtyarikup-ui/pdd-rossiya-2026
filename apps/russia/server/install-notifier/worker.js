@@ -78,8 +78,9 @@ import {
 } from './rating_scoring.js';
 export { PurchaseClaims } from './purchase_claims.js';
 export { SupportThread } from './support_thread.js';
+import { reconcileAppleResubscription } from './apple_resubscription.js';
 import { verifyStorePurchase, claimPurchase, refreshStoreEntitlement, storeEntitlementExpiry, googleOrderMoney, googleOrderDetails, StoreError, withStoreDeadline, PURCHASE_VERIFY_DEADLINE_MS } from './store_verification.js';
-import { setEntitlement, extendEntitlement } from './entitlements.js';
+import { setEntitlement, extendEntitlement, entitlementsOf } from './entitlements.js';
 import { accountTokenForUserId } from './store_account.js';
 import { deleteAccountDocuments, executeAppleRevocation } from './apple_account.js';
 import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, refreshPaymentOrder, PaymentError } from './payments.js';
@@ -4278,7 +4279,7 @@ const workerHandlers = {
       const verifyStartedAt = Date.now();
       try {
         verified = await withStoreDeadline(verifyStorePurchase(body, env, authenticatedUser.id), PURCHASE_VERIFY_DEADLINE_MS);
-        await claimPurchase(env, authenticatedUser.id, verified);
+        verified = await claimPurchase(env, authenticatedUser.id, verified);
       } catch (error) {
         const status = error instanceof StoreError ? error.status : 503;
         // Timing only, no account or receipt: shows a slow store in Workers Logs.
@@ -4935,6 +4936,7 @@ const workerHandlers = {
     // публикации (у Instagram уходит несколько минут только на кодирование).
     if (event.cron === HOURLY_CRON) {
       const notify = (text, key, options) => sendTelegram(env, text, key, options);
+      ctx.waitUntil(cronTask('apple_resubscription', () => reconcileAppleResubscription(env)));
       ctx.waitUntil(cronTask('vps_monitor', () => monitorVps(env, notify)));
       ctx.waitUntil(cronTask('public_api', () => monitorPublicApi(env, notify)));
       ctx.waitUntil(cronTask('lava_catalog', () => monitorLavaCatalog(env, notify, event.scheduledTime || Date.now())));
@@ -5164,7 +5166,38 @@ export async function eraseInactiveAccount(env, userId, rating) {
 }
 
 export async function handleAccountMaintenance(path, request, env) {
-  if (path === '/_account/iap-event') {
+  if (path === '/_account/apple-resubscription') {
+    const { transactionId, productId } = await request.json();
+    const user = JSON.parse(await env.INSTALLS.get('user:' + env.__ACCOUNT_ID) || 'null');
+    if (!user || user.id !== env.__ACCOUNT_ID) return jsonResponse({ error: 'missing profile' }, 410);
+    const ref = { store: 'appstore', country: 'ru', productId, transactionId };
+    const verified = await withStoreDeadline(verifyStorePurchase(ref, env, user.id, { refresh: true }), PURCHASE_VERIFY_DEADLINE_MS);
+    if (!verified.resubscriptionProof || verified.orderId !== transactionId || verified.reference.paid !== true ||
+        verified.accountToken.toLowerCase() !== await accountTokenForUserId(user.id)) {
+      return jsonResponse({ error: 'unconfirmed purchase' }, 403);
+    }
+    const entry = entitlementsOf(user).appstore;
+    if (user.verifiedPurchases?.appstore?.transactionId === transactionId &&
+        entry?.expiresAt === verified.expiresAt) return jsonResponse({ ok: true });
+    if (entry && !(Date.parse(entry.expiresAt) < Date.now())) return jsonResponse({ error: 'active subscription' }, 409);
+    const claims = env.PURCHASE_CLAIMS;
+    const lookup = await claims.get(claims.idFromName(verified.key)).fetch('https://purchase-claims/owner');
+    if (!lookup.ok || !(await lookup.json()).userId) return jsonResponse({ error: 'missing owner' }, 409);
+    const current = await claimPurchase(env, user.id, verified);
+    if (current.orderId !== transactionId || !current.active || current.reference.paid !== true) {
+      return jsonResponse({ error: 'purchase changed' }, 409);
+    }
+    setEntitlement(user, 'appstore', storeEntitlementExpiry(current));
+    user.verifiedPurchases = { ...user.verifiedPurchases, appstore: current.reference };
+    user.verifiedPurchase = current.reference;
+    user.storeVerifiedAt = Date.now();
+    user.storeVerifiedAtByStore = { ...user.storeVerifiedAtByStore, appstore: user.storeVerifiedAt };
+    user.autoRenewEnabled = current.autoRenewEnabled;
+    if (current.purchaseDate > (Date.parse(user.purchasedAt) || 0)) user.purchasedAt = new Date(current.purchaseDate).toISOString();
+    await putUserRecord(env, user);
+    const trialConversion = await observeSubscription(env, user, current, sendTelegram);
+    await logStorePurchase(env, user, current, { trialConversion });
+  } else if (path === '/_account/iap-event') {
     const { reference, key, renewalEvent } = await request.json();
     const raw = await env.INSTALLS.get('user:' + env.__ACCOUNT_ID);
     if (!raw) return jsonResponse({ error: 'account deleted' }, 410);
