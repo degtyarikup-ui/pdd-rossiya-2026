@@ -1,3 +1,4 @@
+import 'package:pdd_app/core/config/school_pilot.dart';
 import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'dart:async';
 
@@ -422,24 +423,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             onTap: _toggleTicketCategory,
                           ),
                         ],
-                        _buildDivider(),
-                        _buildSettingItem(
-                          key: const ValueKey('settings-school-tile'),
-                          icon: Icons.school_outlined,
-                          title: appL10n.studentSchoolTitle,
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: colors.secondaryText,
+                        if (schoolPilotEnabled) ...[
+                          _buildDivider(),
+                          _buildSettingItem(
+                            key: const ValueKey('settings-school-tile'),
+                            icon: Icons.school_outlined,
+                            title: appL10n.studentSchoolTitle,
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: colors.secondaryText,
+                            ),
+                            onTap: () {
+                              HapticFeedbackHelper.tap();
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const SchoolGroupScreen(),
+                                ),
+                              );
+                            },
                           ),
-                          onTap: () {
-                            HapticFeedbackHelper.tap();
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const SchoolGroupScreen(),
-                              ),
-                            );
-                          },
-                        ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: AppDimensions.spacingXL),

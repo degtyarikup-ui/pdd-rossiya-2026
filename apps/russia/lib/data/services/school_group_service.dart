@@ -1,3 +1,4 @@
+import 'package:pdd_app/core/config/school_pilot.dart';
 import 'dart:convert';
 import 'auth_service.dart';
 import 'notifier_api.dart';
@@ -31,6 +32,7 @@ Future<SchoolMembership> schoolGroupRequest(
   String action,
   Map<String, String> data,
 ) async {
+  if (!schoolPilotEnabled) throw const SchoolGroupError(403);
   final response = await NotifierApi.post(
     '/api/auth/schools/group/$action',
     headers: AuthService.instance.serverHeaders,

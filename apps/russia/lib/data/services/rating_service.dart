@@ -1,3 +1,4 @@
+import 'package:pdd_app/core/config/school_pilot.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -263,6 +264,7 @@ class RatingService extends ChangeNotifier {
   }
 
   Future<RatingSchoolBoard?> fetchSchool({String mode = 'week'}) async {
+    if (!schoolPilotEnabled) return null;
     final user = _auth.currentUser;
     if (user == null || !_canNetwork) return null;
     final userId = user.id;

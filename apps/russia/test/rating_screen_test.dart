@@ -6,6 +6,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdd_app/core/config/school_pilot.dart';
+import 'package:pdd_app/data/services/school_group_route.dart';
+import 'package:pdd_app/data/services/school_group_service.dart';
+import 'package:pdd_app/data/services/school_login_route.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
@@ -148,6 +152,59 @@ void main() {
   });
 
   tearDown(() => updateAppLocale(const Locale('ru')));
+
+  test('Store manifests exclude school links and preserve ordinary login', () {
+    for (final path in [
+      'android/app/src/main/AndroidManifest.xml',
+      'ios/Runner/Runner.entitlements',
+    ]) {
+      final config = File(path).readAsStringSync();
+      expect(config, isNot(contains('schools.pdd-drive.app')));
+      expect(config, isNot(contains('join.pdd-drive.app')));
+      expect(
+        config,
+        contains(
+          path.startsWith('android')
+              ? 'android:host="oauth"'
+              : 'oauth.yandex.ru',
+        ),
+      );
+    }
+  });
+
+  if (!schoolPilotEnabled) {
+    testWidgets('Disabled pilot ignores cached school and blocks invitations', (
+      tester,
+    ) async {
+      final service = RatingService.forTesting()
+        ..setBoardsForTest(
+          overview: sampleOverview(schoolGroupId: 'grp_1'),
+          school: sampleSchool(),
+        );
+      addTearDown(service.disposeService);
+      await tester.pumpWidget(
+        wrapApp(
+          const RatingScreen(initialTab: 1),
+          user: testUser,
+          ratingService: service,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(appL10n.ratingTabSchool), findsNothing);
+      expect(find.text('Автошкола Старт'), findsNothing);
+      expect(await service.fetchSchool(), isNull);
+      expect(SchoolLoginRoute.parse('a' * 64, 'b' * 64), isNull);
+      expect(
+        SchoolGroupRoute.fromLink(Uri.https('join.pdd-drive.app', '/student/')),
+        isNull,
+      );
+      expect(SchoolGroupRoute.parse('my'), isNull);
+      await expectLater(
+        schoolGroupRequest('mine', {}),
+        throwsA(isA<SchoolGroupError>()),
+      );
+    });
+  }
 
   testWidgets('Guest sees clean sign-in invitation with no rules or tabs', (
     tester,
@@ -930,6 +987,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     final schoolTile = find.byKey(const ValueKey('settings-school-tile'));
+    if (!schoolPilotEnabled) {
+      expect(schoolTile, findsNothing);
+      expect(find.text(appL10n.studentSchoolTitle), findsNothing);
+      return;
+    }
     expect(schoolTile, findsOneWidget);
     expect(find.text(appL10n.studentSchoolTitle), findsOneWidget);
 

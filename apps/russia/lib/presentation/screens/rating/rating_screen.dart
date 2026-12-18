@@ -1,3 +1,4 @@
+import 'package:pdd_app/core/config/school_pilot.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -76,8 +77,9 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     _loadedForUserId = ref.read(currentUserProvider)?.id;
     final service = ref.read(ratingServiceProvider);
     final hasSchool =
-        service.overview?.schoolGroupId != null ||
-        service.schoolBoard?.inGroup == true;
+        schoolPilotEnabled &&
+        (service.overview?.schoolGroupId != null ||
+            service.schoolBoard?.inGroup == true);
     _syncTabController(hasSchool: hasSchool, initialIndex: widget.initialTab);
     if (_loadedForUserId != null) _scheduleRefresh();
   }
@@ -180,7 +182,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
   }
 
   Future<void> _refreshSchool() async {
-    if (_loadingSchool) return;
+    if (!schoolPilotEnabled || _loadingSchool) return;
     setState(() => _loadingSchool = true);
     try {
       await ref.read(ratingServiceProvider).fetchSchool(mode: 'week');
@@ -267,7 +269,8 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     final overview = ratingService.overview;
     final schoolBoard = ratingService.schoolBoard;
     final hasSchool =
-        overview?.schoolGroupId != null || schoolBoard?.inGroup == true;
+        schoolPilotEnabled &&
+        (overview?.schoolGroupId != null || schoolBoard?.inGroup == true);
 
     _syncTabController(hasSchool: hasSchool);
     final tabController = _tabController!;

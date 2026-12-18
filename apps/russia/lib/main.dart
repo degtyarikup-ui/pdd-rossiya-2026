@@ -1,3 +1,4 @@
+import 'package:pdd_app/core/config/school_pilot.dart';
 import 'package:pdd_app/data/services/school_login_route.dart';
 import 'package:pdd_app/data/services/school_group_route.dart';
 import 'package:pdd_app/presentation/screens/school_group_screen.dart';
@@ -114,7 +115,9 @@ void main() async {
     debugPrint('SystemChrome config error: $e');
   }
 
-  final startupInvite = kIsWeb ? null : StartupSchoolInvite();
+  final startupInvite = kIsWeb || !schoolPilotEnabled
+      ? null
+      : StartupSchoolInvite();
   runApp(
     AppStartupGate(
       initialize: () => _initializeApplication(webAuthReturn, startupInvite),
@@ -334,7 +337,7 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    _launchInvite = widget.startupInvite?.take();
+    _launchInvite = schoolPilotEnabled ? widget.startupInvite?.take() : null;
     WidgetsBinding.instance.addObserver(this);
     // Operator replies while the app is open: a sound and a banner that opens the chat.
     SupportInbox.instance.onSound = () =>
@@ -449,10 +452,11 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
     }
   }
 
-  SchoolLoginRoute? get _schoolLogin =>
-      kIsWeb ? SchoolLoginRoute.resolve(Uri.base, widget.webAuthReturn) : null;
+  SchoolLoginRoute? get _schoolLogin => schoolPilotEnabled && kIsWeb
+      ? SchoolLoginRoute.resolve(Uri.base, widget.webAuthReturn)
+      : null;
 
-  String? get _schoolGroup => kIsWeb
+  String? get _schoolGroup => schoolPilotEnabled && kIsWeb
       ? SchoolGroupRoute.parse(
           Uri.base.queryParameters['school_group'] ??
               widget.webAuthReturn?['school_group'],
@@ -539,7 +543,7 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
               ),
             ],
       onGenerateRoute: (settings) {
-        if (kIsWeb) return null;
+        if (kIsWeb || !schoolPilotEnabled) return null;
         final uri = Uri.tryParse(settings.name ?? '');
         final invite = uri == null ? null : SchoolGroupRoute.fromLink(uri);
         if (invite == null) return null;

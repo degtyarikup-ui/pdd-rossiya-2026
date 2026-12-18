@@ -1,3 +1,4 @@
+import 'package:pdd_app/core/config/school_pilot.dart';
 import 'package:flutter/widgets.dart';
 
 /// Only an invitation or the student's own group may be restored after OAuth.
@@ -8,6 +9,7 @@ class SchoolGroupRoute {
   static final _code = RegExp(r'^[23456789A-HJ-NP-Z]{10}$');
 
   static String? parse(Object? value) {
+    if (!schoolPilotEnabled) return null;
     if (value is! String) return null;
     if (value == 'my' || _token.hasMatch(value)) return value;
     final code = value.replaceAll(RegExp(r'[- ]'), '').toUpperCase();
@@ -15,6 +17,7 @@ class SchoolGroupRoute {
   }
 
   static String? fromLink(Uri uri) {
+    if (!schoolPilotEnabled) return null;
     if ((uri.hasScheme || uri.hasAuthority) &&
         (uri.scheme != 'https' ||
             !const {

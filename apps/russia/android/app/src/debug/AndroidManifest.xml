@@ -4,4 +4,18 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <activity android:name=".MainActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="schools.pdd-drive.app" />
+                <data android:host="join.pdd-drive.app" />
+                <data android:pathPrefix="/join/" />
+                <data android:path="/student/" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>
