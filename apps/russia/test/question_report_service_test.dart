@@ -9,6 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/services/question_report_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -103,6 +104,27 @@ void main() {
     expect(sent!.body, isNot(contains(user.email)));
     return sent!;
   }
+
+  test('reports use the known route once even on a gateway failure', () async {
+    NotifierRoute.remember(BackendConfig.notifierFallbackUrl);
+    addTearDown(NotifierRoute.reset);
+    final seen = <Uri>[];
+    final result = await http.runWithClient(
+      () => QuestionReportService.send(
+        message: 'Test',
+        questionId: 'question-21-3',
+        questionText: 'Test',
+        ticketNumber: 21,
+        category: 'cd',
+      ),
+      () => MockClient((request) async {
+        seen.add(request.url);
+        return http.Response('', 502);
+      }),
+    );
+    expect(result, false);
+    expect(seen, [Uri.parse(BackendConfig.notifierFallbackUrl)]);
+  });
 
   test('a guest can submit a report without authorization', () async {
     final auth = AuthService.forTesting(writeSession: (_) async {});

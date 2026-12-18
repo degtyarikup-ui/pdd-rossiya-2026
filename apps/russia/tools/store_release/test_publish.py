@@ -1,5 +1,7 @@
 """Regression checks for the store release clients."""
+import hashlib
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tools.store_release.publish import AppStore, HttpError, Play, RuStore
@@ -39,6 +41,43 @@ class PlayCommitTests(unittest.TestCase):
             client.commit_edit('pending-edit', attempts=2)
         self.assertEqual(client.call.call_count, 2)
         sleep.assert_called_once_with(20)
+
+
+class PlayIconTests(unittest.TestCase):
+    def setUp(self):
+        self.client = object.__new__(Play)
+        self.client.auth = {}
+        self.data = (Path(__file__).resolve().parents[2] / 'store_assets/app_icon_512.png').read_bytes()
+        self.digest = hashlib.sha256(self.data).hexdigest()
+        self.locales = {'listings': [{'language': x} for x in ['ru-RU', 'en-US', 'kk']]}
+        self.ok = {'images': [{'sha256': self.digest}]}
+
+    @patch('tools.store_release.publish.http')
+    def test_icon_replaces_only_stale_or_missing_icons(self, upload):
+        self.client.call = Mock(side_effect=[self.locales, {'images': [{'sha256': 'old'}]},
+                                             {}, self.ok, self.ok, {}, self.ok])
+        self.client.sync_icon('draft', self.digest)
+        self.assertEqual(upload.call_count, 2)
+        self.assertIn('/draft/listings/ru-RU/icon?', upload.call_args_list[0].args[1])
+        self.assertIn('/draft/listings/kk/icon?', upload.call_args_list[1].args[1])
+        self.assertEqual(upload.call_args.args[-1], self.data)
+        self.assertEqual([arg.args[1] for arg in self.client.call.call_args_list
+                          if arg.args[0] == 'DELETE'], ['/edits/draft/listings/ru-RU/icon'])
+
+    @patch('tools.store_release.publish.http')
+    def test_bad_verification_discards_edit_before_uploading_bundle(self, upload):
+        self.client.call = Mock(side_effect=[{'id': 'draft'}, self.locales, {}, {}, {}])
+        self.client.upload_resumable = Mock()
+        with self.assertRaises(ValueError):
+            self.client.publish('unused', {'playIconSha256': self.digest})
+        self.client.upload_resumable.assert_not_called()
+        self.client.call.assert_called_with('DELETE', '/edits/draft')
+
+    def test_unreviewed_icon_is_not_uploaded(self):
+        self.client.call = Mock()
+        with self.assertRaises(ValueError):
+            self.client.sync_icon('draft', 'mismatch')
+        self.client.call.assert_not_called()
 
 
 class StoreBrandingTests(unittest.TestCase):

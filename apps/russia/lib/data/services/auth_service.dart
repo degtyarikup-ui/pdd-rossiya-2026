@@ -170,6 +170,10 @@ class AuthService extends ChangeNotifier {
     String? code,
   }) {
     final reporter = _errorReporter;
+    final context = {
+      'stage': operation == 'auth.provider' ? 'provider' : 'session',
+      if (attempt.stats.attempts > 0) 'attempt': attempt.stats.attempts,
+    };
     if (reporter == null) {
       ErrorReporter.report(
         ErrorCategory.auth,
@@ -177,9 +181,7 @@ class AuthService extends ChangeNotifier {
         error: error,
         code: code,
         provider: attempt.provider,
-        context: {
-          'stage': operation == 'auth.provider' ? 'provider' : 'session',
-        },
+        context: context,
       );
     } else {
       unawaited(
@@ -192,9 +194,7 @@ class AuthService extends ChangeNotifier {
                   ? 'operation_failed'
                   : ErrorReporter.codeFor(error)),
           provider: attempt.provider,
-          context: {
-            'stage': operation == 'auth.provider' ? 'provider' : 'session',
-          },
+          context: context,
         ),
       );
     }
@@ -373,16 +373,17 @@ class AuthService extends ChangeNotifier {
         : error is FormatException || error is TypeError
         ? AuthFailure.response
         : AuthFailure.provider;
-    // Для сбоев связи в код добавляется число попыток (timeout:3x): так в
-    // уведомлении видно, что повторы и запасной адрес не помогли.
+    // Keep transport codes such as network:tls for the last failed attempt.
+    // The attempt count also travels in the existing bounded context field.
     final networkLike = isRetryableNetworkError(error);
+    final networkCode = errorCode.startsWith('network:')
+        ? errorCode
+        : '${error is TimeoutException ? 'timeout' : 'network'}:${tries}x';
     _reportAuth(
       attempt,
       tries > 0 ? 'auth.session' : 'auth.provider',
       error: error,
-      code: networkLike && tries > 0
-          ? '${error is TimeoutException ? 'timeout' : 'network'}:${tries}x'
-          : null,
+      code: networkLike && tries > 0 ? networkCode : null,
     );
   }
 
@@ -1192,7 +1193,7 @@ class AuthService extends ChangeNotifier {
         unawaited(
           http
               .post(
-                Uri.parse('${BackendConfig.notifierUrl}/api/auth/logout'),
+                NotifierApi.uri('/api/auth/logout'),
                 headers: oldHeaders,
               )
               .timeout(const Duration(seconds: 8))
@@ -1321,7 +1322,7 @@ class AuthService extends ChangeNotifier {
       try {
         await http
             .post(
-              Uri.parse('${BackendConfig.notifierUrl}/api/user/sync'),
+              NotifierApi.uri('/api/user/sync'),
               headers: serverHeaders,
               body: jsonEncode(_currentUser!.toMap()),
             )

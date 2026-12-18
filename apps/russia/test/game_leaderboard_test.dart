@@ -1,6 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pdd_app/core/config/backend_config.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +18,56 @@ const _body =
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final signOut in [false, true]) {
+    test(
+      'best rank read retries only for the original account (logout: $signOut)',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        NotifierRoute.reset();
+        addTearDown(NotifierRoute.reset);
+        final auth = AuthService.instance;
+        auth.setSessionForTesting(
+          user: UserProfile(
+            id: 'google_player',
+            name: 'Player',
+            email: '',
+            provider: AuthProviderType.google,
+            createdAt: DateTime.utc(2026),
+          ),
+          token: 'test-session',
+          expiresAt: DateTime.now().add(const Duration(days: 1)),
+        );
+        addTearDown(() => auth.setSessionForTesting());
+        final seen = <http.Request>[];
+        final rank = await http.runWithClient(
+          () => GameLeaderboardService.instance.fetchBestRank(),
+          () => MockClient((request) async {
+            seen.add(request);
+            if (seen.length == 1) {
+              if (signOut) auth.setSessionForTesting();
+              throw http.ClientException('offline');
+            }
+            return http.Response('{"bestRank":4}', 200);
+          }),
+        );
+        expect(rank, signOut ? isNull : equals(4));
+        expect(
+          seen.map((r) => r.url.origin),
+          BackendConfig.notifierHosts.take(signOut ? 1 : 2),
+        );
+        expect(seen.map((r) => r.url.path), everyElement('/api/game/best'));
+        expect(
+          seen.map((r) => r.url.queryParameters['userId']),
+          everyElement('google_player'),
+        );
+        expect(
+          seen.map((r) => r.headers['authorization']),
+          everyElement('Bearer test-session'),
+        );
+      },
+    );
+  }
 
   test(
     'only positive points unlock the trophy, and an expired board migrates',

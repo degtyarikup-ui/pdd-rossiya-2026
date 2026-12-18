@@ -188,6 +188,35 @@ void main() {
   );
 
   test(
+    'gateway rejection leaves diagnostics queued without changing route',
+    () async {
+      NotifierRoute.reset();
+      final hosts = BackendConfig.notifierHosts;
+      final seen = <String>[];
+      final reporter = ErrorReporter(
+        secret: 'test',
+        client: MockClient((request) async {
+          seen.add(request.url.origin);
+          if (seen.length == 1) throw http.ClientException('blocked');
+          return http.Response('', 504);
+        }),
+        metadata: () async => {},
+        headers: () => {},
+        userId: () => null,
+      );
+      await reporter.record(
+        ErrorCategory.auth,
+        'auth.session',
+        code: 'timeout:3x',
+      );
+      expect(seen, hosts);
+      expect(NotifierRoute.preferredIndex(hosts), 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString(ErrorReporter.queueKey)!), hasLength(1));
+    },
+  );
+
+  test(
     'отчёт уходит через запасной адрес, если основной не отвечает',
     () async {
       final hosts = <String>[];

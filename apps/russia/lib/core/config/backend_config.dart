@@ -50,6 +50,10 @@ class BackendConfig {
       notifierFallbackUrl,
   ];
 
+  /// На холодном старте отправляем статистику через прямой адрес API.
+  /// Для тестового сервера notifierHosts содержит только его собственный URL.
+  static List<String> get telemetryHosts => notifierHosts.reversed.toList();
+
   /// Настроен ли адрес (иначе сетевые функции просто молчат).
   static bool get hasNotifier => notifierUrl.startsWith('https://');
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'network_errors_stub.dart' if (dart.library.io) 'network_errors_io.dart';
 
 bool isRetryableNetworkError(Object error) =>
@@ -74,7 +75,10 @@ Future<http.Response> sendWithRetry(
       throw lastError ?? TimeoutException('request no longer wanted');
     }
     final result = terminalResponse ?? routed;
-    if (!retryStatusCodes.contains(result.response.statusCode)) {
+    // A gateway error is a response, but does not prove that this route
+    // works. Keep the caller's HTTP result and the last successful route.
+    final status = result.response.statusCode;
+    if (status >= 200 && status < 300 && !retryStatusCodes.contains(status)) {
       stats?.host = result.host;
       NotifierRoute.remember(result.host);
     }
@@ -169,6 +173,39 @@ Future<http.Response> sendWithRetry(
     finished = true;
   }
 }
+
+const _gatewayFailures = {502, 504, 520, 521, 522, 523, 524, 525, 526};
+
+/// Optional read-only requests share their existing wait budget across hosts.
+/// A slow first response can still satisfy the read while the next is pending.
+Future<http.Response> readWithFallback(
+  Future<http.Response> Function(String host) read, {
+  required List<String> hosts,
+  required Duration timeout,
+  bool Function()? stillWanted,
+}) => sendWithRetry(
+  read,
+  hosts: hosts,
+  attempts: List.filled(hosts.length, timeout ~/ hosts.length),
+  pause: Duration.zero,
+  retryStatusCodes: _gatewayFailures,
+  acceptLateSuccess: true,
+  stillWanted: stillWanted,
+);
+
+/// The notifier deduplicates install reports and usage events by their IDs.
+/// Try each configured route once without changing the request body. Permanent
+/// HTTP errors and server cooldowns are still handled by the caller.
+Future<http.Response> sendTelemetryWithFallback(
+  Future<http.Response> Function(String host) send, {
+  required List<String> hosts,
+}) => sendWithRetry(
+  send,
+  hosts: hosts,
+  attempts: List.filled(hosts.length, const Duration(seconds: 10)),
+  pause: Duration.zero,
+  retryStatusCodes: const {500, 503, ..._gatewayFailures},
+);
 
 /// Какой адрес воркера сейчас работает лучше. Запоминается на неделю: в сети,
 /// где основной адрес заблокирован, каждый запуск иначе сначала ждал его

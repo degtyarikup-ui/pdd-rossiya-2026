@@ -264,6 +264,42 @@ void main() {
     expect(tried, ['https://alive']);
   });
 
+  test('a failed fallback never replaces a working preferred route', () async {
+    for (final status in [401, 429, 502, 503, 504, 522]) {
+      NotifierRoute.remember(hosts.last);
+      final tried = <String>[];
+      final stats = RetryStats();
+      final response = await run((host) async {
+        tried.add(host);
+        if (host == hosts.last) throw http.ClientException('offline');
+        return http.Response('failed', status);
+      }, stats: stats);
+      expect(response.statusCode, status);
+      expect(tried, hosts.reversed);
+      expect(stats.host, isNull);
+      expect(NotifierRoute.preferredIndex(hosts), 1);
+    }
+  });
+
+  test(
+    'optional reads do not retry permission failures or cooldowns',
+    () async {
+      for (final status in [401, 403, 429, 502]) {
+        final tried = <String>[];
+        final response = await readWithFallback(
+          (host) async {
+            tried.add(host);
+            return http.Response('', status, headers: {'retry-after': '60'});
+          },
+          hosts: hosts,
+          timeout: const Duration(seconds: 6),
+        );
+        expect(response.statusCode, status);
+        expect(tried, [hosts.first]);
+      }
+    },
+  );
+
   test('сетевая ошибка повторяется', () async {
     var calls = 0;
     final response = await run((host) async {

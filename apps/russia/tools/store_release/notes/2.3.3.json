@@ -1,0 +1,7 @@
+{
+  "version": "2.3.3",
+  "playIconSha256": "3d1908a11982365a1ed5841e0de7c71977047f63e2dd7179b14509c90731fa2a",
+  "ru": "Исправили вход через Telegram при возврате в приложение. Улучшили подключение при нестабильной сети. При оформлении подписки через Lava теперь можно выбрать тариф в приложении без повторного входа в аккаунт ПДД.",
+  "en": "Fixed Telegram sign-in when returning to the app. Improved connectivity on unreliable networks. When subscribing through Lava, you can now select a plan in the app without signing in to your PDD account again.",
+  "kk": "Қолданбаға оралғанда Telegram арқылы кіру қатесін түзеттік. Желі тұрақсыз болғанда қосылуды жақсарттық. Енді Lava арқылы жазылғанда ПДД аккаунтына қайта кірмей, тарифті қолданбадан таңдауға болады."
+}

@@ -16,6 +16,7 @@ Runs on the system Python, which ships `cryptography`.
 """
 import base64
 import datetime
+import hashlib
 import json
 import os
 import ssl
@@ -210,9 +211,35 @@ class Play:
                 print('Google Play: пакет ещё обрабатывается, повтор завершения релиза через 20 с', flush=True)
                 time.sleep(20)
 
+    def sync_icon(self, edit, digest):
+        """Stage a reviewed icon in the bundle edit. A failure discards both."""
+        data = (Path(__file__).resolve().parents[2] / 'store_assets/app_icon_512.png').read_bytes()
+        if (hashlib.sha256(data).hexdigest() != digest or not data.startswith(b'\x89PNG\r\n\x1a\n')
+                or data[16:24] != (512).to_bytes(4, 'big') * 2):
+            raise ValueError('Google Play: проверьте PNG 512×512 и SHA-256 в заметках выпуска')
+        targets = ('ru-RU', 'en-US', 'kk')
+        listings = self.call('GET', f'/edits/{edit}/listings')['listings']
+        if not set(targets).issubset(row['language'] for row in listings):
+            raise ValueError('Google Play: изменился список локализаций')
+        for lang in targets:
+            path = f'/edits/{edit}/listings/{lang}/icon'
+            images = self.call('GET', path).get('images', [])
+            if len(images) == 1 and images[0].get('sha256') == digest:
+                continue
+            if images:
+                self.call('DELETE', path)
+            http('POST', self.UPLOAD + path + '?uploadType=media',
+                 {**self.auth, 'Content-Type': 'image/png'}, data)
+            current = self.call('GET', path).get('images', [])
+            if len(current) != 1 or current[0].get('sha256') != digest:
+                raise ValueError(f'Google Play: иконка {lang} не совпала с файлом')
+            print('Google Play: проверена новая иконка', lang, flush=True)
+
     def publish(self, aab, notes):
         edit = self.call('POST', '/edits')['id']
         try:
+            if notes.get('playIconSha256'):
+                self.sync_icon(edit, notes['playIconSha256'])
             bundle = self.upload_resumable(f'{self.UPLOAD}/edits/{edit}/bundles', aab)
             code = str(bundle['versionCode'])
             print('Google Play: загружен AAB, versionCode', code)

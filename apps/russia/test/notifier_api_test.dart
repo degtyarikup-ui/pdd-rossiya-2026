@@ -147,6 +147,25 @@ void main() {
     },
   );
 
+  test(
+    'one-shot fallback rejects an unhealthy route without another POST',
+    () async {
+      final hosts = BackendConfig.notifierHosts;
+      final tried = <String>[];
+      final response = await http.runWithClient(
+        () => NotifierApi.postOnce('/api/user/pay-intent', body: 'order'),
+        () => MockClient((request) async {
+          tried.add(request.url.origin);
+          if (tried.length == 1) throw const HandshakeException('never sent');
+          return http.Response('', 502);
+        }),
+      );
+      expect(response.statusCode, 502);
+      expect(tried, hosts);
+      expect(NotifierRoute.preferredIndex(hosts), 0);
+    },
+  );
+
   test('unknown creation outcome sends exactly one request', () async {
     var calls = 0;
     await http.runWithClient(

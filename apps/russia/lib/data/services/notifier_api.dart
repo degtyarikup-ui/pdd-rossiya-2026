@@ -27,7 +27,9 @@ class NotifierApi {
         final response = await http
             .post(Uri.parse('$host$path'), headers: headers, body: body)
             .timeout(timeout);
-        if (i > 0) NotifierRoute.remember(host);
+        if (i > 0 && response.statusCode >= 200 && response.statusCode < 300) {
+          NotifierRoute.remember(host);
+        }
         return response;
       } catch (error) {
         if (i + 1 >= hosts.length || !requestNeverSent(error)) rethrow;

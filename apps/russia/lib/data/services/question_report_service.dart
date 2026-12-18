@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/notifier_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Отправка жалобы на конкретный вопрос: «здесь опечатка», «ответ неверный»,
@@ -96,7 +97,7 @@ class QuestionReportService {
 
       final resp = await http
           .post(
-            Uri.parse(BackendConfig.notifierUrl),
+            NotifierApi.uri(''),
             // Сервер определяет автора по сессии, а не по имени/почте из
             // тела запроса. Для гостя serverHeaders не содержит authorization.
             headers: (auth ?? AuthService.instance).serverHeaders,

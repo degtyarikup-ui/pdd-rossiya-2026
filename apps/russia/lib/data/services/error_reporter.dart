@@ -296,7 +296,7 @@ class ErrorReporter {
                     body: jsonEncode({'installId': installId, 'events': batch}),
                   )
                   .timeout(const Duration(seconds: 10));
-              NotifierRoute.remember(host);
+              if (response.statusCode == 200) NotifierRoute.remember(host);
             } catch (_) {
               // Следующий адрес; если он последний — отчёт останется в очереди.
             }

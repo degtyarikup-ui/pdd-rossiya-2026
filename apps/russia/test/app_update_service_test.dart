@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pdd_app/core/config/backend_config.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/core/navigation/route_observer.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
@@ -104,6 +106,41 @@ void main() {
         headers: {'content-type': 'application/json; charset=utf-8'},
       ),
     ),
+  );
+
+  test(
+    'release checks use the fallback but still verify the iOS listing',
+    () async {
+      NotifierRoute.reset();
+      addTearDown(NotifierRoute.reset);
+      final urls = <Uri>[];
+      final available = AppUpdateService.forTesting(
+        platform: TargetPlatform.iOS,
+        package: () async => installed,
+        client: MockClient((request) async {
+          urls.add(request.url);
+          if (urls.length == 1) return http.Response('', 502);
+          return http.Response(
+            jsonEncode(
+              request.url.host == 'itunes.apple.com'
+                  ? {
+                      'results': [listing],
+                    }
+                  : {'release': policy},
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      expect((await available.check())?.version, '2.1.9');
+      expect(urls.map((u) => u.origin), [
+        ...BackendConfig.notifierHosts,
+        'https://itunes.apple.com',
+      ]);
+      expect(urls[1].path, '/api/app-update');
+      expect(urls[1].queryParameters, urls[0].queryParameters);
+    },
   );
 
   test(

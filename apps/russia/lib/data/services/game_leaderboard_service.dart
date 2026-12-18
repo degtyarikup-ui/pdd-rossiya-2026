@@ -311,13 +311,23 @@ class GameLeaderboardService {
       return null;
     }
     try {
-      final uri = Uri.parse(
-        '${BackendConfig.notifierUrl}/api/game/best',
-      ).replace(queryParameters: {'userId': user.id});
-      final resp = await http
-          .get(uri, headers: _headers)
-          .timeout(const Duration(seconds: 8));
-      if (resp.statusCode != 200) return null;
+      final auth = AuthService.instance;
+      final revision = auth.accountRevision;
+      final headers = _headers;
+      bool current() =>
+          auth.accountRevision == revision && auth.currentUser?.id == user.id;
+      final resp = await readWithFallback(
+        (host) => http.get(
+          Uri.parse(
+            '$host/api/game/best',
+          ).replace(queryParameters: {'userId': user.id}),
+          headers: headers,
+        ),
+        hosts: BackendConfig.notifierHosts,
+        timeout: const Duration(seconds: 8),
+        stillWanted: current,
+      );
+      if (!current() || resp.statusCode != 200) return null;
       final data = jsonDecode(resp.body);
       final rank = data is Map ? (data['bestRank'] as num?)?.toInt() : null;
       return rank != null && rank > 0 ? rank : null;

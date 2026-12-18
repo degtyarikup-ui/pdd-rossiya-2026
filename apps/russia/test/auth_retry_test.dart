@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -49,6 +50,31 @@ void main() {
       );
       return http.Response('{}', 200);
     }),
+  );
+
+  test(
+    'a failed TLS handshake keeps a bounded stage and attempt count',
+    () async {
+      final events = <Map<String, dynamic>>[];
+      final reports = reporter(events);
+      final auth = AuthService.forTesting(
+        writeSession: (_) async {},
+        errorReporter: reports,
+      );
+      addTearDown(auth.dispose);
+      final ok = await http.runWithClient(
+        () => auth.signInWithGoogleWeb(() async => 'private-credential'),
+        () => MockClient(
+          (_) async => throw const HandshakeException('private-error'),
+        ),
+      );
+      await reports.flush();
+      expect(ok, false);
+      expect(events.single['operation'], 'auth.session');
+      expect(events.single['code'], 'network:tls');
+      expect(events.single['context'], {'stage': 'session', 'attempt': 3});
+      expect(jsonEncode(events), isNot(contains('private-')));
+    },
   );
 
   test(

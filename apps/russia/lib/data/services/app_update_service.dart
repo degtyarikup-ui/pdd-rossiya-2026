@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/core/config/country_config.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -164,13 +165,15 @@ class AppUpdateService {
           : Future<Map<dynamic, dynamic>?>.value(null);
       Map? release;
       try {
-        final response = await _client
-            .get(
-              Uri.parse('${BackendConfig.notifierUrl}/api/app-update').replace(
-                queryParameters: {'app': _country, 'platform': platform},
-              ),
-            )
-            .timeout(const Duration(seconds: 6));
+        final response = await readWithFallback(
+          (host) => _client.get(
+            Uri.parse(
+              '$host/api/app-update',
+            ).replace(queryParameters: {'app': _country, 'platform': platform}),
+          ),
+          hosts: BackendConfig.notifierHosts,
+          timeout: const Duration(seconds: 6),
+        );
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body);
           if (data is Map && data['release'] is Map) {
