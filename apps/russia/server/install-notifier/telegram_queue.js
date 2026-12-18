@@ -10,6 +10,11 @@ import { EXPORT_COMMAND_MAX_AGE_MS, buildErrorCsv, compactErrorLog, errorLevelLa
 
 export const requiresTelegramTopic = topic => topic === 'subscriptions' || topic === 'expenses';
 
+// Delivery to a missing topic must never spill financial or operational
+// notices into the general chat, even on Telegram's thread-not-found response.
+export const requiresOpsThread = key => typeof key === 'string' &&
+  (key.startsWith('lava_alert:') || key.startsWith('pdd-vps-') || key.startsWith('lava_paid:'));
+
 export function telegramChatId(env) {
   const id = env?.CHAT_ID ? String(env.CHAT_ID) : '';
   if (id === '-5556420560') return '-1004472386966';
@@ -138,8 +143,7 @@ export class TelegramQueue {
     const resolvedThreadId = explicitThreadId ? Number(explicitThreadId)
       : requiresTelegramTopic(topic) ? await this.requiredTopic(topic) : await getTopicThreadId(this.env, topic);
     // Never route an account receipt to the general chat if topic lookup fails.
-    const lavaReceipt = topic === 'purchases' && String(dedupKey).startsWith('lava_paid:');
-    if (lavaReceipt && !resolvedThreadId) return new Response('purchases topic unavailable', { status: 503 });
+    if (requiresOpsThread(dedupKey) && !resolvedThreadId) return new Response('topic unavailable', { status: 503 });
     const items = messages || [{ text, ...(photoBase64 ? { photoBase64 } : {}) }];
     if (!Array.isArray(items) || items.length < 1 || items.length > 2 || items.some(item =>
       typeof item.text !== 'string' || !item.text || item.text.length > (item.photoBase64 || item.photoUrl ? 1024 : 4096) ||
@@ -173,7 +177,7 @@ export class TelegramQueue {
     }
     if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + 1000);
     const sequence = (await this.state.storage.get('sequence') || 0) + 1;
-    const keepDelivery = items.length === 1 && dedupKey && (lavaReceipt || requiresTelegramTopic(topic) || String(dedupKey).startsWith('pdd-vps-'));
+    const keepDelivery = items.length === 1 && dedupKey && (requiresOpsThread(dedupKey) || requiresTelegramTopic(topic));
     await this.state.storage.transaction(async txn => {
       for (let i=0; i<items.length; i++) {
         const itemThreadId = items[i].threadId ?? items[i].message_thread_id ?? resolvedThreadId;
@@ -232,7 +236,7 @@ export class TelegramQueue {
     let signalKey = null, signalState = null;
     if (signal) {
       reason = signal.kind;
-      if (signal.kind === 'environment') {
+      if (signal.family) {
         // Всплеск: таких сбоев стало заметно больше обычного — одно общее сообщение.
         signalKey = 'signals:' + signal.family;
         const tracked = trackSignal(await this.state.storage.get(signalKey), incident, now);
@@ -254,6 +258,13 @@ export class TelegramQueue {
       if (merge) reason = 'coalesced';
       stored.overflow = 0;
     }
+    const protectThread = signal?.family === 'auth_fallback' ||
+      (incident.origin === 'server' && incident.code?.startsWith('lava_provider_unavailable:'));
+    if (text && protectThread && !threadId) {
+      console.error('Telegram errors topic unavailable');
+      reason = 'topic_unavailable';
+      text = null;
+    }
     if (text && !(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(now + 1000);
     await this.state.storage.transaction(async txn => {
       if (text) {
@@ -267,7 +278,7 @@ export class TelegramQueue {
           const prefix = urgent ? (incident.origin === 'server' ? 'q:!0:' : 'q:!1:') : 'q:';
           const key = prefix + String(sequence).padStart(16, '0');
           const until = now + INCIDENT_BATCH_WINDOW_MS;
-          await txn.put(key, { text, ...(threadId ? { threadId: Number(threadId) } : {}),
+          await txn.put(key, { text, ...(protectThread ? { protectThread } : {}), ...(threadId ? { threadId: Number(threadId) } : {}),
             ...(identity ? { notBefore: until, incidentBatch: { entries: [entry] } } : {}) });
           await txn.put('sequence', sequence);
           if (identity) {
@@ -473,7 +484,7 @@ export class TelegramQueue {
           delay = Math.max(delay, (Number(result.parameters?.retry_after) || 60) * 1000 + 1000);
           await this.state.storage.put('telegram:retry_at', Date.now() + delay);
         }
-        else if (response.status === 400 && threadId && !requiresTelegramTopic(item.topic) && !item.dedupKey?.startsWith('lava_paid:') && (result.description?.includes('thread') || result.description?.includes('topic'))) {
+        else if (response.status === 400 && threadId && !requiresTelegramTopic(item.topic) && !item.protectThread && !requiresOpsThread(item.dedupKey) && (result.description?.includes('thread') || result.description?.includes('topic'))) {
           // If the topic was deleted or threadId is invalid in Telegram, retry once without topic so notification is never lost!
           delete item.threadId;
           delete item.message_thread_id;

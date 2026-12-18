@@ -3,6 +3,10 @@ import { AI_FAILURE_REASONS } from './ai_request.js';
 // Human-readable Telegram diagnostics. Technical identifiers remain unchanged
 // for grouping and investigation; unknown failures are never guessed.
 const ACTIONS = {
+  'api.user.lava': ['Сбой оплаты или подписки Lava.top', 'Приложение не получило подтверждение операции.'],
+  'api.lava.status': ['Не удалось проверить подписку Lava.top', 'Сайт не получил данные подписки.'],
+  'api.lava.cancel': ['Нет подтверждения отмены Lava.top', 'Сайт не смог подтвердить отключение автопродления.'],
+  'api.lava.create': ['Сбой при оформлении Lava.top', 'Не удалось завершить оформление подписки.'],
   'api.admin.ai.test': ['Не прошла проверка ИИ в админке', 'Тестовый запрос администратора не получил ответ модели.'],
   'api.user.progress.sync': ['Не удалось синхронизировать прогресс', 'Не удалось обновить облачную копию результатов обучения. Локальный прогресс сохраняется на устройстве.'],
   'api.user.progress': ['Не удалось загрузить прогресс', 'Приложение не смогло получить сохранённые результаты обучения из облака.'],
@@ -50,6 +54,7 @@ const ACTIONS = {
   'cron.daily_report': ['Сбой суточного отчёта', 'Не удалось завершить подготовку или отправку суточного отчёта.'],
 };
 const REASONS = {
+  lava_provider_unavailable: 'Сервер не смог подтвердить результат по данным Lava.top.',
   ...AI_FAILURE_REASONS,
   network: 'Не удалось связаться с сервером или внешним сервисом.',
   gms_unavailable: 'На телефоне нет работающих сервисов Google Play: вход через Google невозможен.',
@@ -57,7 +62,7 @@ const REASONS = {
   provider_request_failed: 'Не удалось получить ответ от сервиса входа.',
   timeout: 'Ответ не получен за отведённое время.',
   retry_ok: 'Первая попытка не прошла из-за связи, повтор на основном адресе помог.',
-  fallback_ok: 'Основной адрес сервера не ответил, вход прошёл через запасной адрес. Часть пользователей, вероятно, не достаёт до основного адреса.',
+  fallback_ok: 'Вход удался через запасной адрес после повтора. Причина неудачной попытки неизвестна.',
   provider_timeout: 'Сервис входа не ответил вовремя.',
   storage_quota: 'Серверное хранилище отклонило операцию из-за превышения лимита.',
   storage_rate_limited: 'Слишком частые записи в серверное хранилище. Запись временно отклонена.',
@@ -324,6 +329,16 @@ export function incidentGuide(event) {
     const until = new Date(event.premiumActiveUntil).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' });
     what.push('В сохранённом серверном профиле Premium активен до ' + until + '. Завершение текущей операции и состояние доступа на устройстве нужно проверить.');
     steps.push('Повторно платить не нужно. Сверьте эту транзакцию, срок подписки и аккаунт; при отсутствии доступа помогите восстановить покупку.');
+  }
+  if (baseCode === 'lava_provider_unavailable' && event.origin === 'server') {
+    if (detail === 'cancel') {
+      level = 'critical';
+      what.push('Отключение автопродления не подтверждено.');
+      steps.push('Сверьте автопродление в Lava.top. Не считайте подписку отменённой до подтверждения.');
+    } else {
+      what.push(({ create: 'Оформление подписки.', checkout: 'Загрузка данных оплаты.', status: 'Проверка состояния подписки.' })[detail] || 'Операция с подпиской.');
+      steps.push('Проверьте подписку и последний платёж в Lava.top. При списании не предлагайте платить повторно.');
+    }
   }
   if (baseCode === 'credential_rejected' && detail) {
     const hit = CREDENTIAL_DETAILS.find(([re]) => re.test(detail));

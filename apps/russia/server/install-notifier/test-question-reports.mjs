@@ -34,7 +34,7 @@ const queued = async state => [...(await state.storage.list({ prefix: 'q:' })).v
 
 test('complaints use their own topic and server profile, ignoring forged identity', async () => {
   const { env, state } = setup();
-  await env.INSTALLS.put('telegram_topics', JSON.stringify({ errors: 7, purchases: 8, registrations: 9, subscriptions: 45, reports: 42 }));
+  await env.INSTALLS.put('telegram_topics', JSON.stringify({ errors: 7, purchases: 8, expenses: 46, registrations: 9, subscriptions: 45, reports: 42 }));
   const user = { id: 'google_real', name: 'Old name', email: 'old@example.com' };
   await env.INSTALLS.put('user:' + user.id, JSON.stringify({ ...user, name: '<Иван & Анна>', email: 'real@example.com' }));
   const token = await session(env, user);
@@ -101,7 +101,7 @@ test('verified session identity survives a missing profile or profile lookup fai
 
 test('topic setup reuses existing IDs and creates only the complaint topic once', async () => {
   const { env, state } = setup(), original = globalThis.fetch, calls = [];
-  await env.INSTALLS.put('telegram_topics', JSON.stringify({ support: 100 }));
+  await env.INSTALLS.put('telegram_topics', JSON.stringify({ support: 100, expenses: 46 }));
   const put = env.INSTALLS.put.bind(env.INSTALLS);
   let writes = 0;
   env.INSTALLS.put = async (key, value) => { if (key === 'telegram_topics') writes++; return put(key, value); };
@@ -114,7 +114,7 @@ test('topic setup reuses existing IDs and creates only the complaint topic once'
     for (let i = 0; i < 2; i++) {
       const response = await worker.fetch(request({}, null, '/api/admin/telegram/setup-topics'), env);
       assert.equal(response.status, 200);
-      assert.deepEqual((await response.json()).topics, { errors: 7, purchases: 8, registrations: 9, subscriptions: 45, reports: 42 });
+      assert.deepEqual((await response.json()).topics, { errors: 7, purchases: 8, expenses: 46, registrations: 9, subscriptions: 45, reports: 42 });
     }
     assert.equal(calls.length, 1);
     assert.equal(writes, 1, 'one KV write for setup, none for an unchanged retry');
@@ -139,6 +139,7 @@ test('topic setup rejects unauthorized requests and invalid IDs without creating
 
 test('concurrent setup requests create one complaint topic through the durable queue', async () => {
   const { env } = setup(), original = globalThis.fetch;
+  await env.INSTALLS.put('telegram_topics', JSON.stringify({ expenses: 46 }));
   let creates = 0;
   globalThis.fetch = async () => Response.json({ ok: true, result: { message_thread_id: 41 + ++creates } });
   try {
@@ -165,7 +166,8 @@ test('partial topic creation saves IDs so the next attempt resumes without dupli
     assert.equal(JSON.parse(await env.INSTALLS.get('telegram_topics')).errors, 11);
     assert.equal((await worker.fetch(request({}, null, '/api/admin/telegram/setup-topics'), env)).status, 200);
     assert.equal(writes, 2);
-    assert.equal(calls, 5);
+    assert.equal(calls, 6);
+    assert.equal(JSON.parse(await env.INSTALLS.get('telegram_topics')).expenses, 14);
     assert.equal(JSON.parse(await env.INSTALLS.get('telegram_topics')).errors, 11);
   } finally { globalThis.fetch = original; }
 });
@@ -203,8 +205,8 @@ test('an immediate partial-setup retry preserves newly created IDs despite the K
     const response = await worker.fetch(request({}, null, '/api/admin/telegram/setup-topics'), env);
     assert.equal(response.status, 200);
     assert.equal(limited, 1);
-    assert.equal(creates, 5, 'no duplicate topics after the KV retry');
-    assert.deepEqual(JSON.parse(await env.INSTALLS.get('telegram_topics')), { errors: 11, purchases: 13, registrations: 14, subscriptions: 45, reports: 15 });
+    assert.equal(creates, 6, 'no duplicate topics after the KV retry');
+    assert.deepEqual(JSON.parse(await env.INSTALLS.get('telegram_topics')), { errors: 11, purchases: 13, expenses: 14, registrations: 15, subscriptions: 45, reports: 16 });
   } finally { globalThis.fetch = original; }
 });
 

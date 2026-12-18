@@ -1,5 +1,5 @@
 import { sanitizeDiagnosticContext, diagnosticOs } from './diagnostic_context.js';
-import { readSession, tokenHash } from './user_auth.js';
+import { readSession, tokenHash, accountLookupCode } from './user_auth.js';
 import { incidentCopy, incidentGuide, providerLabel, platformLabel, storeLabel } from './incident_copy.js';
 import { isCloudflareInternalError } from './durable_request.js';
 
@@ -59,6 +59,11 @@ function incidentTimeLines(event) {
 }
 export function buildIncidentMessage(event, repeats = 0, overflow = 0, { headings, relatedEvents } = {}) {
   event = { ...event, context: sanitizeDiagnosticContext(event.context) };
+  const lavaError = event.origin === 'server' && event.code?.startsWith('lava_provider_unavailable:');
+  if (lavaError) {
+    // Keep technical alerts searchable without publishing the raw billing identity.
+    event = { ...event, userId: null, userName: null, userEmail: null };
+  }
   const copy = incidentCopy(event);
   const guide = incidentGuide(event);
   const account = event.userName || (event.userId ? 'Имя не получено' : 'Аккаунт ещё не определён');
@@ -84,7 +89,8 @@ export function buildIncidentMessage(event, repeats = 0, overflow = 0, { heading
     event.payment?.orderId ? 'Заказ: <code>' + escape(event.payment.orderId) + '</code>' : null,
     event.payment?.txId ? 'Транзакция Platega: <code>' + escape(event.payment.txId) + '</code>' : null,
     '',
-    event.userId || event.category !== 'infrastructure' ? '👤 ' + escape(account) : null,
+    lavaError ? (event.accountCode ? 'Код аккаунта <code>' + escape(event.accountCode) + '</code>' : null)
+      : event.userId || event.category !== 'infrastructure' ? '👤 ' + escape(account) : null,
     event.userEmail ? '✉️ ' + escape(event.userEmail) : null,
     authProvider ? '🔑 Вход: ' + providerLabel(authProvider) : null,
     event.provider && event.provider !== authProvider ? '🧩 Сервис: ' + providerLabel(event.provider) : null,
@@ -170,6 +176,9 @@ export async function reportIncident(env, incident) {
       premiumActiveUntil: user?.isPremium && Date.parse(user.premiumExpiresAt) > receivedAt
         ? new Date(Date.parse(user.premiumExpiresAt)).toISOString() : null,
     };
+    if (event.origin === 'server' && event.code.startsWith('lava_provider_unavailable:') && userId) {
+      event.accountCode = await accountLookupCode(userId);
+    }
     if (event.diagnosticId) console.log(JSON.stringify({ event: 'incident', diagnosticId: event.diagnosticId, operation: event.operation, code: event.code, status: event.status }));
     const contextKey = [event.context.phase || '', event.context.stage || '', event.context.sdkCodeHash || '', event.context.frames?.[0] || ''];
     // Preserve existing durable groups for clients that have no new context.

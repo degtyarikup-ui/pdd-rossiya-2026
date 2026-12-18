@@ -37,6 +37,8 @@ function setup(t) {
     if (path === 'v3/invoice') {
       if (mock.refused) return Response.json({ details: body.promoCode ? {promoCode:'invalid'} : { email: 'private@example.com' } }, {status: mock.refused});
       if (mock.timeout) throw new Error('timeout');
+      if (mock.invalidResponse) return new Response('private@example.com');
+      if (mock.missingId) return Response.json({ paymentUrl: mock.paymentUrl });
       if (body.currency === 'USD') {
         const id = crypto.randomUUID();
         const receipt = { currency: 'USD', amount: 1.74 };
@@ -432,7 +434,8 @@ for (const status of [400, 500]) {
 
 for (const scenario of ['direct', 'switch', 'old unavailable', 'late RUB', 'refusal', 'paid before switch']) {
   test('international card checkout: ' + scenario, async t => {
-    const {env, mock, stored} = setup(t);
+    const f = setup(t);
+    const {env, mock, stored} = f;
     await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
     const token = await session(env, id);
     const build = 'f'.repeat(64);
@@ -489,6 +492,11 @@ for (const scenario of ['direct', 'switch', 'old unavailable', 'late RUB', 'refu
     mock.usd.receipt.currency = 'RUB';
     assert.equal((await send('checkout')).error,'provider_unavailable');
     assert.ok(!(await stored()).isPremium);
+    const notices = scenario === 'old unavailable' ? captureLavaNotices(f) : null;
+    if (notices) {
+      for (let i = 0; i < 3; i++) await f.alarm();
+      assert.equal((await notices(207)).length, 1);
+    }
     mock.usd.receipt.currency = 'USD';
     mock.unreachable = scenario === 'old unavailable';
     const result = await send('checkout');
@@ -497,6 +505,12 @@ for (const scenario of ['direct', 'switch', 'old unavailable', 'late RUB', 'refu
     assert.equal(result.expiresAt,new Date(Date.parse(mock.usdSub.datetime)+30*day).toISOString());
     assert.equal((await stored()).premiumSource,'lava');
     assert.equal((await send('status')).currency,'USD');
+    if (notices) {
+      assert.equal((await notices(207)).length, 1, 'a partial currency check does not recover the alert');
+      mock.unreachable = false;
+      await f.alarm();
+      assert.match((await notices(207))[1].text, /снова работает/);
+    }
     assert.equal((await send('cancel',{reference:second.reference})).renewing,false);
   });
 }
@@ -546,6 +560,218 @@ function capturePurchases(env) {
   const messages = async () => Array.from((await storage.list({prefix:'q:'})).values())
     .filter(item => item.dedupKey?.startsWith('lava_paid:') || item.text?.includes('Premium</b> (Lava.top)'));
   return { storage, queue, messages };
+}
+
+function captureLavaNotices(fixture) {
+  const { storage } = capturePurchases(fixture.env);
+  Object.assign(fixture.env, { TELEGRAM_TOPIC_PURCHASES: '205', TELEGRAM_TOPIC_SUBSCRIPTIONS: '206', TELEGRAM_TOPIC_ERRORS: '207' });
+  return async (threadId = 206) => {
+    await fixture.objects.get(id).flush();
+    return [...(await storage.list({prefix:'q:'})).values()].filter(item => item.threadId === threadId);
+  };
+}
+
+for (const source of ['web', 'app']) {
+  test('Lava ' + source + ' cancellation waits for DELETE 204, retains access and produces one private notice', async t => {
+    const f = setup(t);
+    await f.login();
+    const notices = captureLavaNotices(f);
+    const { reference } = (await f.create()).data;
+    f.mock.bill.status = 'COMPLETED';
+    await f.alarm();
+    const token = await session(f.env, id);
+    const cancel = async () => source === 'web' ? (await f.call('cancel', { reference })).code
+      : (await worker.fetch(request('/api/user/lava', { action:'cancel', userId:id, reference }, token), f.env)).status;
+    f.mock.cancellation = 403;
+    assert.equal(await cancel(), 502);
+    assert.deepEqual(await notices(), []);
+    f.mock.cancellation = 204;
+    assert.equal(await cancel(), 200);
+    f.restart(id);
+    assert.equal(await cancel(), 200);
+    f.mock.sub.subscriptionStatus = 'CANCELLED';
+    await f.alarm();
+    const items = await notices();
+    assert.equal(items.length, 1);
+    assert.match(items[0].dedupKey, /^lava_renewal_change:[a-f0-9]{64}$/);
+    assert.match(items[0].text, /отключено по запросу через ПДД/);
+    assert.match(items[0].text, /PDD-[A-F0-9]{12}/);
+    assert.match(items[0].text, /1 месяц.*\n.*МСК/);
+    for (const forbidden of [email, id, reference, f.mock.contract, token, '@', 'https://']) {
+      assert.ok(!JSON.stringify(items).includes(forbidden));
+    }
+    assert.equal(f.mock.calls.filter(c => c.method === 'DELETE').length, 2);
+    assert.equal((await f.stored()).premiumExpiresAt, f.mock.sub.expiredAt);
+  });
+}
+
+for (const [status, dateField, expected] of [
+  ['CANCELLED', null, /отключено по данным Lava.top/],
+  ['ACTIVE', 'cancelledAt', /отключено по данным Lava.top/],
+  ['ACTIVE', 'terminatedAt', /прекращена по данным Lava.top/],
+  ['FAILED', null, /Не удалось продлить/],
+]) {
+  test('Verified Lava change ' + (dateField || status) + ' is separate from charge retries and manual cancellation', async t => {
+    const f = setup(t);
+    await f.login();
+    const notices = captureLavaNotices(f);
+    await f.create();
+    f.mock.bill.status = 'COMPLETED';
+    await f.alarm();
+    f.mock.sub.recurrentPayments.push({ id:crypto.randomUUID(), datetime:new Date().toISOString(), amount, currency, status:'FAILED' });
+    await f.alarm();
+    assert.deepEqual(await notices(), []);
+    f.mock.sub.subscriptionStatus = status;
+    if (dateField) f.mock.sub[dateField] = new Date().toISOString();
+    f.mock.sub.receipt = { amount:1, currency };
+    await f.alarm();
+    assert.deepEqual(await notices(), []);
+    f.mock.sub.receipt.amount = amount;
+    await f.alarm();
+    await f.call('status');
+    await f.alarm();
+    const items = await notices();
+    assert.equal(items.length, 1);
+    assert.match(items[0].text, expected);
+    assert.doesNotMatch(items[0].text, /запросу через ПДД|возврат|@/i);
+    assert.ok(!f.mock.calls.some(c => c.method === 'DELETE'));
+    assert.equal((await f.stored()).premiumExpiresAt, f.mock.sub.expiredAt);
+  });
+}
+
+test('Lava never backfills a cancellation for a subscription first observed as cancelled', async t => {
+  const f = setup(t);
+  await f.login();
+  const notices = captureLavaNotices(f);
+  await f.create();
+  f.mock.bill.status = 'COMPLETED';
+  f.mock.sub.subscriptionStatus = 'CANCELLED';
+  await f.alarm();
+  assert.equal((await notices(205)).length, 1);
+  assert.deepEqual(await notices(), []);
+});
+
+test('Failed account commit cannot publish a cancellation before the next confirmed check', async t => {
+  const f = setup(t);
+  await f.login();
+  await f.create();
+  f.mock.bill.status = 'COMPLETED';
+  await f.alarm();
+  const notices = captureLavaNotices(f);
+  f.mock.sub.subscriptionStatus = 'CANCELLED';
+  f.states.get(id).failCommit = true;
+  await assert.rejects(f.alarm(), /fixture transaction commit failure/);
+  assert.equal((await f.stored('lava:' + id)).renewing, true);
+  assert.deepEqual(await notices(), []);
+  await f.alarm();
+  assert.equal((await notices()).length, 1);
+});
+
+test('Lava deletion emits only an anonymous notice after a confirmed stop', async t => {
+  const f = setup(t);
+  await f.login();
+  await f.create();
+  const notices = captureLavaNotices(f);
+  const result = await worker.fetch(request('/api/user/delete', { userId:id }, await session(f.env, id)), f.env);
+  assert.equal(result.status, 200);
+  f.mock.bill.status = 'COMPLETED';
+  f.mock.cancellation = 403;
+  await f.alarm();
+  assert.deepEqual(await notices(), []);
+  f.mock.cancellation = 204;
+  await f.alarm();
+  const items = await notices();
+  assert.equal(items.length, 1);
+  assert.match(items[0].text, /при удалении аккаунта/);
+  assert.doesNotMatch(items[0].text, /PDD-|@|Тариф|Оплаченный/);
+  assert.equal(await f.stored(), null);
+});
+
+test('Lava sync alerts once on the third failure and confirms a real recovery across restarts', async t => {
+  const f = setup(t);
+  await f.login();
+  await f.create();
+  const notices = captureLavaNotices(f);
+  f.mock.unreachable = true;
+  await f.alarm();
+  await f.alarm();
+  assert.deepEqual(await notices(207), []);
+  await f.alarm();
+  const alerts = await notices(207);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0].text, /Три сбоя.*\n.*HTTP 503/);
+  f.restart(id);
+  const saved = await f.stored('lava:' + id);
+  assert.ok(saved.syncAlert);
+  await f.alarm();
+  assert.equal((await notices(207)).length, 1);
+  f.mock.unreachable = false;
+  await f.alarm();
+  await f.alarm();
+  const final = await notices(207);
+  assert.equal(final.length, 2);
+  assert.match(final[1].text, /снова работает/);
+  for (const item of final) {
+    assert.ok(item.text.includes(saved.syncAlert.slice(0, 8)));
+    assert.doesNotMatch(item.text, /@|yandex_|https:|PDD-/);
+  }
+  assert.equal((await f.stored('lava:' + id)).syncAlert, undefined);
+  assert.equal(f.mock.calls.filter(c=>c.method==='POST').length, 1);
+  assert.ok(!(await f.stored()).isPremium);
+});
+
+test('Lava does not announce recovery from pre-release failures or abandoned invoice creation', async t => {
+  const f = setup(t);
+  await f.login();
+  f.mock.timeout = true;
+  await f.create();
+  const notices = captureLavaNotices(f);
+  await f.alarm();
+  assert.deepEqual(await notices(207), []);
+  f.mock.timeout = false;
+  await f.create();
+  const store = f.states.get(id);
+  const doc = await store.get('doc:lava:' + id);
+  await store.put('doc:lava:' + id, { ...doc, value: JSON.stringify({...JSON.parse(doc.value), failures:5}) });
+  await f.alarm();
+  assert.deepEqual(await notices(207), []);
+});
+
+for (const [failure, description] of [
+  [400, null], [404, null], [422, null], [401, '401'], [403, '403'], [429, '429'], [503, '503'],
+  ['link', 'ссылки'], ['price', 'Сумма'], ['timeout', 'время ожидания'],
+  ['invalidResponse', 'прочитать ответ'], ['missingId', 'номера счёта'], ['network', 'Нет связи'],
+]) {
+  test('Lava invoice setup ' + failure + ' keeps the checkout response and filters technical notices', async t => {
+    const f = setup(t);
+    await f.login();
+    const notices = captureLavaNotices(f);
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now);
+    if (failure === 'link') f.mock.paymentUrl = 'https://example.invalid/invalid';
+    else if (failure === 'price') f.mock.total = {amount:1, currency};
+    else if (failure === 'timeout') {
+      f.mock.timeout = true;
+      const original = AbortSignal.timeout.bind(AbortSignal);
+      t.mock.method(AbortSignal, 'timeout', ms => ms === 25000 ? AbortSignal.abort() : original(ms));
+    } else if (failure === 'network') f.mock.timeout = true;
+    else if (typeof failure === 'string') f.mock[failure] = true;
+    else f.mock.refused = failure;
+    const result = await f.create(failure === 422 ? {promoCode:'INVALID'} : {});
+    assert.equal(result.code, failure < 500 ? 422 : 200);
+    if (result.code === 200) assert.equal(result.data.state, 'creating');
+    assert.equal(f.mock.calls.filter(c=>c.method==='POST').length, 1);
+    assert.ok(!(await f.stored()).isPremium);
+    const items = await notices(207);
+    assert.equal(items.length, description ? 1 : 0);
+    if (!description) return;
+    assert.ok(items[0].text.includes(description));
+    assert.doesNotMatch(items[0].text, /@|yandex_|https:|PDD-|списан|оплачен/i);
+    if (failure === 401) {
+      await f.create();
+      assert.equal((await notices(207)).length, 1);
+    }
+  });
 }
 
 test('web Lava purchase and renewal share the purchases topic, never repeat or emit an unpaid receipt', async t => {

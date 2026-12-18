@@ -2,7 +2,8 @@
 // Premium page is eligible. Never accept an offer, price or contract from a URL.
 import { setEntitlement, entitlementsOf } from './entitlements.js';
 import { putUserRecord } from './user_store.js';
-import { lavaCheckoutContext, lavaPurchaseEffect } from './lava_purchase.js';
+import { lavaCheckoutContext, lavaPurchaseEffect, recordLavaRenewalChange, recordLavaInvoiceError,
+  recordLavaSyncFailure, recordLavaSyncRecovery } from './lava_purchase.js';
 
 const PRODUCT = '8007ac7b-877d-4fd7-98ec-9640879d3b82';
 const OFFER = '09890044-38eb-44f2-bf02-45ff275000d8';
@@ -159,6 +160,7 @@ async function create(env, user, data, plans, returnUrl, previous) {
   } catch (e) {
     if (!(e instanceof ProviderError)) throw e;
     console.warn('lava_invoice_unavailable', { status: e.code, reason: e.reason });
+    recordLavaInvoiceError(env, e);
     if ([400, 401, 403, 404, 422, 429].includes(e.code)) {
       await restore(env, order);
       const promoRejected = promoCode && [400, 404, 422].includes(e.code) && e.reason !== 'invalid_email';
@@ -189,11 +191,19 @@ async function restore(env, order) {
 // Keep both contracts under the same account lock. A late payment on either
 // one wins over an unpaid invoice. Never offer a third link.
 async function settlement(env, order, user) {
-  if (!order.previous || order.state === 'creating') return settleOne(env, order, user);
+  if (order.state === 'creating') return settleOne(env, order, user);
+  if (!order.previous) {
+    await settleOne(env, order, user);
+    recordLavaSyncRecovery(env, order);
+    return;
+  }
   const previous = order.previous;
   await settleOne(env, order, user);
   try {
     await settleOne(env, previous, user);
+    // Both contracts were verified. A partial read below keeps the warning.
+    recordLavaSyncRecovery(env, order);
+    recordLavaSyncRecovery(env, previous);
   } catch (err) {
     // A stale invoice outage must not prevent a confirmed payment on
     // the active contract from being saved together with its ledger entry.
@@ -275,11 +285,22 @@ async function settleOne(env, order, user) {
     order.expiresAt = end;
   }
   delete order.url;
+  const wasRenewing = order.state === 'paid' && order.renewing === true && !order.cancelled;
   order.state = 'paid';
   order.renewing = !order.cancelled && sub.subscriptionStatus === 'ACTIVE' && !sub.cancelledAt && !sub.terminatedAt;
   if (!order.renewing) order.cancelled = true;
   if (awarded && env.__DURABLE_EFFECTS && env.BOT_TOKEN && env.CHAT_ID) {
     env.__DURABLE_EFFECTS.push(await lavaPurchaseEffect(user, order, latest));
+  }
+  // A failed debit can still be retried. Only the subscription itself
+  // changing from active to FAILED confirms a failed renewal.
+  if (wasRenewing && !order.renewing) {
+    const confirmed = at => typeof at === 'string' && Date.parse(at) >= order.created - 10 * MIN &&
+      Date.parse(at) <= Date.now() + 10 * MIN;
+    if (sub.subscriptionStatus === 'FAILED') await recordLavaRenewalChange(env, order, 'failed');
+    else if (sub.subscriptionStatus === 'CANCELLED' || confirmed(sub.cancelledAt))
+      await recordLavaRenewalChange(env, order, 'external');
+    else if (confirmed(sub.terminatedAt)) await recordLavaRenewalChange(env, order, 'terminated');
   }
   // Check near renewal even with no browser open. A failed debit never adds
   // time. Keep checking during the provider's retry window.
@@ -289,13 +310,14 @@ async function settleOne(env, order, user) {
     : null;
 }
 
-async function stop(env, order) {
+async function stop(env, order, reason = 'request') {
   const query = new URLSearchParams({ contractId: order.contract, email: order.email });
   await api(env, 'v1/subscriptions?' + query, 'DELETE');
   order.cancelled = true;
   order.renewing = false;
   // One final read catches a debit that settled concurrently with the DELETE.
   order.next = Date.now() + MIN;
+  await recordLavaRenewalChange(env, order, reason);
 }
 
 export async function syncLava(env) {
@@ -306,16 +328,19 @@ export async function syncLava(env) {
     if (order.deleting) {
       // Deletion cannot strand a paid renewal. Only reconcile the old
       // contract for cancellation, never credit a re-created profile.
+      let checked = false;
       for (const item of [order, order.previous]) {
         if (!item || item.cancelled || item.state === 'creating') continue;
         if (item.state === 'pending') {
           const bill = await api(env, 'v2/invoices/' + item.contract);
           requireMatch(bill.id === item.contract && ['FAILED', 'COMPLETED'].includes(bill.status));
-          if (bill.status === 'FAILED') continue;
+          if (bill.status === 'FAILED') { checked = true; continue; }
         }
-        await stop(env, item);
+        await stop(env, item, 'deletion');
+        checked = true;
         await save(env, order);
       }
+      if (checked) recordLavaSyncRecovery(env, order);
       await env.INSTALLS.delete(privateKey(env));
       return;
     }
@@ -327,6 +352,7 @@ export async function syncLava(env) {
     order.failures = Math.min((order.failures || 0) + 1, 8);
     order.next = Date.now() + Math.min(6 * 60, 2 ** order.failures) * MIN;
     console.warn('lava_recheck', { status: err.code, attempts: order.failures });
+    recordLavaSyncFailure(env, order, err);
     await save(env, order);
     return;
   }

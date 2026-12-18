@@ -312,3 +312,25 @@ test('narration stays in the digest and alerts only when multiple installs fail'
   assert.equal(f.delivered.length, 1);
   assert.match(f.delivered[0].text, /Всплеск: не воспроизводится озвучка/);
 });
+
+test('only a surge of recent, distinct fallback sign-ins alerts while individual rows remain informational', async t => {
+  const f = fixture(t);
+  const event = { operation: 'auth.recovered', code: 'fallback_ok:2x' };
+  for (let i = 0; i < 8; i++) {
+    await f.send({ ...event, installation: f.install(900) });
+    await f.send({ ...event, ts: f.now - 20 * 60000 });
+    await f.send({ ...event, code: 'retry_ok:2x' });
+  }
+  await f.drain();
+  assert.equal(f.delivered.length, 0);
+  f.restart();
+  for (let i = 0; i < 7; i++) await f.send({ ...event, code: 'fallback_ok:3x' });
+  await f.drain();
+  assert.equal(f.delivered.length, 1);
+  assert.equal(f.delivered[0].message_thread_id, 7);
+  assert.match(f.delivered[0].text, /6 разных установок/);
+  assert.match(f.delivered[0].text, /Вход завершился успешно/);
+  const rows = await f.queue.readErrorLog(0);
+  assert.equal(rows.length, 31);
+  assert.ok(rows.every(row => !row.sent && row.notificationReason === 'info_only'));
+});

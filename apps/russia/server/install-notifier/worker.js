@@ -30,7 +30,8 @@ import { ECONOMY_NAV_HTML, ECONOMY_VIEW_HTML, ECONOMY_CLIENT_JS } from './econom
 import { getUsdRate } from './economy_fx.js';
 import { getCloudflareBilling } from './economy_cloudflare.js';
 import { handleEconomyAdmin } from './economy_admin.js';
-import { monitorVps, receiveVpsSnapshot } from './ops_vps_monitor.js';
+import { monitorLavaCatalog } from './ops_lava_monitor.js';
+import { monitorPublicApi, monitorVps, receiveVpsSnapshot } from './ops_vps_monitor.js';
 import { postNewExpenses } from './ops_expenses.js';
 import { mapAdminReads } from './admin_reads.js';
 import { observeSubscription } from './subscription_events.js';
@@ -42,7 +43,7 @@ import { getAdsConfig, filterAdsForClient } from './ads_config.js';
 export { TrafficState } from './traffic_state.js';
 export { TelegramQueue, resolveTopicThreadId, getTopicThreadId, telegramChatId } from './telegram_queue.js';
 export { SocialPublisher } from './social_guard.js';
-import { pollErrorCommands, sendErrorDigest, getTopicThreadId, requiresTelegramTopic, telegramChatId } from './telegram_queue.js';
+import { pollErrorCommands, sendErrorDigest, getTopicThreadId, requiresTelegramTopic, requiresOpsThread, telegramChatId } from './telegram_queue.js';
 import { readTelegramTopics, setupTelegramTopics } from './telegram_topics.js';
 import {
   handleSupportSendMessage,
@@ -950,7 +951,7 @@ export function buildReportMessage(b, user = null) {
 // Крон автопостинга (см. wrangler.toml). Раз в пять минут, а не раз в час:
 // он же доводит до конца публикации, которые Cloudflare оборвал на полпути.
 const HOURLY_CRON = '*/5 * * * *';
-const CRON_TASKS = new Set(['task_lifecycle', 'cloudflare_billing', 'economy_fx', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'subscription_topic', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'expense_notifications']);
+const CRON_TASKS = new Set(['task_lifecycle', 'cloudflare_billing', 'economy_fx', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'subscription_topic', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'public_api', 'lava_catalog', 'expense_notifications']);
 // Marks which scheduled task failed; the error itself is passed on unchanged.
 const cronTask = (task, work) => Promise.resolve().then(() => (typeof work === 'function' ? work() : work)).catch(error => {
   if (error && typeof error === 'object') { try { error.cronTask = task; } catch (_) {} }
@@ -1177,6 +1178,7 @@ export async function sendTelegram(env, text, dedupKey = null, options = {}) {
   }
   const url = `https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`;
   const resolvedThread = explicitThreadId ? Number(explicitThreadId) : await getTopicThreadId(env, topic);
+  if (!resolvedThread && requiresOpsThread(dedup)) return new Response('topic unavailable', { status: 503 });
   if (requiresTelegramTopic(topic) && !resolvedThread) {
     return new Response(topic === 'subscriptions' ? 'subscription topic unavailable' : 'expense topic unavailable', { status: 503 });
   }
@@ -4193,12 +4195,16 @@ const workerHandlers = {
       const data = await boundedJson(request, 4096);
       if (data.action === 'checkout' || data.action === 'create') {
         const { mobileCheckout } = await import('./lava_mobile.js');
-        return mobileCheckout(request, env, authenticatedUser, data);
+        const result = await mobileCheckout(request, env, authenticatedUser, data);
+        if (result.status === 502) result.headers.set('x-pdd-lava-step', data.action);
+        return result;
       }
       if (!['status', 'cancel'].includes(data.action)) return jsonResponse({ error: 'unknown' }, 400);
       const { lavaAction } = await import('./lava.js');
       const res = await lavaAction(env, authenticatedUser, data.action === 'cancel' ? 'cancel' : 'manage', data);
-      return jsonResponse(await res.json(), res.status, { 'Cache-Control': 'no-store' });
+      const result = jsonResponse(await res.json(), res.status, { 'Cache-Control': 'no-store' });
+      if (res.status === 502) result.headers.set('x-pdd-lava-step', data.action);
+      return result;
     }
     // Оплата на сайте (СБП через Platega, см. payments.js): выбор тарифа
     // и создание платежа; проверка статуса после возврата с формы оплаты.
@@ -4924,6 +4930,8 @@ const workerHandlers = {
     if (event.cron === HOURLY_CRON) {
       const notify = (text, key, options) => sendTelegram(env, text, key, options);
       ctx.waitUntil(cronTask('vps_monitor', () => monitorVps(env, notify)));
+      ctx.waitUntil(cronTask('public_api', () => monitorPublicApi(env, notify)));
+      ctx.waitUntil(cronTask('lava_catalog', () => monitorLavaCatalog(env, notify, event.scheduledTime || Date.now())));
       const ensureExpenseTopic = () => env.TELEGRAM.get(env.TELEGRAM.idFromName(telegramChatId(env))).fetch('https://telegram/expense-topic');
       ctx.waitUntil(cronTask('expense_notifications', () => postNewExpenses(env, notify, ensureExpenseTopic, { now: event.scheduledTime || Date.now() })));
       if (env.STORE_REVIEWS_ENABLED) ctx.waitUntil(cronTask('reviews', () => pollStoreReviews(env)));
@@ -5194,7 +5202,8 @@ export default {
       try { session = await readSession(request, env); } catch (_) {}
       if (status < 500 && !session) return;
       const diagnosticId = crypto.randomUUID();
-      const category = /purchase|pay-|platega/.test(path) ? 'purchase' : 'infrastructure';
+      const category = /purchase|pay-|platega/.test(path) || path === '/api/user/lava' ||
+        ['/api/lava/create', '/api/lava/status', '/api/lava/cancel'].includes(path) ? 'purchase' : 'infrastructure';
       return deferIncident(ctx, env, { category, operation, status, code, userId: session?.user?.id, user: session?.user, diagnosticId, context });
     };
     // Identity lookup and Telegram delivery can hit the same failed storage.
@@ -5211,6 +5220,13 @@ export default {
         try {
           const details = await response.clone().json();
           const reason = details.error;
+          if (response.status === 502 && reason === 'provider_unavailable') {
+            // The account object sets the marker only after parsing an allowed
+            // operation. Never re-read a payment request or copy response data.
+            const step = path === '/api/user/lava' ? response.headers.get('x-pdd-lava-step')
+              : path.match(/^\/api\/lava\/(create|status|cancel)$/)?.[1];
+            if (['checkout', 'create', 'status', 'cancel'].includes(step)) code = 'lava_provider_unavailable:' + step;
+          }
           if (path === '/api/admin/ai/test' && reason === 'ai_unavailable' && Object.hasOwn(AI_FAILURE_REASONS, details.reason)) code = details.reason;
           const allowed = ['purchase owner not ready', 'purchase reference not ready', 'store status unavailable', 'store verification unavailable', 'store verification timeout', 'store verification not configured', 'purchase ownership not configured', 'purchase ownership unavailable', 'purchase belongs to another account', 'legacy purchase owner required', 'unknown product', 'wrong product', 'wrong transaction', 'wrong subscription', 'invalid transaction', 'missing purchase token', 'payment provider unavailable', 'payment provider error'];
           if (allowed.includes(reason)) code = reason.replaceAll(' ', '_');
@@ -5219,6 +5235,7 @@ export default {
       }
       const result = await secureResponse(request, response);
       result.headers.delete(incidentReportedHeader);
+      result.headers.delete('x-pdd-lava-step');
       return result;
     } catch (error) {
       if (error instanceof HttpFailure) return secureResponse(request, error.response());

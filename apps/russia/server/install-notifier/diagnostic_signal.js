@@ -30,10 +30,15 @@ const STORE_DEVICE_CODES = new Set(['store_unavailable', 'billing_unavailable', 
 const TEST_DEVICE = /(?:\bsdk_gphone|\bAndroid SDK built for\b|\bemulator\b|\bgeneric_x86|^(?:arm64|x86_64|i386)$)/i;
 
 export const SIGNAL_FAMILIES = {
+  auth_fallback: {
+    title: 'вход через запасной адрес после повтора',
+    line: 'Вход через запасной адрес после повтора',
+    hint: 'Сравните /api/pay/status через workers.dev и api.pdd-drive.app из российских сетей. Проверьте недавние 5xx.',
+  },
   auth_server: {
     title: 'приложение не достаёт до нашего сервера при входе',
     line: 'Не достали до нашего сервера при входе',
-    hint: 'Проверьте, открываются ли из России оба адреса сервера (workers.dev и api.pdd-drive.app) и статус Cloudflare. Если всплеск у одного оператора или региона — нужен маршрут вне Cloudflare.',
+    hint: 'Проверьте, открываются ли из России оба адреса сервера (workers.dev и api.pdd-drive.app) и статус Cloudflare. Сравните доступность прямого адреса и маршрута через VPS Mnogoweb.',
   },
   auth_provider: {
     title: 'не открывается или не завершается окно входа',
@@ -87,13 +92,19 @@ function environmentFamily(operation, code) {
 }
 
 /// null — обычный инцидент: уведомление по прежним правилам.
-/// Иначе { kind: 'environment', family } | { kind: 'stale' } | { kind: 'test_device' }.
+/// Иначе { kind: 'environment' | 'info_only', family } | { kind: 'stale' } | { kind: 'test_device' }.
 export function diagnosticSignal(event, now = Date.now()) {
   if (event?.origin !== 'client' || typeof event.operation !== 'string') return null;
   if (PROTECTED_OPERATIONS.has(event.operation)) return null;
   if (typeof event.device === 'string' && TEST_DEVICE.test(event.device)) return { kind: 'test_device' };
   const receivedAt = Number.isFinite(event.receivedAt) ? event.receivedAt : now;
   if (Number.isFinite(event.ts) && receivedAt - event.ts > SIGNAL_STALE_MS) return { kind: 'stale' };
+  // An old offline queue must not look like a live routing incident.
+  if (event.category === 'auth' && event.operation === 'auth.recovered' && /^fallback_ok:[23]x$/.test(event.code) &&
+      /^[a-f0-9]{16}$/.test(event.installation || '') && Number.isFinite(event.ts) &&
+      Math.abs(receivedAt - event.ts) <= 15 * 60000 && Math.abs(now - receivedAt) <= 15 * 60000) {
+    return { kind: 'info_only', family: 'auth_fallback' };
+  }
   const family = environmentFamily(event.operation, String(event.code ?? ''));
   return family ? { kind: 'environment', family } : null;
 }
@@ -148,7 +159,9 @@ export function buildSpikeMessage(family, spike) {
   return [
     '📈 <b>Всплеск: ' + copy.title + '</b>',
     `За последний час — ${spike.installs} разных установок (${usual}), событий: ${spike.events}.`,
-    'По одному такие сбои в чат не приходят: обычно это связь или устройство человека. Сейчас их заметно больше обычного.',
+    family === 'auth_fallback'
+      ? 'Вход завершился успешно. По этим данным нельзя определить, какой именно участок сети дал сбой.'
+      : 'По отдельности эти события входят в сводку. Сейчас их заметно больше обычного.',
     '',
     'Что чаще всего:',
     ...top(spike.recent.map(item => item[2]), 4).map(([label, count]) => '• <code>' + escape(label) + '</code> — ' + count),

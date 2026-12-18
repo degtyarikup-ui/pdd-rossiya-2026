@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { monitorLavaCatalog } from './ops_lava_monitor.js';
+import { buildIncidentMessage } from './diagnostics.js';
+import { incidentGuide } from './incident_copy.js';
+import { fixture, identity, MemoryStorage, session, request } from './fixture-account.mjs';
+import { TelegramQueue } from './telegram_queue.js';
+import worker from './worker.js';
+import { accountWrite } from './account_state.js';
+
+const start = Date.UTC(2026, 11, 18, 14, 15);
+const step = 15 * 60000;
+const catalog = currencies => Response.json({ items: [{
+  id: '8007ac7b-877d-4fd7-98ec-9640879d3b82', type: 'SUBSCRIPTION',
+  offers: [{ id: '09890044-38eb-44f2-bf02-45ff275000d8',
+    prices: currencies.map(currency => ({ currency, periodicity: 'MONTHLY', amount: 123 })) }],
+}] });
+
+function setup(t) {
+  const { env } = fixture();
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const sent = [], logs = [];
+  const notify = async (text, key, options) => {
+    sent.push({ text, key, ...options });
+    return Response.json({ ok: true });
+  };
+  Object.assign(env, { LAVA_API_KEY: crypto.randomUUID(), LAVA_MOBILE_DIGEST: 'test',
+    CHAT_ID: 'test', BOT_TOKEN: 'test', TELEGRAM_TOPIC_ERRORS: '7',
+    TELEGRAM: { idFromName: id => id, get: () => ({ fetch: async (url, options) => {
+      if (url.endsWith('/incident')) logs.push(JSON.parse(options.body).incident);
+      return Response.json({ ok: true });
+    } }) } });
+  return { env, sent, logs, notify, tick: i => monitorLavaCatalog(env, notify, start + step * i) };
+}
+
+test('Lava catalog only reads plans, alerts once per outage and recovers without exposing a key', async t => {
+  const { env, tick, sent } = setup(t);
+  let calls = 0, api = () => new Response('PRIVATE', { status: 401 });
+  globalThis.fetch = async (url, opts) => {
+    calls++;
+    assert.equal(opts.method, 'GET');
+    assert.match(url, /^https:\/\/gate\.lava\.top\/api\/v2\/products\?/);
+    assert.equal(opts.redirect, 'manual');
+    assert.equal(opts.headers['X-Api-Key'], env.LAVA_API_KEY);
+    return api();
+  };
+  await tick(0); await tick(0); await tick(1/3);
+  assert.equal(calls, 1);
+  await tick(2);
+  assert.equal(sent.length, 0);
+  await tick(3); await tick(4);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /доступ к каталогу/);
+  api = () => catalog(['RUB']);
+  await tick(5);
+  assert.equal(sent.length, 1, 'missing USD for active mobile checkout is not a recovery');
+  api = () => catalog(['USD', 'RUB']);
+  await tick(6); await tick(7);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].text, /снова доступен/);
+  assert.ok(sent.every(s => s.topic === 'errors' && s.key.startsWith('lava_alert:catalog:')));
+  assert.notEqual(sent[0].key, sent[1].key);
+  assert.ok(!JSON.stringify(sent).includes(env.LAVA_API_KEY));
+  assert.doesNotMatch(JSON.stringify(sent), /PRIVATE/);
+  assert.equal(env.INSTALLS.data.size, 0);
+});
+
+test('five-minute cron probes the gateway and reads the merchant catalog only on quarter hours', async t => {
+  const { env } = setup(t);
+  Object.assign(env, { PDD_VPS_HEALTH_PASSWORD: 'test', SITE_GATEWAY_IP: '192.0.2.1' });
+  const seen = [];
+  globalThis.fetch = async (url, opts) => {
+    if (url === 'https://api.pdd-drive.app/api/pay/status') {
+      seen.push(['gateway', opts.method, !!opts.headers['X-Api-Key']]);
+      return Response.json({ ok: true, available: true });
+    }
+    if (String(url).startsWith('https://gate.lava.top/api/')) {
+      seen.push(['catalog', opts.method, !!opts.headers['X-Api-Key']]);
+      return catalog(['USD', 'RUB']);
+    }
+    throw new TypeError('offline fixture');
+  };
+  for (const offset of [0, 300000, 600000]) {
+    const pending = [];
+    await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: start + offset }, env, { waitUntil: p => pending.push(p) });
+    while (pending.length) await Promise.all(pending.splice(0));
+  }
+  assert.deepEqual(seen.filter(v => v[0] === 'gateway'), Array(3).fill(['gateway', 'GET', false]));
+  assert.deepEqual(seen.filter(v => v[0] === 'catalog'), [['catalog', 'GET', true]]);
+});
+
+test('a failed cancellation has one urgent incident and no internal headers in the public response', async t => {
+  const { env, logs } = setup(t);
+  const id = 'google_123', reference = crypto.randomUUID();
+  await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+  await accountWrite(env, id, 'lava:' + id, JSON.stringify({
+    state: 'paid', renewing: true, reference, contract: crypto.randomUUID(), email: 'private@example.invalid',
+  }));
+  const calls = [];
+  globalThis.fetch = async (_url, init) => {
+    calls.push(init.method);
+    return new Response('PRIVATE', { status: 403 });
+  };
+  const pending = [];
+  const r = await worker.fetch(request('/api/user/lava', { action: 'cancel', reference, userId: id },
+    await session(env), { 'x-pdd-lava-step': 'checkout' }), env, { waitUntil: p => pending.push(p) });
+  while (pending.length) await Promise.all(pending.splice(0));
+  assert.equal(r.status, 502);
+  assert.equal(r.headers.get('x-pdd-lava-step'), null);
+  assert.deepEqual(await r.json(), { error: 'provider_unavailable' });
+  assert.deepEqual(calls, ['DELETE']);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].category, 'purchase');
+  assert.equal(logs[0].code, 'lava_provider_unavailable:cancel');
+  assert.equal(incidentGuide(logs[0]).level, 'critical');
+  const message = buildIncidentMessage(logs[0]);
+  assert.match(message, /Lava.top/);
+  assert.match(message, /Отключение автопродления не подтверждено/);
+  assert.match(message, /PDD-[A-F0-9]{12}/);
+  assert.doesNotMatch(message, /PRIVATE|private@example|contractId|X-Api-Key|google_123|fixture@example/);
+  assert.ok(!message.includes(reference));
+});
+
+test('VPS and Lava alerts cannot fall back to the main chat if a topic is missing or deleted', async t => {
+  const { env } = setup(t);
+  const storage = new MemoryStorage();
+  const queue = new TelegramQueue({ storage }, env);
+  const seen = [];
+  globalThis.fetch = async (_url, opts) => {
+    seen.push(JSON.parse(opts.body).message_thread_id);
+    return Response.json({ description: 'message thread not found' }, { status: 400 });
+  };
+  for (const key of ['pdd-vps-public-alert:1', 'lava_alert:catalog:failed:3', 'lava_alert:sync:4']) {
+    const item = { text: 'notice', dedupKey: key, topic: 'errors' };
+    delete env.TELEGRAM_TOPIC_ERRORS;
+    assert.equal((await queue.enqueue(item)).status, 503);
+    env.TELEGRAM_TOPIC_ERRORS = '7';
+    assert.equal((await queue.enqueue(item)).status, 200);
+    assert.equal((await (await queue.enqueue(item)).json()).duplicate, true);
+    await queue.alarm();
+    await queue.alarm();
+  }
+  assert.deepEqual(seen, [7, 7, 7]);
+  assert.equal((await storage.list({ prefix: 'failed:' })).size, 3);
+});
