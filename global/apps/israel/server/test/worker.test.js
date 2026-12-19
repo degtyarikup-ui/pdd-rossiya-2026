@@ -304,6 +304,7 @@ function telegramFixture(t) {
   f.env.IL_TELEGRAM=JSON.stringify(c);
   const sent=[];
   const api=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(options.redirect,'manual');
     assert.ok(url.startsWith('https://api.telegram.org/bot'+c.token+'/'));
     const method=url.split('/').at(-1);
     const body=options.body instanceof FormData? Object.fromEntries(options.body): JSON.parse(options.body);
@@ -460,4 +461,18 @@ test('only IL operator can record an expense and Telegram gets just amount and c
   assert.equal(sent[0].message_thread_id,c.topics.expenses);
   assert.match(sent[0].text,/12.30 ILS/);
   assert.doesNotMatch(JSON.stringify(sent),/private/);
+});
+
+test('non-JSON redirects are never followed or acknowledged as delivered',async t=>{
+  const {env,sql,api,sent}=telegramFixture(t);
+  sql.exec("INSERT INTO il_tg_queue(kind,created) VALUES('ready',unixepoch()*1000)");
+  api.mock.mockImplementationOnce(async(url,options)=>{
+    if(options.redirect!=='manual')return Response.json({ok:true,result:true});
+    return Response.redirect('https://example.invalid/',302);
+  });
+  await drain(env);
+  const row=sql.prepare('SELECT attempts,delivered FROM il_tg_queue').get();
+  assert.equal(row.attempts,1);
+  assert.equal(row.delivered,null);
+  assert.equal(sent.length,0);
 });

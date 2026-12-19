@@ -42,11 +42,12 @@ async function telegram(c, method, params, file) {
   // Never include fetch exceptions, provider descriptions or URLs in logs.
   let response, data;
   try {
+    // workerd only accepts manual or follow. Never forward a bot request on redirects.
     response = await fetch('https://api.telegram.org/bot'+c.token+'/'+method,{
-      method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(6000)
+      method:'POST',headers,body,redirect:'manual',signal:AbortSignal.timeout(8000)
     });
     data = await response.json();
-  } catch { throw new DeliveryError(0); }
+  } catch { throw new DeliveryError(response?.status || 0); }
   if (!response.ok || !data?.ok) {
     if (['reopenForumTopic','closeForumTopic'].includes(method) &&
         data?.error_code===400 && /TOPIC_NOT_MODIFIED/.test(data.description)) return true;
