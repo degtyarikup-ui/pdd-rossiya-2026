@@ -894,9 +894,6 @@ class AppLocalizationsHe extends AppLocalizations {
   String get authGoogle => 'המשך עם Google';
 
   @override
-  String get authYandex => 'המשך עם Yandex ID';
-
-  @override
   String get authTelegram => 'המשך עם Telegram';
 
   @override
@@ -1016,7 +1013,7 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get webPayNeedsAccount =>
-      'לתשלום יש להיכנס דרך Google,‏ Yandex או Apple. אין אפשרות לשלם בחשבון בדיקה.';
+      'לתשלום יש להיכנס דרך Google או Apple. אין אפשרות לשלם בחשבון בדיקה.';
 
   @override
   String get webPayLiveBody =>
@@ -1331,9 +1328,6 @@ class AppLocalizationsHe extends AppLocalizations {
   String get profileProviderGoogle => 'חשבון Google';
 
   @override
-  String get profileProviderYandex => 'Yandex ID';
-
-  @override
   String get profileSignedOut => 'יצאת מהחשבון';
 
   @override
@@ -1363,16 +1357,6 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get restorePurchases => 'שחזור רכישות';
-
-  @override
-  String get yandexSignInTitle => 'כניסה עם Yandex ID';
-
-  @override
-  String get yandexPageLoadFailed =>
-      'דף הכניסה של Yandex לא נטען. כדאי לבדוק את החיבור.';
-
-  @override
-  String get yandexPageRetry => 'ניסיון נוסף';
 
   @override
   String get feedLoadFailed => 'טעינת השאלות נכשלה';
@@ -1826,9 +1810,6 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get checkoutDurationQuarter => 'גישה ל־90 ימים';
-
-  @override
-  String get checkoutYandex => 'Yandex ID';
 
   @override
   String get checkoutTabAccount => 'כניסה';

@@ -266,7 +266,6 @@ class _AccountIdentity extends StatelessWidget {
     final colors = AppColors.of(context);
     final provider = switch (user.provider) {
       AuthProviderType.google => appL10n.profileProviderGoogle,
-      AuthProviderType.yandex => appL10n.profileProviderYandex,
       AuthProviderType.telegram => 'Telegram',
       AuthProviderType.apple => 'Apple ID',
     };

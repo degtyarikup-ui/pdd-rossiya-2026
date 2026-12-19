@@ -377,7 +377,6 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
   String _provider(AuthProviderType provider) => switch (provider) {
     AuthProviderType.google => 'Google',
     AuthProviderType.apple => 'Apple',
-    AuthProviderType.yandex => appL10n.checkoutYandex,
     AuthProviderType.telegram => 'Telegram',
   };
 

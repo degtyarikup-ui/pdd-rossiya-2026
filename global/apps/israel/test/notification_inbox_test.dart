@@ -131,7 +131,7 @@ void main() {
       await inbox.refresh();
       expect(inbox.items, isEmpty, reason: 'guest sees no account history');
 
-      s.user = 'yandex_2';
+      s.user = 'telegram_2';
       await inbox.refresh();
       expect(inbox.items, isEmpty);
 

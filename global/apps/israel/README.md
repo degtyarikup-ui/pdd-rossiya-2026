@@ -1,6 +1,6 @@
 # ПДД Израиль
 
-Версия 0.6 использует клиент основного приложения в автономной израильской сборке. Доработки общего приложения не попадают в эту копию автоматически. Начальная версия интерфейса перенесена из дерева репозитория на d6c2985c.
+Версия 0.7 использует клиент основного приложения в автономной израильской сборке. Доработки общего приложения не попадают в эту копию автоматически. Начальная версия интерфейса перенесена из дерева репозитория на d6c2985c.
 
 ## Локальная проверка
 
@@ -30,6 +30,16 @@ flutter build ios --simulator --debug --no-codesign --dart-define-from-file=secr
 
 - Приложение использует [израильский Worker и D1](server/README.md). Адрес API задан в BackendConfig. IL_APP_HOST относится к сайту и указывается без схемы. В [панели Израиля](https://pdd-israel-api.sergei-pdd.workers.dev/admin) нужен отдельный вход.
 - Локальный secrets/production.json содержит IL_GOOGLE_IOS_CLIENT_ID, IL_GOOGLE_WEB_CLIENT_ID, ENABLE_REMOTE_PUSH и параметры Firebase проекта pdd-israel-theory. Для iOS в secrets/Israel.xcconfig задаётся IL_GOOGLE_REVERSED_CLIENT_ID. Файлы исключены из Git. Для тестов без интеграций можно опустить флаг --dart-define-from-file.
-- Параметры Firebase включают IL_FIREBASE_PROJECT_ID, IL_FIREBASE_SENDER_ID, IL_FIREBASE_API_KEY, IL_FIREBASE_ANDROID_APP_ID, IL_FIREBASE_IOS_API_KEY, IL_FIREBASE_IOS_APP_ID и IL_FIREBASE_IOS_BUNDLE_ID. Отправка и подписки используют только израильский проект. Для Android зарегистрированы отпечатки отладочного сертификата. Для релиза нужны ключ загрузки, настройка подписи вместо debug и отпечатки Play App Signing.
-- Зарегистрированы online.pdddrive.israel и расширения StreakWidget и NotificationService. Проверить привязку group.online.pdddrive.israel.streak к приложению и виджету, профили подписи, APNs в Firebase и входы на физических устройствах. Нативный вход Apple рассчитан на iOS. Веб-входу Apple нужен отдельный Services ID и callback. Яндекс и Telegram требуют отдельных провайдеров и серверной проверки.
-- До запуска продаж нужны карточки приложения и подписки в обоих магазинах, проверка продлений и возвратов, тесты покупок, ссылки на магазины, документы и подтверждение прав на материалы. Сборки 0.6.0 для отладки и симулятора в магазины не отправляются.
+- Параметры Firebase включают IL_FIREBASE_PROJECT_ID, IL_FIREBASE_SENDER_ID, IL_FIREBASE_API_KEY, IL_FIREBASE_ANDROID_APP_ID, IL_FIREBASE_IOS_API_KEY, IL_FIREBASE_IOS_APP_ID и IL_FIREBASE_IOS_BUNDLE_ID. Отправка и подписки используют только израильский проект. В Firebase зарегистрированы отладочный сертификат и локальный сертификат загрузки Android. После подключения Play App Signing добавьте также отпечатки сертификата подписи приложения из Play Console.
+- Зарегистрированы online.pdddrive.israel и расширения StreakWidget и NotificationService. Проверить привязку group.online.pdddrive.israel.streak к приложению и виджету, профили подписи, APNs в Firebase и входы на физических устройствах. Нативный вход Apple рассчитан на iOS. Веб-входу Apple нужен отдельный Services ID и callback. Клиент Telegram сохранён. Его кнопка скрыта до подключения отдельного бота и проверки входа на сервере.
+- До запуска продаж нужны карточки приложения и подписки в обоих магазинах, проверка продлений и возвратов, тесты покупок, ссылки на магазины, документы и подтверждение прав на материалы. Перед отправкой задайте IL_PRIVACY_URL, IL_TERMS_URL и IL_APP_STORE_ID в файле параметров сборки. Проверьте ссылки в настройках и на экране подписки.
+
+## Подпись Android
+
+Для локальной сборки AAB используйте из каталога приложения следующую команду.
+
+```sh
+flutter build appbundle --release --dart-define-from-file=secrets/production.json
+```
+
+Gradle подписывает release только ключом secrets/israel-upload.jks с псевдонимом israel-upload. В secrets/signing.properties находятся storePassword и keyPassword. Эти файлы не входят в репозиторий. Сохраняйте резервную копию ключа и паролей в защищённом хранилище. Отладочная подпись для release отключена. Перед загрузкой сравните сертификат пакета с сертификатом загрузки для online.pdddrive.israel в Play Console.

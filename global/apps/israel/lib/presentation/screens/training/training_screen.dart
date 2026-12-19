@@ -3,7 +3,6 @@ import 'package:pdd_israel/presentation/widgets/question_content_layout.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:pdd_israel/data/services/achievement_award_service.dart';
 import 'package:pdd_israel/presentation/widgets/achievement_award_screen.dart';
-import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
 import 'package:pdd_israel/data/services/usage_reporter.dart';
 
 import 'dart:async';
@@ -335,13 +334,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     }
 
     final wrongQuestions = [for (final i in _wrongIndices) widget.questions[i]];
-    AnalyticsService.instance.trackTrainingCompleted(
-      mode: widget.usageFeature?.key ?? 'training',
-      total: widget.questions.length,
-      correct: _correctIndices.length,
-      wrong: wrongQuestions.length,
-      category: _category.name,
-    );
 
     // pushReplacement: возвращаться из итога обратно в пройденные вопросы
     // незачем — «назад» должно вести к списку билетов или тем.

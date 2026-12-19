@@ -5,7 +5,6 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdd_israel/core/config/backend_config.dart';
-import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
 import 'package:pdd_israel/data/services/install_reporter.dart';
 import 'package:pdd_israel/data/services/network_retry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -62,9 +61,6 @@ class UsageReporter {
   }
 
   static void track(UsageFeature feature) {
-    if (feature != UsageFeature.appOpen) {
-      AnalyticsService.instance.trackFeatureOpen(feature.key);
-    }
     unawaited(instance.record(feature));
   }
 

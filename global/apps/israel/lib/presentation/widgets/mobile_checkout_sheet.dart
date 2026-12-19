@@ -314,7 +314,6 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
     final provider = switch (user.provider) {
       AuthProviderType.google => 'Google',
       AuthProviderType.apple => 'Apple',
-      AuthProviderType.yandex => appL10n.checkoutYandex,
       AuthProviderType.telegram => 'Telegram',
     };
     return Row(

@@ -1636,12 +1636,6 @@ abstract class AppLocalizations {
   /// **'Продолжить с Google'**
   String get authGoogle;
 
-  /// No description provided for @authYandex.
-  ///
-  /// In ru, this message translates to:
-  /// **'Продолжить с Яндекс ID'**
-  String get authYandex;
-
   /// No description provided for @authTelegram.
   ///
   /// In ru, this message translates to:
@@ -1861,7 +1855,7 @@ abstract class AppLocalizations {
   /// No description provided for @webPayNeedsAccount.
   ///
   /// In ru, this message translates to:
-  /// **'Для оплаты войдите через Google, Яндекс или Apple: тестовый вход оплату не принимает.'**
+  /// **'Для оплаты войдите через Google или Apple: тестовый вход оплату не принимает.'**
   String get webPayNeedsAccount;
 
   /// No description provided for @webPayLiveBody.
@@ -2422,12 +2416,6 @@ abstract class AppLocalizations {
   /// **'Google Аккаунт'**
   String get profileProviderGoogle;
 
-  /// No description provided for @profileProviderYandex.
-  ///
-  /// In ru, this message translates to:
-  /// **'Яндекс ID'**
-  String get profileProviderYandex;
-
   /// No description provided for @profileSignedOut.
   ///
   /// In ru, this message translates to:
@@ -2487,24 +2475,6 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Восстановить покупки'**
   String get restorePurchases;
-
-  /// No description provided for @yandexSignInTitle.
-  ///
-  /// In ru, this message translates to:
-  /// **'Вход с Яндекс ID'**
-  String get yandexSignInTitle;
-
-  /// No description provided for @yandexPageLoadFailed.
-  ///
-  /// In ru, this message translates to:
-  /// **'Страница входа Яндекса не загрузилась. Проверьте соединение.'**
-  String get yandexPageLoadFailed;
-
-  /// No description provided for @yandexPageRetry.
-  ///
-  /// In ru, this message translates to:
-  /// **'Повторить'**
-  String get yandexPageRetry;
 
   /// No description provided for @feedLoadFailed.
   ///
@@ -3273,12 +3243,6 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'90 дней доступа'**
   String get checkoutDurationQuarter;
-
-  /// No description provided for @checkoutYandex.
-  ///
-  /// In ru, this message translates to:
-  /// **'Яндекс ID'**
-  String get checkoutYandex;
 
   /// No description provided for @checkoutTabAccount.
   ///

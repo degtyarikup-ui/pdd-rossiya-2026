@@ -968,9 +968,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authGoogle => 'Продолжить с Google';
 
   @override
-  String get authYandex => 'Продолжить с Яндекс ID';
-
-  @override
   String get authTelegram => 'Продолжить с Telegram';
 
   @override
@@ -1090,7 +1087,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get webPayNeedsAccount =>
-      'Для оплаты войдите через Google, Яндекс или Apple: тестовый вход оплату не принимает.';
+      'Для оплаты войдите через Google или Apple: тестовый вход оплату не принимает.';
 
   @override
   String get webPayLiveBody =>
@@ -1409,9 +1406,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileProviderGoogle => 'Google Аккаунт';
 
   @override
-  String get profileProviderYandex => 'Яндекс ID';
-
-  @override
   String get profileSignedOut => 'Вы вышли из аккаунта';
 
   @override
@@ -1441,16 +1435,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get restorePurchases => 'Восстановить покупки';
-
-  @override
-  String get yandexSignInTitle => 'Вход с Яндекс ID';
-
-  @override
-  String get yandexPageLoadFailed =>
-      'Страница входа Яндекса не загрузилась. Проверьте соединение.';
-
-  @override
-  String get yandexPageRetry => 'Повторить';
 
   @override
   String get feedLoadFailed => 'Не удалось загрузить вопросы';
@@ -1912,9 +1896,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get checkoutDurationQuarter => '90 дней доступа';
-
-  @override
-  String get checkoutYandex => 'Яндекс ID';
 
   @override
   String get checkoutTabAccount => 'Вход';

@@ -145,7 +145,7 @@ void main() {
       expect(normalizeChatUrl('pdd-drive.online'), 'https://pdd-drive.online');
       expect(normalizeChatUrl('www.google.com'), 'https://www.google.com');
       expect(normalizeChatUrl('https://site.ru'), 'https://site.ru');
-      expect(normalizeChatUrl('mailto:test@ya.ru'), 'mailto:test@ya.ru');
+      expect(normalizeChatUrl('mailto:test@example.org'), 'mailto:test@example.org');
     });
   });
 

@@ -944,9 +944,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authGoogle => 'Continue with Google';
 
   @override
-  String get authYandex => 'Continue with Yandex ID';
-
-  @override
   String get authTelegram => 'Continue with Telegram';
 
   @override
@@ -1067,7 +1064,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webPayNeedsAccount =>
-      'To pay, log in via Google, Yandex or Apple: test login does not accept payment.';
+      'To pay, log in via Google or Apple: test login does not accept payment.';
 
   @override
   String get webPayLiveBody =>
@@ -1390,9 +1387,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileProviderGoogle => 'Google account';
 
   @override
-  String get profileProviderYandex => 'Yandex ID';
-
-  @override
   String get profileSignedOut => 'You have signed out';
 
   @override
@@ -1422,16 +1416,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restorePurchases => 'Restore purchases';
-
-  @override
-  String get yandexSignInTitle => 'Sign in with Yandex ID';
-
-  @override
-  String get yandexPageLoadFailed =>
-      'The Yandex sign-in page didn’t load. Check your connection.';
-
-  @override
-  String get yandexPageRetry => 'Try again';
 
   @override
   String get feedLoadFailed => 'Couldn\'t load questions';
@@ -1888,9 +1872,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get checkoutDurationQuarter => '90 days of access';
-
-  @override
-  String get checkoutYandex => 'Yandex ID';
 
   @override
   String get checkoutTabAccount => 'Sign in';

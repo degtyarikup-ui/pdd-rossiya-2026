@@ -33,8 +33,6 @@ class ProfileModalSheet extends ConsumerWidget {
         return appL10n.profileProviderGoogle;
       case AuthProviderType.apple:
         return 'Apple ID';
-      case AuthProviderType.yandex:
-        return appL10n.profileProviderYandex;
       case AuthProviderType.telegram:
         return 'Telegram';
     }

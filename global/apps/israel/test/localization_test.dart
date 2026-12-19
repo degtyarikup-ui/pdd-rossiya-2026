@@ -51,7 +51,6 @@ void main() {
                 '30',
                 '40',
                 'Google Play',
-                'Yandex ID',
                 'SBP',
               }.contains(text)) {
             expect(text, matches(RegExp('[א-ת]')), reason: k);

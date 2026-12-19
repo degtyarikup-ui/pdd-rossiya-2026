@@ -30,7 +30,7 @@ Map<String, String> validateWebOAuthReturn(
 ) {
   final provider = pending?['provider'];
   final started = pending?['startedAt'];
-  if (!['apple', 'yandex'].contains(provider) ||
+  if (provider != 'apple' ||
       params['provider'] != provider ||
       pending?['state'] is! String ||
       !RegExp(r'^(app_)?[a-f0-9]{64}$').hasMatch(pending!['state'] as String) ||
@@ -61,7 +61,6 @@ Map<String, String> validateWebOAuthReturn(
       'checkout_tier': pending['checkoutTier'] as String,
     if (pending['checkoutCampaign'] is String)
       'checkout_campaign': pending['checkoutCampaign'] as String,
-    if (provider == 'apple')
-      'expected_nonce': pending['nonce'] as String? ?? '',
+    'expected_nonce': pending['nonce'] as String? ?? '',
   };
 }

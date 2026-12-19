@@ -4,7 +4,6 @@ import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
-import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
 import 'package:pdd_israel/data/services/gemini_ai_service.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:pdd_israel/data/services/auth_service.dart';
@@ -140,7 +139,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     final isPremium = PremiumService.instance.isPremium;
     if (PremiumService.instance.hasServerAiQuota &&
         PremiumService.instance.remainingAiMessages <= 0) {
-      AnalyticsService.instance.trackAiQuotaReached(isPremium: isPremium);
       if (!isPremium) {
         await PremiumPaywallSheet.show(context, source: 'ai_limit');
       }
@@ -148,10 +146,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     }
 
     HapticFeedbackHelper.tap();
-    AnalyticsService.instance.trackAiQuestionAsked(
-      isPremium: isPremium,
-      predefined: predefinedText != null,
-    );
     _textController.clear();
 
     // The server atomically counts daily quota; local attempts never consume it.

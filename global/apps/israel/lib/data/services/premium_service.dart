@@ -12,7 +12,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_israel/core/config/backend_config.dart';
 import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/data/models/user_profile.dart';
-import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
 import 'package:pdd_israel/data/services/auth_service.dart';
 import 'package:pdd_israel/data/services/error_reporter.dart';
 import 'package:pdd_israel/data/services/pending_payment.dart';
@@ -977,14 +976,6 @@ class PremiumService extends ChangeNotifier {
       'failed',
     ].contains(status)) {
       await PendingPayment.clear(ownerId: owner);
-      if (status == 'confirmed') {
-        AnalyticsService.instance.trackPurchaseCompleted(
-          tier: details?.tier?.name ?? 'unknown',
-          method: 'sbp',
-          price: details?.amount?.toDouble(),
-          currency: details?.amount != null ? 'RUB' : null,
-        );
-      }
     } else if ([
       'creating',
       'creation_unknown',
@@ -1001,7 +992,6 @@ class PremiumService extends ChangeNotifier {
   }
 
   Future<void> _saveState() async {
-    AnalyticsService.instance.syncPremiumStatus(_isPremium);
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_currentUserId != null) {

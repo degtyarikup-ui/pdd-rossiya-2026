@@ -13,7 +13,6 @@ class AcquisitionFields {
     'telegram',
     'vk',
     'google',
-    'yandex',
     'bing',
     'duckduckgo',
     'chatgpt',
@@ -148,10 +147,7 @@ class AcquisitionFields {
     final value = host(rawHost);
     bool isHost(String domain) => value == domain || value.endsWith('.$domain');
     // OAuth hosts describe authentication, not acquisition.
-    if (value == 'accounts.google.com' ||
-        value == 'oauth.yandex.ru' ||
-        value == 'appleid.apple.com' ||
-        value == 'id.yandex.ru') {
+    if (value == 'accounts.google.com' || value == 'appleid.apple.com') {
       return '';
     }
     for (final entry in const {
@@ -173,14 +169,8 @@ class AcquisitionFields {
       'vk.ru': 'vk',
       'bing.com': 'bing',
       'duckduckgo.com': 'duckduckgo',
-      'ya.ru': 'yandex',
     }.entries) {
       if (isHost(entry.key)) return entry.value;
-    }
-    if (RegExp(
-      r'^(?:[a-z0-9-]+\.)?yandex\.(?:ru|com|by|kz|uz|com\.tr)$',
-    ).hasMatch(value)) {
-      return 'yandex';
     }
     if (RegExp(
       r'^(?:[a-z0-9-]+\.)?google\.(?:com|ru|by|kz|co\.uk|de|fr|com\.au|co\.in|com\.tr|co\.jp|co\.kr|com\.br|com\.mx|ca|es|it|nl|pl|ua|uz|az|ge|am|ee|lt|lv|fi|se|no|dk|ch|at|be|cz|sk|ro|hu|pt|gr)$',
@@ -194,8 +184,7 @@ class AcquisitionFields {
     final tagged = fromQuery(uri.query, 'web_utm');
     final referrerUri = Uri.tryParse(referrer);
     final referrerHost = host(referrerUri?.host);
-    final internal =
-        referrerHost == uri.host;
+    final internal = referrerHost == uri.host;
     final detected = internal ? '' : referrerSource(referrerHost);
     final channel =
         tagged['marketingSource'] ?? (detected.isEmpty ? 'direct' : detected);
@@ -203,7 +192,7 @@ class AcquisitionFields {
         ? 'direct'
         : tagged.isNotEmpty
         ? 'referral'
-        : const {'google', 'yandex', 'bing', 'duckduckgo'}.contains(channel)
+        : const {'google', 'bing', 'duckduckgo'}.contains(channel)
         ? 'organic'
         : const {
             'chatgpt',

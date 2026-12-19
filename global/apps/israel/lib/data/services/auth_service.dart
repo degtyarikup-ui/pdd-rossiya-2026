@@ -3,7 +3,6 @@ import 'package:pdd_israel/data/services/support_chat_service.dart';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
 import 'package:pdd_israel/data/services/auth_session_store.dart';
 import 'package:pdd_israel/data/services/error_reporter.dart';
 import 'package:pdd_israel/data/services/install_reporter.dart';
@@ -19,7 +18,6 @@ import 'package:pdd_israel/data/models/user_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:pdd_israel/data/services/progress_sync_service.dart';
-import 'package:pdd_israel/presentation/widgets/yandex_auth_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/telegram_auth_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -47,7 +45,7 @@ class _SignInAbandoned implements Exception {
   const _SignInAbandoned();
 }
 
-/// An account already confirmed by Google, Apple or Yandex whose exchange with
+/// An account already confirmed by Google or Apple whose exchange with
 /// our server failed only because of the connection.
 class _PendingCredential {
   _PendingCredential({
@@ -118,8 +116,8 @@ class AuthService extends ChangeNotifier {
   }
 
   /// Repeats the exchange with our server for the account chosen a moment
-  /// ago, so a dropped connection does not send the person through Google,
-  /// Apple or Yandex again.
+  /// ago, so a dropped connection does not send the person through Google
+  /// or Apple again.
   Future<bool> retrySignIn() {
     final pending = _pendingCredential;
     if (pending == null || !canRetrySignIn) return Future.value(false);
@@ -273,7 +271,7 @@ class AuthService extends ChangeNotifier {
   @visibleForTesting
   static Duration browserWindowLimit = const Duration(minutes: 2);
 
-  /// [timeout] null: our own sheets (Yandex, Telegram) always resolve when
+  /// [timeout] null: the Telegram sheet always resolves when
   /// closed, and typing a password or an SMS code may take longer than any
   /// limit — a timeout there would drop a login that is still in progress.
   ///
@@ -450,8 +448,19 @@ class AuthService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final userJson = prefs.getString(_prefKeyUser);
+      UserProfile? user;
       if (userJson != null && userJson.isNotEmpty) {
-        var user = UserProfile.fromJson(userJson);
+        try {
+          user = UserProfile.fromJson(userJson);
+        } on FormatException {
+          // A retired provider cannot be restored as another account.
+          await prefs.remove(_prefKeyUser);
+          try {
+            await _clearSession();
+          } catch (_) {}
+        }
+      }
+      if (user != null) {
         // Миграция/очистка от старых заглушек
         if (user.email == 'apple.user@icloud.com') {
           final rawId = user.id.replaceFirst('apple_', '');
@@ -563,7 +572,7 @@ class AuthService extends ChangeNotifier {
 
   /// Debug builds only (`--dart-define=GAME_DEBUG=true` or dev package): a local
   /// account without an OAuth provider, so a dev-signed APK (its package and SHA-1
-  /// are not registered with Google/Yandex) can still exercise the
+  /// are not registered with Google) can still exercise the
   /// signed-in features. Never available in store builds.
   /// Also the side-by-side test install (`-Pdev`, package `*.dev`), which is
   /// a release build: the store package never ends in `.dev`.
@@ -904,37 +913,10 @@ class AuthService extends ChangeNotifier {
           ),
         );
       }
-      if (provider == 'yandex') {
-        final token = params['access_token'];
-        if (token == null || token.isEmpty) {
-          lastFailure = AuthFailure.provider;
-          return false;
-        }
-        return await _completeCredential(attempt, token);
-      }
       lastFailure = AuthFailure.response;
       return false;
     });
   }
-
-  static const String yandexClientId = String.fromEnvironment(
-    'IL_YANDEX_CLIENT_ID',
-  );
-
-  Future<bool> signInWithYandex(BuildContext context) =>
-      _runSignIn('yandex', (attempt) async {
-        final result = await _providerRequest(
-          attempt,
-          () => YandexAuthSheet.show(context),
-          timeout: null,
-        );
-        if (result != null) {
-          return _wanted(attempt)
-              ? await _completeCredential(attempt, result.token)
-              : false;
-        }
-        return false;
-      });
 
   Future<bool> signInWithTelegram(BuildContext context) =>
       _runSignIn('telegram', (attempt) async {
@@ -1149,11 +1131,6 @@ class AuthService extends ChangeNotifier {
       expiresAt: expiry,
     );
     if (!accepted) return false;
-    AnalyticsService.instance.trackAuthCompleted(
-      provider: provider,
-      userId: user.id,
-      isPremium: PremiumService.instance.isPremium,
-    );
     // Вход удался, но потребовался повтор или запасной адрес — это сигнал о
     // плохой связи у части пользователей, хотя на экране ошибки не было.
     if (stats.neededRecovery) {
@@ -1184,7 +1161,6 @@ class AuthService extends ChangeNotifier {
       _sessionExpiresAt = null;
       _currentUser = null;
       sessionIsTemporary = false;
-      AnalyticsService.instance.trackSignOut();
       ProgressSyncService.instance.cancel();
       await SupportChatService.clearAccountCache(oldUserId);
       if (hadSession && !wasDevSession) {
@@ -1269,7 +1245,6 @@ class AuthService extends ChangeNotifier {
         debugPrint('AuthService: delete account error: $e');
       }
       if (!deleted) return false;
-      AnalyticsService.instance.trackAccountDeleted();
       if (revision != _accountRevision) return true;
       if (user != null) {
         try {

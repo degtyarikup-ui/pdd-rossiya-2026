@@ -1,8 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Use only the IL upload key. A missing key must never fall back to a debug signature.
+val uploadDirectory = rootProject.file("../secrets")
+val uploadProperties = uploadDirectory.resolve("signing.properties")
+val uploadKey = uploadDirectory.resolve("israel-upload.jks")
 
 android {
     namespace = "online.pdddrive.israel"
@@ -16,7 +23,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "online.pdddrive.israel"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -30,11 +36,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("israelUpload") {
+            if (uploadProperties.isFile) {
+                val props = Properties()
+                uploadProperties.inputStream().use { props.load(it) }
+                storePassword = props.getProperty("storePassword")
+                keyPassword = props.getProperty("keyPassword")
+            }
+            storeFile = uploadKey
+            keyAlias = "israel-upload"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("israelUpload")
         }
     }
 }

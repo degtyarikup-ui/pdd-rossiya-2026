@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-enum AuthProviderType { google, apple, yandex, telegram }
+enum AuthProviderType { google, apple, telegram }
 
 class UserProfile {
   final String id;
@@ -42,7 +42,8 @@ class UserProfile {
       useDefaultAvatar: map['useDefaultAvatar'] == true,
       provider: AuthProviderType.values.firstWhere(
         (p) => p.name == map['provider'],
-        orElse: () => AuthProviderType.google,
+        orElse: () =>
+            throw const FormatException('Unsupported sign-in provider'),
       ),
       createdAt:
           DateTime.tryParse(map['createdAt'] as String? ?? '') ??

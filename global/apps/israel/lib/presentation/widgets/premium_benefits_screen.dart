@@ -10,7 +10,6 @@ import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
-import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
 import 'package:pdd_israel/data/services/paywall_buttons.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:pdd_israel/data/services/iap_service.dart';
@@ -79,11 +78,6 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   @override
   void initState() {
     super.initState();
-    AnalyticsService.instance.trackPaywallOpened(
-      source: _analyticsSource,
-      lockedFeature: widget.lockedFeature != null,
-      isPremium: PremiumService.instance.isPremium,
-    );
     _loadTrial();
     PaywallButtons.refresh().then((buttons) {
       if (!mounted) return;

@@ -278,18 +278,8 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
                         label: appL10n.authGoogle,
                         onTap: () => _handleAuth(_auth.signInWithGoogle),
                       ),
-                    const SizedBox(height: 10),
-
-                    if (AuthService.yandexClientId.isNotEmpty)
-                      _buildAuthButton(
-                        svgAsset: 'assets/icons/auth/yandex.svg',
-                        label: appL10n.authYandex,
-                        onTap: () =>
-                            _handleAuth(() => _auth.signInWithYandex(context)),
-                      ),
-                    const SizedBox(height: 10),
-
-                    if (const bool.fromEnvironment('IL_TELEGRAM_LOGIN'))
+                    if (const bool.fromEnvironment('IL_TELEGRAM_LOGIN')) ...[
+                      const SizedBox(height: 10),
                       _buildAuthButton(
                         svgAsset: 'assets/icons/auth/telegram.svg',
                         label: appL10n.authTelegram,
@@ -297,6 +287,7 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
                           () => _auth.signInWithTelegram(context),
                         ),
                       ),
+                    ],
                     if (AuthService.debugSignInAvailable) ...[
                       const SizedBox(height: 10),
                       TextButton.icon(

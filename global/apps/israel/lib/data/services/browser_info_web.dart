@@ -24,7 +24,6 @@ Map<String, String> browserInfoFields() {
 String _browserNameFromUserAgent(String ua) {
   if (ua.contains('Edg/')) return 'Edge';
   if (ua.contains('OPR/') || ua.contains('Opera')) return 'Opera';
-  if (ua.contains('YaBrowser')) return 'Yandex Browser';
   if (ua.contains('Firefox/')) return 'Firefox';
   if (ua.contains('Chrome/') && !ua.contains('Chromium')) return 'Chrome';
   if (ua.contains('Safari/') && !ua.contains('Chrome')) return 'Safari';

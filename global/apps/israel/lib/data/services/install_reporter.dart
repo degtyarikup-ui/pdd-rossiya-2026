@@ -60,7 +60,7 @@ class InstallReporter {
         (k) => k != _keyReported && k != _keyInstallId,
       );
       // Сервисы запишут настройки и прогресс даже без сети. Сохраняем
-      // первоначальный тип отдельно от признака обновления для AppMetrica.
+      // первоначальный тип запуска до успешной отправки на сервер.
       if (!isExistingInstallation) {
         await prefs.setBool(_keyPendingNew, true);
       }

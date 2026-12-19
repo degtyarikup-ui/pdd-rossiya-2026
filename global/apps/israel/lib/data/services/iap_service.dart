@@ -13,7 +13,6 @@ import 'dart:convert';
 import 'package:pdd_israel/core/config/backend_config.dart';
 import 'package:pdd_israel/core/config/store_config.dart';
 import 'package:crypto/crypto.dart';
-import 'package:pdd_israel/data/services/analytics/analytics_service.dart';
 import 'package:pdd_israel/data/services/auth_service.dart';
 import 'package:pdd_israel/data/services/device_region.dart';
 import 'package:pdd_israel/data/services/error_reporter.dart';
@@ -1592,23 +1591,6 @@ class IapService extends ChangeNotifier {
             continue;
           }
           _retryRound = 0;
-          final isRestored = purchaseDetails.status == PurchaseStatus.restored;
-          final isTrial = _isTrialProduct(purchaseDetails.productID);
-          final product = _products[purchaseDetails.productID];
-          final userInitiatedPurchase =
-              !isRestored && _currentPurchaseCompleter != null;
-          AnalyticsService.instance.trackPurchaseCompleted(
-            tier: tier.name,
-            method: store,
-            restored: isRestored,
-            trial: isTrial,
-            price: userInitiatedPurchase && !isTrial ? product?.rawPrice : null,
-            currency: userInitiatedPurchase && !isTrial
-                ? product?.currencyCode
-                : null,
-            productId: purchaseDetails.productID,
-            transactionId: purchaseDetails.purchaseID,
-          );
           // StoreKit can report an already owned subscription as restored
           // while the user is waiting for the purchase button to finish.
           _safeCompletePurchase(PurchaseResult.success);
