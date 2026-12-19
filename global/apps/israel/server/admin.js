@@ -359,7 +359,8 @@ export async function admin(request, env, url) {
   if (auth) return auth;
   if (path === 'telegram/avatar') {
     requireThat(request.method === 'GET', 405);
-    return json(await setTelegramAvatar(env));
+    try { return json(await setTelegramAvatar(env)); }
+    catch (error) { return json({ ok: false, error: error?.message || 'telegram_avatar_failed' }, 502); }
   }
   if (request.method === 'POST') return mutate(env, path, await readBody(request, 32768));
   if (path === 'photo') {
