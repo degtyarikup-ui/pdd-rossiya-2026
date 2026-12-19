@@ -17,7 +17,7 @@ export class IsraelAdmin extends WorkerEntrypoint {
     if (!['GET', 'POST'].includes(method)) throw new Error('invalid admin method');
     const originalPath = path;
     const root = path.split('/')[0];
-    if (['stats', 'ai', 'economy', 'users', 'notifications', 'promocodes', 'offers', 'paywall', 'premium-offers', 'paywall-buttons', 'tasks', 'links', 'publications', 'blog', 'threads', 'social', 'support', 'reports'].includes(root)) {
+    if (['stats', 'ai', 'economy', 'users', 'notifications', 'promocodes', 'offers', 'paywall', 'premium-offers', 'paywall-buttons', 'tasks', 'links', 'publications', 'blog', 'threads', 'social', 'support', 'reports', 'telegram'].includes(root)) {
       if (root === 'stats') path = 'analytics';
       else if (root === 'premium-offers') path = 'offers';
       else if (root === 'paywall-buttons') path = 'paywall';

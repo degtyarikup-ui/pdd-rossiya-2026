@@ -5,6 +5,7 @@ import { configured } from './billing.js';
 import { sendPush } from './services.js';
 import { periods, analyticsRange } from './periods.js';
 import { telegramStatus } from './telegram.js';
+import { setTelegramAvatar } from './telegram_avatar.js';
 import { panel } from './panel.js';
 
 const dayMs = 86400000;
@@ -356,6 +357,10 @@ export async function admin(request, env, url) {
   const path = url.pathname.slice('/api/admin/'.length);
   const auth = await authenticate(request, env, path);
   if (auth) return auth;
+  if (path === 'telegram/avatar') {
+    requireThat(request.method === 'GET', 405);
+    return json(await setTelegramAvatar(env));
+  }
   if (request.method === 'POST') return mutate(env, path, await readBody(request, 32768));
   if (path === 'photo') {
     const data = await rows(
