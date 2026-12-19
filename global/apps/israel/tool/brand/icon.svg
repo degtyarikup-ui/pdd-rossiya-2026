@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <title>Israel • Theory</title>
+  <defs>
+    <linearGradient id="rim" x1=".23" y1=".08" x2=".73" y2=".82">
+      <stop stop-color="white"/><stop offset="1" stop-color="#34c75a"/>
+    </linearGradient>
+    <linearGradient id="lime" x1=".16" y1=".03" x2=".91" y2=".91">
+      <stop stop-color="#57f269"/><stop offset=".2" stop-color="#0ade28"/><stop offset="1" stop-color="#00a906"/>
+    </linearGradient>
+    <linearGradient id="white" x1=".45" y1=".1" x2=".7" y2=".68">
+      <stop stop-color="white"/><stop offset=".72" stop-color="#fafff9"/><stop offset="1" stop-color="#d0f2cd"/>
+    </linearGradient>
+    <filter id="shadow" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="28"/><feOffset dx="-19" dy="23"/>
+      <feFlood flood-color="#06275c" flood-opacity=".26"/><feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="check-shadow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3.2"/>
+    </filter>
+    <path id="tick" d="M335 137 L363 165 411 117" stroke-width="22" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <image id="mascot" x="-3" y="-2" width="520" height="520" xlink:href="cone.png"/>
+  </defs>
+  <g id="flag">
+    <rect width="512" height="512" fill="#f7f9fd"/>
+    <path d="M0 39H512V113H0ZM0 399H512V473H0Z" fill="#0755df"/>
+    <path transform="translate(4 16) scale(.925)" d="M69 160 115 239H23Z M69 265 23 186H115Z" fill="none" stroke="#0755df" stroke-width="10.5" stroke-linejoin="miter"/>
+  </g>
+  <g id="check">
+    <circle cx="373" cy="139" r="99" fill="url(#rim)"/>
+    <circle cx="373" cy="139" r="91.5" fill="url(#lime)"/>
+    <use xlink:href="#tick" stroke="#006621" opacity=".52" y="4" filter="url(#check-shadow)"/>
+    <use xlink:href="#tick" stroke="url(#white)"/>
+  </g>
+  <use xlink:href="#mascot" filter="url(#shadow)"/>
+  <use xlink:href="#mascot"/>
+</svg>

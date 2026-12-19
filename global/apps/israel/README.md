@@ -17,7 +17,7 @@ flutter build apk --debug --target-platform android-arm64 --dart-define-from-fil
 flutter build ios --simulator --debug --no-codesign --dart-define-from-file=secrets/production.json
 ```
 
-Для пересборки иконок из фирменного векторного маскота используется `python3 tool/build_icons.py` с rsvg-convert.
+Для пересборки иконок из макета `tool/brand/icon.svg` и исходного маскота `tool/brand/cone.png` используется `python3 tool/build_icons.py` с rsvg-convert.
 
 ## Отличия и данные
 
