@@ -8,6 +8,9 @@ export async function setTelegramAvatar(env) {
   form.append('photo', new Blob([avatar], { type: 'image/png' }), 'pdd-israel-avatar.png');
   const response = await fetch('https://api.telegram.org/bot' + c.token + '/setChatPhoto', { method:'POST', body:form, redirect:'manual', signal:AbortSignal.timeout(10000) });
   let data; try { data = await response.json(); } catch { data = null; }
-  if (!response.ok || !data?.ok) throw new Error('telegram_avatar_failed');
+  if (!response.ok || !data?.ok) {
+    const reason = typeof data?.description === 'string' ? data.description.slice(0, 120) : 'unknown';
+    throw new Error('telegram_avatar_failed:' + response.status + ':' + reason);
+  }
   return { ok:true };
 }
