@@ -50,6 +50,18 @@ export class IsraelAdmin extends WorkerEntrypoint {
         if (originalPath === 'links' && decoded) {
           decoded = { title: decoded.campaign || 'Ссылка', detail: decoded.page || 'https://pdd-drive.app/', state: 'active' };
         }
+        if (originalPath === 'notifications/config' && decoded) {
+          decoded = { action: 'settings', popupEnabled: decoded.popupEnabled, streakEnabled: decoded.streakEnabled, pushEnabled: decoded.pushEnabled };
+        } else if (['notifications', 'notifications/publish'].includes(originalPath) && decoded && !decoded.action?.match(/^(settings|stop|delete|push)$/)) {
+          const end = decoded.persistent ? null : Number(decoded.expiresAt || 0);
+          const days = end ? Math.max(1, Math.min(90, Math.ceil((end - Date.now()) / 86400000))) : 7;
+          decoded = {
+            language: decoded.language || '*',
+            kind: decoded.kind === 'push' ? 'banner' : (decoded.inAppKind || decoded.kind || 'news'),
+            title: decoded.title || '', body: decoded.body || '',
+            destination: decoded.action || 'none', days,
+          };
+        }
         if (originalPath === 'notifications/delete' && decoded) decoded = { ...decoded, action: 'delete' };
         if (originalPath === 'notifications/toggle' && decoded) decoded = { ...decoded, action: 'stop', enabled: decoded.enabled };
         if (decoded) body = new TextEncoder().encode(JSON.stringify(decoded));
