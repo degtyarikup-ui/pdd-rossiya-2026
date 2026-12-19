@@ -8,6 +8,7 @@ keep_names = false
 
 [vars]
 COUNTRY = "il"
+IL_BILLING_MODE = "off"
 
 [[d1_databases]]
 binding = "IL_DB"

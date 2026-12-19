@@ -1,11 +1,10 @@
-import { SignJWT, importPKCS8, decodeJwt } from 'jose';
-import { ApiError, requireThat, json, digest, hex, text } from './http.js';
+import { SignJWT, importPKCS8 } from 'jose';
+import { ApiError, requireThat, json, digest, text } from './http.js';
 import { periods } from './periods.js';
 import { setting } from './config.js';
 import { session } from './auth.js';
 
-const pkg = 'online.pdddrive.israel';
-async function googleToken(raw, scope) {
+export async function googleToken(raw, scope) {
   const key = JSON.parse(raw);
   const aud = 'https://oauth2.googleapis.com/token';
   const assertion = await new SignJWT({ scope: 'https://www.googleapis.com/auth/' + scope })
@@ -38,124 +37,6 @@ export async function sendPush(env, row, verify = false) {
   });
   requireThat(res.ok, 503, 'fcm_' + res.status);
 }
-export const ready = (env, store) =>
-  store === 'googleplay' ? !!env.IL_PLAY : store === 'appstore' && !!env.IL_APPSTORE;
-export async function accountToken(id) {
-  const value = hex(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(pkg + ':' + id)));
-  return (
-    value.slice(0, 8) +
-    '-' +
-    value.slice(8, 12) +
-    '-5' +
-    value.slice(13, 16) +
-    '-8' +
-    value.slice(17, 20) +
-    '-' +
-    value.slice(20, 32)
-  );
-}
-export async function purchase(env, id, body) {
-  const { store, productId: product, transactionId, purchaseToken } = body;
-  requireThat(ready(env, store), 503, 'verification_unavailable');
-  const apple = store === 'appstore';
-  const products = [
-    apple ? '.premium.week' : '.sub.week',
-    '.sub.3months',
-    '.sub.3months.v2',
-    '.sub.3months.trial3d',
-    '.sub.3months.trial3d.legacy',
-  ];
-  requireThat(
-    products.some((p) => pkg + p === product),
-    400,
-    'invalid_product',
-  );
-  let receipt, expires;
-  if (!apple) {
-    requireThat(typeof purchaseToken === 'string' && /^[\w.:-]{10,4096}$/.test(purchaseToken));
-    const token = await googleToken(env.IL_PLAY, 'androidpublisher');
-    const r = await fetch(
-      'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' +
-        pkg +
-        '/purchases/subscriptionsv2/tokens/' +
-        encodeURIComponent(purchaseToken),
-      { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(18000) },
-    );
-    requireThat(r.ok, r.status === 404 ? 400 : 503, 'verification_failed');
-    const data = await r.json();
-    requireThat(
-      data.externalAccountIdentifiers?.obfuscatedExternalAccountId === (await digest(id)),
-      403,
-      'wrong_owner',
-    );
-    requireThat(
-      [
-        'SUBSCRIPTION_STATE_ACTIVE',
-        'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
-        'SUBSCRIPTION_STATE_CANCELED',
-      ].includes(data.subscriptionState),
-    );
-    const item = data.lineItems?.find((row) => row.productId === product);
-    expires = Date.parse(item?.expiryTime);
-    receipt = await digest(store + ':' + purchaseToken);
-  } else {
-    requireThat(typeof transactionId === 'string' && /^\d{1,30}$/.test(transactionId));
-    const key = JSON.parse(env.IL_APPSTORE);
-    const jwt = await new SignJWT({ bid: pkg })
-      .setProtectedHeader({ alg: 'ES256', kid: key.keyId, typ: 'JWT' })
-      .setIssuer(key.issuer)
-      .setAudience('appstoreconnect-v1')
-      .setIssuedAt()
-      .setExpirationTime('5m')
-      .sign(await importPKCS8(key.privateKey, 'ES256'));
-    const r = await fetch('https://api.storekit.apple.com/inApps/v1/transactions/' + transactionId, {
-      headers: { Authorization: 'Bearer ' + jwt },
-      redirect: 'error',
-      signal: AbortSignal.timeout(18000),
-    });
-    requireThat(r.ok, r.status === 404 ? 400 : 503, 'verification_failed');
-    // Only the direct response from Apple's production API is decoded.
-    const data = decodeJwt((await r.json()).signedTransactionInfo);
-    requireThat(
-      data.environment === 'Production' &&
-        data.bundleId === pkg &&
-        data.transactionId === transactionId &&
-        data.productId === product &&
-        !data.revocationDate &&
-        !data.isUpgraded &&
-        data.originalTransactionId,
-    );
-    requireThat(data.appAccountToken?.toLowerCase() === (await accountToken(id)), 403, 'wrong_owner');
-    expires = data.expiresDate;
-    receipt = await digest(store + ':' + data.originalTransactionId);
-  }
-  requireThat(Number.isSafeInteger(expires) && expires > Date.now(), 400, 'inactive');
-  const hash = await digest('store:' + id);
-  const db = env.IL_DB;
-  const [, , status] = await db.batch([
-    db
-      .prepare(
-        'INSERT INTO il_store VALUES(?,?,?,?,?,?) ON CONFLICT(receipt) DO UPDATE SET expires=max(expires,excluded.expires) WHERE subject=excluded.subject',
-      )
-      .bind(receipt, hash, store, product, expires, Date.now()),
-    db
-      .prepare(
-        'UPDATE il_accounts SET premium_until=max(coalesce(premium_until,0),?) WHERE id=? AND EXISTS(SELECT 1 FROM il_store WHERE receipt=? AND subject=?)',
-      )
-      .bind(expires, id, receipt, hash),
-    db
-      .prepare('SELECT premium_until FROM il_accounts JOIN il_store ON receipt=? AND subject=? WHERE id=?')
-      .bind(receipt, hash, id),
-  ]);
-  requireThat(status.results.length, 409, 'wrong_owner');
-  return json({
-    ok: true,
-    isPremium: true,
-    premiumSource: store,
-    premiumExpiresAt: new Date(status.results[0].premium_until).toISOString(),
-  });
-}
-
 async function illustration(db, questionId) {
   if (typeof questionId !== 'string' || !/^il_[0-9]{4}$/.test(questionId)) return null;
   // Never download a URL or accept an image supplied by the caller.

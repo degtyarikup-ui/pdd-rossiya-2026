@@ -9,14 +9,6 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get premiumTrialButton => 'Попробовать 3 дня бесплатно';
-
-  @override
-  String premiumTrialTerms(String price, String store) {
-    return 'Первые 3 дня бесплатно. Затем $price каждые 3 месяца с автопродлением. Отмените подписку заранее в $store, чтобы избежать списания.';
-  }
-
-  @override
   String get premiumOfferChanged =>
       'Условия изменились. Проверьте цену и подтвердите ещё раз.';
 
@@ -1038,17 +1030,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get pushMessagesHint => 'Пуши об обновлениях и важных событиях';
 
   @override
-  String get webQuarter => '3 месяца';
+  String get webQuarter => '6 месяцев';
 
   @override
   String get webPaymentSoon => 'Оплата скоро появится';
 
   @override
-  String get webPaymentInfo =>
-      'Доступ на 3 месяца без автопродления. Оплата на сайте пока не подключена.';
+  String get webPaymentInfo => 'Оплата на сайте пока недоступна.';
 
   @override
-  String get webWeek => '1 неделя';
+  String get webWeek => '1 месяц';
 
   @override
   String get webPayButton => 'Оплатить через СБП';
@@ -1289,16 +1280,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get paywallTitle => 'Готовьтесь\nбез ограничений';
 
   @override
-  String get paywallPlanQuarter => '3 месяца';
+  String get paywallPlanHalfYear => '6 месяцев';
 
   @override
-  String get paywallPlanWeek => '1 неделя';
+  String get paywallPlanMonth => '1 месяц';
 
   @override
-  String get paywallEveryQuarter => 'каждые 3 месяца';
+  String get paywallEveryHalfYear => 'каждые 6 месяцев';
 
   @override
-  String get paywallEveryWeek => 'каждую неделю';
+  String get paywallEveryMonth => 'каждый месяц';
 
   @override
   String get paywallBadgeBest => 'Выгодно';

@@ -1,4 +1,4 @@
-import {ready,purchase,accountToken} from './services.js';
+import {ready,purchase,accountToken} from './billing.js';
 import {promotion} from './config.js';
 import { awardLearningProgress } from './scoring.js';
 import { periods } from './periods.js';

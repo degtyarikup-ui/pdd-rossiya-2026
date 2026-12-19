@@ -4,7 +4,7 @@ import 'package:pdd_israel/data/services/premium_service.dart';
 /// credentials in checkout state.
 class WebCheckoutRoute {
   const WebCheckoutRoute({
-    this.tier = PremiumTier.threeMonths,
+    this.tier = PremiumTier.sixMonths,
     this.campaignId,
   });
 
@@ -14,8 +14,8 @@ class WebCheckoutRoute {
   static String? _campaign(String? id) => validOrder(id) ? id : null;
 
   static PremiumTier? parseTier(String? value) => switch (value) {
-    'weekly' => PremiumTier.weekly,
-    'threeMonths' => PremiumTier.threeMonths,
+    'monthly' => PremiumTier.monthly,
+    'sixMonths' => PremiumTier.sixMonths,
     _ => null,
   };
 
@@ -26,7 +26,7 @@ class WebCheckoutRoute {
               ? _campaign(uri.queryParameters['utm_campaign'])
               : null,
           tier:
-              parseTier(uri.queryParameters['tier']) ?? PremiumTier.threeMonths,
+              parseTier(uri.queryParameters['tier']) ?? PremiumTier.sixMonths,
         )
       : null;
 

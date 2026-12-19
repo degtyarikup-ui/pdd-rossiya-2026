@@ -7,6 +7,11 @@ export const defaults = {
     lava: { enabled: false, label: '', action: 'plans' },
   },
   offers: {
+    plans: [
+      { productId: 'online.pdddrive.israel.sub.month', months: 1 },
+      { productId: 'online.pdddrive.israel.sub.6months', months: 6 },
+    ],
+    // Older free clients expect these two maps when reading catalog v1.
     storeTrials: { appstore: false, googleplay: false },
     nativeQuarter: { appstore: 'legacy', googleplay: 'legacy' },
   },

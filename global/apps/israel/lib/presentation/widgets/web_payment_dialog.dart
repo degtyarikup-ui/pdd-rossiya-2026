@@ -111,7 +111,7 @@ class _WebPaymentDialogState extends State<_WebPaymentDialog> {
           details.amount != null &&
           details.url != null) {
         _existingOrderSummary = appL10n.premiumExistingOrder(
-          details.tier == PremiumTier.weekly
+          details.tier == PremiumTier.monthly
               ? appL10n.webWeek
               : appL10n.webQuarter,
           '${details.amount} ₽',
@@ -224,7 +224,7 @@ class _WebPaymentDialogState extends State<_WebPaymentDialog> {
           ),
           const SizedBox(height: AppDimensions.spacingS),
           Text(
-            '${widget.tier == PremiumTier.weekly ? appL10n.webWeek : appL10n.webQuarter} · ${widget.expectedPriceRub} ₽',
+            '${widget.tier == PremiumTier.monthly ? appL10n.webWeek : appL10n.webQuarter} · ${widget.expectedPriceRub} ₽',
           ),
           const SizedBox(height: AppDimensions.spacingL),
           ValueListenableBuilder<TextEditingValue>(

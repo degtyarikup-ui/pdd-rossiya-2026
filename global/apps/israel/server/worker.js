@@ -1,7 +1,8 @@
+import { refreshReceipts } from './billing.js';
 import { publicPage } from "./public_pages.js";
 import {admin} from './admin.js';
 import {ai} from './services.js';
-import {setting} from './config.js';
+import {defaults,setting} from './config.js';
 import { ApiError, json, readBody, requireThat } from './http.js';
 import { login } from './auth.js';
 import { accountRequest } from './accounts.js';
@@ -38,7 +39,7 @@ async function handle(request, env) {
   }
   if (route === 'GET /api/lava/available' || route === 'GET /api/pay/status') return json({ok:true,available:false,enabled:false});
   if(route==='GET /api/paywall-buttons')return json(await setting(db,'paywall'));
-  if(route==='GET /api/pay/catalog')return json({version:1,nativeOnly:true,...await setting(db,'offers')});
+  if(route==='GET /api/pay/catalog')return json({version:1,nativeOnly:true,...defaults.offers});
   if (route === 'GET /api/notifications') {
     const now = Date.now();
     const rows = await db.prepare(
@@ -98,6 +99,7 @@ export default {
       const tick = controller.scheduledTime || now;
       const date = new Date(tick);
       const reportTime = date.getUTCMinutes()===0 && [19,20].includes(date.getUTCHours());
+      if (date.getUTCMinutes()%5===0) await refreshReceipts(env,tick);
       return drain(env,reportTime ? tick : null);
     }
     await db.batch([

@@ -1,7 +1,8 @@
 import { authenticate } from './admin_auth.js';
-import { setting, save } from './config.js';
+import { defaults, setting, save } from './config.js';
 import { requireThat, readBody, json, text, ApiError } from './http.js';
-import { ready, sendPush } from './services.js';
+import { configured } from './billing.js';
+import { sendPush } from './services.js';
 import { periods, analyticsRange } from './periods.js';
 import { telegramStatus } from './telegram.js';
 import { panel } from './panel.js';
@@ -37,7 +38,7 @@ async function analytics(db, days) {
     db
       .prepare(
         `SELECT (SELECT count(*) FROM il_accounts) accounts,
-      (SELECT count(*) FROM il_accounts WHERE premium_until>?) premium,
+      (SELECT count(*) FROM il_entitlements WHERE premium_until>?) premium,
       (SELECT count(DISTINCT device) FROM il_events WHERE type='usage' AND created>=?) daily,
       (SELECT count(DISTINCT device) FROM il_events WHERE type='usage' AND created>=?) weekly`,
       )
@@ -99,7 +100,7 @@ async function read(env, path, q) {
     return {
       rows: await rows(
         db,
-        `SELECT id,json_extract(profile,'$.name') name,json_extract(profile,'$.email') email,created,premium_until,revision FROM il_accounts WHERE id LIKE ? OR profile LIKE ? ORDER BY created DESC LIMIT 51 OFFSET ?`,
+        `SELECT id,json_extract(profile,'$.name') name,json_extract(profile,'$.email') email,created,premium_until,revision FROM il_entitlements WHERE id LIKE ? OR profile LIKE ? ORDER BY created DESC LIMIT 51 OFFSET ?`,
         search,
         search,
         integer(q.get('offset') || 0, 0, 1e7),
@@ -157,9 +158,10 @@ async function read(env, path, q) {
     };
   if (path === 'offers' || path === 'paywall')
     return {
-      config: await setting(db, path),
-      apple: ready(env, 'appstore'),
-      google: ready(env, 'googleplay'),
+      config: path === 'offers' ? defaults.offers : await setting(db, path),
+      mode: env.IL_BILLING_MODE || 'off',
+      apple: configured(env, 'appstore'),
+      google: configured(env, 'googleplay'),
     };
   if (path === 'economy')
     return {
@@ -276,15 +278,6 @@ async function mutate(env, path, b) {
       premium: integer(b.premium, 0, 200),
       cap: integer(b.cap, 1, 2000),
     });
-  } else if (path === 'offers') {
-    const nativeQuarter = {},
-      storeTrials = {};
-    for (const store of ['appstore', 'googleplay']) {
-      requireThat(['standard', 'legacy', 'promotion'].includes(b[store]));
-      nativeQuarter[store] = b[store];
-      storeTrials[store] = !!b[store + 'Trial'];
-    }
-    await save(db, path, { nativeQuarter, storeTrials });
   } else if (path === 'paywall') {
     const enabled = !!b.link;
     await save(db, path, {

@@ -9,14 +9,6 @@ class AppLocalizationsHe extends AppLocalizations {
   AppLocalizationsHe([String locale = 'he']) : super(locale);
 
   @override
-  String get premiumTrialButton => 'ניסיון חינם ל־3 ימים';
-
-  @override
-  String premiumTrialTerms(String price, String store) {
-    return '3 ימים בחינם, ואחר כך $price כל 3 חודשים בחידוש אוטומטי. כדי להימנע מחיוב, יש לבטל מראש דרך $store.';
-  }
-
-  @override
   String get premiumOfferChanged =>
       'ההצעה השתנתה. יש לבדוק את המחיר ולאשר שוב.';
 
@@ -964,17 +956,16 @@ class AppLocalizationsHe extends AppLocalizations {
   String get pushMessagesHint => 'התראות על עדכונים ואירועים חשובים';
 
   @override
-  String get webQuarter => '3 חודשים';
+  String get webQuarter => '6 חודשים';
 
   @override
   String get webPaymentSoon => 'התשלום יהיה זמין בקרוב';
 
   @override
-  String get webPaymentInfo =>
-      'גישה ל־3 חודשים ללא חידוש אוטומטי. התשלום באתר עדיין אינו זמין.';
+  String get webPaymentInfo => 'התשלום באתר עדיין אינו זמין.';
 
   @override
-  String get webWeek => 'שבוע אחד';
+  String get webWeek => 'חודש אחד';
 
   @override
   String get webPayButton => 'תשלום דרך SBP';
@@ -1208,29 +1199,29 @@ class AppLocalizationsHe extends AppLocalizations {
   String get paywallMethodSbp => 'SBP';
 
   @override
-  String get paywallStoreApple => 'הגדרות Apple ID';
+  String get paywallStoreApple => 'הגדרות החשבון ב־Apple';
 
   @override
   String get paywallTitle => 'להתכונן\nבלי הגבלה';
 
   @override
-  String get paywallPlanQuarter => '3 חודשים';
+  String get paywallPlanHalfYear => '6 חודשים';
 
   @override
-  String get paywallPlanWeek => 'שבוע אחד';
+  String get paywallPlanMonth => 'חודש אחד';
 
   @override
-  String get paywallEveryQuarter => 'כל 3 חודשים';
+  String get paywallEveryHalfYear => 'כל 6 חודשים';
 
   @override
-  String get paywallEveryWeek => 'בכל שבוע';
+  String get paywallEveryMonth => 'בכל חודש';
 
   @override
   String get paywallBadgeBest => 'הכי משתלם';
 
   @override
   String paywallRenewal(String store) {
-    return 'המנוי מתחדש אוטומטית. ניתן לבטל אותו בכל עת דרך $store.';
+    return 'המנוי מתחדש אוטומטית. ניתן לבטל דרך $store.';
   }
 
   @override
@@ -2270,7 +2261,7 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get subscriptionStoreHintApple =>
-      'אפשר לנהל או לבטל את המנוי בהגדרות Apple ID';
+      'אפשר לנהל או לבטל את המנוי בהגדרות החשבון ב־Apple';
 
   @override
   String get subscriptionStoreHintGoogle =>

@@ -7,12 +7,8 @@ class DiagnosticContext {
       library == 'image resource service' ? 'framework_image' : 'framework';
 
   static const productIds = {
-    'online.pdddrive.israel.premium.week',
-    'online.pdddrive.israel.sub.3months',
-    'online.pdddrive.israel.sub.3months.v2',
-    'online.pdddrive.israel.sub.3months.trial3d',
-    'online.pdddrive.israel.sub.3months.trial3d.legacy',
-    'online.pdddrive.israel.sub.week',
+    'online.pdddrive.israel.sub.month',
+    'online.pdddrive.israel.sub.6months',
   };
 
   static Map<String, dynamic> sanitize(Map<String, dynamic>? value) {

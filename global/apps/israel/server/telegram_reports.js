@@ -39,7 +39,7 @@ export async function summary(db, end, premium) {
     : ['Первые запуски','Новые аккаунты','Активные устройства','Диагностика','Жалобы на вопросы','Покупки'];
   const lines = labels.map((title,i)=>graph(week[i])+'   '+title+' · '+week[i].at(-1));
   if (premium) {
-    const row = await db.prepare('SELECT count(*) n FROM il_accounts WHERE premium_until>?').bind(end).first();
+    const row = await db.prepare('SELECT count(*) n FROM il_entitlements WHERE premium_until>?').bind(end).first();
     lines.push('Активный Premium · '+row.n);
   }
   return [(premium?'⭐ Premium':'📊 Итоги за сутки')+' · ПДД Израиль',period,'',...lines,'',

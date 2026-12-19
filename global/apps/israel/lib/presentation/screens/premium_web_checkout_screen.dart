@@ -26,7 +26,7 @@ import 'package:url_launcher/url_launcher.dart';
 class PremiumWebCheckoutScreen extends StatefulWidget {
   const PremiumWebCheckoutScreen({
     super.key,
-    this.initialTier = PremiumTier.threeMonths,
+    this.initialTier = PremiumTier.sixMonths,
     this.campaignId,
     this.paymentReturn,
     this.openPayment,
@@ -250,7 +250,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
         _orderSummary = result.errorCode == 'pending_order'
             ? null
             : appL10n.premiumExistingOrder(
-                _tier == PremiumTier.weekly
+                _tier == PremiumTier.monthly
                     ? appL10n.webWeek
                     : appL10n.webQuarter,
                 '${catalog.amount(_tier)} ₽',
@@ -311,7 +311,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
           _paymentUrl = details.url == null ? null : Uri.tryParse(details.url!);
           if (details.tier != null && details.amount != null) {
             _orderSummary = appL10n.premiumExistingOrder(
-              details.tier == PremiumTier.weekly
+              details.tier == PremiumTier.monthly
                   ? appL10n.webWeek
                   : appL10n.webQuarter,
               '${details.amount} ₽',
@@ -706,22 +706,22 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                         else
                           _card([
                             for (final tier in [
-                              PremiumTier.threeMonths,
-                              PremiumTier.weekly,
+                              PremiumTier.sixMonths,
+                              PremiumTier.monthly,
                             ]) ...[
                               PremiumPlanCard(
                                 key: ValueKey('checkout-plan-${tier.name}'),
-                                title: tier == PremiumTier.weekly
+                                title: tier == PremiumTier.monthly
                                     ? appL10n.webWeek
                                     : appL10n.webQuarter,
                                 price: _catalog == null
                                     ? null
                                     : '${_catalog!.amount(tier)} ₽',
-                                period: tier == PremiumTier.weekly
+                                period: tier == PremiumTier.monthly
                                     ? appL10n.checkoutDurationWeek
                                     : appL10n.checkoutDurationQuarter,
                                 selected: _tier == tier,
-                                badge: tier == PremiumTier.threeMonths
+                                badge: tier == PremiumTier.sixMonths
                                     ? appL10n.paywallBadgeBest
                                     : null,
                                 onTap: _locked

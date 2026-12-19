@@ -3,9 +3,6 @@ import 'package:pdd_israel/data/services/diagnostic_context.dart';
 import 'package:pdd_israel/data/services/iap_offer.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart'
     show AppStorePurchaseDetails, SK2PurchaseDetails;
-import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart'
-    show SK2Product;
-
 export 'package:pdd_israel/data/services/iap_offer.dart';
 
 import 'dart:async';
@@ -61,7 +58,6 @@ enum PurchaseFailure {
   paymentPending,
 }
 
-typedef NativeOfferPolicy = ({bool standard, bool trial});
 // Keep the initiating account separate from the owner reported by the store.
 // StoreKit tokens can only be matched after the session is restored.
 typedef _PendingVerification = (PurchaseDetails, String?, String?);
@@ -81,9 +77,7 @@ class IapService extends ChangeNotifier {
       _queryPlayPurchases = null,
       _queryPlayProducts = null,
       _reconnectPlayStore = null,
-      _checkPlayProductFailure = null,
-      _readPolicy = _publishedPolicy,
-      _appleEligible = SK2Product.isIntroductoryOfferEligible;
+      _checkPlayProductFailure = null;
   @visibleForTesting
   IapService.forTesting({
     void Function(String, Map<String, dynamic>)? onProductDiagnostic,
@@ -91,48 +85,11 @@ class IapService extends ChangeNotifier {
     Future<ProductDetailsResponse> Function(Set<String> ids)? queryPlayProducts,
     Future<bool> Function()? reconnectPlayStore,
     Future<String?> Function()? checkPlayProductFailure,
-    Future<NativeOfferPolicy> Function(String store)? readPolicy,
-    Future<bool> Function(String productId)? appleEligible,
   }) : _onProductDiagnostic = onProductDiagnostic,
        _queryPlayPurchases = queryPlayPurchases,
        _queryPlayProducts = queryPlayProducts,
        _reconnectPlayStore = reconnectPlayStore,
-       _checkPlayProductFailure = checkPlayProductFailure,
-       _readPolicy = readPolicy,
-       _appleEligible = appleEligible ?? SK2Product.isIntroductoryOfferEligible;
-
-  final Future<NativeOfferPolicy> Function(String)? _readPolicy;
-  final Future<bool> Function(String) _appleEligible;
-  static const _legacyPolicy = (standard: false, trial: false);
-  NativeOfferPolicy _policy = _legacyPolicy;
-  IapOffer? _trialOffer;
-
-  static Future<NativeOfferPolicy> _publishedPolicy(String store) async {
-    final catalog = await PremiumService.instance.loadPremiumCatalog();
-    return (
-      standard: catalog?.nativeQuarterMode(store) == 'standard',
-      trial: catalog?.trialEnabled(store) == true,
-    );
-  }
-
-  Future<NativeOfferPolicy> _loadPolicy() async {
-    if (_readPolicy == null) return _legacyPolicy;
-    try {
-      final policy = await _readPolicy(
-        _store,
-      ).timeout(const Duration(seconds: 3));
-      if (policy.trial && defaultTargetPlatform == TargetPlatform.android) {
-        final country = await DeviceRegion.playCountry();
-        return (
-          standard: policy.standard,
-          trial: country != null && country != 'RU',
-        );
-      }
-      return policy;
-    } catch (_) {
-      return _legacyPolicy;
-    }
-  }
+       _checkPlayProductFailure = checkPlayProductFailure;
 
   final Future<QueryPurchaseDetailsResponse> Function()? _queryPlayPurchases;
   final Future<ProductDetailsResponse> Function(Set<String> ids)?
@@ -141,13 +98,13 @@ class IapService extends ChangeNotifier {
   final Future<String?> Function()? _checkPlayProductFailure;
   final void Function(String, Map<String, dynamic>)? _onProductDiagnostic;
 
-  // RuStore distributes the app with SBP payments only. Keep the guard at the
-  // store boundary: startup, paywall and restore can all call this service.
+  // Gate startup, paywall and restore in the first free release.
   bool get supportsStoreBilling =>
       CountryConfig.storeSales &&
       !kIsWeb &&
-      (defaultTargetPlatform != TargetPlatform.android ||
-          StoreConfig.current == AppStore.googlePlay);
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          (defaultTargetPlatform == TargetPlatform.android &&
+              StoreConfig.current == AppStore.googlePlay));
 
   late final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _subscription;
@@ -285,37 +242,9 @@ class IapService extends ChangeNotifier {
   Future<void>? _initializing;
   Future<bool>? _checkingAvailability;
 
-  static String get productIdWeek =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-      ? 'online.pdddrive.israel.premium.week'
-      : 'online.pdddrive.israel.sub.week';
-
-  static String get productId3Months =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-      ? 'online.pdddrive.israel.sub.3months'
-      : 'online.pdddrive.israel.sub.3months';
-
-  // Query only the products sold by this storefront and accepted by our
-  // verification server. Guessing aliases can display an unpurchasable product.
-  // Restored transactions are handled independently from this sales catalogue.
-  static String get productIdQuarterStandard => '$productId3Months.v2';
-  static String get productIdQuarterTrial => '$productId3Months.trial3d';
-
-  static String get productIdQuarterLegacyTrial =>
-      '$productIdQuarterTrial.legacy';
-
-  String get _selectedTrialId =>
-      _policy.standard ? productIdQuarterTrial : productIdQuarterLegacyTrial;
-
-  static bool _isTrialProduct(String id) =>
-      id == productIdQuarterTrial || id == productIdQuarterLegacyTrial;
-
-  Set<String> get _productIds => {
-    productIdWeek,
-    productId3Months,
-    if (_policy.standard) productIdQuarterStandard,
-    if (_policy.trial) _selectedTrialId,
-  };
+  static const productIdMonth = 'online.pdddrive.israel.sub.month';
+  static const productIdSixMonths = 'online.pdddrive.israel.sub.6months';
+  static const _productIds = {productIdMonth, productIdSixMonths};
 
   final Map<String, ProductDetails> _products = {};
   bool _isAvailable = false;
@@ -606,8 +535,8 @@ class IapService extends ChangeNotifier {
     bool matches(String id) =>
         id == productId ||
         (allPlans &&
-            (id == productIdWeek ||
-                _isProductForTier(id, PremiumTier.threeMonths)));
+            (id == productIdMonth ||
+                _isProductForTier(id, PremiumTier.sixMonths)));
     try {
       final response =
           await (_queryPlayPurchases?.call() ??
@@ -771,18 +700,10 @@ class IapService extends ChangeNotifier {
     PremiumTier? purchaseTier,
   }) => _requestProducts(phase, purchaseTier);
 
-  Future<bool> loadTrialPreview() async {
-    final policy = await _loadPolicy();
-    if (!policy.trial || _disposed) return false;
-    await _requestProducts(ProductLoadPhase.paywall, null, policy: policy);
-    return storeOffer(PremiumTier.threeMonths)?.hasTrial == true;
-  }
-
   Future<void> _requestProducts(
     ProductLoadPhase phase,
-    PremiumTier? purchaseTier, {
-    NativeOfferPolicy? policy,
-  }) {
+    PremiumTier? purchaseTier,
+  ) {
     if (_disposed) return Future.value();
     if (_loadingProducts == null) {
       // Share a slow native query within one bounded load cycle. Once that
@@ -796,8 +717,8 @@ class IapService extends ChangeNotifier {
     if (phase == ProductLoadPhase.purchase && purchaseTier != null) {
       _purchaseProductId = _productIdForTier(purchaseTier);
     }
-    return _loadingProducts ??=
-        Future<void>.microtask(() => _loadProducts(policy)).whenComplete(() {
+    return _loadingProducts ??= Future<void>.microtask(_loadProducts)
+        .whenComplete(() {
           _loadingProducts = null;
           _loadPhase = ProductLoadPhase.background;
           _purchaseProductId = null;
@@ -814,10 +735,8 @@ class IapService extends ChangeNotifier {
     _report('iap.products', code: code, stack: stack, context: context);
   }
 
-  Future<void> _loadProducts(NativeOfferPolicy? policy) async {
+  Future<void> _loadProducts() async {
     if (_disposed || !supportsStoreBilling) return;
-    if (_readPolicy != null) _policy = policy ?? await _loadPolicy();
-    if (_disposed) return;
     for (var attempt = 1; !_isAvailable; attempt++) {
       _productContext = {'stage': 'availability', 'attempt': attempt};
       String? failure;
@@ -888,7 +807,6 @@ class IapService extends ChangeNotifier {
     // offer token. Keep display prices separately, never buy from old details.
     final hadProducts = _products.isNotEmpty;
     _products.clear();
-    _trialOffer = null;
     query.result = _fetchProducts(query);
     if (hadProducts) notifyListeners();
     return query;
@@ -896,36 +814,21 @@ class IapService extends ChangeNotifier {
 
   Future<String?> _fetchProducts(_StoreProductQuery query) async {
     try {
-      var response = await _queryStoreProducts(query.ids);
+      final response = await _queryStoreProducts(query.ids);
       if (_disposed || !identical(_storeProductQuery, query)) return null;
-      if (response.error == null &&
-          response.productDetails.isEmpty &&
-          query.ids.length > 2) {
-        final baseIds = {productIdWeek, productId3Months};
-        if (baseIds.length < query.ids.length) {
-          response = await _queryStoreProducts(baseIds);
-          if (_disposed || !identical(_storeProductQuery, query)) return null;
-        }
-      }
       final products = response.productDetails
           .where((product) => query.ids.contains(product.id))
           .toList();
       final regular = <String, ProductDetails>{};
       for (final product in products) {
-        if (!_isTrialProduct(product.id) &&
-            IapOffer.isRegularPlan(
-              product,
-              quarterly: product.id != productIdWeek,
-            )) {
+        if (IapOffer.isRegularPlan(
+          product,
+          months: product.id == productIdMonth ? 1 : 6,
+        )) {
           regular.putIfAbsent(product.id, () => product);
         }
       }
-      final quarter =
-          regular[productIdQuarterStandard] ?? regular[productId3Months];
-      final missing = {
-        if (!regular.containsKey(productIdWeek)) productIdWeek,
-        if (quarter == null) productId3Months,
-      };
+      final missing = query.ids.difference(regular.keys.toSet());
       final returnedIds = products.map((product) => product.id).toSet();
       final missingIds = query.ids.difference(returnedIds);
       query.context.addAll({
@@ -945,37 +848,14 @@ class IapService extends ChangeNotifier {
         });
         return ErrorReporter.sdkCode(error.code);
       }
-      IapOffer? trial;
-      if (quarter != null && _policy.trial) {
-        for (final product in products.where((p) => p.id == _selectedTrialId)) {
-          try {
-            final offer = await IapOffer.trialFor(
-              product,
-              appleEligible: _appleEligible,
-            ).timeout(const Duration(seconds: 2));
-            if (offer != null && offer.sameRenewal(IapOffer.paid(quarter))) {
-              trial = offer;
-              break;
-            }
-          } catch (_) {
-            // Store eligibility is optional; the regular plans remain usable.
-          }
-        }
-      }
-      if (_disposed || !identical(_storeProductQuery, query)) return null;
       _products.addAll(regular);
-      if (trial != null) {
-        _products[trial.product.id] = trial.product;
-        _trialOffer = trial;
-      }
       _lastErrorMessage = '';
       if (_products.isNotEmpty) {
         notifyListeners();
         unawaited(_savePriceCache());
       }
       if (_purchaseProductId != null &&
-          (_products.containsKey(_purchaseProductId) ||
-              (_purchaseProductId == productId3Months && quarter != null))) {
+          _products.containsKey(_purchaseProductId)) {
         return null;
       }
       if (_products.isEmpty) {
@@ -997,34 +877,21 @@ class IapService extends ChangeNotifier {
     }
   }
 
-  ProductDetails? _findProductForTier(PremiumTier tier) {
-    if (tier == PremiumTier.threeMonths && _policy.standard) {
-      return _products[productIdQuarterStandard] ?? _products[productId3Months];
-    }
-    return _products[_productIdForTier(tier)];
-  }
+  ProductDetails? _findProductForTier(PremiumTier tier) =>
+      _products[_productIdForTier(tier)];
 
   static String _productIdForTier(PremiumTier tier) =>
-      tier == PremiumTier.threeMonths ? productId3Months : productIdWeek;
+      tier == PremiumTier.sixMonths ? productIdSixMonths : productIdMonth;
 
   IapOffer? storeOffer(PremiumTier tier) {
     final regular = _findProductForTier(tier);
-    if (regular == null) return null;
-    final trial = _trialOffer;
-    if (tier == PremiumTier.threeMonths &&
-        trial != null &&
-        identical(_products[trial.product.id], trial.product)) {
-      return trial;
-    }
-    return IapOffer.paid(regular);
+    return regular == null ? null : IapOffer.paid(regular);
   }
 
   bool _isProductForTier(String id, PremiumTier tier) =>
-      id == _productIdForTier(tier) ||
-      (tier == PremiumTier.threeMonths &&
-          (id == productIdQuarterStandard || _isTrialProduct(id)));
+      id == _productIdForTier(tier);
 
-  static const _priceCacheKey = 'iap_store_prices';
+  static const _priceCacheKey = 'il_store_prices_v2';
   final Map<String, String> _cachedPrices = {};
 
   Future<void> _loadPriceCache() async {
@@ -1213,9 +1080,6 @@ class IapService extends ChangeNotifier {
         (offer == null || !expectedOffer.sameTerms(offer))) {
       return PurchaseResult.offerChanged;
     }
-    if (offer?.hasTrial == true && expectedOffer == null) {
-      return PurchaseResult.offerChanged;
-    }
     final product = offer?.product;
     if (product == null) {
       debugPrint('IapService: Product for tier $tier not found in Store');
@@ -1223,24 +1087,18 @@ class IapService extends ChangeNotifier {
       return PurchaseResult.productNotFound;
     }
 
-    // Google treats different subscription products independently. Look for any
-    // existing Premium purchase before offering a second contract in the
-    // expanded catalog, including after reinstall or a change of PDD account.
-    if (defaultTargetPlatform == TargetPlatform.android &&
-        (expectedOffer != null ||
-            _policy.standard ||
-            _policy.trial ||
-            _pendingOnboarding.contains(product.id))) {
+    // A second Play product would create a separate recurring subscription.
+    if (defaultTargetPlatform == TargetPlatform.android) {
       final result = await _reconcilePlayOwner(product.id, allPlans: true);
       if (result != null) return result;
       if (_retryDeliveredProduct(tier)) return PurchaseResult.error;
     }
 
-    // Do not start a second quarterly SKU while the first awaits store approval.
+    // Do not start a second subscription while the first awaits store approval.
     final siblingIds = {
       ..._pendingProducts,
       ..._pendingStoreOwners.keys,
-    }.where((id) => id != product.id && _isProductForTier(id, tier)).toList();
+    }.where((id) => id != product.id && _productIds.contains(id)).toList();
     for (final id in siblingIds) {
       if (!_pendingProducts.contains(id) &&
           defaultTargetPlatform == TargetPlatform.android) {
@@ -1397,19 +1255,11 @@ class IapService extends ChangeNotifier {
     }
   }
 
-  PremiumTier _tierFromProductId(String productId) {
-    final id = productId.toLowerCase();
-    if (id.contains('3month') ||
-        id.contains('3_month') ||
-        id.contains('quarter') ||
-        id.contains('3m') ||
-        id.contains('month_3') ||
-        id.contains('three_month') ||
-        id.contains('threemonth')) {
-      return PremiumTier.threeMonths;
-    }
-    return PremiumTier.weekly;
-  }
+  static PremiumTier? tierForProduct(String id) => switch (id) {
+    productIdMonth => PremiumTier.monthly,
+    productIdSixMonths => PremiumTier.sixMonths,
+    _ => null,
+  };
 
   @visibleForTesting
   static String paymentErrorCode(IAPError? error) {
@@ -1528,12 +1378,14 @@ class IapService extends ChangeNotifier {
             }
             continue;
           }
-          final tier = _tierFromProductId(purchaseDetails.productID);
-          // The receipt may be a restore or renewal. The visible offer is not
-          // evidence of the amount billed for this transaction.
-          final price = _isTrialProduct(purchaseDetails.productID)
-              ? ''
-              : _products[purchaseDetails.productID]?.price ?? '';
+          final tier = tierForProduct(purchaseDetails.productID);
+          if (tier == null) {
+            _pendingVerification.remove(key);
+            _safeCompletePurchase(PurchaseResult.error);
+            failedRestore = PurchaseFailure.other;
+            continue;
+          }
+          final price = _products[purchaseDetails.productID]?.price ?? '';
           final store = _store;
 
           final verified = await PremiumService.instance.recordPurchase(

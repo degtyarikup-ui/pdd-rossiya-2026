@@ -126,7 +126,7 @@ async function dispatch(db, c, event) {
     case 'purchase': case 'renew': {
       const [store,product] = ref.split('/');
       const label = store==='appstore'?'App Store':'Google Play';
-      const term = product.endsWith('.week')?'неделя':'3 месяца';
+      const term = product.endsWith('.6months')?'6 месяцев':product.endsWith('.month')?'месяц':'другой тариф';
       return post('purchases',(kind==='renew'?'✅ Продление':'⭐ Покупка')+' Premium · '+label+' · '+term,'economy');
     }
     case 'expense': {

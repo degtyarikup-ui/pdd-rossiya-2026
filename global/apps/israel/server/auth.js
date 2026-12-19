@@ -64,7 +64,7 @@ export async function session(request, db) {
   requireThat(/^Bearer il_[a-f0-9]{64}$/.test(auth),401,'session_required');
   const hash = await digest(auth.slice(7));
   const account = await db.prepare(
-    'SELECT account AS id,premium_until FROM il_sessions JOIN il_accounts ON id=account WHERE digest=? AND expires>?'
+    'SELECT account AS id,premium_until FROM il_sessions JOIN il_entitlements ON id=account WHERE digest=? AND expires>?'
   ).bind(hash,Date.now()).first();
   requireThat(account,401,'expired_session');
   return {...account, hash};

@@ -100,18 +100,6 @@ abstract class AppLocalizations {
     Locale('ru'),
   ];
 
-  /// No description provided for @premiumTrialButton.
-  ///
-  /// In ru, this message translates to:
-  /// **'Попробовать 3 дня бесплатно'**
-  String get premiumTrialButton;
-
-  /// No description provided for @premiumTrialTerms.
-  ///
-  /// In ru, this message translates to:
-  /// **'Первые 3 дня бесплатно. Затем {price} каждые 3 месяца с автопродлением. Отмените подписку заранее в {store}, чтобы избежать списания.'**
-  String premiumTrialTerms(String price, String store);
-
   /// No description provided for @premiumOfferChanged.
   ///
   /// In ru, this message translates to:
@@ -1771,7 +1759,7 @@ abstract class AppLocalizations {
   /// No description provided for @webQuarter.
   ///
   /// In ru, this message translates to:
-  /// **'3 месяца'**
+  /// **'6 месяцев'**
   String get webQuarter;
 
   /// No description provided for @webPaymentSoon.
@@ -1783,13 +1771,13 @@ abstract class AppLocalizations {
   /// No description provided for @webPaymentInfo.
   ///
   /// In ru, this message translates to:
-  /// **'Доступ на 3 месяца без автопродления. Оплата на сайте пока не подключена.'**
+  /// **'Оплата на сайте пока недоступна.'**
   String get webPaymentInfo;
 
   /// No description provided for @webWeek.
   ///
   /// In ru, this message translates to:
-  /// **'1 неделя'**
+  /// **'1 месяц'**
   String get webWeek;
 
   /// No description provided for @webPayButton.
@@ -2212,29 +2200,29 @@ abstract class AppLocalizations {
   /// **'Готовьтесь\nбез ограничений'**
   String get paywallTitle;
 
-  /// No description provided for @paywallPlanQuarter.
+  /// No description provided for @paywallPlanHalfYear.
   ///
   /// In ru, this message translates to:
-  /// **'3 месяца'**
-  String get paywallPlanQuarter;
+  /// **'6 месяцев'**
+  String get paywallPlanHalfYear;
 
-  /// No description provided for @paywallPlanWeek.
+  /// No description provided for @paywallPlanMonth.
   ///
   /// In ru, this message translates to:
-  /// **'1 неделя'**
-  String get paywallPlanWeek;
+  /// **'1 месяц'**
+  String get paywallPlanMonth;
 
-  /// No description provided for @paywallEveryQuarter.
+  /// No description provided for @paywallEveryHalfYear.
   ///
   /// In ru, this message translates to:
-  /// **'каждые 3 месяца'**
-  String get paywallEveryQuarter;
+  /// **'каждые 6 месяцев'**
+  String get paywallEveryHalfYear;
 
-  /// No description provided for @paywallEveryWeek.
+  /// No description provided for @paywallEveryMonth.
   ///
   /// In ru, this message translates to:
-  /// **'каждую неделю'**
-  String get paywallEveryWeek;
+  /// **'каждый месяц'**
+  String get paywallEveryMonth;
 
   /// No description provided for @paywallBadgeBest.
   ///

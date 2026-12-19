@@ -1,17 +1,5 @@
 {
   "@@locale": "ru",
-  "premiumTrialButton": "Попробовать 3 дня бесплатно",
-  "premiumTrialTerms": "Первые 3 дня бесплатно. Затем {price} каждые 3 месяца с автопродлением. Отмените подписку заранее в {store}, чтобы избежать списания.",
-  "@premiumTrialTerms": {
-    "placeholders": {
-      "price": {
-        "type": "String"
-      },
-      "store": {
-        "type": "String"
-      }
-    }
-  },
   "premiumOfferChanged": "Условия изменились. Проверьте цену и подтвердите ещё раз.",
   "premiumExistingOrder": "Ранее созданный заказ: {plan} · {price}",
   "@premiumExistingOrder": {
@@ -533,10 +521,10 @@
   "noticeOpen": "Открыть",
   "pushMessagesSetting": "Новости приложения",
   "pushMessagesHint": "Пуши об обновлениях и важных событиях",
-  "webQuarter": "3 месяца",
+  "webQuarter": "6 месяцев",
   "webPaymentSoon": "Оплата скоро появится",
-  "webPaymentInfo": "Доступ на 3 месяца без автопродления. Оплата на сайте пока не подключена.",
-  "webWeek": "1 неделя",
+  "webPaymentInfo": "Оплата на сайте пока недоступна.",
+  "webWeek": "1 месяц",
   "webPayButton": "Оплатить через СБП",
   "webPayInfo": "Разовая оплата без автопродления. Премиум откроется и в приложении на телефоне — войдите в нём тем же аккаунтом.",
   "sbpPayInfoApp": "Разовая оплата без автопродления. Премиум включится сразу после оплаты и будет работать на всех ваших устройствах с этим аккаунтом.",
@@ -681,10 +669,10 @@
   "paywallMethodSbp": "СБП",
   "paywallStoreApple": "настройках Apple ID",
   "paywallTitle": "Готовьтесь\nбез ограничений",
-  "paywallPlanQuarter": "3 месяца",
-  "paywallPlanWeek": "1 неделя",
-  "paywallEveryQuarter": "каждые 3 месяца",
-  "paywallEveryWeek": "каждую неделю",
+  "paywallPlanHalfYear": "6 месяцев",
+  "paywallPlanMonth": "1 месяц",
+  "paywallEveryHalfYear": "каждые 6 месяцев",
+  "paywallEveryMonth": "каждый месяц",
   "paywallBadgeBest": "Выгодно",
   "paywallRenewal": "Продлевается автоматически. Отменить можно в любой момент в {store}.",
   "@paywallRenewal": {

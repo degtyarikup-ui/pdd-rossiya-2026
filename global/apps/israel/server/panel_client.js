@@ -537,25 +537,11 @@ export function mount() {
       );
     if (section === 'offers')
       return card(
-        'Недельная и квартальная подписка',
-        form(
-          '<p>Цены задаются в магазинах. Варианты квартального тарифа требуют соответствующих продуктов.</p>' +
-            ['appstore', 'googleplay']
-              .map(
-                (k) =>
-                  '<div class="row">' +
-                  select(
-                    k,
-                    k === 'appstore' ? 'App Store' : 'Google Play',
-                    { legacy: 'Базовый', standard: 'Стандартный', promotion: 'Акционный' },
-                    c.nativeQuarter[k],
-                  ) +
-                  checkbox(k + 'Trial', 'Пробный период', c.storeTrials[k]) +
-                  moneyStatus(k === 'appstore' ? d.apple : d.google) +
-                  '</div>',
-              )
-              .join(''),
-        ),
+        'Premium · 1 месяц и 6 месяцев',
+        '<p>Без пробного периода. Стоимость и доступность задаются в магазинах в валюте покупателя.</p>' +
+        '<p>' + (d.mode==='production' ? 'Проверка боевых чеков' : d.mode==='test' ? 'Только тестовые чеки' : 'Продажи выключены') + '</p>' +
+        '<div class="row">Ключ App Store ' + moneyStatus(d.apple) + '</div>' +
+        '<div class="row">Ключ Google Play ' + moneyStatus(d.google) + '</div>',
       );
     if (section === 'paywall')
       return card(

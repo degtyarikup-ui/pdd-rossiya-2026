@@ -17,67 +17,35 @@ import 'package:pdd_israel/data/services/error_reporter.dart';
 import 'package:pdd_israel/data/services/pending_payment.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum PremiumTier { weekly, threeMonths }
+enum PremiumTier { monthly, sixMonths }
 
-/// SBP prices are quoted by the server in whole rubles. Native stores supply
-/// their own localized prices and eligibility.
+/// External checkout is disabled for Israel. Native prices come from StoreKit
+/// and Play Billing, never from the shared web checkout catalog.
 class PremiumCatalog {
-  const PremiumCatalog._(
-    this.weeklyRub,
-    this.quarterRub,
-    this._trials,
-    this._nativeQuarter,
-  );
-
-  static const legacy = PremiumCatalog._(99, 290, {}, {});
-  final int weeklyRub;
-  final int quarterRub;
-  final Map<String, dynamic> _trials;
-  final Map<String, dynamic> _nativeQuarter;
-
-  int amount(PremiumTier tier) =>
-      tier == PremiumTier.weekly ? weeklyRub : quarterRub;
-  bool trialEnabled(String store) => _trials[store] == true;
-  String nativeQuarterMode(String store) => switch (_nativeQuarter[store]) {
-    'standard' => 'standard',
-    'promotion' => 'promotion',
-    _ => 'legacy',
-  };
-
+  const PremiumCatalog._(this._amounts);
+  final Map<PremiumTier, int> _amounts;
+  int amount(PremiumTier tier) => _amounts[tier]!;
   static PremiumCatalog? parse(Object? json) {
-    if (json is! Map || json['version'] != 1) return null;
-    if (json['nativeOnly'] == true) {
-      return PremiumCatalog._(
-        0,
-        0,
-        Map<String, dynamic>.from(json['storeTrials'] as Map),
-        Map<String, dynamic>.from(json['nativeQuarter'] as Map),
-      );
+    if (!CountryConfig.current.hasWebPayments ||
+        json is! Map ||
+        json['version'] != 1 ||
+        json['nativeOnly'] != false) {
+      return null;
     }
     final tariffs = json['tariffs'];
     if (tariffs is! Map) return null;
-    final week = tariffs['weekly'], quarter = tariffs['threeMonths'];
-    if (week is! Map ||
-        week['days'] != 7 ||
-        quarter is! Map ||
-        quarter['days'] != 90) {
-      return null;
+    final result = <PremiumTier, int>{};
+    for (final tier in PremiumTier.values) {
+      final offer = tariffs[tier.name];
+      if (offer is! Map ||
+          offer['months'] != (tier == PremiumTier.monthly ? 1 : 6)) {
+        return null;
+      }
+      final price = offer['priceRub'];
+      if (price is! int || price <= 0) return null;
+      result[tier] = price;
     }
-    final weekRub = week['priceRub'], quarterRub = quarter['priceRub'];
-    if (weekRub is! int ||
-        weekRub <= 0 ||
-        quarterRub is! int ||
-        quarterRub <= 0) {
-      return null;
-    }
-    final trials = json['storeTrials'];
-    final nativeQuarter = json['nativeQuarter'];
-    return PremiumCatalog._(
-      weekRub,
-      quarterRub,
-      trials is Map<String, dynamic> ? trials : const {},
-      nativeQuarter is Map<String, dynamic> ? nativeQuarter : const {},
-    );
+    return PremiumCatalog._(result);
   }
 }
 
@@ -590,7 +558,7 @@ class PremiumService extends ChangeNotifier {
   }
 
   /// Both purchases and restores use the store's verified expiry. Replaying a
-  /// receipt never starts a new local 7/90-day period.
+  /// receipt never starts a new local subscription period.
   Future<bool> recordPurchase({
     required PremiumTier tier,
     required String price,
@@ -703,11 +671,14 @@ class PremiumService extends ChangeNotifier {
     http.Response response,
   ) {
     final status = response.statusCode;
-    if (status == 403 || status == 409) {
+    if (status == 400 || status == 403 || status == 409) {
       try {
         final body = jsonDecode(response.body);
         if (body is Map) {
-          if (status == 403 &&
+          if (body['error'] == 'inactive') {
+            return PurchaseVerificationFailure.inactive;
+          }
+          if (body['error'] == 'wrong_owner' ||
               body['error'] == 'purchase belongs to another account') {
             return PurchaseVerificationFailure.accountMismatch;
           }
@@ -743,12 +714,6 @@ class PremiumService extends ChangeNotifier {
     if (!BackendConfig.hasNotifier) return null;
     try {
       final response = await NotifierApi.get('/api/pay/catalog');
-      // Older Workers return their health text for an unknown GET.
-      if (response.statusCode == 404 ||
-          (response.statusCode == 200 &&
-              response.body.trim() == 'pdd-install-notifier: ok')) {
-        return PremiumCatalog.legacy;
-      }
       if (response.statusCode != 200) return null;
       return PremiumCatalog.parse(jsonDecode(response.body));
     } catch (_) {
@@ -913,8 +878,8 @@ class PremiumService extends ChangeNotifier {
         order: checkedOrder,
         url: paymentLink,
         tier: switch (data['tier']) {
-          'weekly' => PremiumTier.weekly,
-          'threeMonths' => PremiumTier.threeMonths,
+          'monthly' => PremiumTier.monthly,
+          'sixMonths' => PremiumTier.sixMonths,
           _ => null,
         },
         amount: data['amount'] is int ? data['amount'] as int : null,

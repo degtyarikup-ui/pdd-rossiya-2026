@@ -12,6 +12,7 @@ function fixture() {
   sql.exec(readFileSync(new URL('../migrations/0003_admin.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0004_telegram.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0005_illustrations.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../migrations/0006_subscription_checks.sql',import.meta.url),'utf8'));
   const limiter = {limit:()=>({success:true})};
   const env = {COUNTRY:'il',IL_LOGIN:limiter,IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
     prepare(query) {
@@ -439,7 +440,7 @@ test('store renewal, grant, promo, content and notification routing',async t=>{
   await call('/api/admin/users',{grant:crypto.randomUUID(),account:id,days:4},admin);
   await call('/api/admin/promocodes',{code:'SECRET777',days:2,quota:1},admin);
   await call('/api/user/promo/claim',{code:'SECRET777'},user);
-  sql.exec(`INSERT INTO il_store VALUES('receipt','subject','appstore','app.week',100,100);
+  sql.exec(`INSERT INTO il_store VALUES('receipt','subject','appstore','online.pdddrive.israel.sub.6months',100,100);
     UPDATE il_store SET expires=100; UPDATE il_store SET expires=110;`);
   await call('/api/admin/publications',{title:'article',detail:'내용',state:'draft'},admin);
   await call('/api/admin/notifications',{language:'he',kind:'news',title:'hey',body:'privacy',days:2,destination:'feed'},admin);
@@ -447,6 +448,7 @@ test('store renewal, grant, promo, content and notification routing',async t=>{
   assert.deepEqual(sent.map(m=>m.message_thread_id),[13,13,12,12,15,15]);
   assert.doesNotMatch(JSON.stringify(sent),/SECRET777|google_user|receipt|article|privacy/);
   assert.equal(sent[2].message_thread_id,c.topics.purchases);
+  assert.match(sent[2].text,/6 месяцев/);
 });
 
 test('only IL operator can record an expense and Telegram gets just amount and currency once',async t=>{
@@ -500,4 +502,87 @@ test('tutor uses only matching private images, including on follow-ups, and refu
   assert.equal((await call('/api/ai/chat',{...payload,questionId:'il_0002'},headers)).status,200);
   assert.equal(typeof sent.at(-1)[1].content,'string');
   assert.match(sent.at(-1)[0].content,/No image/);
+});
+
+import { generateKeyPair, exportPKCS8, SignJWT } from 'jose';
+import { accountToken, refreshReceipts } from '../billing.js';
+
+async function paymentFixture(store) {
+  const f=fixture();
+  const id='google_il_tester';
+  const headers=await login(f.sql,id);
+  const {privateKey}=await generateKeyPair(store==='appstore'?'ES256':'RS256',{extractable:true});
+  const key=await exportPKCS8(privateKey);
+  const app='online.pdddrive.israel';
+  const productId=app+(store==='appstore'?'.sub.6months':'.sub.month');
+  Object.assign(f.env,{IL_RECEIPT_KEY:random(),IL_BILLING_MODE:'test',
+    IL_APPSTORE:JSON.stringify({issuer:'test',keyId:'test',privateKey:key}),
+    IL_PLAY:JSON.stringify({client_email:'test@example.invalid',private_key:key})});
+  const body={store,productId,userId:id,transactionId:'123456',purchaseToken:'test_il_token_100'};
+  const buy=(fields={})=>f.call('/api/user/purchase',{...body,...fields},headers);
+  const status=async()=> (await f.call('/api/user/status',undefined,headers)).json();
+  return {...f,id,headers,body,app,privateKey,buy,status};
+}
+
+test('Google Play validates owner, period, test flag, expiry, duplicates and revocation independently of a grant', async t=>{
+  const {sql,env,id,body,buy,status}=await paymentFixture('googleplay');
+  let expires=Date.now()+86400000;
+  const data={testPurchase:{},externalAccountIdentifiers:{obfuscatedExternalAccountId:'foreign'},
+    subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',lineItems:[{productId:body.productId,expiryTime:new Date(expires).toISOString()}]};
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'mock'});
+    assert.ok(url.endsWith('/online.pdddrive.israel/purchases/subscriptionsv2/tokens/'+body.purchaseToken));
+    return Response.json(data);
+  });
+  assert.equal((await buy({productId:'online.pdddrive.israel.sub.week'})).status,400);
+  assert.equal((await buy()).status,403);
+  data.externalAccountIdentifiers.obfuscatedExternalAccountId=await digest(id);
+  env.IL_BILLING_MODE='production';
+  assert.equal((await buy()).status,400);
+  env.IL_BILLING_MODE='test';
+  data.subscriptionState='SUBSCRIPTION_STATE_PENDING';
+  assert.equal((await buy()).status,400);
+  assert.equal((await status()).isPremium,false);
+  data.subscriptionState='SUBSCRIPTION_STATE_CANCELED';
+  for(let n=0;n<2;n++)assert.equal((await buy()).status,200);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM il_store').get().n,1);
+  assert.ok(!sql.prepare('SELECT proof FROM il_receipt_checks').get().proof.includes(body.purchaseToken));
+  assert.equal((await status()).premiumExpiresAt,new Date(expires).toISOString());
+  const bonus=Date.now()+600000;
+  sql.prepare('UPDATE il_accounts SET premium_until=?').run(bonus);
+  data.subscriptionState='SUBSCRIPTION_STATE_EXPIRED';
+  await refreshReceipts(env,Date.now()+7*3600000);
+  assert.equal((await status()).premiumExpiresAt,new Date(bonus).toISOString());
+  sql.exec('DELETE FROM il_accounts');
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM il_receipt_checks').get().n,0);
+});
+
+test('Apple sandbox checks latest transaction, bundle, owner, renewal and refund; unconfigured mode blocks sale',async t=>{
+  const {id,app,env,body,privateKey,buy,status,sql}=await paymentFixture('appstore');
+  const tx={bundleId:app,environment:'Sandbox',transactionId:'123456',originalTransactionId:'77',
+    productId:body.productId,appAccountToken:await accountToken(id),expiresDate:Date.now()+2*86400000};
+  let state=1;
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(url,'https://api.storekit-sandbox.apple.com/inApps/v1/subscriptions/123456');
+    const signedTransactionInfo=await new SignJWT(tx).setProtectedHeader({alg:'ES256'}).sign(privateKey);
+    return Response.json({bundleId:app,environment:'Sandbox',data:[{lastTransactions:[
+      {status:state,originalTransactionId:'77',signedTransactionInfo}]}]});
+  });
+  env.IL_BILLING_MODE='off';
+  assert.equal((await buy()).status,503);
+  env.IL_BILLING_MODE='test';
+  tx.bundleId='another.app';
+  assert.equal((await buy()).status,400);
+  tx.bundleId=app;
+  tx.appAccountToken='other';
+  assert.equal((await buy()).status,403);
+  tx.appAccountToken=await accountToken(id);
+  assert.equal((await buy()).status,200);
+  tx.expiresDate+=86400000; tx.transactionId='123457';
+  await refreshReceipts(env,Date.now()+7*3600000);
+  assert.equal((await status()).premiumExpiresAt,new Date(tx.expiresDate).toISOString());
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM il_tg_queue WHERE kind='renew'").get().n,1);
+  state=5;tx.revocationDate=Date.now();
+  await refreshReceipts(env,Date.now()+14*3600000);
+  assert.equal((await status()).isPremium,false);
 });

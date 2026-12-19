@@ -148,7 +148,7 @@ class PremiumPlansSheet extends StatefulWidget {
 }
 
 class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
-  PremiumTier _selectedTier = PremiumTier.threeMonths;
+  PremiumTier _selectedTier = PremiumTier.monthly;
   bool _isLoading = false;
   int? _awaitingPurchaseRevision;
   // Подключена ли оплата СБП на сервере (спрашиваем при открытии).
@@ -158,7 +158,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   bool _loadingCatalog = false;
   // Android: как платить — СБП или магазин. null — ещё определяем.
   PaymentMode? _androidMode;
-  // Способы, между которыми можно выбирать (российское устройство в Play).
+  // Supported methods for this distribution.
   List<PaymentMode> _androidModes = const [];
 
   @override
@@ -176,8 +176,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
     }
   }
 
-  /// Android: СБП для российских устройств в Google Play и для всех в
-  /// RuStore; остальные покупают через Play (см. payment_mode.dart).
+  /// Israel uses Play Billing on Android.
   Future<void> _resolveAndroidMode() async {
     final modes = await currentAndroidPaymentModes();
     if (!mounted) return;
@@ -526,10 +525,9 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         ? appL10n.paywallStoreApple
         : appL10n.paywallStoreGoogle;
     final detailColor = colors.primaryText.withValues(alpha: 0.7);
-    final trial = _storeShown
+    final shownOffer = _storeShown
         ? IapService.instance.storeOffer(_selectedTier)
         : null;
-    final trialPrice = trial?.hasTrial == true ? trial!.renewalPrice : null;
     final missingPrice =
         _storeShown &&
         !IapService.instance.hasProductFor(_selectedTier) &&
@@ -550,8 +548,6 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         ? appL10n.webPayButton
         : kIsWeb
         ? appL10n.webPaymentSoon
-        : trialPrice != null
-        ? appL10n.premiumTrialButton
         : appL10n.paywallSubscribe;
 
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 24;
@@ -561,6 +557,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         appL10n.premiumPlansTitle,
         style: TextStyle(
           fontFamily: 'Onest',
+          fontFamilyFallback: const ['NotoSansHebrew'],
           fontSize: largeText ? 22 : 26,
           height: 1.15,
           fontWeight: FontWeight.w700,
@@ -639,31 +636,20 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                         const SizedBox(height: AppDimensions.spacingL),
                       ],
                       _buildTierCard(
-                        tier: PremiumTier.threeMonths,
-                        title: kIsWeb || _androidSbp
-                            ? appL10n.webQuarter
-                            : appL10n.paywallPlanQuarter,
-                        price: _getPrice(PremiumTier.threeMonths),
-                        period: kIsWeb || _androidSbp
-                            ? null
-                            : appL10n.paywallEveryQuarter,
-                        badge: appL10n.paywallBadgeBest,
+                        tier: PremiumTier.monthly,
+                        title: appL10n.paywallPlanMonth,
+                        price: _getPrice(PremiumTier.monthly),
+                        period: appL10n.paywallEveryMonth,
                         colors: colors,
                       ),
-                      if (!kIsWeb || sbpPay) ...[
-                        const SizedBox(height: AppDimensions.spacingM),
-                        _buildTierCard(
-                          tier: PremiumTier.weekly,
-                          title: kIsWeb || _androidSbp
-                              ? appL10n.webWeek
-                              : appL10n.paywallPlanWeek,
-                          price: _getPrice(PremiumTier.weekly),
-                          period: kIsWeb || _androidSbp
-                              ? null
-                              : appL10n.paywallEveryWeek,
-                          colors: colors,
-                        ),
-                      ],
+                      const SizedBox(height: AppDimensions.spacingM),
+                      _buildTierCard(
+                        tier: PremiumTier.sixMonths,
+                        title: appL10n.paywallPlanHalfYear,
+                        price: _getPrice(PremiumTier.sixMonths),
+                        period: appL10n.paywallEveryHalfYear,
+                        colors: colors,
+                      ),
                       const SizedBox(height: AppDimensions.spacingM),
                       _buildReferralCard(colors),
                       const SizedBox(height: AppDimensions.spacingXXL),
@@ -698,7 +684,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                                     : _loadStorePrices)
                               : sbpPay
                               ? _handleSbpPayment
-                              : () => _handlePurchase(trial),
+                              : () => _handlePurchase(shownOffer),
                           style: paywallButtonStyle(
                             background: colors.accent,
                             foreground: AppColors.white,
@@ -717,6 +703,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     fontFamily: 'Onest',
+                                    fontFamilyFallback: ['NotoSansHebrew'],
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                     height: 1.25,
@@ -727,9 +714,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                       const SizedBox(height: AppDimensions.spacingL),
                       // Renewal or a one-off payment is visible alongside the CTA.
                       Text(
-                        trialPrice != null
-                            ? appL10n.premiumTrialTerms(trialPrice, store)
-                            : kIsWeb
+                        kIsWeb
                             ? (sbpPay
                                   ? appL10n.webPayInfo
                                   : appL10n.webPaymentInfo)
@@ -787,8 +772,10 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
     );
   }
 
-  void _open(String url) =>
-      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  void _open(String url) => launchUrl(
+    CountryConfig.current.localizedPage(url, appL10n.localeName),
+    mode: LaunchMode.externalApplication,
+  );
 
   Widget _buildLink(String label, VoidCallback onTap, AppThemeColors colors) {
     return PremiumPressFeedback(
@@ -799,7 +786,11 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
           foregroundColor: colors.primaryText.withValues(alpha: 0.7),
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          textStyle: const TextStyle(fontFamily: 'Onest', fontSize: 13),
+          textStyle: const TextStyle(
+            fontFamily: 'Onest',
+            fontFamilyFallback: ['NotoSansHebrew'],
+            fontSize: 13,
+          ),
         ),
         child: Text(label, textAlign: TextAlign.center),
       ),
@@ -852,6 +843,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                         ),
                         textStyle: const TextStyle(
                           fontFamily: 'Onest',
+                          fontFamilyFallback: ['NotoSansHebrew'],
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),

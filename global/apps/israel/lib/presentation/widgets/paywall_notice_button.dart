@@ -21,6 +21,10 @@ ButtonStyle paywallButtonStyle({
   disabledForegroundColor: disabledForeground,
   minimumSize: const Size(double.infinity, 56),
   padding: const EdgeInsets.all(AppDimensions.spacingL),
+  textStyle: const TextStyle(
+    fontFamily: 'Onest',
+    fontFamilyFallback: ['NotoSansHebrew'],
+  ),
   elevation: 0,
   shape: RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),

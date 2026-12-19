@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -12,8 +11,6 @@ import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/data/services/paywall_buttons.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
-import 'package:pdd_israel/data/services/iap_service.dart';
-import 'package:pdd_israel/data/services/payment_mode.dart';
 import 'package:pdd_israel/presentation/widgets/paywall_notice_button.dart';
 import 'package:pdd_israel/presentation/widgets/premium_celebration_screen.dart';
 import 'package:pdd_israel/presentation/widgets/premium_plans_sheet.dart';
@@ -51,7 +48,6 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   PaywallButtons _buttons = PaywallButtons.current;
   PaywallButtons? _pendingButtons;
   bool _showingPlans = false;
-  bool _trialAvailable = false;
   bool _entranceStarted = false;
   late final AnimationController _timeline = AnimationController(
     vsync: this,
@@ -78,7 +74,6 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   @override
   void initState() {
     super.initState();
-    _loadTrial();
     PaywallButtons.refresh().then((buttons) {
       if (!mounted) return;
       if (_showingPlans) {
@@ -87,21 +82,6 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
         setState(() => _buttons = buttons);
       }
     });
-  }
-
-  Future<void> _loadTrial() async {
-    if (kIsWeb || PremiumService.instance.isPremium) return;
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      if ((await currentAndroidPaymentModes()).first !=
-          PaymentMode.storeBilling) {
-        return;
-      }
-    } else if (defaultTargetPlatform != TargetPlatform.iOS) {
-      return;
-    }
-    if (!mounted) return;
-    final eligible = await IapService.instance.loadTrialPreview();
-    if (mounted && eligible) setState(() => _trialAvailable = true);
   }
 
   @override
@@ -198,8 +178,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     final label = custom.isNotEmpty
         ? custom
         : switch (target.action) {
-            PaywallAction.plans =>
-              _trialAvailable ? l.premiumTrialButton : l.paywallSubscribe,
+            PaywallAction.plans => l.paywallSubscribe,
             PaywallAction.lava => l.paywallLava,
             PaywallAction.platega => l.paywallPlatega,
             PaywallAction.link => l.paywallLink,
