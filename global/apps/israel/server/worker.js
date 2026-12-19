@@ -6,6 +6,7 @@ import { ApiError, json, readBody, requireThat } from './http.js';
 import { login } from './auth.js';
 import { accountRequest } from './accounts.js';
 import { receive, events } from './events.js';
+import { drain, wake, webhook } from './telegram.js';
 import { support } from './support.js';
 
 async function handle(request, env) {
@@ -19,6 +20,7 @@ async function handle(request, env) {
   const route = request.method + ' ' + path;
   const ip = 'israel:' + (request.headers.get('cf-connecting-ip') || 'local');
   requireThat((await env.IL_LIMIT.limit({key:ip})).success,429,'rate_limited');
+  if (route==='POST /api/telegram') return webhook(request,env);
   if(path==='/admin'||path.startsWith('/api/admin/'))return admin(request,env,new URL(request.url));
   if(request.method==='GET' && /^\/r\/[a-f0-9-]{36}$/.test(path)){
     const result=await db.prepare("UPDATE il_work SET visits=visits+1 WHERE section='links' AND state='active' AND id=? RETURNING detail").bind(path.slice(3)).first();
@@ -66,19 +68,40 @@ async function handle(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
-    try { return await handle(request,env); }
-    catch (error) {
+  async fetch(request, env, ctx) {
+    const path = new URL(request.url).pathname;
+    const internal = path.startsWith('/api/admin/') || path==='/api/telegram';
+    const app = request.headers.get('x-pdd-app')==='online.pdddrive.israel';
+    try {
+      const response = await handle(request,env);
+      if (request.method==='POST' && response.ok && (internal ||
+          ['/', '/api/diagnostics','/api/support/send','/api/user/purchase','/api/user/promo/claim'].includes(path))) {
+        wake(env,ctx);
+      }
+      return response;
+    } catch (error) {
+      if ((app || internal) && (!(error instanceof ApiError) || error.status>=500)) {
+        const area = path.startsWith('/api/auth/')?'auth':path.startsWith('/api/ai/')?'ai':
+          path==='/api/user/purchase'?'purchase':path.startsWith('/api/support/')?'support':internal?'internal':'api';
+        wake(env,ctx,area);
+      }
       if (error instanceof ApiError) return json({ok:false,error:error.message},error.status);
       console.error('Israel API request failed',error.name);
       return json({ok:false,error:'unavailable'},503);
     }
   },
-  async scheduled(_,env) {
+  async scheduled(controller,env) {
     requireThat(env.COUNTRY === 'il');
     const now = Date.now();
     const db = env.IL_DB;
+    if (controller?.cron==='* * * * *') {
+      const tick = controller.scheduledTime || now;
+      const date = new Date(tick);
+      const reportTime = date.getUTCMinutes()===0 && [19,20].includes(date.getUTCHours());
+      return drain(env,reportTime ? tick : null);
+    }
     await db.batch([
+      db.prepare("DELETE FROM il_tg_queue WHERE created<?").bind(now-90*86400000),
       db.prepare('DELETE FROM il_admin_sessions WHERE created<=? OR seen<=?').bind(now-7*86400000,now-12*3600000),
       db.prepare("DELETE FROM il_ai WHERE day<date('now','-90 days')"),
       db.prepare('DELETE FROM il_sessions WHERE expires<=?').bind(now),

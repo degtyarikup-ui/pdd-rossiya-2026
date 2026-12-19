@@ -3,6 +3,7 @@ import { setting, save } from './config.js';
 import { requireThat, readBody, json, text, ApiError } from './http.js';
 import { ready, sendPush } from './services.js';
 import { periods, analyticsRange } from './periods.js';
+import { telegramStatus } from './telegram.js';
 import { panel } from './panel.js';
 
 const dayMs = 86400000;
@@ -112,7 +113,10 @@ async function read(env, path, q) {
       (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY client ORDER BY ts DESC) n FROM il_messages) WHERE n=1)
       ORDER BY ts DESC LIMIT 200`,
     );
-    const client = q.get('client') || threads[0]?.client || '';
+    const topic = q.get('topic');
+    requireThat(!topic || /^\d{1,14}$/.test(topic));
+    const client = topic ? (await db.prepare('SELECT client FROM il_tg_threads WHERE topic=?')
+      .bind(Number(topic)).first())?.client || '' : q.get('client') || threads[0]?.client || '';
     const messages = client
       ? await rows(
           db,
@@ -163,10 +167,12 @@ async function read(env, path, q) {
         db,
         'SELECT store,product,created,expires FROM il_store ORDER BY created DESC LIMIT 100',
       ),
+      expenses: await rows(db, 'SELECT title,minor,currency,created FROM il_expenses ORDER BY created DESC LIMIT 100'),
       grants: await rows(db, 'SELECT created,days,account FROM il_grants ORDER BY created DESC LIMIT 100'),
     };
   if (path === 'diagnostics')
     return {
+      telegram: await telegramStatus(env),
       google: !!env.IL_GOOGLE_AUDIENCE,
       fcm: !!env.IL_FCM,
       ai: !!env.IL_AI,
@@ -217,6 +223,13 @@ async function mutate(env, path, b) {
         b.state,
         now,
       );
+  } else if (path === 'economy') {
+    requireThat(/^[a-f0-9-]{36}$/.test(b.expense) && ['ILS','USD','EUR'].includes(b.currency));
+    const amount = field(b.amount, 12).replace(',', '.');
+    requireThat(/^\d{1,8}(?:\.\d{1,2})?$/.test(amount));
+    const minor = integer(Math.round(Number(amount)*100), 1, 9999999999);
+    await run('INSERT OR IGNORE INTO il_expenses VALUES(?,?,?,?,?)',
+      b.expense, field(b.title, 100), minor, b.currency, now);
   } else if (path === 'users') {
     requireThat(typeof b.grant === 'string' && /^[a-f0-9-]{36}$/.test(b.grant));
     await run(

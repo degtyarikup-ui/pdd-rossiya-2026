@@ -574,6 +574,18 @@ export function mount() {
       );
     if (section === 'economy')
       return stack(
+        split(
+          card('Новый расход Израиля', form(
+            '<input type="hidden" name="expense" value="' + crypto.randomUUID() + '">' +
+            input('title','Статья расхода','','text','maxlength="100" required') +
+            input('amount','Сумма','','number','min="0.01" max="99999999.99" step="0.01" required') +
+            select('currency','Валюта',{ILS:'₪ · ILS',USD:'$ · USD',EUR:'€ · EUR'}),
+            'Записать расход',
+          )),
+          card('Расходы', table(['Статья','Сумма','Дата'], d.expenses.map(r=>[
+            esc(r.title), (r.minor/100).toLocaleString('ru-RU',{minimumFractionDigits:2}) + ' ' + esc(r.currency), stamp(r.created),
+          ]))),
+        ),
         card(
           'Подтверждённые подписки',
           table(
@@ -670,6 +682,12 @@ export function mount() {
             '</div>',
         ),
         card(
+          'Telegram · Логи ПДД Израиль',
+          '<div class="row">' + moneyStatus(d.telegram.configured) +
+            ' В очереди · ' + fmt(d.telegram.pending) + ' &nbsp; Ожидают повтора · ' +
+            fmt(d.telegram.deferred) + '</div>',
+        ),
+        card(
           'Ошибки приложения',
           table(
             ['Время', 'Операция', 'Код', 'Версия'],
@@ -707,8 +725,9 @@ export function mount() {
     $('.periods').hidden = section !== 'analytics';
     $('#error').hidden = true;
     $('.stamp').textContent = 'Загрузка…';
+    const topic = location.hash.match(/^#support\/(\d{1,14})$/)?.[1];
     const params = new URLSearchParams(
-      section === 'users' ? { q: search, offset } : section === 'support' ? { client } : { days },
+      section === 'users' ? { q: search, offset } : section === 'support' ? (topic ? {topic} : { client }) : { days },
     );
     try {
       const data = await api(section + '?' + params);
@@ -748,6 +767,7 @@ export function mount() {
     if (f.dataset.action === 'settings') body.action = 'settings';
     else if (section === 'notifications' && !confirm('Опубликовать уведомление в приложении Израиля?'))
       return;
+    if (section === 'economy' && !confirm('Записать расход ' + body.amount + ' ' + body.currency + ' и отправить сумму в Telegram?')) return;
     if (section === 'support') body.client = client;
     post(body);
   };
@@ -776,6 +796,7 @@ export function mount() {
     }
     if (op === 'thread') {
       client = value;
+      if (location.hash.startsWith('#support/')) history.replaceState(null, '', '#support');
       content.replaceChildren();
       return load();
     }

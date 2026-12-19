@@ -10,6 +10,7 @@ function fixture() {
   sql.exec(readFileSync(new URL('../migrations/0001_israel.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0002_study.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0003_admin.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../migrations/0004_telegram.sql',import.meta.url),'utf8'));
   const limiter = {limit:()=>({success:true})};
   const env = {COUNTRY:'il',IL_LOGIN:limiter,IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
     prepare(query) {
@@ -290,4 +291,173 @@ test('Play review credentials authenticate only an isolated ordinary account', a
   assert.equal((await call('/api/user/progress',undefined,auth)).status,401);
   assert.equal((await call('/api/auth/session',body)).status,200);
   assert.ok(sql.prepare("SELECT 1 FROM il_accounts WHERE id='google_real'").get());
+});
+
+import {drain} from '../telegram.js';
+import {enqueueDaily,summary} from '../telegram_reports.js';
+import {reportRange} from '../periods.js';
+
+function telegramFixture(t) {
+  const f=fixture();
+  const c={token:'123456:'+random().slice(0,35),secret:random(),chat:-100123456,owner:57,
+    topics:{errors:11,purchases:12,subscriptions:13,reports:14,content:15,expenses:16,reviews:17,registrations:18}};
+  f.env.IL_TELEGRAM=JSON.stringify(c);
+  const sent=[];
+  const api=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.ok(url.startsWith('https://api.telegram.org/bot'+c.token+'/'));
+    const method=url.split('/').at(-1);
+    const body=options.body instanceof FormData? Object.fromEntries(options.body): JSON.parse(options.body);
+    assert.equal(+body.chat_id,c.chat);
+    sent.push({method,...body});
+    return Response.json({ok:true,result:method==='createForumTopic'?{message_thread_id:67}:true});
+  });
+  const hook=(message,secret=c.secret)=>f.call('/api/telegram',{message:{
+    message_id:88,chat:{id:c.chat,type:'supergroup'},from:{id:c.owner},message_thread_id:67,...message
+  }},{'x-telegram-bot-api-secret-token':secret});
+  return {...f,api,sent,c,hook};
+}
+
+test('IL diagnostics only, no untrusted descriptions or identity, retries and dedup',async t=>{
+  const {call,env,sql,c,api,sent}=telegramFixture(t);
+  const event={ts:1,id:'e',category:'purchase',operation:'iap.buy',code:'storekit_duplicate_product_object',
+    userId:'member-77889',provider:'name@example.test',appVersion:'1.0.0+9',os:'SENSITIVE'};
+  const data={installId:random().slice(0,32),platform:'iOS',events:[event,{...event,id:'f'}]};
+  for (let i=0;i<2;i++) assert.equal((await call('/api/diagnostics',data)).status,200);
+  assert.equal(sql.prepare('SELECT repeats FROM il_tg_queue').get().repeats,2);
+  await drain({...env,COUNTRY:'ru'});
+  await drain({...env,IL_TELEGRAM:JSON.stringify({...c,topics:{}})});
+  assert.equal(sent.length,0);
+  api.mock.mockImplementationOnce(async()=>Response.json({ok:false,parameters:{retry_after:120}},{status:429}));
+  await drain(env);
+  assert.ok(sql.prepare('SELECT due FROM il_tg_queue').get().due>Date.now()+110000);
+  await drain(env);
+  assert.equal(sent.length,0);
+  sql.exec('UPDATE il_tg_queue SET due=0; UPDATE il_tg_lock SET until_ms=0');
+  await Promise.all([drain(env),drain(env)]);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].message_thread_id,c.topics.errors);
+  assert.match(sent[0].text,/iap.buy.*storekit_duplicate_product_object.*iOS.*1.0.0\+9 × 2/);
+  assert.doesNotMatch(JSON.stringify(sent),/member-|SENSITIVE|@example/);
+  await call('/api/diagnostics',{...data,events:[{...event,id:'g'}]});
+  await drain(env);
+  assert.equal(sent.length,1);
+  assert.equal(sql.prepare('SELECT repeats FROM il_tg_queue').get().repeats,3);
+});
+
+test('report is private and sent to the IL topic, delivery never blocks HTTP',async t=>{
+  const {env,sent,c}=telegramFixture(t);
+  const pending=[];
+  const res=await worker.fetch(new Request('https://example.invalid/',{method:'POST',
+    headers:{'content-type':'application/json','x-pdd-app':'online.pdddrive.israel'},
+    body:JSON.stringify({country:'il',kind:'report',question_id:'123',category:'B',language:'he',message:'private'})}),
+    env,{waitUntil:p=>pending.push(p)});
+  assert.equal(res.status,200);
+  await Promise.all(pending);
+  assert.equal(sent[0].message_thread_id,c.topics.reports);
+  assert.match(sent[0].text,/123.*B.*HE/);
+  assert.doesNotMatch(JSON.stringify(sent),/private/);
+});
+
+test('owner-only webhook, bound support links, idempotent reply, close and reopen, deleted account',async t=>{
+  const {env,sql,c,sent,call,hook}=telegramFixture(t);
+  const clientId='apple_private_account', user=await login(sql,clientId);
+  const admin=await operator(call,env);
+  const chat=()=>call('/api/support/send',{clientId,text:'private text',language:'he'},user);
+  await chat();
+  await drain(env);
+  assert.equal(sent[0].method,'createForumTopic');
+  assert.equal(sent[1].message_thread_id,67);
+  assert.doesNotMatch(JSON.stringify(sent),/private/);
+  assert.match(JSON.stringify(sent),/admin#support\/67/);
+  const link='/api/admin/support?topic=67';
+  assert.equal((await call(link)).status,401);
+  assert.equal((await (await call(link,undefined,admin)).json()).client,clientId);
+  const text='/reply שלום';
+  assert.equal((await hook({text},'wrong')).status,403);
+  for(const wrong of [{from:{id:1}},{chat:{id:43,type:'supergroup'}},{message_thread_id:c.topics.errors},
+      {forward_origin:{}},{sender_chat:{}},{text:'private note'}])await hook({text,...wrong});
+  const answers=()=>sql.prepare("SELECT text FROM il_messages WHERE sender='support'").all();
+  assert.equal(answers().length,0);
+  for(let i=0;i<2;i++)await hook({text});
+  assert.equal(answers().length,1);
+  assert.equal(answers()[0].text,'שלום');
+  await drain(env);
+  await hook({message_id:89,text:'/close'});
+  await drain(env);
+  assert.equal(sent.at(-1).method,'closeForumTopic');
+  await chat();
+  await drain(env);
+  assert.equal(sent.at(-2).method,'reopenForumTopic');
+  assert.equal(sent.at(-1).message_thread_id,67);
+  await call('/api/user/delete',{userId:clientId},user);
+  await hook({message_id:90,text});
+  assert.equal(answers().length,0);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_tg_threads').get().n,0);
+});
+
+test('exports restricted to owner in the error thread',async t=>{
+  const {hook,env,c,sent}=telegramFixture(t);
+  const cmd={text:'/export_all',message_thread_id:c.topics.errors};
+  await hook({...cmd,from:{id:54}});
+  await hook({...cmd,message_thread_id:99});
+  await drain(env);
+  assert.equal(sent.length,0);
+  await hook(cmd); await hook(cmd);
+  await drain(env);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].method,'sendDocument');
+  assert.match(await sent[0].document.text(),/Иерусалим/);
+});
+
+test('no individual registration alert, one local daily pair, Israel DST, seven-day graphs',async t=>{
+  const {env,sql,call,sent,c}=telegramFixture(t);
+  await login(sql,'apple_test');
+  await call('/',{country:'il',kind:'new',install_id:random().slice(0,32)});
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_tg_queue').get().n,0);
+  const winter=Date.parse('2026-12-18T20:00Z'),summer=Date.parse('2026-06-18T19:00Z');
+  assert.ok(reportRange(winter));assert.ok(reportRange(summer));
+  assert.equal(reportRange(summer+3600000),null);
+  assert.equal(reportRange(winter-3600000),null);
+  const spring=reportRange(Date.parse('2026-03-27T19:00Z'));
+  assert.equal(spring.at(-1)-spring.at(-2),23*3600000);
+  sql.prepare('UPDATE il_installs SET created=?').run(winter-1);
+  assert.match(await summary(env.IL_DB,winter,false),/Первые запуски · 1/);
+  await enqueueDaily(env.IL_DB,winter);
+  await worker.scheduled({cron:'* * * * *',scheduledTime:winter},env);
+  assert.equal(sent.length,2);
+  assert.equal(sent[0].message_thread_id,undefined);
+  assert.match(sent[0].text,/22:00/);
+  assert.equal(sent[1].message_thread_id,c.topics.purchases);
+});
+
+test('store renewal, grant, promo, content and notification routing',async t=>{
+  const {sql,call,env,c,sent}=telegramFixture(t);
+  const admin=await operator(call,env);
+  const id='google_user',user=await login(sql,id);
+  await call('/api/admin/users',{grant:crypto.randomUUID(),account:id,days:4},admin);
+  await call('/api/admin/promocodes',{code:'SECRET777',days:2,quota:1},admin);
+  await call('/api/user/promo/claim',{code:'SECRET777'},user);
+  sql.exec(`INSERT INTO il_store VALUES('receipt','subject','appstore','app.week',100,100);
+    UPDATE il_store SET expires=100; UPDATE il_store SET expires=110;`);
+  await call('/api/admin/publications',{title:'article',detail:'내용',state:'draft'},admin);
+  await call('/api/admin/notifications',{language:'he',kind:'news',title:'hey',body:'privacy',days:2,destination:'feed'},admin);
+  await drain(env);
+  assert.deepEqual(sent.map(m=>m.message_thread_id),[13,13,12,12,15,15]);
+  assert.doesNotMatch(JSON.stringify(sent),/SECRET777|google_user|receipt|article|privacy/);
+  assert.equal(sent[2].message_thread_id,c.topics.purchases);
+});
+
+test('only IL operator can record an expense and Telegram gets just amount and currency once',async t=>{
+  const {call,env,sent,c}=telegramFixture(t);
+  const path='/api/admin/economy',admin=await operator(call,env);
+  const body={expense:crypto.randomUUID(),title:'private invoice',amount:'12,30',currency:'ILS'};
+  assert.equal((await call(path,body)).status,403);
+  assert.equal((await call(path,{...body,amount:'-1'},admin)).status,400);
+  for(let i=0;i<2;i++)assert.equal((await call(path,body,admin)).status,200);
+  const list=(await (await call(path,undefined,admin)).json()).expenses;
+  assert.equal(list.length,1);assert.equal(list[0].minor,1230);
+  await drain(env);
+  assert.equal(sent[0].message_thread_id,c.topics.expenses);
+  assert.match(sent[0].text,/12.30 ILS/);
+  assert.doesNotMatch(JSON.stringify(sent),/private/);
 });

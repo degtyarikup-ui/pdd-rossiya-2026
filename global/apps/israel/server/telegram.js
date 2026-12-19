@@ -1,0 +1,224 @@
+import {json, readBody, requireThat} from './http.js';
+import {diagnostic, enqueueDaily, errorExport, stamp, summary, version} from './telegram_reports.js';
+
+const admin = 'https://pdd-israel-api.sergei-pdd.workers.dev/admin#';
+const topics = ['errors','purchases','subscriptions','reports','content','expenses','reviews','registrations'];
+const integer = n => Number.isSafeInteger(n) && n > 1;
+function settings(env) {
+  if (env.COUNTRY !== 'il' || !env.IL_TELEGRAM) return null;
+  let c;
+  try { c = JSON.parse(env.IL_TELEGRAM); } catch { return null; }
+  if (!Number.isSafeInteger(c?.chat) || !/^-100\d+$/.test(c.chat) || !integer(c.owner) ||
+      !/^\d{6,}:[\w-]{30,}$/.test(c.token) || !/^[a-f0-9]{64}$/.test(c.secret) ||
+      !topics.every(k=>integer(c.topics?.[k])) || new Set(topics.map(k=>c.topics[k])).size!==topics.length) return null;
+  return c;
+}
+
+export async function telegramStatus(env) {
+  const state = await env.IL_DB.prepare(`SELECT count(*) pending, count(*) FILTER (WHERE attempts>0) deferred
+    FROM il_tg_queue WHERE delivered IS NULL`).first();
+  return {configured:!!settings(env), ...state};
+}
+
+class DeliveryError extends Error {
+  constructor(code, retry) {
+    super('telegram_delivery');
+    this.code = code;
+    this.retry = retry;
+  }
+}
+
+async function telegram(c, method, params, file) {
+  const payload = {...params,chat_id:c.chat};
+  let body, headers;
+  if (file) {
+    body = new FormData();
+    for (const [key,value] of Object.entries(payload)) body.append(key,String(value));
+    body.append('document',new Blob([file],{type:'text/tab-separated-values'}),'israel-errors.tsv');
+  } else {
+    body = JSON.stringify(payload);
+    headers = {'content-type':'application/json'};
+  }
+  // Never include fetch exceptions, provider descriptions or URLs in logs.
+  let response, data;
+  try {
+    response = await fetch('https://api.telegram.org/bot'+c.token+'/'+method,{
+      method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(6000)
+    });
+    data = await response.json();
+  } catch { throw new DeliveryError(0); }
+  if (!response.ok || !data?.ok) {
+    if (['reopenForumTopic','closeForumTopic'].includes(method) &&
+        data?.error_code===400 && /TOPIC_NOT_MODIFIED/.test(data.description)) return true;
+    throw new DeliveryError(response.status,Number(data?.parameters?.retry_after));
+  }
+  return data.result;
+}
+
+function send(c, thread, text, section) {
+  if (thread!==null && !integer(thread)) throw new DeliveryError(400);
+  return telegram(c,'sendMessage',{
+    ...(thread===null?{}:{message_thread_id:thread}),text,
+    link_preview_options:{is_disabled:true},protect_content:true,
+    ...(section?{reply_markup:{inline_keyboard:[[{text:'Открыть в админке ↗',url:admin+section}]]}}:{})
+  });
+}
+
+async function supportLog(db, c, event) {
+  const message = await db.prepare('SELECT client,sender,language,mime,kind FROM il_messages WHERE id=?')
+    .bind(event.ref).first();
+  if (!message) return; // Already deleted by the account owner.
+  const {client,sender,kind,mime,language} = message;
+  const close = kind==='closed';
+  let row = await db.prepare('SELECT * FROM il_tg_threads WHERE client=? AND chat=?').bind(client,c.chat).first();
+  if (!row) {
+    const result = await telegram(c,'createForumTopic',{name:'💬 Поддержка #'+event.id,icon_color:0x6FB9F0});
+    const topic = result?.message_thread_id;
+    if (!integer(topic) || Object.values(c.topics).includes(topic)) throw new DeliveryError(400);
+    row = await db.prepare(`INSERT INTO il_tg_threads(client,topic,chat)
+      SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM il_messages WHERE id=?)
+      ON CONFLICT(client) DO UPDATE SET topic=excluded.topic, chat=excluded.chat, closed=0 RETURNING *`)
+      .bind(client,topic,c.chat,event.ref).first();
+    if (!row) return;
+  }
+  const thread = row.topic;
+  if (close || row.closed) {
+    if (Boolean(row.closed)!==close) {
+      await telegram(c,close?'closeForumTopic':'reopenForumTopic',{message_thread_id:thread});
+      await db.prepare('UPDATE il_tg_threads SET closed=? WHERE client=? AND topic=?')
+        .bind(close?1:0,client,thread).run();
+    }
+    if (close) return;
+  }
+  const lang = ['ru','he','en'].includes(language) ? ' · '+language.toUpperCase() : '';
+  const text = sender==='user' ? '💬 Новое сообщение'+lang+(mime?' · с фото':'')+
+    '\nОткройте переписку в админке. Для ответа из темы используйте /reply текст, для закрытия /close.'
+    : '✅ Ответ поддержки сохранён';
+  await send(c,thread,text+'\n'+stamp(event.created),'support/'+thread);
+}
+
+async function dispatch(db, c, event) {
+  const {kind,ref,created,repeats} = event;
+  const post = (key,body,section) => send(c,c.topics[key],body+'\n'+stamp(created),section);
+  switch (kind) {
+    case 'support': return supportLog(db,c,event);
+    case 'daily': case 'premium':
+      return send(c,kind==='daily'?null:c.topics.purchases,await summary(db,created,kind==='premium'),'analytics');
+    case 'error': {
+      const {n} = await db.prepare(`SELECT count(*) n FROM il_tg_queue
+        WHERE kind='error' AND delivered>? AND delivered>0`).bind(Date.now()-600000).first();
+      if (n>=20) return false; // Still counted in the digest and available in the export.
+      return post('errors','🔴 '+diagnostic(ref)+(repeats>1?' × '+repeats:''),'diagnostics');
+    }
+    case 'export':
+      return telegram(c,'sendDocument',{message_thread_id:c.topics.errors,protect_content:true},
+        await errorExport(db,ref==='all'));
+    case 'report': {
+      const report = await db.prepare('SELECT question,category,language,version FROM il_reports WHERE id=?')
+        .bind(ref).first();
+      if (!report) return;
+      const number = /^[A-Za-z_-]{0,6}\d{1,6}$/.test(report.question)?' №'+report.question:'';
+      return post('reports',['🚩 Жалоба на вопрос'+number,report.category,
+        ['he','en','ru'].includes(report.language)?report.language.toUpperCase():'',version(report.version)]
+        .filter(Boolean).join(' · '),'reports');
+    }
+    case 'purchase': case 'renew': {
+      const [store,product] = ref.split('/');
+      const label = store==='appstore'?'App Store':'Google Play';
+      const term = product.endsWith('.week')?'неделя':'3 месяца';
+      return post('purchases',(kind==='renew'?'✅ Продление':'⭐ Покупка')+' Premium · '+label+' · '+term,'economy');
+    }
+    case 'expense': {
+      const expense = await db.prepare('SELECT minor,currency FROM il_expenses WHERE id=?').bind(ref).first();
+      if (expense) return post('expenses','💳 Расход · '+(expense.minor/100).toFixed(2)+' '+expense.currency,'economy');
+      return;
+    }
+    case 'referral': return post('subscriptions','🎁 Приглашение · по 2 дня Premium','users');
+    case 'grant': case 'promo':
+      return post('subscriptions','🎁 '+(kind==='grant'?'Ручная выдача':'Промокод')+' · дней Premium — '+Number(ref),'users');
+    case 'notice': return post('content','🔔 Опубликовано уведомление в приложении','notifications');
+    case 'push': return post('content','🔔 Запущена отправка push','notifications');
+    case 'content':
+      return post('content','📝 Публикация · '+({draft:'черновик',approved:'согласована',archive:'в архиве'}[ref]),'publications');
+    case 'ready':
+      return send(c,null,'🇮🇱 Логи ПДД Израиль подключены\n'+stamp(created)+
+        '\nСводки в 22:00 по Иерусалиму. Обращения поддержки открываются в отдельных темах.','analytics');
+    default: throw new DeliveryError(400);
+  }
+}
+
+export async function drain(env, dailyAt) {
+  const c = settings(env);
+  if (!c) return;
+  const db = env.IL_DB;
+  if (dailyAt) await enqueueDaily(db,dailyAt);
+  const now = Date.now();
+  const ready = await db.prepare(`SELECT 1 FROM il_tg_queue WHERE delivered IS NULL AND due<=? LIMIT 1`).bind(now).first();
+  if (!ready) return;
+  const lease = crypto.randomUUID();
+  const claimed = await db.prepare('UPDATE il_tg_lock SET lease=?,until_ms=? WHERE id=1 AND until_ms<=? RETURNING id')
+    .bind(lease,now+60000,now).first();
+  if (!claimed) return;
+  let pause = 0;
+  try {
+    const {results} = await db.prepare(`SELECT * FROM il_tg_queue WHERE delivered IS NULL AND due<=?
+      ORDER BY id LIMIT 10`).bind(now).all();
+    for (const event of results) {
+      if (Date.now()-now>15000) break;
+      try {
+        const sent = await dispatch(db,c,event);
+        await db.prepare('UPDATE il_tg_queue SET delivered=? WHERE id=?').bind(sent===false ? 0 : Date.now(),event.id).run();
+      } catch (error) {
+        const delay = Math.max(error.retry||0,Math.min(3600,30*2**Math.min(7,event.attempts)));
+        console.warn('IL Telegram delivery deferred',event.kind,error.code|0);
+        await db.prepare('UPDATE il_tg_queue SET attempts=attempts+1,due=? WHERE id=?')
+          .bind(Date.now()+delay*1000,event.id).run();
+        if (error.code===429) { pause = 1000*(error.retry||60); break; }
+        if (event.kind==='support') break;
+      }
+      if (results.length>1) await new Promise(resolve=>setTimeout(resolve,1050));
+    }
+  } finally {
+    await db.prepare('UPDATE il_tg_lock SET until_ms=?,lease=NULL WHERE lease=?').bind(Date.now()+pause,lease).run();
+  }
+}
+
+export function wake(env, ctx, failure) {
+  if (!ctx?.waitUntil || !settings(env)) return;
+  ctx.waitUntil((async()=>{
+    if (failure) {
+      const db = env.IL_DB, now = Date.now();
+      const ref = JSON.stringify(['server',failure,'unavailable']);
+      await db.prepare(`INSERT INTO il_tg_queue(kind,ref,created,bucket) VALUES('error',?,?,?)
+        ON CONFLICT(bucket) DO UPDATE SET repeats=repeats+1`).bind(ref,now,'server/'+failure+'/'+Math.floor(now/600000)).run();
+    }
+    await drain(env);
+  })().catch(()=>console.warn('IL Telegram queue unavailable')));
+}
+
+export async function webhook(request, env) {
+  const c = settings(env);
+  requireThat(c && request.headers.get('x-telegram-bot-api-secret-token')===c.secret,403,'forbidden');
+  const {message:m} = await readBody(request,128000);
+  const ok = () => json({ok:true});
+  if (m?.chat?.id!==c.chat || m.chat.type!=='supergroup' || m.from?.id!==c.owner || m.from.is_bot ||
+      m.sender_chat || m.forward_origin || !integer(m.message_id) || !integer(m.message_thread_id) ||
+      typeof m.text!=='string') return ok();
+  const db = env.IL_DB, thread = m.message_thread_id;
+  const command = m.text.trim().replace(/^(\/\w+)@PddDriveIsraelLogsBot\b/i,'$1');
+  const key = 'tg/'+m.message_id;
+  if (thread===c.topics.errors && /^\/export(?:_all|_day)?$/.test(command)) {
+    await db.prepare("INSERT OR IGNORE INTO il_tg_queue(kind,ref,created,bucket) VALUES('export',?,?,?)")
+      .bind(command==='/export_all'?'all':'day',Date.now(),key).run();
+    return ok();
+  }
+  const close = command==='/close';
+  if (!close && !/^\/reply\s+\S/.test(command)) return ok();
+  const value = close?'':command.slice(6).trim();
+  requireThat(value.length<=4096);
+  await db.prepare(`INSERT OR IGNORE INTO il_messages(id,client,text,ts,sender,kind)
+    SELECT ?,client,?,?,'support',? FROM il_tg_threads WHERE chat=? AND topic=? AND closed=0
+      AND EXISTS(SELECT 1 FROM il_messages WHERE client=il_tg_threads.client)`)
+    .bind(key,value,Date.now(),close?'closed':null,c.chat,thread).run();
+  return ok();
+}

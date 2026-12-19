@@ -33,3 +33,11 @@ export function analyticsRange(now, days) {
     keys: Array.from({length:days}, (_, i) => new Date(first + i * 86400000).toISOString().slice(0,10)),
   };
 }
+
+// Keep a 22:00 local cutoff even when a reporting day lasts 23 or 25 hours.
+export function reportRange(now) {
+  const date = new Date(wallTime(now));
+  if (date.getUTCHours() !== 22) return null;
+  date.setUTCHours(22,0,0,0);
+  return Array.from({length:8}, (_,i) => Date.parse(midnight(date.getTime() - (7-i)*86400000)));
+}

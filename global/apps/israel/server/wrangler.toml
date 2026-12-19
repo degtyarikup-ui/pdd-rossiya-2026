@@ -25,7 +25,7 @@ namespace_id = "49527190"
 simple = { limit = 12, period = 60 }
 
 [triggers]
-crons = ["23 2 * * *"]
+crons = ["23 2 * * *", "* * * * *"]
 
 [[ratelimits]]
 name = "IL_LOGIN"
