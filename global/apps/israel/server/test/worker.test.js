@@ -11,6 +11,7 @@ function fixture() {
   sql.exec(readFileSync(new URL('../migrations/0002_study.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0003_admin.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0004_telegram.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../migrations/0005_illustrations.sql',import.meta.url),'utf8'));
   const limiter = {limit:()=>({success:true})};
   const env = {COUNTRY:'il',IL_LOGIN:limiter,IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
     prepare(query) {
@@ -475,4 +476,28 @@ test('non-JSON redirects are never followed or acknowledged as delivered',async 
   assert.equal(row.attempts,1);
   assert.equal(row.delivered,null);
   assert.equal(sent.length,0);
+});
+
+test('tutor uses only matching private images, including on follow-ups, and refunds failures',async()=>{
+  const {call,env,sql}=fixture();
+  const headers=await login(sql,'google_5');
+  sql.exec("INSERT INTO il_illustrations VALUES('1.jpg','/9j/AA==');INSERT INTO il_question_images VALUES('il_0001','1.jpg')");
+  const sent=[];
+  const payload={installationId:random().slice(0,32),locale:'ru',questionId:'il_0001',
+    questionText:'?',answers:['A','B'],correctAnswerIndex:1,imageUrl:'https://example.invalid/not-allowed'};
+  env.IL_AI={run:async(_,input)=>{sent.push(input.messages);return {response:'ok'};}};
+  for(const body of [payload,{...payload,userMessage:'Why?',locale:'he'}]){
+    assert.equal((await call('/api/ai/chat',body,headers)).status,200);
+    const [system,user]=sent.at(-1);
+    assert.ok(system.content.includes(body.locale==='he'?'Hebrew':'Russian'));
+    assert.equal(user.content[1].image_url.url,'data:image/jpeg;base64,/9j/AA==');
+    assert.equal(JSON.parse(user.content[0].text).correct,'B');
+    assert.doesNotMatch(JSON.stringify(user),/example.invalid/);
+  }
+  sql.exec("UPDATE il_illustrations SET jpeg='bad'");
+  assert.equal((await call('/api/ai/chat',payload,headers)).status,503);
+  assert.equal(sent.length,2);
+  assert.equal((await call('/api/ai/chat',{...payload,questionId:'il_0002'},headers)).status,200);
+  assert.equal(typeof sent.at(-1)[1].content,'string');
+  assert.match(sent.at(-1)[0].content,/No image/);
 });

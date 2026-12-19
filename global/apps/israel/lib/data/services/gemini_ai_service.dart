@@ -43,7 +43,7 @@ class GeminiAiService {
   static final GeminiAiService instance = GeminiAiService._internal();
   GeminiAiService._internal();
 
-  static const String _prefKeyPrefix = 'ai_explanation_v2_';
+  static const String _prefKeyPrefix = 'ai_explanation_v3_';
   final Map<String, String> _memoryCache = {};
 
   /// The worker reads at most 64 KiB before validating recent chat turns.
@@ -156,7 +156,7 @@ class GeminiAiService {
           headers: AuthService.instance.serverHeaders,
           body: jsonEncode(payload),
         )
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 30));
     if ([502, 503, 504].contains(response.statusCode)) {
       throw AiServiceException(
         retryAfterSeconds:

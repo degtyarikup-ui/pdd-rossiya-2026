@@ -71,3 +71,21 @@ secret_token из secret и allowed_updates с единственным типо
 - Повторы диагностик объединяются по десятиминутным интервалам. В тему попадают до 20 групп ошибок за 10 минут. Владелец может выгрузить до 5000 последних групп командами `/export_day` (24 часа) и `/export_all` (до 90 дней) в теме ошибок.
 - Поддержка создаёт отдельную тему на диалог. Текст и фото пользователя открываются по кнопке после авторизации в панели. Владелец может отправить текст пользователю командой `/reply текст` или закрыть диалог командой `/close`. Остальные сообщения остаются внутри группы. Следующее обращение снова открывает тему.
 - Для проверки доставки через Worker добавить одну строку в il_tg_queue с kind равным ready и created равным unixepoch()*1000. Это служебное сообщение в General, в продуктовую аналитику оно не входит.
+
+## Иллюстрации для ИИ
+
+При первом запуске или смене базы после миграции 0005 подготовьте импорт
+вне репозитория в новом закрытом временном каталоге. Выполнять из server.
+
+```sh
+private_dir=$(mktemp -d)
+python3 -B ../../../content_pipeline/israel/verify_bank.py
+python3 -B ../../../content_pipeline/israel/prepare_illustrations.py "$private_dir/illustrations.sql"
+wrangler d1 execute pdd-israel-db --remote --config wrangler.toml --file "$private_dir/illustrations.sql"
+wrangler d1 execute pdd-israel-db --remote --config wrangler.toml --command "SELECT count(*),count(DISTINCT filename) FROM il_question_images JOIN il_illustrations USING(filename)"
+```
+
+Ожидается 600 связей и 444 изображения для текущего снимка. Файл SQL содержит
+сами иллюстрации. Не публикуйте его. Импорт заменяет только две таблицы медиа.
+Сервер передаёт модели JPEG из D1 по идентификатору задания. У вопросов без
+картинки запрос текстовый. Клиентские URL и вложения не используются.
