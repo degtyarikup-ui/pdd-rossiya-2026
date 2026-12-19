@@ -24,7 +24,15 @@ async function handle(request, env) {
   requireThat((await env.IL_LIMIT.limit({key:ip})).success,429,'rate_limited');
   if (route==='POST /api/telegram') return webhook(request,env);
   if (route==='POST /admin/from-ru') return acceptSwitch(request,env);
-  if(path==='/admin'||path.startsWith('/api/admin/'))return admin(request,env,new URL(request.url));
+  if (path === '/admin' && request.method === 'GET') {
+    const section = query.get('section');
+    return Response.redirect(
+      'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#' +
+        (/^[a-z]+$/.test(section || '') ? section : 'analytics'),
+      302,
+    );
+  }
+  if(path.startsWith('/api/admin/'))return admin(request,env,new URL(request.url));
   if(request.method==='GET' && /^\/r\/[a-f0-9-]{36}$/.test(path)){
     const result=await db.prepare("UPDATE il_work SET visits=visits+1 WHERE section='links' AND state='active' AND id=? RETURNING detail").bind(path.slice(3)).first();
     requireThat(result,404);

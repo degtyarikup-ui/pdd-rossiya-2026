@@ -180,11 +180,8 @@ test('admin sections require their own login, origin and CSRF token; logout revo
   const headers=await operator(call,env);
   const path='/api/admin/';
   const panel=await call('/admin');
-  assert.match(panel.headers.get('content-security-policy'),/frame-ancestors 'none'/);
-  const html=await panel.text();
-  assert.doesNotMatch(html,/игры|игровые|garage|gamePoints/i);
-  assert.match(html,/id="ru"[^>]+referrerpolicy="no-referrer"[^>]+href="https:\/\/pdd-install-notifier\.sergei-pdd\.workers\.dev\/admin#analytics"/);
-  assert.ok(html.indexOf('id="ru"') < html.indexOf('<nav class="sidebar-menu">'), 'country selector stays outside horizontal scrolling');
+  assert.equal(panel.status,302);
+  assert.equal(panel.headers.get('location'),'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#analytics');
   for(const section of ['analytics','tasks','links','publications','users','ai','offers','paywall','promocodes','economy','notifications','support','reports','diagnostics']){
     assert.equal((await call(path+section)).status,401);
     assert.equal((await call(path+section,undefined,headers)).status,200,section);

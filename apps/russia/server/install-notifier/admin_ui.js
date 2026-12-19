@@ -299,8 +299,8 @@ export function enhanceAdminHtml(html) {
   // Keep the Russian API pinned. Switch sites by navigation only.
   result = result.replace('<nav class="sidebar-menu">', `<nav class="sidebar-menu">
     <div class="country-tabs" role="group" aria-label="Страна">
-      <span aria-current="page">Россия</span>
-      <a id="israel-admin" href="https://pdd-israel-api.sergei-pdd.workers.dev/admin?from=ru#analytics" rel="noreferrer" referrerpolicy="no-referrer">Израиль</a>
+      <a id="russia-admin" href="/admin?country=ru#analytics" data-country="ru" rel="noreferrer">Россия</a>
+      <a id="israel-admin" href="/admin?country=il#analytics" data-country="il" rel="noreferrer">Израиль</a>
     </div>`);
   result = result.replace(
     /\s*<div>\s*<div class="project-select-label">Проект<\/div>\s*<select id="sidebar-app-select"[\s\S]*?<\/select>\s*<\/div>/,
@@ -352,7 +352,7 @@ export function enhanceAdminClientJs(js) {
     .replace("let currentFeature = 'analytics';", "let currentFeature = localStorage.getItem('pdd-admin-feature') || 'analytics';")
     .replace("let cachedBlogArticles = [];", "")
     .replace("let currentDays = 7;", "let currentDays = parseInt(localStorage.getItem('pdd-admin-days') || '7', 10);")
-    .replace("let currentApp = 'all'; // 'all' | 'ru' | 'rs'", "let currentApp = 'ru';")
+    .replace("let currentApp = 'all'; // 'all' | 'ru' | 'rs'", "let currentApp = window.__pddAdminCountry === 'il' ? 'il' : 'ru';")
     .replace(
       "currentFeature = btn.dataset.feature;",
       "currentFeature = btn.dataset.feature;\n    localStorage.setItem('pdd-admin-feature', currentFeature);\n    if (history.pushState && location.hash.split('/')[0] !== '#' + currentFeature) history.pushState(null, '', '#' + currentFeature);"
@@ -516,18 +516,16 @@ export const ADMIN_UI_CLIENT_JS = `
   }
   var initial = adminRouteFeature(location.hash ? location.hash.slice(1) : currentFeature);
   var allowed = ['analytics', 'tasks', 'links', 'publications', 'users', 'ai', 'economy', 'promocodes', 'offers', 'paywall', 'notifications'];
-  var israelLink = document.getElementById('israel-admin');
-  if (israelLink) {
-    // Never forward a user ID, arbitrary hash, query string or credentials.
-    function syncCountryLink() {
+  var countryLinks = document.querySelectorAll('[data-country]');
+  countryLinks.forEach(function (link) {
+    link.addEventListener('click', function (event) {
+      event.preventDefault();
       var section = location.hash.slice(1).split('/')[0] || currentFeature;
-      israelLink.hash = allowed.includes(section) ? section : 'analytics';
-    }
-    syncCountryLink();
-    window.addEventListener('hashchange', syncCountryLink);
-    israelLink.addEventListener('click', syncCountryLink);
-    document.querySelector('.sidebar-menu').addEventListener('click', function () { queueMicrotask(syncCountryLink); });
-  }
+      if (!allowed.includes(section)) section = 'analytics';
+      location.href = '/admin?country=' + link.dataset.country + '#' + section;
+    });
+    link.setAttribute('aria-current', link.dataset.country === window.__pddAdminCountry ? 'page' : 'false');
+  });
   if (allowed.indexOf(initial) === -1) initial = 'analytics';
   var initialButton = document.querySelector('.sidebar-menu .nav-item[data-feature="' + initial + '"]');
   if (initialButton) initialButton.click();

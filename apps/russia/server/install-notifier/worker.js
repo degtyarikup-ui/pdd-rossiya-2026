@@ -9,7 +9,7 @@ import { secureResponse } from './security_headers.js';
 import { rankedRequest } from './ranked_runs.js';
 export { RankedRuns } from './ranked_runs.js';
 import { purgeSupport } from './support_access.js';
-import { israelLoginPage, issueIsraelLogin, revokeIsraelLogin } from './admin_israel.js';
+import { israelLoginPage, issueIsraelLogin, revokeIsraelLogin, proxyIsraelAdmin } from './admin_israel.js';
 import { adminLogin, verifyAdminAuth, adminCookieToken, adminCsrfToken, ADMIN_SECURITY_CLIENT_JS } from './admin_security.js';
 import { HttpFailure, boundedJson } from './request_security.js';
 export { SecurityState } from './request_security.js';
@@ -3298,6 +3298,15 @@ const workerHandlers = {
     if (url.pathname === '/admin/israel' && request.method === 'GET') return israelLoginPage(request);
     if (url.pathname === '/api/admin/israel' && request.method === 'POST') return issueIsraelLogin(request, env);
     if (url.pathname === '/api/admin/login' && request.method === 'POST') return adminLogin(request, env);
+
+    // Keep the Russian admin shell and switch only the backing data source.
+    // Session and login routes stay on Russia. Every other admin request with
+    // country=il is authenticated here before the private service binding is
+    // called, so the Israel Worker never receives a Russian cookie or password.
+    if (url.pathname.startsWith('/api/admin/') && url.searchParams.get('country') === 'il' &&
+        !['/api/admin/session', '/api/admin/login', '/api/admin/logout'].includes(url.pathname)) {
+      return proxyIsraelAdmin(request, env, url);
+    }
 
     if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
       const sessionToken = adminCookieToken(request);

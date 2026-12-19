@@ -234,6 +234,7 @@ async function mutate(env, path, b) {
       b.expense, field(b.title, 100), minor, b.currency, now);
   } else if (path === 'users') {
     requireThat(typeof b.grant === 'string' && /^[a-f0-9-]{36}$/.test(b.grant));
+    requireThat(typeof b.account === 'string' && b.account.length <= 240);
     await run(
       'INSERT OR IGNORE INTO il_grants VALUES(?,?,?,?)',
       b.grant,
@@ -300,6 +301,8 @@ async function mutate(env, path, b) {
       });
     } else if (b.action === 'stop') {
       await run('UPDATE il_broadcasts SET end_ms=min(end_ms,?) WHERE id=?', now, b.id);
+    } else if (b.action === 'delete') {
+      await run('DELETE FROM il_broadcasts WHERE id=?', b.id);
     } else if (b.action === 'push') {
       requireThat((await setting(db, 'notices')).pushEnabled && b.confirm === 'il');
       const row = await db

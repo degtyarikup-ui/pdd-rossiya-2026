@@ -22,10 +22,19 @@ export const ADMIN_DATA_STYLES = `<style>
 export const ADMIN_DATA_CLIENT_JS = String.raw`
 (function(){
   var nativeFetch=window.fetch.bind(window), cache=new Map(), inflight=new Map(), views=new Map();
+  var adminCountry=new URL(location.href).searchParams.get('country')==='il'?'il':'ru';
+  window.__pddAdminCountry=adminCountry;
   var epoch=0, authEpoch=0, authenticated=false, checkedAt=0, sessionFlight=null, bytes=0;
   var writes=new Set(), TTL=45000, MAX_BYTES=8*1024*1024;
   function cancelled(){var e=new Error('Запрос отменён');e.name='AbortError';return e;}
   function copy(value){return typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value));}
+  function withCountry(input){
+    var original=typeof input==='string'?input:input.url, u=new URL(original,location.href);
+    if(u.origin===location.origin&&u.pathname.indexOf('/api/admin/')===0&&adminCountry==='il'&&
+      !['login','logout','session'].includes(u.pathname.slice('/api/admin/'.length).split('/')[0])) u.searchParams.set('country','il');
+    if(typeof input==='string')return u.toString();
+    return new Request(u.toString(),input);
+  }
   function keyFor(input){var u=new URL(typeof input==='string'?input:input.url,location.href);return u.origin===location.origin&&u.pathname.indexOf('/api/admin/')===0?u.pathname+u.search:null;}
   function invalidate(){
     epoch++;cache.clear();bytes=0;
@@ -122,7 +131,7 @@ export const ADMIN_DATA_CLIENT_JS = String.raw`
     });
   }
   async function load(url,options){
-    var opts=options||{},key=keyFor(url);if(!key)throw new Error('Недопустимый адрес данных');
+    var opts=options||{},rewritten=withCountry(url),key=keyFor(rewritten);if(!key)throw new Error('Недопустимый адрес данных');
     var v=viewState(opts.view),identity=authEpoch,version=epoch;
     var stopped=function(){return identity!==authEpoch||(opts.signal&&opts.signal.aborted);};
     if(v){
@@ -161,10 +170,10 @@ export const ADMIN_DATA_CLIENT_JS = String.raw`
   }
   // Observe only same-origin admin requests. POST bodies/responses are never cached.
   window.fetch=async function(input,options){
-    var key=keyFor(input),method=String((options&&options.method)||(typeof input==='object'&&input.method)||'GET').toUpperCase();
+    var rewritten=withCountry(input),key=keyFor(rewritten),method=String((options&&options.method)||(typeof rewritten==='object'&&rewritten.method)||'GET').toUpperCase();
     var mutation=!!key&&!['GET','HEAD','OPTIONS'].includes(method),authChange=key==='/api/admin/login'||key==='/api/admin/logout';
     if(authChange)reset();else if(mutation)invalidate();
-    var pending=nativeFetch(input,options);if(mutation)writes.add(pending);
+    var pending=nativeFetch(rewritten,options);if(mutation)writes.add(pending);
     try{
       var response=await pending;
       if(key&&(response.status===401||response.status===403)&&key!=='/api/admin/login')authRequired();

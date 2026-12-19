@@ -27,6 +27,30 @@ export async function revokeIsraelLogin(env, token) {
   if (env.ISRAEL_ADMIN) await env.ISRAEL_ADMIN.revoke(await sourceId(token));
 }
 
+// The Russian panel remains the single UI. Once the Russian session has been
+// checked, this private service binding asks the Israel Worker to execute the
+// corresponding admin route against its own D1 database.
+export async function proxyIsraelAdmin(request, env, url) {
+  if (!env.ISRAEL_ADMIN) return reply(503, { error: 'israel_admin_unavailable' });
+  if (!await verifyAdminAuth(request, env)) return reply(401, { error: 'unauthorized' });
+  const raw = url.pathname.slice('/api/admin/'.length);
+  const path = raw === 'stats' ? 'analytics' : raw;
+  if (!/^[a-z0-9/_-]{1,120}$/.test(path)) return reply(400, { error: 'invalid_admin_route' });
+  const query = new URLSearchParams(url.search);
+  query.delete('country');
+  let body = null;
+  if (request.method === 'POST') body = new Uint8Array(await request.clone().arrayBuffer());
+  try {
+    const result = await env.ISRAEL_ADMIN.adminRpc(path, request.method, body, query.toString());
+    const headers = new Headers(result.headers || []);
+    headers.set('Cache-Control', 'no-store');
+    return new Response(result.body || null, { status: result.status || 502, headers });
+  } catch (error) {
+    console.error('Israel admin proxy failed', error?.name || 'error');
+    return reply(502, { error: 'israel_admin_unavailable' });
+  }
+}
+
 // A standalone document avoids loading customer data or the analytics bundle.
 // The password form only calls the normal same-origin login API.
 export function israelLoginPage(request) {
