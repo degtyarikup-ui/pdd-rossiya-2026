@@ -61,7 +61,7 @@ export class IsraelAdmin extends WorkerEntrypoint {
       if (response.ok && method === 'GET') {
         const type = response.headers.get('content-type') || '';
         if (type.includes('application/json')) {
-          const data = await response.json();
+          let data = await response.json();
           if (path === 'analytics') {
             const points = data.series?.[0] || [], registrations = data.series?.[2] || [];
             const accounts = Number(data.totals?.accounts || 0), active1 = Number(data.totals?.daily || 0), active7 = Number(data.totals?.weekly || 0);
