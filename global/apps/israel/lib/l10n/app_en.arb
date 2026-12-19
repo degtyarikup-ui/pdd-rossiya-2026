@@ -278,6 +278,8 @@
   "authDescription": "Maintain premium access and statistics when changing or reinstalling your device",
   "authAppleSafariHint": "To log in with Face ID without entering data, open the site in Safari through the browser menu. The built-in browser may ask for your Apple email and password.",
   "authApple": "Continue with Apple ID",
+  "reviewAccount": "Review access",
+  "reviewCode": "Access code",
   "authGoogle": "Continue with Google",
   "authTelegram": "Continue with Telegram",
   "authTelegramWaitingTitle": "Confirmation in Telegram",

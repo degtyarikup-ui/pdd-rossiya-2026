@@ -315,6 +315,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
       AuthProviderType.google => 'Google',
       AuthProviderType.apple => 'Apple',
       AuthProviderType.telegram => 'Telegram',
+      AuthProviderType.review => appL10n.reviewAccount,
     };
     return Row(
       children: [

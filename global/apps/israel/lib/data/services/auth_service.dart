@@ -635,6 +635,15 @@ class AuthService extends ChangeNotifier {
     }
   };
 
+  Future<bool> signInForReview(String code) => _runSignIn(
+    'review',
+    (attempt) => _completeCredential(
+      attempt,
+      code.trim(),
+      expectedUserId: 'review_play_il',
+    ),
+  );
+
   Future<bool> signInWithGoogle() => _runSignIn('google', (attempt) async {
     if (kIsWeb) {
       throw StateError('Web sign-in must use the Google Identity button');

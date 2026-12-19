@@ -12,6 +12,7 @@ void main() {
       'google',
       'apple',
       'telegram',
+      'review',
     ]);
     UserProfile restore(String provider) => UserProfile.fromMap({
       'id': '${provider}_123',

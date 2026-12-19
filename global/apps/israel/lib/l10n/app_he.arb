@@ -278,6 +278,8 @@
   "authDescription": "שמירת המנוי והנתונים הסטטיסטיים גם אחרי החלפת מכשיר או התקנה מחדש",
   "authAppleSafariHint": "לכניסה עם Face ID ללא הקלדה, יש לפתוח את האתר ב־Safari דרך תפריט הדפדפן. הדפדפן המובנה עשוי לבקש את כתובת הדוא״ל והסיסמה של Apple.",
   "authApple": "המשך עם Apple ID",
+  "reviewAccount": "כניסה לבדיקת האפליקציה",
+  "reviewCode": "קוד גישה",
   "authGoogle": "המשך עם Google",
   "authTelegram": "המשך עם Telegram",
   "authTelegramWaitingTitle": "אישור ב־Telegram",

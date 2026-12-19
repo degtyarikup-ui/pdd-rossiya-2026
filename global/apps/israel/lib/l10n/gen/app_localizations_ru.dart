@@ -965,6 +965,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authApple => 'Продолжить с Apple ID';
 
   @override
+  String get reviewAccount => 'Вход для проверки';
+
+  @override
+  String get reviewCode => 'Код доступа';
+
+  @override
   String get authGoogle => 'Продолжить с Google';
 
   @override

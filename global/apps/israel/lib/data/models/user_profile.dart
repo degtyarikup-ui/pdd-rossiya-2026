@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-enum AuthProviderType { google, apple, telegram }
+enum AuthProviderType { google, apple, telegram, review }
 
 class UserProfile {
   final String id;

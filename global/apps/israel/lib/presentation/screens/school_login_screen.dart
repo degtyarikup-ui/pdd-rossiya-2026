@@ -267,6 +267,7 @@ class _AccountIdentity extends StatelessWidget {
     final provider = switch (user.provider) {
       AuthProviderType.google => appL10n.profileProviderGoogle,
       AuthProviderType.telegram => 'Telegram',
+      AuthProviderType.review => appL10n.reviewAccount,
       AuthProviderType.apple => 'Apple ID',
     };
     final name = user.name.trim();

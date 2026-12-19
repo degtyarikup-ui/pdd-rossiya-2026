@@ -1630,6 +1630,18 @@ abstract class AppLocalizations {
   /// **'Продолжить с Apple ID'**
   String get authApple;
 
+  /// No description provided for @reviewAccount.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вход для проверки'**
+  String get reviewAccount;
+
+  /// No description provided for @reviewCode.
+  ///
+  /// In ru, this message translates to:
+  /// **'Код доступа'**
+  String get reviewCode;
+
   /// No description provided for @authGoogle.
   ///
   /// In ru, this message translates to:

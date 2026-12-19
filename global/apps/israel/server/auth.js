@@ -7,6 +7,15 @@ const apple = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'))
 async function identity(env, body) {
   const {provider, credential} = body;
   requireThat(typeof credential === 'string' && credential.length > 0);
+  // Dedicated Play review account. Never accept an account selector or
+  // profile attributes from the client. Unconfigured workers fail closed.
+  if (provider === 'review') {
+    requireThat(/^[0-9a-f]{64}$/.test(env.IL_REVIEW_HASH || '') &&
+      /^[A-Za-z0-9]{32}$/.test(credential) &&
+      await digest('il-play-review:' + credential) === env.IL_REVIEW_HASH,
+      401, 'invalid_identity');
+    return {id:'review_play_il',provider,name:'Play Review',email:''};
+  }
   const isApple = provider === 'apple';
   requireThat(isApple || (provider === 'google' && env.IL_GOOGLE_AUDIENCE), 501, 'provider_not_configured');
   let payload;

@@ -35,6 +35,8 @@ class ProfileModalSheet extends ConsumerWidget {
         return 'Apple ID';
       case AuthProviderType.telegram:
         return 'Telegram';
+      case AuthProviderType.review:
+        return appL10n.reviewAccount;
     }
   }
 

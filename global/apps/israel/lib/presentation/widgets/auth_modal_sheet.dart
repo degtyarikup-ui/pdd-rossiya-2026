@@ -83,6 +83,39 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
     super.dispose();
   }
 
+  Future<void> _reviewLogin() async {
+    var value = '';
+    final code = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(appL10n.reviewAccount),
+        content: TextField(
+          key: const ValueKey('review-code'),
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          obscureText: true,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(labelText: appL10n.reviewCode),
+          onChanged: (text) => value = text,
+          onSubmitted: (text) => Navigator.pop(dialog, text),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(MaterialLocalizations.of(dialog).cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, value),
+            child: Text(appL10n.onboardingContinue),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    await _handleAuth(() => _auth.signInForReview(code));
+  }
+
   String _failureMessage() {
     final auth = _auth;
     return switch (auth.lastFailure) {
@@ -288,6 +321,13 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
                         ),
                       ),
                     ],
+                    if (!kIsWeb && !widget.embedded &&
+                        defaultTargetPlatform == TargetPlatform.android)
+                      TextButton(
+                        key: const ValueKey('review-login'),
+                        onPressed: _busy ? null : _reviewLogin,
+                        child: Text(appL10n.reviewAccount),
+                      ),
                     if (AuthService.debugSignInAvailable) ...[
                       const SizedBox(height: 10),
                       TextButton.icon(

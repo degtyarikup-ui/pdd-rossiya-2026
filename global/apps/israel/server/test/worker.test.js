@@ -270,3 +270,24 @@ test('notification metrics count a device once per event and a stopped campaign 
   assert.equal((await call(path,{action:'stop',id},admin)).status,200);
   assert.deepEqual((await (await call('/api/notifications')).json()).messages,[]);
 });
+
+test('Play review credentials authenticate only an isolated ordinary account', async () => {
+  const {call,env,sql} = fixture();
+  const code=random().slice(0,32);
+  const body={provider:'review',credential:code,userId:'google_real',name:'changed',isAdmin:true};
+  await login(sql,'google_real');
+  assert.equal((await call('/api/auth/session',body)).status,401);
+  env.IL_REVIEW_HASH=await digest('il-play-review:'+code);
+  assert.equal((await call('/api/auth/session',{...body,credential:random().slice(0,32)})).status,401);
+  const result=await (await call('/api/auth/session',body)).json();
+  assert.equal(result.user.id,'review_play_il');
+  assert.equal(result.user.name,'Play Review');
+  assert.equal(result.user.provider,'review');
+  const auth={authorization:'Bearer '+result.token};
+  assert.equal((await call('/api/user/delete',{userId:'google_real'},auth)).status,403);
+  assert.notEqual((await call('/api/admin/analytics',undefined,auth)).status,200);
+  assert.equal((await call('/api/user/delete',{userId:result.user.id},auth)).status,200);
+  assert.equal((await call('/api/user/progress',undefined,auth)).status,401);
+  assert.equal((await call('/api/auth/session',body)).status,200);
+  assert.ok(sql.prepare("SELECT 1 FROM il_accounts WHERE id='google_real'").get());
+});

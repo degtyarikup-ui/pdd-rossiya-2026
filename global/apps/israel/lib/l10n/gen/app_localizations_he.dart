@@ -891,6 +891,12 @@ class AppLocalizationsHe extends AppLocalizations {
   String get authApple => 'המשך עם Apple ID';
 
   @override
+  String get reviewAccount => 'כניסה לבדיקת האפליקציה';
+
+  @override
+  String get reviewCode => 'קוד גישה';
+
+  @override
   String get authGoogle => 'המשך עם Google';
 
   @override

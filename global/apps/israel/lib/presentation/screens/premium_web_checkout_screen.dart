@@ -378,6 +378,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
     AuthProviderType.google => 'Google',
     AuthProviderType.apple => 'Apple',
     AuthProviderType.telegram => 'Telegram',
+    AuthProviderType.review => appL10n.reviewAccount,
   };
 
   Widget _card(List<Widget> children, AppThemeColors colors) => Material(
