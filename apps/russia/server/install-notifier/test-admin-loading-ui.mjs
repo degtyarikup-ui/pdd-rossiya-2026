@@ -231,7 +231,7 @@ test('a pasted account code finds the user and is copyable in the card', { timeo
     const other = page.locator('.country-tabs #israel-admin');
     await other.waitFor();
     assert.equal(await other.getAttribute('referrerpolicy'), 'no-referrer');
-    assert.equal(await other.getAttribute('href'), 'https://pdd-israel-api.sergei-pdd.workers.dev/admin#users');
+    assert.equal(await other.getAttribute('href'), 'https://pdd-israel-api.sergei-pdd.workers.dev/admin?from=ru#users');
     await state(page, 'users-view', 'ready');
     const search = page.getByRole('searchbox', { name: 'Поиск пользователей' });
     const row = page.locator('.uv-row[data-user="google_loading"]');

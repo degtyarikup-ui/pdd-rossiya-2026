@@ -3,16 +3,19 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import worker from '../worker.js';
+import { issueSwitch, revokeSwitch } from '../admin_switch.js';
 import { digest, hex } from '../http.js';
 
 function fixture() {
   const sql = new DatabaseSync(':memory:');
+  sql.exec('PRAGMA foreign_keys=ON');
   sql.exec(readFileSync(new URL('../migrations/0001_israel.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0002_study.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0003_admin.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0004_telegram.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0005_illustrations.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0006_subscription_checks.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../migrations/0007_admin_switch.sql',import.meta.url),'utf8'));
   const limiter = {limit:()=>({success:true})};
   const env = {COUNTRY:'il',IL_LOGIN:limiter,IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
     prepare(query) {
@@ -585,4 +588,56 @@ test('Apple sandbox checks latest transaction, bundle, owner, renewal and refund
   state=5;tx.revocationDate=Date.now();
   await refreshReceipts(env,Date.now()+14*3600000);
   assert.equal((await status()).isPremium,false);
+});
+
+const ruPanel = 'https://pdd-install-notifier.sergei-pdd.workers.dev';
+const ilPanel = 'https://pdd-israel-api.sergei-pdd.workers.dev';
+function accept(env,ticket,section='economy',origin=ruPanel) {
+  const body = new URLSearchParams({ticket,section}).toString();
+  return worker.fetch(new Request(ilPanel+'/admin/from-ru',{
+    method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body,
+  }),env);
+}
+test('switch is one-use, revocable and independent from a direct Israel login',async()=>{
+  const {env,call,sql} = fixture();
+  const direct = await operator(call,env);
+  const source = random(), expires = Date.now()+90000;
+  const ticket = await issueSwitch(env,source,expires);
+  assert.equal(sql.prepare('SELECT ticket_hash FROM il_admin_switch').get().ticket_hash,await digest(ticket));
+  assert.equal((await accept(env,ticket,'tasks',ilPanel)).status,403);
+  assert.equal((await accept(env,ticket,'a'.repeat(300))).status,413);
+  const [r,replay] = await Promise.all([accept(env,ticket),accept(env,ticket)]);
+  const ok = [r,replay].filter(x=>x.headers.has('set-cookie'));
+  assert.equal(ok.length,1);
+  assert.equal(ok[0].status,303);
+  assert.equal(ok[0].headers.get('location'),ilPanel+'/admin#economy');
+  const cookie=ok[0].headers.get('set-cookie');
+  assert.match(cookie,/^__Host-il_admin=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Lax/);
+  assert.ok(+cookie.split('Max-Age=')[1] <= 90);
+  const h={cookie:cookie.split(';')[0]};
+  assert.equal((await call('/api/admin/session',undefined,h)).status,200);
+  assert.equal((await call('/api/admin/tasks',{}, {...h,origin:'https://example.invalid'})).status,403);
+  const pending = await issueSwitch(env,source,expires);
+  await revokeSwitch(env,source);
+  assert.equal((await call('/api/admin/session',undefined,h)).status,401);
+  assert.equal((await call('/api/admin/session',undefined,direct)).status,200);
+  assert.equal((await accept(env,pending)).headers.has('set-cookie'),false);
+  assert.equal(await issueSwitch(env,source,expires),null);
+});
+test('switch rejects stale grants, password rotation and arbitrary destinations',async()=>{
+  const {env,sql} = fixture();
+  env.IL_ADMIN_HASH=random();
+  const grant=()=>issueSwitch(env,random(),Date.now()+360000);
+  const ticket=await grant();
+  sql.exec('UPDATE il_admin_switch SET issued=issued-61000');
+  assert.equal((await accept(env,ticket)).headers.has('set-cookie'),false);
+  const beforeChange=await grant();
+  env.IL_ADMIN_HASH=random();
+  assert.equal((await accept(env,beforeChange)).headers.has('set-cookie'),false);
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM il_admin_sessions').get().n,0);
+  const good=await accept(env,await grant(),'users/private-id?test=1');
+  assert.equal(good.headers.get('location'),ilPanel+'/admin#analytics');
+  assert.equal((await accept(env,random())).headers.has('set-cookie'),false);
+  await assert.rejects(issueSwitch(env,random(),Date.now()-1));
+  await assert.rejects(issueSwitch(env,random(),Date.now()+9*86400000));
 });

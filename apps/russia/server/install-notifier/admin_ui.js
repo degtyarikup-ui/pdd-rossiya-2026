@@ -300,7 +300,7 @@ export function enhanceAdminHtml(html) {
   result = result.replace('<nav class="sidebar-menu">', `<nav class="sidebar-menu">
     <div class="country-tabs" role="group" aria-label="Страна">
       <span aria-current="page">Россия</span>
-      <a id="israel-admin" href="https://pdd-israel-api.sergei-pdd.workers.dev/admin#analytics" rel="noreferrer" referrerpolicy="no-referrer">Израиль</a>
+      <a id="israel-admin" href="https://pdd-israel-api.sergei-pdd.workers.dev/admin?from=ru#analytics" rel="noreferrer" referrerpolicy="no-referrer">Израиль</a>
     </div>`);
   result = result.replace(
     /\s*<div>\s*<div class="project-select-label">Проект<\/div>\s*<select id="sidebar-app-select"[\s\S]*?<\/select>\s*<\/div>/,
@@ -435,7 +435,7 @@ export function enhanceAdminClientJs(js) {
     reliableLoader
   );
   result = result.replace("  await fetch('/api/admin/logout', { method: 'POST' });",
-    "  ++window.__analyticsRequestId; if (anActiveLoad) anActiveLoad.controller.abort(); anActiveLoad = null; anAuthRequired(); await fetch('/api/admin/logout', { method: 'POST' });");
+    "  ++window.__analyticsRequestId; if (anActiveLoad) anActiveLoad.controller.abort(); anActiveLoad = null; anAuthRequired(); const signOut = await fetch('/api/admin/logout', { method: 'POST' }); if (!signOut.ok) alert('Не удалось подтвердить выход из обеих панелей. Проверьте их отдельно.');");
   // A fresh document after login discards prior-session rows and unsaved drafts
   // in every module before any private view can become visible.
   const loginStart = result.indexOf('async function handleLoginSubmit()');

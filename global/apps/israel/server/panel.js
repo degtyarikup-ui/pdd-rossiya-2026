@@ -118,8 +118,18 @@ label.check{flex-direction:row;align-items:center}
 .tag{border-radius:9px;padding:5px 10px;background:#eaf6ef;color:#137752;font-size:12px;font-weight:550}
 .tag.gray{color:#636d7b;background:#f1f3f6}
 .split{display:grid;grid-template-columns:minmax(255px,1fr) minmax(0,2fr);gap:16px}
-#login{margin:16vh auto 0;max-width:400px;padding:32px}
+#login{max-width:400px;padding:32px;margin:clamp(24px,15vh,180px) auto 0;width:calc(100% - 28px);gap:18px}
 #login h1{font-size:23px}
+#login p,#login summary{font-size:14px;color:var(--text-muted)}
+#login summary{cursor:pointer}
+#login details{border-top:1px solid var(--admin-divider);padding-top:16px}
+#login details label{margin:16px 0 10px}
+#login button{width:100%}
+#sso{display:block;background:var(--primary);text-align:center;border-radius:11px;padding:12px;color:white;font-size:14px;font-weight:600}
+#sso:hover{background:var(--primary-hover)}
+#login-error:empty{display:none}
+#login-error{color:var(--danger)}
+#login .link{font-size:13px;text-align:center}
 #error{background:#fff0ef;color:#ad371c;padding:12px 15px;border-radius:12px;margin-bottom:14px}
 .chat{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:12px;margin-bottom:20px}
 .bubble{background:#f4f5f7;padding:14px;border-radius:16px;max-width:85%;align-self:flex-start;white-space:pre-wrap}
@@ -135,14 +145,17 @@ export function panel() {
   const nonce = crypto.randomUUID();
   const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Израиль · PDD Drive</title><style>${base}${css}</style></head>
   <body><form class="surface" id="login" method="post" hidden><div class="row"><span class="logo">ל</span><h1>PDD Drive · Израиль</h1></div>
-  <label>Пароль администратора<input type="password" required autocomplete="current-password" name="password"></label>
-  <button class="primary">Войти</button><small id="login-error" role="alert"></small>
+  <p>Если вы уже вошли в панель России, повторно вводить пароль не потребуется.</p>
+  <a id="sso" href="https://pdd-install-notifier.sergei-pdd.workers.dev/admin/israel#analytics" rel="noreferrer">Войти через панель России</a>
+  <details id="reserve"><summary>Войти с отдельным паролем Израиля</summary>
+  <label>Пароль Израиля<input type="password" required autocomplete="current-password" name="password"></label>
+  <button type="submit">Войти только в Израиль</button></details><small id="login-error" role="alert"></small>
   <a href="https://pdd-install-notifier.sergei-pdd.workers.dev/admin#analytics" class="link" rel="noreferrer">Перейти в панель России</a></form>
   <div class="admin-wrapper" id="app" hidden><aside class="sidebar"><div class="sidebar-brand"><div class="brand-info"><span class="logo">ל</span>PDD Drive</div>
   <button class="sidebar-toggle-btn" id="toggle" aria-label="Свернуть меню">‹</button></div>
   <div class="country-tabs" role="group" aria-label="Страна"><a id="ru" rel="noreferrer" referrerpolicy="no-referrer" href="https://pdd-install-notifier.sergei-pdd.workers.dev/admin#analytics">Россия</a><span aria-current="page">Израиль</span></div>
   <nav class="sidebar-menu"></nav>
-  <div class="sidebar-footer"><button class="btn-logout" id="logout" aria-label="Выйти">↪ <span>Выйти</span></button></div></aside>
+  <div class="sidebar-footer"><button class="btn-logout" id="logout" aria-label="Выйти из Израиля" title="Для выхода из обеих панелей выйдите из России">↪ <span>Выйти из Израиля</span></button></div></aside>
   <main class="main-area"><header class="top-bar"><h1></h1><div class="row"><small class="stamp"></small><div class="periods"></div><button class="refresh" title="Обновить" aria-label="Обновить">⟳</button></div></header>
   <div id="error" role="alert" hidden></div><div id="body"></div></main></div>
   <script nonce="${nonce}">(${mount.toString()})();</script></body></html>`;

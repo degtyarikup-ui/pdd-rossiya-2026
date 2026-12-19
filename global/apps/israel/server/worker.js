@@ -1,3 +1,4 @@
+import { acceptSwitch } from './admin_switch.js';
 import { refreshReceipts } from './billing.js';
 import { publicPage } from "./public_pages.js";
 import {admin} from './admin.js';
@@ -22,6 +23,7 @@ async function handle(request, env) {
   const ip = 'israel:' + (request.headers.get('cf-connecting-ip') || 'local');
   requireThat((await env.IL_LIMIT.limit({key:ip})).success,429,'rate_limited');
   if (route==='POST /api/telegram') return webhook(request,env);
+  if (route==='POST /admin/from-ru') return acceptSwitch(request,env);
   if(path==='/admin'||path.startsWith('/api/admin/'))return admin(request,env,new URL(request.url));
   if(request.method==='GET' && /^\/r\/[a-f0-9-]{36}$/.test(path)){
     const result=await db.prepare("UPDATE il_work SET visits=visits+1 WHERE section='links' AND state='active' AND id=? RETURNING detail").bind(path.slice(3)).first();
@@ -104,6 +106,8 @@ export default {
     }
     await db.batch([
       db.prepare("DELETE FROM il_tg_queue WHERE created<?").bind(now-90*86400000),
+      db.prepare('DELETE FROM il_admin_switch WHERE session_key IS NULL AND issued<=?').bind(now-60000),
+      db.prepare('DELETE FROM il_admin_revoked WHERE until_ms<=?').bind(now),
       db.prepare('DELETE FROM il_admin_sessions WHERE created<=? OR seen<=?').bind(now-7*86400000,now-12*3600000),
       db.prepare("DELETE FROM il_ai WHERE day<date('now','-90 days')"),
       db.prepare('DELETE FROM il_sessions WHERE expires<=?').bind(now),

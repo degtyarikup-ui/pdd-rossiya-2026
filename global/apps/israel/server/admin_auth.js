@@ -6,12 +6,20 @@ async function csrf(token) {
   return digest('il-csrf:' + token);
 }
 
+export async function adminVersion(env) {
+  requireThat(/^[a-f0-9]{64}$/.test(env.IL_ADMIN_HASH || ''), 503, 'unconfigured');
+  return digest('il-admin:' + env.IL_ADMIN_HASH);
+}
+export function sessionCookie(token, seconds = 604800) {
+  return cookie + '=' + token + flags + '; Max-Age=' + seconds;
+}
+
 export async function authenticate(request, env, path) {
   const db = env.IL_DB;
   const now = Date.now();
   const post = request.method === 'POST';
   requireThat(post || request.method === 'GET', 405);
-  requireThat(/^[a-f0-9]{64}$/.test(env.IL_ADMIN_HASH || ''), 503, 'unconfigured');
+
   if (post)
     requireThat(
       request.headers.get('origin') === new URL(request.url).origin &&
@@ -19,7 +27,7 @@ export async function authenticate(request, env, path) {
       403,
       'origin',
     );
-  const version = await digest('il-admin:' + env.IL_ADMIN_HASH);
+  const version = await adminVersion(env);
   if (path === 'login') {
     requireThat(post, 405);
     const key = request.headers.get('cf-connecting-ip') || 'local';
@@ -33,7 +41,7 @@ export async function authenticate(request, env, path) {
       .bind(await digest(token), version, now, now)
       .run();
     const r = json({ ok: true, csrf: await csrf(token) });
-    r.headers.set('Set-Cookie', cookie + '=' + token + flags + '; Max-Age=604800');
+    r.headers.set('Set-Cookie', sessionCookie(token));
     return r;
   }
   const token = /(?:^|;\s*)__Host-il_admin=([a-f0-9]{64})(?:;|$)/.exec(

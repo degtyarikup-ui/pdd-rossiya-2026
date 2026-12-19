@@ -9,6 +9,7 @@ import { secureResponse } from './security_headers.js';
 import { rankedRequest } from './ranked_runs.js';
 export { RankedRuns } from './ranked_runs.js';
 import { purgeSupport } from './support_access.js';
+import { israelLoginPage, issueIsraelLogin, revokeIsraelLogin } from './admin_israel.js';
 import { adminLogin, verifyAdminAuth, adminCookieToken, adminCsrfToken, ADMIN_SECURITY_CLIENT_JS } from './admin_security.js';
 import { HttpFailure, boundedJson } from './request_security.js';
 export { SecurityState } from './request_security.js';
@@ -3294,11 +3295,19 @@ const workerHandlers = {
       return htmlResponse(renderAdminPage());
     }
 
+    if (url.pathname === '/admin/israel' && request.method === 'GET') return israelLoginPage(request);
+    if (url.pathname === '/api/admin/israel' && request.method === 'POST') return issueIsraelLogin(request, env);
     if (url.pathname === '/api/admin/login' && request.method === 'POST') return adminLogin(request, env);
 
     if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
       const sessionToken = adminCookieToken(request);
-      if (sessionToken && env.INSTALLS && await verifyAdminAuth(request, env)) await env.INSTALLS.delete('admin_session:' + sessionToken);
+      if (sessionToken && env.INSTALLS && await verifyAdminAuth(request, env)) {
+        await env.INSTALLS.delete('admin_session:' + sessionToken);
+        try { await revokeIsraelLogin(env, sessionToken); }
+        catch { return jsonResponse({ ok:false, error:'israel_logout_unconfirmed' }, 503, {
+          'Set-Cookie':'pdd_admin_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax',
+        }); }
+      }
       return jsonResponse({ ok: true }, 200, {
         'Set-Cookie': 'pdd_admin_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax',
       });

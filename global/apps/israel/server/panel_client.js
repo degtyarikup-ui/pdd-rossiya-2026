@@ -61,6 +61,7 @@ export function mount() {
     login.hidden = false;
     content.replaceChildren();
     login.reset();
+    syncLoginLink();
   }
   async function api(route, body) {
     const res = await fetch('/api/admin/' + route, {
@@ -108,6 +109,8 @@ export function mount() {
     try {
       await api('logout', {});
       locked();
+      $('#reserve').open = false;
+      $('#login-error').textContent = 'Вы вышли из Израиля. Чтобы завершить общий вход, выйдите и из панели России.';
     } catch (e) {
       error(e);
     }
@@ -814,8 +817,18 @@ export function mount() {
     }
   });
   $('.refresh').onclick = load;
-  window.addEventListener('hashchange', load);
-  api('session')
-    .then(open)
-    .catch(() => locked());
+  function syncLoginLink() {
+    const tab = location.hash.slice(1).split('/')[0];
+    $('#sso').hash = Object.hasOwn(sections, tab) ? tab : 'analytics';
+  }
+  syncLoginLink();
+  window.addEventListener('hashchange', () => { syncLoginLink(); load(); });
+  const fromRussia = location.search === '?from=ru';
+  const expired = location.search === '?switch=expired';
+  if (fromRussia || expired) history.replaceState(null, '', '/admin' + location.hash);
+  api('session').then(open, () => {
+    if (fromRussia) return location.replace($('#sso').href);
+    locked();
+    if (expired) $('#login-error').textContent = 'Время входа истекло. Повторите вход через Россию.';
+  });
 }
