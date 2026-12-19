@@ -1,0 +1,18 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {publicPage} from '../public_pages.js';
+test('public store links stay localised, default to Hebrew and never echo query strings', async () => {
+ for (const path of ['/', '/privacy', '/terms', '/support', '/delete-account', '/sources']) {
+  for (const lang of ['he','en','ru','<script>','__proto__']) {
+   const page=publicPage(path,lang);
+   const body=await page.text();
+   const rtl=!['en','ru'].includes(lang);
+   assert.ok(body.includes(rtl?'dir="rtl"':'dir="ltr"'));
+   assert.ok(body.includes('/delete-account?lang='+(rtl?'he':lang)));
+   assert.ok(body.includes('mailto:'));
+   assert.ok(!body.includes('<script>'));
+   if(path==='/sources')assert.ok(body.includes('CC BY'));
+  }
+ }
+ assert.equal(publicPage('/admin','en'),null);
+});

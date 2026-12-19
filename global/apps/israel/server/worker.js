@@ -1,3 +1,4 @@
+import { publicPage } from "./public_pages.js";
 import {admin} from './admin.js';
 import {ai} from './services.js';
 import {setting} from './config.js';
@@ -11,6 +12,10 @@ async function handle(request, env) {
   const db = env.IL_DB;
   requireThat(env.COUNTRY === 'il' && db,503,'wrong_environment');
   const {pathname:path, searchParams:query} = new URL(request.url);
+  if (request.method === "GET" || request.method === "HEAD") {
+    const page = publicPage(path,query.get("lang"));
+    if (page) return request.method === "HEAD" ? new Response(null,{headers:page.headers}) : page;
+  }
   const route = request.method + ' ' + path;
   const ip = 'israel:' + (request.headers.get('cf-connecting-ip') || 'local');
   requireThat((await env.IL_LIMIT.limit({key:ip})).success,429,'rate_limited');

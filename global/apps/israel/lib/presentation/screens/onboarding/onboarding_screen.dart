@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,7 +89,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
     // The plan is confirmed here, before the optional Premium offer can leave
     // this page for web sign-in or a payment provider.
-    await _saveBefore(() => _step++);
+    await _saveBefore(
+      CountryConfig.storeSales ? () => _step++ : widget.onCompleted,
+    );
   }
 
   Future<void> _finishOnboarding() async {

@@ -667,7 +667,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       final settings = ref.read(appSettingsProvider);
       if (!settings.voiceEnabled ||
           settings.effectiveLanguageCode != language ||
-          !ref.read(isPremiumProvider)) {
+          !ref.read(practiceAccessProvider)) {
         return;
       }
 
@@ -715,7 +715,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     final questionText = question['question'] as String;
     final isAnswered = _isAnswerSubmitted;
     final voiceEnabled =
-        appSettings.voiceEnabled && ref.watch(isPremiumProvider);
+        appSettings.voiceEnabled && ref.watch(practiceAccessProvider);
     final voiceShouldPlay =
         voiceEnabled && !isAnswered && _selectedAnswerIndex == null;
 

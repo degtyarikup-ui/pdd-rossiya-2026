@@ -527,6 +527,11 @@ final premiumServiceProvider = Provider<PremiumService>((ref) {
   return service;
 });
 
+// Practice access must never be synced as a paid subscription.
+final practiceAccessProvider = Provider<bool>((ref) {
+  return !CountryConfig.storeSales || ref.watch(isPremiumProvider);
+});
+
 final isPremiumProvider = Provider<bool>((ref) {
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);

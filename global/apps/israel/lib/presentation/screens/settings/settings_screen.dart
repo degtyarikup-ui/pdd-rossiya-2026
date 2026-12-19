@@ -238,7 +238,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (url.isEmpty) return;
     HapticFeedbackHelper.tap();
     final ok = await launchUrl(
-      Uri.parse(url),
+      CountryConfig.current.localizedPage(
+        url,
+        Localizations.localeOf(context).languageCode,
+      ),
       mode: LaunchMode.externalApplication,
     );
     if (!ok && mounted) {
@@ -251,7 +254,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (url.isEmpty) return;
     HapticFeedbackHelper.tap();
     final ok = await launchUrl(
-      Uri.parse(url),
+      CountryConfig.current.localizedPage(
+        url,
+        Localizations.localeOf(context).languageCode,
+      ),
       mode: LaunchMode.externalApplication,
     );
     if (!ok && mounted) {
@@ -693,7 +699,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     TextButton(
                       onPressed: () => launchUrl(
-                        Uri.parse(CountryConfig.current.sourceUrl),
+                        CountryConfig.current.localizedPage(
+                          CountryConfig.current.sourceUrl,
+                          Localizations.localeOf(context).languageCode,
+                        ),
                         mode: LaunchMode.externalApplication,
                       ),
                       child: Text(appL10n.ministrySource),

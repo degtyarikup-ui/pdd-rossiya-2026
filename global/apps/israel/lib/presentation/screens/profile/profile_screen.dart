@@ -1,3 +1,4 @@
+import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'dart:math' as math;
 
@@ -226,7 +227,7 @@ class ProfileScreen extends ConsumerWidget {
               ],
 
               // Премиум-баннер
-              const PremiumBannerCard(),
+              if (CountryConfig.storeSales) const PremiumBannerCard(),
               const ProfileNoticeBanners(),
               const SizedBox(height: AppDimensions.spacingM),
 

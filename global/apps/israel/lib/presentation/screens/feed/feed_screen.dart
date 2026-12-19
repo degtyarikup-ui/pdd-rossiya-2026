@@ -407,7 +407,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     AppThemeColors colors,
   ) {
     final settings = ref.watch(appSettingsProvider);
-    final voiceEnabled = settings.voiceEnabled && ref.watch(isPremiumProvider);
+    final voiceEnabled = settings.voiceEnabled && ref.watch(practiceAccessProvider);
     final isPaused =
         _isAiSheetOpen || _isVoiceSheetOpen || !_isAppActive || _isRefreshing;
     final currentItem = _currentIndex < displayItems.length

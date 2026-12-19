@@ -14,7 +14,7 @@ enum NarrationStatus { idle, loading, playing, voiceUnavailable, unavailable }
 /// Read the selected translation with the device's installed voice.
 class TtsService {
   TtsService._()
-    : _hasPremium = (() => PremiumService.instance.isPremium),
+    : _hasPremium = (() => PremiumService.instance.hasPracticeAccess),
       _premiumExpiresAt = (() => PremiumService.instance.expiresAt),
       _premiumChanges = PremiumService.instance {
     _premiumChanges.addListener(_onPremiumChanged);

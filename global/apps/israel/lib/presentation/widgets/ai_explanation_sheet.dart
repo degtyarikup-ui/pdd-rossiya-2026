@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
@@ -139,7 +140,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     final isPremium = PremiumService.instance.isPremium;
     if (PremiumService.instance.hasServerAiQuota &&
         PremiumService.instance.remainingAiMessages <= 0) {
-      if (!isPremium) {
+      if (CountryConfig.storeSales && !isPremium) {
         await PremiumPaywallSheet.show(context, source: 'ai_limit');
       }
       return;
@@ -349,10 +350,12 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                             )
                           else
                             GestureDetector(
-                              onTap: () => PremiumPaywallSheet.show(
-                                context,
-                                source: 'ai_badge',
-                              ),
+                              onTap: !CountryConfig.storeSales
+                                  ? null
+                                  : () => PremiumPaywallSheet.show(
+                                      context,
+                                      source: 'ai_badge',
+                                    ),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -464,7 +467,8 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                 if (!_waitingToRetry) ...[
                   const SizedBox(height: 2),
                   Text(
-                    PremiumService.instance.isPremium
+                    (!CountryConfig.storeSales ||
+                            PremiumService.instance.isPremium)
                         ? appL10n.aiQuotaWait
                         : appL10n.aiGoPremium,
                     style: TextStyle(
@@ -478,7 +482,9 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
             ),
           ),
           const SizedBox(width: 10),
-          if (!PremiumService.instance.isPremium && !_waitingToRetry)
+          if (CountryConfig.storeSales &&
+              !PremiumService.instance.isPremium &&
+              !_waitingToRetry)
             ElevatedButton(
               onPressed: () =>
                   PremiumPaywallSheet.show(context, source: 'ai_cta'),

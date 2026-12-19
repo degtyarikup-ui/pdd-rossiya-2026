@@ -63,7 +63,7 @@ void main() {
   test('System language and feed labels follow the selected locale', () {
     for (final code in ['he', 'iw', 'en', 'ru', 'fr']) {
       final lang = AppSettings.detectSystemLanguage(Locale(code));
-      expect(lang, {'he': 'he', 'iw': 'he', 'en': 'en'}[code] ?? 'ru');
+      expect(lang, {'ru': 'ru', 'en': 'en'}[code] ?? 'he');
       final strings = lookupAppLocalizations(Locale(lang));
       expect(
         strings.feedQuestionBadge(3, 7),

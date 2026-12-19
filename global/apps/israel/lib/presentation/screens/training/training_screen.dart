@@ -456,7 +456,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       final settings = ref.read(appSettingsProvider);
       if (!settings.voiceEnabled ||
           settings.effectiveLanguageCode != language ||
-          !ref.read(isPremiumProvider)) {
+          !ref.read(practiceAccessProvider)) {
         return;
       }
 
@@ -509,7 +509,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     final isAnswered = _isAnswerSubmitted;
     final hasHint = comment.isNotEmpty;
     final voiceEnabled =
-        appSettings.voiceEnabled && ref.watch(isPremiumProvider);
+        appSettings.voiceEnabled && ref.watch(practiceAccessProvider);
     final voiceShouldPlay = voiceEnabled && !isAnswered;
 
     _syncVoicePlayback(
@@ -557,7 +557,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                           onPageChanged: _onQuestionPageChanged,
                           itemBuilder: _buildTrainingQuestionPage,
                         ),
-                        if (ref.watch(isPremiumProvider))
+                        if (ref.watch(practiceAccessProvider))
                           Positioned(
                             right: AppDimensions.screenPadding,
                             bottom: AppDimensions.screenPadding,

@@ -189,22 +189,42 @@ class CountryConfig {
     ])
       'assets/content/media/$n.jpg',
   ];
-  String get sourceUrl => 'https://data.gov.il/dataset/tqhe';
+  // Only opt in once both stores and server receipt verification are live.
+  static const storeSales = bool.fromEnvironment('IL_STORE_SALES');
+  static const host = 'pdd-israel-api.sergei-pdd.workers.dev';
+  static const site = 'https://$host';
+  String get sourceUrl => '$site/sources';
+  Uri localizedPage(String url, String languageCode) {
+    final uri = Uri.parse(url);
+    if (uri.host != host) return uri;
+    return uri.replace(
+      queryParameters: {...uri.queryParameters, 'lang': languageCode},
+    );
+  }
+
   static const current = CountryConfig(
     code: 'il',
     appTitle: 'ПДД Израиль',
     examOfficeName: 'משרד התחבורה',
-    language: 'ru',
+    language: 'he',
     assetsRoot: 'assets/content',
     hasCdCategory: true,
     topicsCount: 4,
-    webUrl:
-        'https://www.gov.il/en/service/apply_for_new_driver_drivers_license',
-    shareCardHost: 'data.gov.il/he/datasets/ministry_of_transport/tqhe',
+    webUrl: site,
+    shareCardHost: host,
     androidPackageName: 'online.pdddrive.israel',
-    appStoreId: String.fromEnvironment('IL_APP_STORE_ID'),
-    privacyUrl: String.fromEnvironment('IL_PRIVACY_URL'),
-    termsUrl: String.fromEnvironment('IL_TERMS_URL'),
+    appStoreId: String.fromEnvironment(
+      'IL_APP_STORE_ID',
+      defaultValue: '6849475542',
+    ),
+    privacyUrl: String.fromEnvironment(
+      'IL_PRIVACY_URL',
+      defaultValue: '$site/privacy',
+    ),
+    termsUrl: String.fromEnvironment(
+      'IL_TERMS_URL',
+      defaultValue: '$site/terms',
+    ),
     tariffsUrl: String.fromEnvironment('IL_TARIFFS_URL'),
     examRules: ExamRules(
       mainCount: 30,

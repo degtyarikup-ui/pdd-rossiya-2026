@@ -185,7 +185,8 @@ class PremiumService extends ChangeNotifier {
       _dailyCardsDate == _getTodayString() ? _dailyCardsCount : 0;
   int get remainingFreeCards =>
       isPremium ? 999999 : math.max(0, dailyFreeLimit - dailyCardsCount);
-  bool get canAccessFeed => isPremium || remainingFreeCards > 0;
+  bool get hasPracticeAccess => !CountryConfig.storeSales || isPremium;
+  bool get canAccessFeed => hasPracticeAccess || remainingFreeCards > 0;
 
   int get aiMessagesCount => _aiMessagesCount;
   int get remainingAiMessages => _aiQuotaFresh
@@ -552,6 +553,7 @@ class PremiumService extends ChangeNotifier {
   }
 
   Future<void> recordCardCompleted() async {
+    if (!CountryConfig.storeSales) return;
     if (isPremium) return;
     try {
       final prefs = await SharedPreferences.getInstance();

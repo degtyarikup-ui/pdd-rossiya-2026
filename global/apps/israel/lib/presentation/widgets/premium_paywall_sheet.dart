@@ -1,3 +1,4 @@
+import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/presentation/widgets/premium_benefits_screen.dart';
@@ -27,6 +28,7 @@ class PremiumPaywallSheet extends StatelessWidget {
     String? lockedFeature,
     String? source,
   }) {
+    if (!CountryConfig.storeSales) return Future.value(null);
     HapticFeedbackHelper.tap();
     return Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(

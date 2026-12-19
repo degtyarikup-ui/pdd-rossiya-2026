@@ -1,3 +1,4 @@
+import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/data/services/diagnostic_context.dart';
 import 'package:pdd_israel/data/services/iap_offer.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart'
@@ -143,6 +144,7 @@ class IapService extends ChangeNotifier {
   // RuStore distributes the app with SBP payments only. Keep the guard at the
   // store boundary: startup, paywall and restore can all call this service.
   bool get supportsStoreBilling =>
+      CountryConfig.storeSales &&
       !kIsWeb &&
       (defaultTargetPlatform != TargetPlatform.android ||
           StoreConfig.current == AppStore.googlePlay);
@@ -1117,6 +1119,7 @@ class IapService extends ChangeNotifier {
     IapOffer? expectedOffer,
     bool fromOnboarding = false,
   }) async {
+    if (!supportsStoreBilling) return PurchaseResult.storeUnavailable;
     if (_paymentBusy) {
       _report('iap.buy', code: 'purchase_in_progress');
       return PurchaseResult.error;

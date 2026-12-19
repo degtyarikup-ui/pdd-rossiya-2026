@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -245,7 +246,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
         _isAnswered ||
         widget.isPaused ||
         !widget.voiceEnabled ||
-        !ref.read(isPremiumProvider)) {
+        !ref.read(practiceAccessProvider)) {
       return;
     }
     _hasRequestedNarration = true;
@@ -681,7 +682,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
         ],
         const SizedBox(width: AppDimensions.spacingS),
 
-        ListenableBuilder(
+        if (CountryConfig.storeSales) ListenableBuilder(
           listenable: PremiumService.instance,
           builder: (context, _) {
             final isPrem = PremiumService.instance.isPremium;

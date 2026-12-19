@@ -82,7 +82,7 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
   Future<void> _interact({bool speed = false}) async {
     if (_showingSheet) return;
     final settings = ref.read(appSettingsProvider);
-    if (!ref.read(isPremiumProvider)) {
+    if (!ref.read(practiceAccessProvider)) {
       _showingSheet = true;
       widget.onSheetVisibilityChanged?.call(true);
       try {
@@ -92,7 +92,7 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
           source: 'question_voice',
         );
         if (!mounted) return;
-        if (unlocked == true && ref.read(isPremiumProvider)) {
+        if (unlocked == true && ref.read(practiceAccessProvider)) {
           await ref.read(appSettingsProvider.notifier).setVoiceEnabled(true);
         }
       } finally {
@@ -121,7 +121,7 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
-    final premium = ref.watch(isPremiumProvider);
+    final premium = ref.watch(practiceAccessProvider);
     final locked = !premium;
     final enabled = premium && settings.voiceEnabled;
     final colors = AppColors.of(context);
@@ -290,12 +290,12 @@ class _VoiceSpeedPicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(appSettingsProvider);
-    final premium = ref.watch(isPremiumProvider);
+    final premium = ref.watch(practiceAccessProvider);
     final allowed = premium;
     final colors = AppColors.of(context);
     final index = AppSettings.voiceSpeeds.indexOf(settings.voiceSpeed);
     void select(int index) {
-      if (!ref.read(isPremiumProvider)) return;
+      if (!ref.read(practiceAccessProvider)) return;
       final speed = AppSettings.voiceSpeeds[index];
       if (speed == ref.read(appSettingsProvider).voiceSpeed) return;
       HapticFeedbackHelper.select();

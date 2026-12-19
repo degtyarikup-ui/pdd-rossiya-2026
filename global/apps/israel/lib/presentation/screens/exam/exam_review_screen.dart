@@ -303,7 +303,7 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                       itemBuilder: (context, pos) =>
                           _buildReviewPage(context, pos),
                     ),
-                    if (ref.watch(isPremiumProvider))
+                    if (ref.watch(practiceAccessProvider))
                       Positioned(
                         right: AppDimensions.screenPadding,
                         bottom: AppDimensions.screenPadding,

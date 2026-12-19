@@ -43,16 +43,16 @@ class AppSettings {
   });
 
   /// Определение языка интерфейса по языку системы устройства.
-  /// Если язык системы английский -> 'en', иврит -> 'he', во всех остальных случаях -> 'ru'.
+  /// При отсутствии перевода используем иврит, основной язык приложения.
   static String detectSystemLanguage([Locale? systemLocale]) {
     try {
       final locale = systemLocale ?? PlatformDispatcher.instance.locale;
       final code = locale.languageCode.toLowerCase();
       if (code == 'en') return 'en';
-      if (code == 'he' || code == 'iw') return 'he';
-      return 'ru';
+      if (code == 'ru') return 'ru';
+      return 'he';
     } catch (_) {
-      return 'ru';
+      return 'he';
     }
   }
 
