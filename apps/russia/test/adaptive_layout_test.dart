@@ -387,7 +387,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('training fades under the pinned, tappable question strip', (
+  testWidgets('training blurs and fades below the pinned question strip', (
     tester,
   ) async {
     viewport(tester, const Size(390, 640));
@@ -409,7 +409,9 @@ void main() {
     // Move the green answer behind the strip. Sample the gap after a chip,
     // away from the answer text, to catch clipping by either scroll view.
     final scroll = Scrollable.of(tester.element(answer)).position;
-    scroll.jumpTo(scroll.pixels + tester.getCenter(answer).dy - chip.center.dy);
+    scroll.jumpTo(
+      scroll.pixels + tester.getCenter(answer).dy - chip.bottom - 4,
+    );
     await tester.pumpAndSettle();
     expect(tester.getRect(chips.at(5)), chip);
     final gap = chip.bottomRight - tester.getTopLeft(find.byKey(boundary));
@@ -422,12 +424,21 @@ void main() {
       final bytes = (await image.toByteData())!;
       image.dispose();
       final x = gap.dx.round() - 2;
-      int red(int dy) =>
-          bytes.getUint8(((gap.dy.round() + dy) * width + x) * 4);
-      expect(red(2), (AppThemeColors.light.green.r * 255).round());
-      expect(red(-8), greaterThan(red(2)));
-      expect(red(-30), greaterThan(red(-8)));
-      expect(red(-30), lessThan(red(-40)));
+      int red(int dy, {int? atX}) =>
+          bytes.getUint8(((gap.dy.round() + dy) * width + (atX ?? x)) * 4);
+
+      // The fade continues below the chips and clears by the next image.
+      expect(red(-16), greaterThan(red(2)));
+      expect(red(2), greaterThan(red(16)));
+      expect(red(16), greaterThan(red(30)));
+      expect(red(30), (AppThemeColors.light.green.r * 255).round());
+
+      // Blur mixes the card into its left margin only in the fading area.
+      final left =
+          tester.getTopLeft(chips.first).dx.round() -
+          tester.getTopLeft(find.byKey(boundary)).dx.round() -
+          2;
+      expect(red(2, atX: left), lessThan(red(30, atX: left)));
     });
     await tester.tap(chips.at(1));
     await tester.pumpAndSettle();

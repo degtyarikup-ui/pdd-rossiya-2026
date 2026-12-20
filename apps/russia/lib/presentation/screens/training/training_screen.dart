@@ -7,6 +7,7 @@ import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/usage_reporter.dart';
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:pdd_app/data/models/marathon_progress.dart';
 
@@ -653,32 +654,32 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   }
 
   Widget _buildQuestionPager(BuildContext context, Color background) {
-    final header = DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0.25, 0.45, 0.65, 0.85, 1],
-          colors: [
-            background,
-            background.withValues(alpha: 0.96),
-            background.withValues(alpha: 0.7),
-            background.withValues(alpha: 0.24),
-            background.withValues(alpha: 0),
+    final header = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          bottom: -28,
+          child: IgnorePointer(
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                child: CustomPaint(painter: _TrainingHeaderFade(background)),
+              ),
+            ),
+          ),
+        ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildAppBar(context),
+            SizedBox(
+              height: 36,
+              width: double.infinity,
+              child: ClipRect(child: _buildQuestionNumbers(context)),
+            ),
           ],
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildAppBar(context),
-          SizedBox(
-            height: 36,
-            width: double.infinity,
-            child: ClipRect(child: _buildQuestionNumbers(context)),
-          ),
-        ],
-      ),
+      ],
     );
 
     // Clip once around both axes of scrolling. Painting the header last lets
@@ -1130,4 +1131,53 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       ),
     );
   }
+}
+
+/// Fade the blurred layer back into the sharp page, then tint it for the theme.
+/// drawPaint covers the entire clip, even if its edge lies between pixels.
+class _TrainingHeaderFade extends CustomPainter {
+  const _TrainingHeaderFade(this.background);
+
+  final Color background;
+
+  static const _mask = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    stops: [0.67, 0.78, 0.90, 0.97, 1],
+    colors: [
+      Colors.black,
+      Color(0xDD000000),
+      Color(0x44000000),
+      Color(0x06000000),
+      Colors.transparent,
+    ],
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawPaint(
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = _mask.createShader(rect),
+    );
+    final tint = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.32, 0.50, 0.65, 0.78, 0.92, 1],
+      colors: [
+        background,
+        background.withValues(alpha: 0.96),
+        background.withValues(alpha: 0.77),
+        background.withValues(alpha: 0.52),
+        background.withValues(alpha: 0.12),
+        background.withValues(alpha: 0),
+      ],
+    );
+    canvas.drawPaint(Paint()..shader = tint.createShader(rect));
+  }
+
+  @override
+  bool shouldRepaint(_TrainingHeaderFade oldDelegate) =>
+      oldDelegate.background != background;
 }
