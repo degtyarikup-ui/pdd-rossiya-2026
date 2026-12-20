@@ -5,8 +5,39 @@ import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/ai_tutor_button.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
+import 'package:pdd_app/presentation/widgets/question_floating_actions.dart';
 
 void main() {
+  testWidgets('Video appears above the tutor without moving it', (
+    tester,
+  ) async {
+    const video = SizedBox.square(dimension: 52, key: ValueKey('video'));
+    final tutor = find.byType(AiTutorButton);
+    Future<void> show({Widget? videoButton}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            floatingActionButton: QuestionFloatingActions(
+              videoButton: videoButton,
+              onTutorPressed: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show();
+    final anchor = tester.getRect(tutor);
+    await show(videoButton: video);
+    final play = tester.getRect(find.byWidget(video));
+    expect(play.center.dx, anchor.center.dx);
+    expect(play.bottom, lessThan(anchor.top));
+    expect(tester.getRect(tutor), anchor);
+    await show();
+    expect(tester.getRect(tutor), anchor);
+  });
+
   for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
     testWidgets(
       'No touch tooltips on question actions in ${theme.brightness}',
@@ -16,7 +47,9 @@ void main() {
           MaterialApp(
             theme: theme,
             home: Scaffold(
-              floatingActionButton: AiTutorButton(onPressed: () => opened++),
+              floatingActionButton: QuestionFloatingActions(
+                onTutorPressed: () => opened++,
+              ),
               bottomNavigationBar: QuestionNextBottomBar(
                 actionLabel: appL10n.nextQuestion,
                 onAction: () {},
@@ -46,7 +79,13 @@ void main() {
           button.style!.backgroundColor!.resolve({}),
           AppColors.premiumLime,
         );
-        expect(tester.getSize(tutor), const Size.square(48));
+        expect(button.style!.shape!.resolve({}), isA<CircleBorder>());
+        expect(tester.getSize(tutor), const Size.square(52));
+        expect((button.icon as CustomPaint).size, const Size.square(26));
+        expect(
+          tester.getCenter(tutor).dx,
+          tester.getCenter(find.byType(QuestionFavoriteButton)).dx,
+        );
         expect(opened, 0);
         await tester.tap(tutor);
         await tester.pumpAndSettle();

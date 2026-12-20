@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
-import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 
 /// Opens the AI tutor in training, exam review and the feed.
 class AiTutorButton extends StatelessWidget {
-  const AiTutorButton({super.key, required this.onPressed, this.size = 48});
+  const AiTutorButton({super.key, required this.onPressed, required this.size});
 
   final VoidCallback onPressed;
   final double size;
@@ -21,9 +20,7 @@ class AiTutorButton extends StatelessWidget {
           backgroundColor: AppColors.premiumLime,
           foregroundColor: AppColors.primaryText,
           padding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
-          ),
+          shape: const CircleBorder(),
         ),
         icon: const CustomPaint(
           size: Size.square(26),
@@ -50,10 +47,8 @@ class _TutorIconPainter extends CustomPainter {
     ..lineTo(15, 19.55)
     ..cubicTo(19.45, 19.55, 21.5, 17.15, 21.5, 13.1)
     ..lineTo(21.5, 11.25)
-    ..moveTo(7.4, 10.1)
-    ..lineTo(12.1, 10.1)
-    ..moveTo(7.4, 14.05)
-    ..lineTo(15.7, 14.05);
+    ..moveTo(7.5, 12.1)
+    ..lineTo(15.6, 12.1);
 
   static final _spark = Path()
     ..moveTo(17.35, 1.6)

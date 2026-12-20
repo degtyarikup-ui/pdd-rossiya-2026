@@ -11,7 +11,7 @@ import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
-import 'package:pdd_app/presentation/widgets/ai_tutor_button.dart';
+import 'package:pdd_app/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_app/presentation/widgets/question_image.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
 import 'package:pdd_app/presentation/widgets/pdd_comment_text.dart';
@@ -295,35 +295,27 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                 ),
               ),
               Expanded(
-                child: Stack(
-                  children: [
-                    PageView.builder(
-                      controller: _pageController,
-                      itemCount: _order.length,
-                      onPageChanged: _onReviewPageChanged,
-                      itemBuilder: (context, pos) =>
-                          _buildReviewPage(context, pos),
-                    ),
-                    if (ref.watch(isPremiumProvider))
-                      Positioned(
-                        right: AppDimensions.screenPadding,
-                        bottom: AppDimensions.screenPadding,
-                        child: AiTutorButton(
-                          onPressed: () {
-                            final index = _order[_currentPos];
-                            AiExplanationSheet.showForQuestion(
-                              context: context,
-                              question: widget.questions[index],
-                              fallbackId: 'exam_q_$index',
-                            );
-                          },
-                        ),
-                      ),
-                  ],
+                child: PageView.builder(
+                  controller: _pageController,
+                  itemCount: _order.length,
+                  onPageChanged: _onReviewPageChanged,
+                  itemBuilder: (context, pos) => _buildReviewPage(context, pos),
                 ),
               ),
             ],
           ),
+        ),
+        floatingActionButton: QuestionFloatingActions(
+          onTutorPressed: ref.watch(isPremiumProvider)
+              ? () {
+                  final index = _order[_currentPos];
+                  AiExplanationSheet.showForQuestion(
+                    context: context,
+                    question: widget.questions[index],
+                    fallbackId: 'exam_q_$index',
+                  );
+                }
+              : null,
         ),
         bottomNavigationBar: QuestionNextBottomBar(
           actionLabel: _currentPos >= _order.length - 1

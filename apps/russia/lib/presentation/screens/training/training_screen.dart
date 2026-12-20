@@ -31,7 +31,7 @@ import 'package:pdd_app/presentation/widgets/question_number_chip.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
 import 'package:pdd_app/presentation/widgets/question_voice_toggle.dart';
 import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
-import 'package:pdd_app/presentation/widgets/ai_tutor_button.dart';
+import 'package:pdd_app/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_app/presentation/widgets/pdd_comment_text.dart';
 import 'package:pdd_app/presentation/screens/training/training_result_screen.dart';
 
@@ -560,29 +560,18 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                 ),
               ),
             ),
-            // Paint above the bottom blur so the lime surface stays sharp.
-            floatingActionButton: ref.watch(isPremiumProvider)
-                ? Padding(
-                    padding: const EdgeInsets.only(
-                      right:
-                          AppDimensions.screenPadding -
-                          kFloatingActionButtonMargin,
-                      bottom:
-                          AppDimensions.screenPadding -
-                          kFloatingActionButtonMargin,
-                    ),
-                    child: AiTutorButton(
-                      onPressed: () {
-                        final index = _currentIndex;
-                        AiExplanationSheet.showForQuestion(
-                          context: context,
-                          question: widget.questions[index],
-                          fallbackId: 'q_$index',
-                        );
-                      },
-                    ),
-                  )
-                : null,
+            floatingActionButton: QuestionFloatingActions(
+              onTutorPressed: ref.watch(isPremiumProvider)
+                  ? () {
+                      final index = _currentIndex;
+                      AiExplanationSheet.showForQuestion(
+                        context: context,
+                        question: widget.questions[index],
+                        fallbackId: 'q_$index',
+                      );
+                    }
+                  : null,
+            ),
             bottomNavigationBar: _TrainingBar(
               bottom: true,
               child: Column(
