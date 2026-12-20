@@ -2373,14 +2373,6 @@
   },
   "trainingKeyboardHint": "Цифры — ответ · Enter — продолжить · ←/→ — вопросы · Esc — назад",
   "examKeyboardHint": "Цифры — ответ · ←/→ — вопросы · Esc — назад",
-  "inboxHomeAlert": "{count, plural, one{У вас новое уведомление} few{У вас {count} новых уведомления} many{У вас {count} новых уведомлений} other{У вас {count} новых уведомления}}",
-  "@inboxHomeAlert": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "gameParkingSearchMission": "Найдите свободное место и встаньте сами — без подсказок",
   "gameParkingMissionHotel": "Подъезд к входу отеля",
   "gameParkingMissionBayForward": "Заезд в бокс передним ходом",

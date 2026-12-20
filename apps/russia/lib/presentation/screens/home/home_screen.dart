@@ -50,7 +50,6 @@ import 'package:pdd_app/presentation/screens/profile/profile_screen.dart';
 import 'package:pdd_app/presentation/screens/tickets/tickets_screen.dart';
 import 'package:pdd_app/presentation/screens/topics/topics_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_notice_widgets.dart';
-import 'package:pdd_app/presentation/widgets/inbox_home_alert.dart';
 import 'package:pdd_app/presentation/widgets/premium_celebration_screen.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_app/presentation/widgets/web_payment_return.dart';
@@ -570,16 +569,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _inbox.addListener(_inboxChanged);
-  }
-
-  void _inboxChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_routeSubscribed) return;
@@ -592,7 +581,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
 
   @override
   void dispose() {
-    _inbox.removeListener(_inboxChanged);
     if (_routeSubscribed) {
       appRouteObserver.unsubscribe(this);
     }
@@ -626,7 +614,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
     final unfinishedSession = ref.watch(unfinishedSessionProvider);
     final sessionData = unfinishedSession.valueOrNull;
     final hasContinueCard = sessionData != null;
-    final hasInboxAlert = _inbox.homeAlertCount > 0;
     final size = MediaQuery.sizeOf(context);
     final desktop = kIsWeb && size.width >= 1100 && size.height >= 500;
 
@@ -656,11 +643,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               3 +
               textScaler.scale(10) * 1.1;
           final double continueCardH = hasContinueCard ? 56.0 : 0.0;
-          final double inboxAlertH = hasInboxAlert
-              ? InboxHomeAlert.height
-              : 0.0;
-          final double totalGaps =
-              gap * (4 + (hasContinueCard ? 1 : 0) + (hasInboxAlert ? 1 : 0));
+          final double totalGaps = gap * (4 + (hasContinueCard ? 1 : 0));
 
           final double availableH =
               totalH -
@@ -670,7 +653,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               bottomPadding -
               topPanelHeight -
               continueCardH -
-              inboxAlertH -
               totalGaps;
 
           final double topRowHeight = math.max(
@@ -803,9 +785,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               category: settings.ticketCategory == TicketCategory.cd
                   ? 'C/D'
                   : 'A/B',
-              inboxAlert: hasInboxAlert
-                  ? InboxHomeAlert(service: _inbox)
-                  : null,
               resume: sessionData == null
                   ? null
                   : ContinueSessionCard(session: sessionData),
@@ -823,10 +802,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           }
 
           final primarySections = <Widget>[
-            if (hasInboxAlert) ...[
-              InboxHomeAlert(service: _inbox),
-              const SizedBox(height: gap),
-            ],
             progressSection,
             const SizedBox(height: gap),
             unfinishedSession.maybeWhen(

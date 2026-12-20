@@ -59,7 +59,6 @@ class NotificationInboxService extends ChangeNotifier {
       _premiumUntil = (() => PremiumService.instance.expiresAt),
       _userId = (() => AuthService.instance.currentUser?.id),
       _checkUpdate = (() => AppUpdateService.instance.check()),
-      _receivesPush = (() => RemoteNotificationsService.instance.receivesPush),
       _now = DateTime.now;
 
   @visibleForTesting
@@ -68,13 +67,11 @@ class NotificationInboxService extends ChangeNotifier {
     required DateTime? Function() premiumUntil,
     required String? Function() userId,
     Future<AppUpdateOffer?> Function()? checkUpdate,
-    bool Function()? receivesPush,
     DateTime Function()? now,
   }) : _premium = premium,
        _premiumUntil = premiumUntil,
        _userId = userId,
        _checkUpdate = checkUpdate ?? (() async => null),
-       _receivesPush = receivesPush ?? (() => false),
        _now = now ?? DateTime.now;
 
   static final instance = NotificationInboxService._();
@@ -83,7 +80,6 @@ class NotificationInboxService extends ChangeNotifier {
   final DateTime? Function() _premiumUntil;
   final String? Function() _userId;
   final Future<AppUpdateOffer?> Function() _checkUpdate;
-  final bool Function() _receivesPush;
   final DateTime Function() _now;
 
   String get _prefix => 'inbox_${CountryConfig.current.code}_';
@@ -98,29 +94,12 @@ class NotificationInboxService extends ChangeNotifier {
   Set<String> _seenNews = const {};
   List<InboxItem> _items = const [];
   Set<String> _read = {};
-  Set<String> _homeDismissed = {};
 
   /// Newest first.
   List<InboxItem> get items => _items;
   bool isRead(String id) => _read.contains(id);
   int get unreadCount => _items.where((i) => !_read.contains(i.id)).length;
   bool get hasUnread => unreadCount > 0;
-
-  /// Unread entries the home screen reminds about: everything unread except
-  /// what was already there when the reminder was closed. Windows and banners
-  /// have their own placement, and a push this device received
-  /// already reached the lock screen: they keep only the bell's dot.
-  int get homeAlertCount => _items
-      .where(
-        (i) =>
-            !_read.contains(i.id) &&
-            !_homeDismissed.contains(i.id) &&
-            _remindsOnHome(i.notice),
-      )
-      .length;
-
-  bool _remindsOnHome(AppNotice? n) =>
-      n == null || (n.isNews && !(n.push && _receivesPush()));
 
   /// An admin message seen elsewhere (a banner on the home/profile screen).
   Future<void> markNoticeRead(String noticeId) async {
@@ -139,28 +118,11 @@ class NotificationInboxService extends ChangeNotifier {
     );
   }
 
-  /// Hides the home reminder until another entry arrives; the bell keeps
-  /// its badge.
-  Future<void> dismissHomeAlert() async {
-    if (_prefs == null) return;
-    _homeDismissed.addAll(
-      _items.where((i) => !_read.contains(i.id)).map((i) => i.id),
-    );
-    final list = _homeDismissed.toList();
-    await _prefs!.setStringList(
-      '${_prefix}home_dismissed',
-      list.length > _maxRead ? list.sublist(list.length - _maxRead) : list,
-    );
-    notifyListeners();
-  }
-
   Future<void> init() => _initializing ??= _init();
 
   Future<void> _init() async {
     _prefs ??= await SharedPreferences.getInstance();
     _read = (_prefs!.getStringList('${_prefix}read') ?? const []).toSet();
-    _homeDismissed =
-        (_prefs!.getStringList('${_prefix}home_dismissed') ?? const []).toSet();
     if (!_listening && identical(this, instance)) {
       _listening = true;
       final remote = RemoteNotificationsService.instance;

@@ -1626,7 +1626,6 @@
   "inboxPictureTitle": "Жаңа хабарлама",
   "trainingKeyboardHint": "Сандар — жауап · Enter — жалғастыру · ←/→ — сұрақтар · Esc — артқа",
   "examKeyboardHint": "Сандар — жауап · ←/→ — сұрақтар · Esc — артқа",
-  "inboxHomeAlert": "{count, plural, one{Сізде жаңа хабарлама бар} other{Сізде {count} жаңа хабарлама бар}}",
   "gameParkingSearchMission": "Бос орынды тауып, өзіңіз тұрыңыз — кеңессіз",
   "gameParkingMissionHotel": "Қонақүй кіреберісіне келу",
   "gameParkingMissionBayForward": "Боксқа алға жүріп кіру",

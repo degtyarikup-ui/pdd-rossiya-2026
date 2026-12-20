@@ -4,7 +4,6 @@ import 'package:pdd_app/data/services/notification_inbox_service.dart';
 import 'package:pdd_app/data/services/remote_notifications_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/notifications/notifications_screen.dart';
-import 'package:pdd_app/presentation/widgets/inbox_home_alert.dart';
 import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,12 +15,11 @@ class _State {
   DateTime now = DateTime(2026, 10, 28, 12);
 }
 
-NotificationInboxService _inbox(_State s, {bool receivesPush = false}) =>
+NotificationInboxService _inbox(_State s) =>
     NotificationInboxService.forTesting(
       premium: () => s.premium,
       premiumUntil: () => s.until,
       userId: () => s.user,
-      receivesPush: () => receivesPush,
       now: () => s.now,
     );
 
@@ -77,7 +75,6 @@ void main() {
       await inbox.refresh();
       expect(inbox.items.single.notice!.id, _id2);
       expect(inbox.unreadCount, 0);
-      expect(inbox.homeAlertCount, 0);
     },
   );
 
@@ -208,42 +205,21 @@ void main() {
     expect(appL10n.inboxTitle, isNotEmpty);
   });
 
-  test('home reminder: closing hides it until another entry arrives', () async {
+  test('profile banner stays in inbox', () async {
     final inbox = _inbox(_State());
     await inbox.init();
-    inbox.setNews([_news(_id1)], const {});
-    expect(inbox.homeAlertCount, 1);
+    inbox.setNews([_news(_id1, kind: 'profile')], const {});
+    expect(inbox.items.single.notice!.isProfileBanner, isTrue);
+    expect(inbox.unreadCount, 1);
 
-    await inbox.dismissHomeAlert();
-    expect(inbox.homeAlertCount, 0);
-    expect(inbox.hasUnread, isTrue, reason: 'the bell keeps its badge');
-
-    inbox.setNews([_news(_id1), _news(_id2, day: 22)], const {});
-    expect(inbox.homeAlertCount, 1, reason: 'a new entry brings it back');
-
-    await inbox.markAllRead();
-    expect(inbox.homeAlertCount, 0);
+    await inbox.markNoticeRead(_id1);
+    expect(inbox.unreadCount, 0);
+    expect(inbox.items, hasLength(1));
+    final again = _inbox(_State());
+    await again.init();
+    again.setNews([_news(_id1, kind: 'profile')], const {});
+    expect(again.hasUnread, isFalse);
   });
-
-  test(
-    'profile banner stays in inbox without a duplicate home alert',
-    () async {
-      final inbox = _inbox(_State());
-      await inbox.init();
-      inbox.setNews([_news(_id1, kind: 'profile')], const {});
-      expect(inbox.items.single.notice!.isProfileBanner, isTrue);
-      expect(inbox.unreadCount, 1);
-      expect(inbox.homeAlertCount, 0);
-
-      await inbox.markNoticeRead(_id1);
-      expect(inbox.unreadCount, 0);
-      expect(inbox.items, hasLength(1));
-      final again = _inbox(_State());
-      await again.init();
-      again.setNews([_news(_id1, kind: 'profile')], const {});
-      expect(again.hasUnread, isFalse);
-    },
-  );
 
   testWidgets('button-only profile has its label in the wide inbox preview', (
     tester,
@@ -283,63 +259,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('home reminder opens the inbox and disappears once read', (
-    tester,
-  ) async {
-    final inbox = _inbox(_State());
-    await tester.runAsync(inbox.init);
-    inbox.setNews([_news(_id1), _news(_id2, day: 22)], const {});
+  test('push and banner entries are marked read independently', () async {
+    final pushed = _inbox(_State());
+    await pushed.init();
+    pushed.setNews([
+      _news(_id1, push: true),
+      _news(_id2, kind: 'banner', day: 22),
+    ], const {});
+    expect(pushed.unreadCount, 2);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ListenableBuilder(
-            listenable: inbox,
-            builder: (_, _) => inbox.homeAlertCount > 0
-                ? InboxHomeAlert(service: inbox)
-                : const SizedBox.shrink(),
-          ),
-        ),
-      ),
-    );
-    expect(find.text(appL10n.inboxHomeAlert(2)), findsOneWidget);
+    // Seen on the home screen: the dot goes away too.
+    await pushed.markNoticeRead(_id2);
+    expect(pushed.unreadCount, 1);
 
-    await tester.tap(find.byType(InboxHomeAlert));
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pumpAndSettle();
-    expect(find.byType(NotificationsScreen), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
-    await tester.pumpAndSettle();
-    expect(find.byType(InboxHomeAlert), findsNothing);
+    // Opening the push marks the campaign seen, which reads the entry.
+    pushed.setNews([_news(_id1, push: true)], const {_id1});
+    expect(pushed.hasUnread, isFalse);
   });
-
-  test(
-    'one signal per message: a received push or a home window keeps only the dot',
-    () async {
-      final pushed = _inbox(_State(), receivesPush: true);
-      await pushed.init();
-      pushed.setNews([
-        _news(_id1, push: true),
-        _news(_id2, kind: 'banner', day: 22),
-      ], const {});
-      expect(pushed.unreadCount, 2);
-      expect(pushed.homeAlertCount, 0);
-
-      // Seen on the home screen: the dot goes away too.
-      await pushed.markNoticeRead(_id2);
-      expect(pushed.unreadCount, 1);
-
-      // Opening the push marks the campaign seen, which reads the entry.
-      pushed.setNews([_news(_id1, push: true)], const {_id1});
-      expect(pushed.hasUnread, isFalse);
-
-      // Where the push could not arrive, the home screen reminds instead.
-      SharedPreferences.setMockInitialValues({});
-      final silent = _inbox(_State());
-      await silent.init();
-      silent.setNews([_news(_id1, push: true)], const {});
-      expect(silent.homeAlertCount, 1);
-    },
-  );
 }

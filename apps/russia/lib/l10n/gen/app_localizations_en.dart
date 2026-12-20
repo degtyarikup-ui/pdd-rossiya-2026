@@ -4813,17 +4813,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Numbers — answer · ←/→ — questions · Esc — back';
 
   @override
-  String inboxHomeAlert(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'You have $count new notifications',
-      one: 'You have a new notification',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get gameParkingSearchMission =>
       'Find a free space and park on your own — no hints';
 
