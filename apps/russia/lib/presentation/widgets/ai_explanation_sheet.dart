@@ -28,6 +28,29 @@ class AiExplanationSheet extends StatefulWidget {
     this.officialExplanation,
   });
 
+  static Future<void> showForQuestion({
+    required BuildContext context,
+    required Map<String, dynamic> question,
+    required String fallbackId,
+  }) {
+    final answers = question['answers'] as List? ?? [];
+    final correct = answers.indexWhere(
+      (answer) =>
+          answer is Map &&
+          (answer['correct'] == true || answer['is_correct'] == true),
+    );
+    return show(
+      context: context,
+      questionId: question['id']?.toString() ?? fallbackId,
+      questionText: question['question']?.toString() ?? '',
+      answers: [
+        for (final answer in answers) (answer as Map)['text']?.toString() ?? '',
+      ],
+      correctAnswerIndex: correct >= 0 ? correct : 0,
+      officialExplanation: question['comment']?.toString() ?? '',
+    );
+  }
+
   static Future<void> show({
     required BuildContext context,
     required String questionId,

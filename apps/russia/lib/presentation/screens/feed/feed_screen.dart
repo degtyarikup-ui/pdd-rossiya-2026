@@ -16,6 +16,7 @@ import 'package:pdd_app/presentation/screens/feed/widgets/feed_card.dart';
 import 'package:pdd_app/presentation/screens/feed/widgets/feed_streak_dialog.dart';
 import 'package:pdd_app/presentation/screens/feed/widgets/tip_feed_card.dart';
 import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
+import 'package:pdd_app/presentation/widgets/ai_tutor_button.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
@@ -308,7 +309,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
   }
 
   Future<void> _openAiChatForCurrentItem(FeedItem currentItem) async {
-    HapticFeedbackHelper.tap();
     setState(() {
       _isAiSheetOpen = true;
     });
@@ -587,12 +587,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 1. AI Chat Button (Brand Green #10B981, visible even before answering)
-                  _buildFloatingActionButton(
-                    icon: Icons.auto_awesome_rounded,
-                    iconColor: Colors.white,
-                    backgroundColor: colors.green,
-                    onTap: () {
+                  AiTutorButton(
+                    size: 44,
+                    onPressed: () {
                       final currentItem = _currentIndex < displayItems.length
                           ? displayItems[_currentIndex]
                           : null;
@@ -600,11 +597,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                         _openAiChatForCurrentItem(currentItem);
                       }
                     },
-                    colors: colors,
                   ),
                   const SizedBox(height: 10),
 
-                  // 3. Favorite Toggle Button
                   Consumer(
                     builder: (context, ref, _) {
                       final currentItem = _currentIndex < displayItems.length

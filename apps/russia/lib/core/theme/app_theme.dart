@@ -45,6 +45,10 @@ class AppTheme {
         onSurface: c.primaryText,
         outline: c.divider,
       ),
+      // Keep mouse hover and accessibility labels without touch popups.
+      tooltipTheme: const TooltipThemeData(
+        triggerMode: TooltipTriggerMode.manual,
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: c.background,
         elevation: 0,
