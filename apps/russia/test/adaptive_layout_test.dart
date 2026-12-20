@@ -445,6 +445,56 @@ void main() {
     expect(find.text(questions[1]['question'] as String), findsOneWidget);
   });
 
+  testWidgets('answers fade under the fixed training actions', (tester) async {
+    viewport(tester, const Size(390, 640));
+    final boundary = GlobalKey();
+    final questions = _questions();
+    questions.first['question'] = 'Длинный вопрос. ' * 48;
+    await open(
+      tester,
+      RepaintBoundary(
+        key: boundary,
+        child: TrainingScreen(questions: questions, title: 'Билет 1'),
+      ),
+    );
+    final answer = find.text('Верный ответ').first;
+    await tester.ensureVisible(answer);
+    await tester.pumpAndSettle();
+    await tester.tap(answer);
+    await tester.pumpAndSettle();
+
+    final actions = find.byType(QuestionNextBottomBar);
+    final bar = tester.getRect(actions);
+    final scroll = Scrollable.of(tester.element(answer)).position;
+    scroll.jumpTo(scroll.pixels + tester.getCenter(answer).dy - bar.top + 4);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(actions), bar);
+    final origin = tester.getTopLeft(find.byKey(boundary));
+    final gap = Offset(tester.getTopRight(answer).dx - 8, bar.top) - origin;
+    final render = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(boundary),
+    );
+    await tester.runAsync(() async {
+      final image = await render.toImage();
+      final width = image.width;
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      int red(int dy) =>
+          bytes.getUint8(((gap.dy.round() + dy) * width + gap.dx.round()) * 4);
+
+      // A solid green answer blends into the background across the bar edge.
+      expect(red(-30), (AppThemeColors.light.green.r * 255).round());
+      expect(red(-8), greaterThan(red(-30)));
+      expect(red(0), greaterThan(red(-8)));
+      expect(red(9), greaterThan(red(0)));
+    });
+    await tester.tap(
+      find.descendant(of: actions, matching: find.byType(ElevatedButton)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(questions[1]['question'] as String), findsOneWidget);
+  });
+
   testWidgets('wide questions use two independently scrollable columns', (
     tester,
   ) async {

@@ -69,9 +69,11 @@ class QuestionNextBottomBar extends StatelessWidget {
     required this.onAction,
     required this.isFavorite,
     required this.onToggleFavorite,
+    this.backgroundColor,
     this.showFavorite = true,
   });
 
+  final Color? backgroundColor;
   final String actionLabel;
   final VoidCallback? onAction;
   final bool isFavorite;
@@ -83,7 +85,7 @@ class QuestionNextBottomBar extends StatelessWidget {
     final colors = AppColors.of(context);
     return Container(
       padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      color: colors.cardBackground,
+      color: backgroundColor ?? colors.cardBackground,
       child: SafeArea(
         top: false,
         child: Row(

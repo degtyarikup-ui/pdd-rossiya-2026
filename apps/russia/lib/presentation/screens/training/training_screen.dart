@@ -548,27 +548,38 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           maxWidth: AppContentFrame.catalogueWidth,
           child: Scaffold(
             backgroundColor: colors.background,
+            extendBody: true,
             body: SafeArea(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        _buildQuestionPager(context, colors.background),
-                        if (ref.watch(isPremiumProvider))
-                          Positioned(
-                            right: AppDimensions.screenPadding,
-                            bottom: AppDimensions.screenPadding,
-                            child: _buildAiFloatingButton(context, colors),
-                          ),
-                      ],
-                    ),
+              bottom: false,
+              // Clip at the screen edge, but keep the scroll viewport and
+              // floating action above the measured bottom bar.
+              child: ClipRect(
+                child: SafeArea(
+                  top: false,
+                  child: Stack(
+                    children: [
+                      _buildQuestionPager(context),
+                      if (ref.watch(isPremiumProvider))
+                        Positioned(
+                          right: AppDimensions.screenPadding,
+                          bottom: AppDimensions.screenPadding,
+                          child: _buildAiFloatingButton(context, colors),
+                        ),
+                    ],
                   ),
+                ),
+              ),
+            ),
+            bottomNavigationBar: _TrainingBar(
+              bottom: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   const QuestionKeyboardHint(training: true),
+                  _buildBottomBar(context, hasHint: hasHint),
                 ],
               ),
             ),
-            bottomNavigationBar: _buildBottomBar(context, hasHint: hasHint),
           ),
         ),
       ),
@@ -653,53 +664,34 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     );
   }
 
-  Widget _buildQuestionPager(BuildContext context, Color background) {
-    final header = Stack(
-      clipBehavior: Clip.none,
+  Widget _buildQuestionPager(BuildContext context) {
+    // Paint the header last, so the scrolling pages pass underneath it.
+    return Column(
+      verticalDirection: VerticalDirection.up,
       children: [
-        Positioned.fill(
-          bottom: -28,
-          child: IgnorePointer(
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                child: CustomPaint(painter: _TrainingHeaderFade(background)),
-              ),
-            ),
+        Expanded(
+          child: PageView.builder(
+            clipBehavior: Clip.none,
+            controller: _pageController,
+            itemCount: _unlockedCount,
+            onPageChanged: _onQuestionPageChanged,
+            itemBuilder: _buildTrainingQuestionPage,
           ),
         ),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildAppBar(context),
-            SizedBox(
-              height: 36,
-              width: double.infinity,
-              child: ClipRect(child: _buildQuestionNumbers(context)),
-            ),
-          ],
+        _TrainingBar(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildAppBar(context),
+              SizedBox(
+                height: 36,
+                width: double.infinity,
+                child: ClipRect(child: _buildQuestionNumbers(context)),
+              ),
+            ],
+          ),
         ),
       ],
-    );
-
-    // Clip once around both axes of scrolling. Painting the header last lets
-    // the pages slide underneath while its natural height sets their origin.
-    return ClipRect(
-      child: Column(
-        verticalDirection: VerticalDirection.up,
-        children: [
-          Expanded(
-            child: PageView.builder(
-              clipBehavior: Clip.none,
-              controller: _pageController,
-              itemCount: _unlockedCount,
-              onPageChanged: _onQuestionPageChanged,
-              itemBuilder: _buildTrainingQuestionPage,
-            ),
-          ),
-          header,
-        ],
-      ),
     );
   }
 
@@ -1049,6 +1041,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
 
     if (isAnswered) {
       return QuestionNextBottomBar(
+        backgroundColor: Colors.transparent,
         actionLabel: isAllComplete
             ? appL10n.finishButton
             : appL10n.nextQuestion,
@@ -1066,7 +1059,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
 
     return Container(
       padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      color: colors.cardBackground,
       child: SafeArea(
         top: false,
         child: Column(
@@ -1133,12 +1125,45 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   }
 }
 
+/// Keep controls sharp and interactive. Only the backdrop extends past them.
+class _TrainingBar extends StatelessWidget {
+  const _TrainingBar({required this.child, this.bottom = false});
+
+  final Widget child;
+  final bool bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = AppColors.of(context).background;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          // The footer already includes padding above its controls.
+          top: bottom ? -AppDimensions.spacingXXL : 0,
+          bottom: bottom ? 0 : -28,
+          child: IgnorePointer(
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                child: CustomPaint(painter: _TrainingFade(background, bottom)),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 /// Fade the blurred layer back into the sharp page, then tint it for the theme.
 /// drawPaint covers the entire clip, even if its edge lies between pixels.
-class _TrainingHeaderFade extends CustomPainter {
-  const _TrainingHeaderFade(this.background);
+class _TrainingFade extends CustomPainter {
+  const _TrainingFade(this.background, this.bottom);
 
   final Color background;
+  final bool bottom;
 
   static const _mask = LinearGradient(
     begin: Alignment.topCenter,
@@ -1156,6 +1181,11 @@ class _TrainingHeaderFade extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    if (bottom) {
+      canvas.save();
+      canvas.translate(0, size.height);
+      canvas.scale(1, -1);
+    }
     canvas.drawPaint(
       Paint()
         ..blendMode = BlendMode.dstIn
@@ -1175,9 +1205,10 @@ class _TrainingHeaderFade extends CustomPainter {
       ],
     );
     canvas.drawPaint(Paint()..shader = tint.createShader(rect));
+    if (bottom) canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_TrainingHeaderFade oldDelegate) =>
-      oldDelegate.background != background;
+  bool shouldRepaint(_TrainingFade oldDelegate) =>
+      oldDelegate.background != background || oldDelegate.bottom != bottom;
 }
