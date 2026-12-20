@@ -50,6 +50,10 @@ class BackendConfig {
       notifierFallbackUrl,
   ];
 
+  /// Ролики хранятся только на VPS. Тестовые сборки используют свой API.
+  static String get questionVideoUrl =>
+      notifierUrl == _defaultNotifierUrl ? notifierFallbackUrl : notifierUrl;
+
   /// На холодном старте отправляем статистику через прямой адрес API.
   /// Для тестового сервера notifierHosts содержит только его собственный URL.
   static List<String> get telemetryHosts => notifierHosts.reversed.toList();

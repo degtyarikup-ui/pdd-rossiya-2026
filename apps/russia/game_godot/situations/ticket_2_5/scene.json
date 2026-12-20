@@ -326,12 +326,35 @@
  },
  "props": [],
  "actors": [],
- "lights": [],
+ "lights": [
+  {
+   "pos": [
+    -7.34,
+    0.0,
+    -8.531
+   ],
+   "yaw": 3.142,
+   "scale": 1,
+   "arrow": null,
+   "tram": null,
+   "reversible": "off",
+   "mount": "cantilever",
+   "reach": 7.5,
+   "armSide": "left",
+   "clearance": 5.5,
+   "mountedSigns": [],
+   "mountedMainRoad": []
+  }
+ ],
  "officers": [],
  "labels": [],
  "trajectories": [],
  "legend": [],
- "trafficLights": null,
+ "trafficLights": {
+  "state": "off",
+  "arrow": null,
+  "tram": null
+ },
  "stopPositions": null,
  "requiredStop": null,
  "redWait": null,

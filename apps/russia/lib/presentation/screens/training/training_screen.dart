@@ -1,3 +1,4 @@
+import 'package:pdd_app/presentation/widgets/question_video_ticket.dart';
 import 'package:pdd_app/presentation/widgets/question_keyboard_shortcuts.dart';
 import 'package:pdd_app/presentation/widgets/question_content_layout.dart';
 import 'package:pdd_app/core/layout/app_content_frame.dart';
@@ -20,16 +21,17 @@ import 'package:pdd_app/core/constants/question_swipe_motion.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/core/utils/question_number_strip_scroll.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
-import 'package:pdd_app/presentation/widgets/report_question_dialog.dart';
 import 'package:pdd_app/presentation/widgets/completion_review_prompt.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/question_image.dart';
+import 'package:pdd_app/presentation/widgets/question_action_icon.dart';
 import 'package:pdd_app/presentation/widgets/question_number_chip.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
 import 'package:pdd_app/presentation/widgets/question_voice_toggle.dart';
+import 'package:pdd_app/presentation/widgets/question_video_hint_button.dart';
 import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
 import 'package:pdd_app/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_app/presentation/widgets/pdd_comment_text.dart';
@@ -88,6 +90,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   String? _lastSpokenQuestionId;
   String? _lastSpokenLanguage;
   int _voiceScheduleGen = 0;
+  bool _lessonActive = false;
   late final PageController _pageController;
   late final TtsService _ttsService;
   final ScrollController _questionStripController = ScrollController();
@@ -392,24 +395,34 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     }
   }
 
-  /// Открывает форму жалобы на вопрос. Данные вопроса подставляются сами.
-  Future<void> _reportQuestion(Map<String, dynamic> question) async {
-    HapticFeedbackHelper.tap();
-    final topics = question['topic'];
-    await showReportQuestionDialog(
-      context: context,
-      questionId: (question['variantId'] ?? question['id']) as String? ?? '',
-      questionText: question['question'] as String?,
-      ticketNumber: question['ticketNumber'] as int?,
-      category: _category.name,
-      topic: topics is List && topics.isNotEmpty ? '${topics.first}' : null,
-      mode: widget.title,
-    );
-  }
-
   void _toggleHint() {
     HapticFeedbackHelper.tap();
     setState(() => _showHint = !_showHint);
+  }
+
+  Future<void> _stopForLesson() async {
+    _lessonActive = true;
+    _voiceScheduleGen++;
+    await _ttsService.stop();
+    if (_ttsService.status.value != NarrationStatus.idle) {
+      throw StateError('Question narration did not stop');
+    }
+  }
+
+  void _revealVideoHint(String id, {required bool completed}) {
+    if (!mounted ||
+        _leaving ||
+        _finishing ||
+        _isAnswerSubmitted ||
+        _showHint ||
+        widget.questions[_currentIndex]['id'] != id) {
+      return;
+    }
+    // A video is a hint. Only _submitAnswer can persist or score a choice.
+    setState(() => _showHint = true);
+    if (completed) {
+      unawaited(SoundEffectsService.instance.playCorrect(volume: .3));
+    }
   }
 
   void _invalidateVoicePlayback() {
@@ -441,6 +454,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     required List answers,
     required bool enabled,
   }) {
+    if (_lessonActive) return;
     if (!enabled) {
       _lastSpokenQuestionId = null;
       _invalidateVoicePlayback();
@@ -518,8 +532,8 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     final comment = question['comment'] as String? ?? '';
     final isAnswered = _isAnswerSubmitted;
     final hasHint = comment.isNotEmpty;
-    final voiceEnabled =
-        appSettings.voiceEnabled && ref.watch(isPremiumProvider);
+    final premium = ref.watch(isPremiumProvider);
+    final voiceEnabled = appSettings.voiceEnabled && premium;
     final voiceShouldPlay = voiceEnabled && !isAnswered;
 
     _syncVoicePlayback(
@@ -529,13 +543,19 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       enabled: voiceShouldPlay,
     );
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (didPop) return;
-        _stopVoiceAndPop(result);
-      },
-      child: QuestionKeyboardShortcuts(
+    return QuestionVideoTicket(
+      enabled: !widget.isExam && widget.usageFeature != UsageFeature.exam,
+      category: _category,
+      index: _currentIndex,
+      count: widget.questions.length,
+      idAt: (i) => widget.questions[i]['id'] as String? ?? '',
+      premium: premium,
+      onOpen: _stopForLesson,
+      onClosed: () => _lessonActive = false,
+      onReturn: ({required bool completed}) =>
+          _revealVideoHint(questionId, completed: completed),
+      onExit: _stopVoiceAndPop,
+      builder: (context, video) => QuestionKeyboardShortcuts(
         answerCount: answers.length,
         onAnswer: _submitAnswer,
         onPrevious: () => _goToQuestion(_currentIndex - 1),
@@ -562,16 +582,23 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
             ),
             floatingActionButtonLocation: QuestionFloatingActions.location,
             floatingActionButton: QuestionFloatingActions(
-              onTutorPressed: ref.watch(isPremiumProvider)
-                  ? () {
-                      final index = _currentIndex;
-                      AiExplanationSheet.showForQuestion(
-                        context: context,
-                        question: widget.questions[index],
-                        fallbackId: 'q_$index',
-                      );
-                    }
-                  : null,
+              videoButton: video == null
+                  ? null
+                  : QuestionVideoHintButton(action: video),
+              tutorLocked: !premium,
+              onTutorPressed: () {
+                final index = _currentIndex;
+                _invalidateVoicePlayback();
+                AiExplanationSheet.showForQuestion(
+                  context: context,
+                  question: widget.questions[index],
+                  fallbackId: 'q_$index',
+                  isCurrent: () =>
+                      mounted &&
+                      _currentIndex == index &&
+                      identical(widget.questions[index], question),
+                );
+              },
             ),
             bottomNavigationBar: _TrainingBar(
               bottom: true,
@@ -599,6 +626,10 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     final imagePath = question['image'] as String?;
     final hasImage =
         imagePath != null && imagePath.isNotEmpty && imagePath != 'no_image';
+    final hasVideo = QuestionVideoTicket.hasVideo(
+      context,
+      question['id'] as String? ?? '',
+    );
     final saved = _savedChoices[pageIndex];
     final pageAnswered = saved != null;
     final hasHint = comment.isNotEmpty;
@@ -645,8 +676,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           _buildCommentCard(
             context,
             title: appL10n.hint,
-            icon: Icons.lightbulb_outline,
-            accentColor: colors.gold,
+            accentColor: colors.accent,
             comment: comment,
             pddPoints: pddPoints,
           ),
@@ -656,14 +686,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           _buildCommentCard(
             context,
             title: appL10n.comment,
-            icon: Icons.lightbulb,
-            accentColor: colors.gold,
+            accentColor: colors.primaryText,
             comment: comment,
             pddPoints: pddPoints,
           ),
         ],
       ],
-      bottomSpace: 120,
+      bottomSpace: hasVideo ? QuestionFloatingActions.scrollClearance : 120,
     );
   }
 
@@ -908,7 +937,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   Widget _buildCommentCard(
     BuildContext context, {
     required String title,
-    required IconData icon,
     required Color accentColor,
     required String comment,
     required List<dynamic> pddPoints,
@@ -925,7 +953,11 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
         children: [
           Row(
             children: [
-              Icon(icon, color: accentColor, size: 20),
+              QuestionActionIcon(
+                QuestionSymbol.hint,
+                color: accentColor,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -983,13 +1015,11 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   }
 
   Widget _buildBottomBar(BuildContext context, {required bool hasHint}) {
-    final colors = AppColors.of(context);
     final isAnswered = _isAnswerSubmitted;
     final isAllComplete = _isAllAnswered;
     final questionId = _currentIndex < widget.questions.length
         ? widget.questions[_currentIndex]['id'] as String? ?? ''
         : '';
-
     if (isAnswered) {
       return QuestionNextBottomBar(
         backgroundColor: Colors.transparent,
@@ -1008,70 +1038,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: hasHint ? _toggleHint : null,
-                    style: ButtonStyle(
-                      foregroundColor: WidgetStateProperty.all(colors.gold),
-                      overlayColor: WidgetStateProperty.resolveWith((states) {
-                        if (states.contains(WidgetState.pressed) ||
-                            states.contains(WidgetState.hovered) ||
-                            states.contains(WidgetState.focused)) {
-                          return colors.goldLightSurface;
-                        }
-                        return Colors.transparent;
-                      }),
-                      shape: WidgetStateProperty.all(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                    icon: Icon(
-                      _showHint ? Icons.lightbulb : Icons.lightbulb_outline,
-                      color: colors.gold,
-                    ),
-                    label: Text(
-                      _showHint ? appL10n.hideHint : appL10n.showHint,
-                      style: TextStyle(color: colors.gold),
-                    ),
-                  ),
-                ),
-                if (questionId.isNotEmpty)
-                  IconButton(
-                    onPressed: _favoriteSaving ? null : _toggleFavorite,
-                    icon: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        _isFavorite ? Icons.star : Icons.star_border,
-                        key: ValueKey(_isFavorite),
-                        color: _isFavorite ? colors.gold : colors.secondaryText,
-                      ),
-                    ),
-                    tooltip: _isFavorite
-                        ? appL10n.removeFromFavorites
-                        : appL10n.addToFavorites,
-                  ),
-                IconButton(
-                  onPressed: () =>
-                      _reportQuestion(widget.questions[_currentIndex]),
-                  icon: Icon(Icons.flag_outlined, color: colors.secondaryText),
-                  tooltip: appL10n.reportQuestionTooltip,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    return QuestionNextBottomBar.hint(
+      backgroundColor: Colors.transparent,
+      expanded: _showHint,
+      onToggleHint: hasHint ? _toggleHint : null,
+      isFavorite: _isFavorite,
+      onToggleFavorite: _favoriteSaving ? null : _toggleFavorite,
+      showFavorite: questionId.isNotEmpty,
     );
   }
 }

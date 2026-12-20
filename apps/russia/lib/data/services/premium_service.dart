@@ -97,8 +97,8 @@ class PremiumService extends ChangeNotifier {
   /// Лимит бесплатных карточек в ленте в день: 5 для гостей, 10 для зарегистрированных
   int get dailyFreeLimit => _currentUserId != null ? 10 : 5;
 
-  /// Server quota: authenticated free accounts receive 10 requests per UTC day.
-  int get aiFreeLimit => 10;
+  /// Free feed cards do not grant AI access.
+  int get aiFreeLimit => 0;
 
   bool _isPremium = false;
   DateTime? _expiresAt;
@@ -119,11 +119,10 @@ class PremiumService extends ChangeNotifier {
       (_serverAiResetsAt == null ||
           DateTime.now().isBefore(_serverAiResetsAt!));
   bool get hasServerAiQuota => _aiQuotaFresh;
-  int get aiDailyLimit => _aiQuotaFresh
-      ? _serverAiLimit ?? aiFreeLimit
-      : (isPremium ? 200 : aiFreeLimit);
+  int get aiDailyLimit =>
+      !isPremium ? aiFreeLimit : (_aiQuotaFresh ? _serverAiLimit : null) ?? 200;
   void applyAiQuota(Map<String, dynamic> data) {
-    if (data['remaining'] is! num) return;
+    if (!isPremium || data['remaining'] is! num) return;
     _quotaWasPremium = isPremium;
     _serverAiRemaining = math.max(0, (data['remaining'] as num).toInt());
     if (data['limit'] is num) _serverAiLimit = (data['limit'] as num).toInt();
@@ -181,11 +180,11 @@ class PremiumService extends ChangeNotifier {
   bool get canAccessFeed => isPremium || remainingFreeCards > 0;
 
   int get aiMessagesCount => _aiMessagesCount;
-  int get remainingAiMessages => _aiQuotaFresh
+  int get remainingAiMessages => !isPremium
+      ? aiFreeLimit
+      : _aiQuotaFresh
       ? _serverAiRemaining!
-      : isPremium
-      ? 200
-      : math.max(0, aiFreeLimit - _aiMessagesCount);
+      : aiDailyLimit;
   bool get canSendAiMessage => remainingAiMessages > 0;
 
   String _getDailyCardsKey([String? userId]) {

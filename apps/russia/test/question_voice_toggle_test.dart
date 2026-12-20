@@ -1,4 +1,14 @@
 import 'helpers/achievement_awards.dart';
+import 'package:pdd_app/data/models/ticket_category.dart';
+import 'package:pdd_app/data/services/sound_effects_service.dart';
+import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+import 'question_video_stage_test.dart' show TestDecoder;
+import 'helpers/video_library.dart';
+import 'package:pdd_app/data/models/marathon_progress.dart';
+import 'package:pdd_app/presentation/widgets/question_video_ticket.dart';
+import 'package:pdd_app/data/services/usage_reporter.dart';
+import 'package:pdd_app/presentation/screens/exam/exam_review_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +22,8 @@ import 'package:pdd_app/presentation/screens/exam/exam_screen.dart';
 import 'package:pdd_app/presentation/screens/settings/settings_screen.dart';
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
 import 'package:pdd_app/presentation/widgets/question_voice_toggle.dart';
+import 'package:pdd_app/presentation/widgets/question_video_hint_button.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/premium_benefits_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -120,6 +132,7 @@ void main() {
     String language = 'ru',
     bool voiceEnabled = false,
     bool premium = true,
+    VideoLibraryFixture? videos,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final source = ProgressDataSource();
@@ -132,6 +145,17 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         noAchievementAwards,
+        videoLibraryProvider.overrideWithValue(
+          videos == null
+              ? openVideoFixture
+              : ({
+                  required category,
+                  required premium,
+                  required owner,
+                  required authorized,
+                  required denied,
+                }) => videos,
+        ),
         progressDataSourceProvider.overrideWithValue(source),
         ttsServiceProvider.overrideWithValue(tts),
         _premiumAccess.overrideWith((ref) => premium),
@@ -147,6 +171,232 @@ void main() {
     });
     return (source, container, tts);
   }
+
+  for (final mode in [
+    UsageFeature.tickets,
+    UsageFeature.topics,
+    UsageFeature.marathon,
+    UsageFeature.favorites,
+    UsageFeature.mistakes,
+  ]) {
+    testWidgets('Only published questions get video in ${mode.name}', (
+      tester,
+    ) async {
+      final library = VideoLibraryFixture(false);
+      final (_, container, _) = await setup(
+        tester,
+        premium: false,
+        videos: library,
+      );
+      final marathon = mode == UsageFeature.marathon;
+      final questions = marathon
+          ? _questions()
+          : _questions().take(20).toList();
+      questions[13]['id'] = questionId;
+      await _show(
+        tester,
+        container,
+        TrainingScreen(
+          questions: questions,
+          title: 'Билет 9',
+          startIndex: 13,
+          usageFeature: mode,
+          marathonProgress: marathon
+              ? MarathonProgress(
+                  answers: {for (int i = 0; i < 13; i++) 'q$i': 0},
+                  currentQuestionId: questionId,
+                )
+              : null,
+          marathonCategory: mode == UsageFeature.marathon
+              ? TicketCategory.ab
+              : null,
+        ),
+      );
+      expect(library.calls.single.first, questionId);
+      expect(library.calls.single.length, 20);
+      expect(library.cache, isNull);
+      expect(find.byType(QuestionVideoHintButton), findsOneWidget);
+      await tester.drag(
+        find.byType(PageView).first,
+        Offset(marathon ? 690 : -690, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(QuestionVideoHintButton), findsNothing);
+      expect(library.calls, hasLength(marathon ? 2 : 1));
+      await tester.drag(
+        find.byType(PageView).first,
+        Offset(marathon ? -690 : 690, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(QuestionVideoHintButton), findsOneWidget);
+    });
+  }
+
+  testWidgets(
+    'Unpublishing removes 9/14 and neither exam screen fetches video',
+    (tester) async {
+      final library = VideoLibraryFixture(false, published: false);
+      final (_, container, _) = await setup(
+        tester,
+        premium: false,
+        videos: library,
+      );
+      final questions = _questions().take(20).toList();
+      questions.first['id'] = questionId;
+      await _show(
+        tester,
+        container,
+        TrainingScreen(questions: questions, title: 'Билет 9'),
+      );
+      expect(library.calls, hasLength(1));
+      expect(find.byType(QuestionVideoHintButton), findsNothing);
+      library.published = true;
+      await _show(
+        tester,
+        container,
+        TrainingScreen(
+          key: const ValueKey('exam'),
+          questions: questions,
+          title: 'Экзамен',
+          isExam: true,
+        ),
+      );
+      expect(find.byType(QuestionVideoHintButton), findsNothing);
+      await _show(
+        tester,
+        container,
+        ExamReviewScreen(
+          questions: questions,
+          savedAnswers: List.filled(20, 1),
+        ),
+      );
+      expect(find.byType(QuestionVideoHintButton), findsNothing);
+      expect(library.calls, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'Locked video and the voice badge share the same lime in both themes',
+    (tester) async {
+      final (_, container, _) = await setup(tester, premium: false);
+      final questions = _questions();
+      questions.first['id'] = '340eda677b699654d088c6951e2b884c';
+      for (final dark in [false, true]) {
+        await _show(
+          tester,
+          container,
+          TrainingScreen(questions: questions, title: 'Билет 9'),
+          dark: dark,
+        );
+        final voice = tester.widget<AnimatedContainer>(
+          find.descendant(
+            of: find.byType(QuestionVoiceToggle),
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        final video = tester.widget<Material>(
+          find.descendant(
+            of: find.byType(QuestionVideoHintButton),
+            matching: find.byType(Material),
+          ),
+        );
+        expect(
+          (voice.decoration! as BoxDecoration).color,
+          dark ? AppThemeColors.dark.cardBackground : AppThemeColors.dark.gray,
+        );
+        expect(video.color, AppColors.premiumLime);
+        final tags = find.descendant(
+          of: find.byType(PremiumBadge),
+          matching: find.byType(DecoratedBox),
+        );
+        expect(tags, findsOneWidget);
+        for (final tag in tester.widgetList<DecoratedBox>(tags)) {
+          final style = tag.decoration as BoxDecoration;
+          expect(style.color, AppColors.premiumLime);
+          expect(style.border, isNull);
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'Video and AI open contextual Premium, the text hint stays free',
+    (tester) async {
+      final (_, container, _) = await setup(tester, premium: false);
+      final questions = _questions();
+      questions.first['id'] = '340eda677b699654d088c6951e2b884c';
+      questions.first['comment'] = 'Объяснение к вопросу';
+      await _show(
+        tester,
+        container,
+        TrainingScreen(questions: questions, title: 'Билет 9'),
+      );
+      expect(find.text('PRO'), findsNWidgets(3));
+      await tester.tap(find.byTooltip(appL10n.showHint));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(appL10n.hideHint), findsOneWidget);
+      await tester.tap(find.byTooltip(appL10n.videoHintPremiumRequired));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(PremiumBenefitsScreen), findsOneWidget);
+      expect(find.text(appL10n.videoHintPremiumRequired), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('premium-close-benefits')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(appL10n.hideHint), findsOneWidget);
+      expect(find.text('PRO'), findsNWidgets(3));
+      await tester.tap(find.byTooltip(appL10n.aiTutorPremiumRequired));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(PremiumBenefitsScreen), findsOneWidget);
+      expect(find.text(appL10n.aiTutorPremiumRequired), findsOneWidget);
+      expect(find.byType(AiExplanationSheet), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('premium-close-benefits')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(appL10n.hideHint), findsOneWidget);
+    },
+  );
+
+  testWidgets('Video silences narration and reveals an unscored hint', (
+    tester,
+  ) async {
+    final saved = VideoPlayerPlatform.instance;
+    final decoder = TestDecoder();
+    final effects = SoundEffectsService.instance;
+    final enabled = effects.isEnabled;
+    effects.setEnabled(false);
+    VideoPlayerPlatform.instance = decoder;
+    addTearDown(() {
+      VideoPlayerPlatform.instance = saved;
+      effects.setEnabled(enabled);
+    });
+    final (source, container, tts) = await setup(tester, voiceEnabled: true);
+    final questions = _questions();
+    questions.first['id'] = questionId;
+    questions.first['comment'] = 'Объяснение к вопросу';
+    await _show(
+      tester,
+      container,
+      TrainingScreen(questions: questions, title: 'Билет 9'),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(tts.questions, [questionId]);
+    final before = tts.stops;
+    await tester.tap(find.byType(QuestionVideoHintButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+    expect(tts.stops, greaterThan(before));
+    expect(decoder.plays, [0]);
+    decoder.events.single.add(VideoEvent(eventType: VideoEventType.completed));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(appL10n.hideHint), findsOneWidget);
+    expect(find.text('Объяснение к вопросу'), findsOneWidget);
+    expect(tts.questions, [questionId]);
+    expect(
+      await source.getQuestionProgress(questionId, TicketCategory.ab),
+      isNull,
+    );
+  });
 
   for (final exam in [false, true]) {
     for (final language in ['ru', 'en', 'kk']) {
@@ -172,6 +422,19 @@ void main() {
           expect(find.byIcon(Icons.voice_over_off_rounded), findsOneWidget);
           expect(tts.questions, isEmpty);
           expect(tester.getTopRight(find.byType(QuestionVoiceToggle)).dx, 300);
+          expect(tester.getSize(find.byType(QuestionVoiceToggle)).height, 40);
+          if (exam) {
+            final timer = find
+                .ancestor(
+                  of: find.byIcon(Icons.timer_outlined),
+                  matching: find.byType(Container),
+                )
+                .first;
+            expect(tester.getSize(timer).height, 40);
+            final box =
+                tester.widget<Container>(timer).decoration! as BoxDecoration;
+            expect(box.borderRadius, BorderRadius.circular(12));
+          }
           expect(tester.takeException(), isNull);
 
           await tester.tap(find.byType(QuestionVoiceToggle));
@@ -275,7 +538,8 @@ void main() {
           exam ? ExamScreen(allQuestions: _questions()) : _training(),
         );
         expect(tts.questions, isEmpty);
-        expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+        expect(find.text('PRO'), findsNWidgets(exam ? 1 : 2));
+        expect(find.byIcon(Icons.lock_rounded), findsNothing);
         await tester.tap(find.byType(QuestionVoiceToggle));
         await tester.pump();
         await tester.pump(const Duration(seconds: 2));
@@ -306,7 +570,8 @@ void main() {
             .jumpToPage(1);
         await tester.pumpAndSettle();
         expect(tts.questions, hasLength(1));
-        expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+        expect(find.text('PRO'), findsNWidgets(exam ? 1 : 2));
+        expect(find.byIcon(Icons.lock_rounded), findsNothing);
       },
     );
 

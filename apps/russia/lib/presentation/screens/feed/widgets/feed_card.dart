@@ -12,6 +12,7 @@ import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_app/presentation/widgets/question_image.dart';
 import 'package:pdd_app/l10n/l10n.dart';
@@ -540,9 +541,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: widget.item.isAiSmart
-                        ? colors.cardBackground
-                        : colors.lightAccent,
+                    color: colors.lightAccent,
                     borderRadius: pillRadius,
                   ),
                   child: Row(
@@ -552,7 +551,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
                         Icon(
                           Icons.auto_awesome_rounded,
                           size: 14,
-                          color: colors.premiumAmber,
+                          color: colors.accent,
                         ),
                         const SizedBox(width: 4),
                       ],
@@ -561,9 +560,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: widget.item.isAiSmart
-                              ? colors.premiumAmber
-                              : colors.accent,
+                          color: colors.accent,
                         ),
                       ),
                     ],
@@ -693,12 +690,14 @@ class _FeedCardState extends ConsumerState<FeedCard>
             final String badgeText;
 
             if (isPrem) {
-              badgeBg = colors.green;
-              badgeTextColor = Colors.white;
-              badgeText = 'PRO';
+              badgeBg = colors.isDark
+                  ? AppColors.premiumLime
+                  : PremiumBadge.buttonBackground;
+              badgeTextColor = AppColors.primaryText;
+              badgeText = appL10n.premiumBadgeShort;
             } else if (remaining > 0) {
-              badgeBg = colors.gold;
-              badgeTextColor = Colors.white;
+              badgeBg = colors.cardBackground;
+              badgeTextColor = colors.primaryText;
               badgeText = appL10n.feedLimitRemaining(remaining, limit);
             } else {
               badgeBg = colors.red;
@@ -721,15 +720,17 @@ class _FeedCardState extends ConsumerState<FeedCard>
                   ),
                   child: Center(
                     widthFactor: 1,
-                    child: Text(
-                      badgeText,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: badgeTextColor,
-                        fontFamily: 'Onest',
-                      ),
-                    ),
+                    child: isPrem && !colors.isDark
+                        ? const PremiumBadge(onColoredSurface: true)
+                        : Text(
+                            badgeText,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: badgeTextColor,
+                              fontFamily: 'Onest',
+                            ),
+                          ),
                   ),
                 ),
               ),

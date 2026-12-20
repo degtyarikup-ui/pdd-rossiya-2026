@@ -14,6 +14,7 @@ import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
 import 'package:pdd_app/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_app/presentation/widgets/question_image.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
+import 'package:pdd_app/presentation/widgets/question_action_icon.dart';
 import 'package:pdd_app/presentation/widgets/pdd_comment_text.dart';
 
 /// Разбор ошибок после экзамена: только вопросы с неверными ответами,
@@ -181,6 +182,7 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
       );
     }
 
+    final premium = ref.watch(isPremiumProvider);
     return AppContentFrame(
       maxWidth: AppContentFrame.readingWidth,
       child: Scaffold(
@@ -307,16 +309,21 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
         ),
         floatingActionButtonLocation: QuestionFloatingActions.location,
         floatingActionButton: QuestionFloatingActions(
-          onTutorPressed: ref.watch(isPremiumProvider)
-              ? () {
-                  final index = _order[_currentPos];
-                  AiExplanationSheet.showForQuestion(
-                    context: context,
-                    question: widget.questions[index],
-                    fallbackId: 'exam_q_$index',
-                  );
-                }
-              : null,
+          tutorLocked: !premium,
+          onTutorPressed: () {
+            final index = _order[_currentPos];
+            final tutorId = _currentQuestionId;
+
+            AiExplanationSheet.showForQuestion(
+              context: context,
+              question: widget.questions[index],
+              fallbackId: 'exam_q_$index',
+              isCurrent: () =>
+                  mounted &&
+                  _order[_currentPos] == index &&
+                  _currentQuestionId == tutorId,
+            );
+          },
         ),
         bottomNavigationBar: QuestionNextBottomBar(
           actionLabel: _currentPos >= _order.length - 1
@@ -356,7 +363,6 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
         imagePath != null && imagePath.isNotEmpty && imagePath != 'no_image';
     final selected = widget.savedAnswers[idx];
     final isUnanswered = selected == null;
-
     return SingleChildScrollView(
       key: ValueKey<int>(pos),
       padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -504,7 +510,11 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.lightbulb, color: colors.gold, size: 20),
+              QuestionActionIcon(
+                QuestionSymbol.hint,
+                color: colors.primaryText,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

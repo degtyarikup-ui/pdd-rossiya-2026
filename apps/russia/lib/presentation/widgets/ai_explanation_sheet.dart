@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
@@ -8,6 +11,7 @@ import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/gemini_ai_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
@@ -32,6 +36,7 @@ class AiExplanationSheet extends StatefulWidget {
     required BuildContext context,
     required Map<String, dynamic> question,
     required String fallbackId,
+    required bool Function() isCurrent,
   }) {
     final answers = question['answers'] as List? ?? [];
     final correct = answers.indexWhere(
@@ -41,6 +46,7 @@ class AiExplanationSheet extends StatefulWidget {
     );
     return show(
       context: context,
+      isCurrent: isCurrent,
       questionId: question['id']?.toString() ?? fallbackId,
       questionText: question['question']?.toString() ?? '',
       answers: [
@@ -58,19 +64,51 @@ class AiExplanationSheet extends StatefulWidget {
     required List<String> answers,
     required int correctAnswerIndex,
     String? officialExplanation,
+    required bool Function() isCurrent,
+    String source = 'question_ai',
   }) async {
+    if (ModalRoute.of(context)?.isCurrent == false || !isCurrent()) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (!container.read(isPremiumProvider)) {
+      final result = await PremiumPaywallSheet.show(
+        context,
+        lockedFeature: appL10n.aiTutorPremiumRequired,
+        source: source,
+      );
+      if (result != true) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!context.mounted ||
+          !isCurrent() ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !container.read(isPremiumProvider)) {
+        return;
+      }
+    }
     HapticFeedbackHelper.tap();
 
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => AiExplanationSheet(
-        questionId: questionId,
-        questionText: questionText,
-        answers: answers,
-        correctAnswerIndex: correctAnswerIndex,
-        officialExplanation: officialExplanation,
+      builder: (_) => Consumer(
+        builder: (context, ref, _) {
+          if (!ref.watch(isPremiumProvider)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted &&
+                  ModalRoute.of(context)?.isCurrent == true) {
+                Navigator.of(context).pop();
+              }
+            });
+            return const SizedBox.shrink();
+          }
+          return AiExplanationSheet(
+            questionId: questionId,
+            questionText: questionText,
+            answers: answers,
+            correctAnswerIndex: correctAnswerIndex,
+            officialExplanation: officialExplanation,
+          );
+        },
       ),
     );
   }
@@ -149,6 +187,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
   Future<void> _handleSendMessage([String? predefinedText]) async {
     final textToSend = (predefinedText ?? _textController.text).trim();
     if (textToSend.isEmpty || _isSendingMessage || _waitingToRetry) return;
+    if (!PremiumService.instance.isPremium) return;
     if (!AuthService.instance.hasServerSession) {
       final signedIn = await AuthModalSheet.show(context);
       if (!mounted ||
@@ -161,12 +200,10 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     }
 
     final isPremium = PremiumService.instance.isPremium;
+    if (!isPremium) return;
     if (PremiumService.instance.hasServerAiQuota &&
         PremiumService.instance.remainingAiMessages <= 0) {
       AnalyticsService.instance.trackAiQuotaReached(isPremium: isPremium);
-      if (!isPremium) {
-        await PremiumPaywallSheet.show(context, source: 'ai_limit');
-      }
       return;
     }
 
@@ -248,6 +285,8 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               isNotice: true,
               text: e is AiServiceException && e.authenticationRequired
                   ? appL10n.aiSignInRequired
+                  : e is AiServiceException && e.premiumRequired
+                  ? appL10n.aiTutorPremiumRequired
                   : e is AiServiceException && e.quotaExceeded
                   ? appL10n.aiQuotaWait
                   : e is AiServiceException && e.retryAfterSeconds > 0
@@ -285,12 +324,10 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     return ListenableBuilder(
       listenable: PremiumService.instance,
       builder: (context, _) {
-        final isPrem = PremiumService.instance.isPremium;
-        final remaining = PremiumService.instance.hasServerAiQuota
-            ? PremiumService.instance.remainingAiMessages
-            : PremiumService.instance.aiDailyLimit;
-        final limit = PremiumService.instance.aiDailyLimit;
-        final hasReachedLimit = remaining <= 0 || _waitingToRetry;
+        final hasReachedLimit =
+            _waitingToRetry ||
+            (PremiumService.instance.hasServerAiQuota &&
+                PremiumService.instance.remainingAiMessages <= 0);
 
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -313,7 +350,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 1. Header with Title & Limit Badge
+                    // 1. Official source label
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                         AppDimensions.screenPadding,
@@ -323,99 +360,42 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.premiumAmberSurface,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 15,
-                                  color: colors.premiumAmber,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  appL10n.aiOfficialComment,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: colors.premiumAmber,
-                                    fontFamily: 'Onest',
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.accentSurface10,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 15,
+                                    color: colors.accent,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      appL10n.aiOfficialComment,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.accent,
+                                        fontFamily: 'Onest',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          if (isPrem)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF162B1D)
-                                    : const Color(0xFFE8F8F0),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Text(
-                                'PRO',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF2BC280),
-                                  fontFamily: 'Onest',
-                                ),
-                              ),
-                            )
-                          else
-                            GestureDetector(
-                              onTap: () => PremiumPaywallSheet.show(
-                                context,
-                                source: 'ai_badge',
-                              ),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: remaining > 0
-                                      ? (isDark
-                                            ? const Color(0xFF2E2215)
-                                            : const Color(0xFFFFF7ED))
-                                      : (isDark
-                                            ? const Color(0xFF341717)
-                                            : const Color(0xFFFFECE8)),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  remaining > 0
-                                      ? appL10n.feedLimitRemaining(
-                                          remaining,
-                                          limit,
-                                        )
-                                      : appL10n.feedLimitRemaining(0, limit),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: remaining > 0
-                                        ? const Color(0xFFFFA53C)
-                                        : const Color(0xFFED4621),
-                                    fontFamily: 'Onest',
-                                  ),
-                                ),
-                              ),
-                            ),
-                          const Spacer(),
+                          const PremiumBadge(),
                         ],
                       ),
                     ),
@@ -438,7 +418,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                     // 4. Input Field Bar OR Premium Limit Banner
                     if (!_isLoadingInitial && _initialError == null)
                       if (hasReachedLimit)
-                        _buildLimitReachedBanner(colors, isDark)
+                        _buildLimitReachedBanner(colors)
                       else
                         _buildInputBar(colors),
                   ],
@@ -451,7 +431,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     );
   }
 
-  Widget _buildLimitReachedBanner(AppThemeColors colors, bool isDark) {
+  Widget _buildLimitReachedBanner(AppThemeColors colors) {
     return Container(
       margin: const EdgeInsets.fromLTRB(
         AppDimensions.screenPadding,
@@ -461,14 +441,14 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFA53C),
+        color: colors.gray,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.hourglass_empty_rounded,
-            color: Colors.white,
+            color: colors.primaryText,
             size: 22,
           ),
           const SizedBox(width: 12),
@@ -486,19 +466,17 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: colors.primaryText,
                     fontFamily: 'Onest',
                   ),
                 ),
                 if (!_waitingToRetry) ...[
                   const SizedBox(height: 2),
                   Text(
-                    PremiumService.instance.isPremium
-                        ? appL10n.aiQuotaWait
-                        : appL10n.aiGoPremium,
+                    appL10n.aiQuotaWait,
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: Colors.white.withValues(alpha: 0.95),
+                      color: colors.primaryText,
                       fontFamily: 'Onest',
                     ),
                   ),
@@ -506,35 +484,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          if (!PremiumService.instance.isPremium && !_waitingToRetry)
-            ElevatedButton(
-              onPressed: () =>
-                  PremiumPaywallSheet.show(context, source: 'ai_cta'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF121212),
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Text(
-                'Premium',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF121212),
-                  fontFamily: 'Onest',
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -568,7 +517,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
             ElevatedButton(
               onPressed: _loadInitialExplanation,
               style: ElevatedButton.styleFrom(
-                backgroundColor: colors.premiumAmber,
+                backgroundColor: colors.accent,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -668,16 +617,18 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                   Icon(
                     Icons.smart_toy_outlined,
                     size: 13.5,
-                    color: colors.premiumAmber,
+                    color: colors.accent,
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    appL10n.aiSheetTitle,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.secondaryText,
-                      fontFamily: 'Onest',
+                  Flexible(
+                    child: Text(
+                      appL10n.aiSheetTitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.secondaryText,
+                        fontFamily: 'Onest',
+                      ),
                     ),
                   ),
                 ],

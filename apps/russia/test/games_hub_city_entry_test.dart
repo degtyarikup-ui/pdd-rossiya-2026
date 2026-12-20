@@ -423,9 +423,11 @@ void main() {
     List<Widget> locks() =>
         tester.widgetList(find.byIcon(Icons.lock_rounded)).toList();
     await preset(appL10n.gamesGaragePreviewNew);
-    expect(locks(), hasLength(7));
+    expect(locks(), hasLength(5));
+    expect(find.text(appL10n.gamesPremiumBadge), findsNWidgets(2));
     await preset(appL10n.gamesGaragePreviewEarned);
-    expect(locks(), hasLength(2));
+    expect(locks(), isEmpty);
+    expect(find.text(appL10n.gamesPremiumBadge), findsNWidgets(2));
     await preset(appL10n.gamesPremiumBadge);
     expect(locks(), isEmpty);
     final mini = find.text(appL10n.gameCarMini);
@@ -445,7 +447,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.getString('game_vehicle'), isNull);
     await preset(appL10n.gamesGaragePreviewActual);
-    expect(locks(), hasLength(2));
+    expect(locks(), isEmpty);
+    expect(find.text(appL10n.gamesPremiumBadge), findsNWidgets(2));
     expect(prefs.getInt('game_garage_correct'), 200);
     await close(tester);
   });

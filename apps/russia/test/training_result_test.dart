@@ -22,6 +22,7 @@ import 'package:pdd_app/presentation/screens/training/training_result_screen.dar
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
 import 'package:pdd_app/presentation/widgets/continue_session_card.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
+import 'package:pdd_app/presentation/widgets/question_action_icon.dart';
 import 'package:pdd_app/presentation/widgets/result_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -107,6 +108,14 @@ class _TrainingBank extends QuestionsDataSource {
 /// До этой правки «Завершить» просто закрывало экран: человек проходил билет
 /// и не узнавал, как прошёл. Тесты стерегут, что итог показывается и считает
 /// верно.
+Finder favoriteIcon({required bool filled}) => find.byWidgetPredicate(
+  (widget) =>
+      widget is QuestionActionIcon &&
+      widget.symbol == QuestionSymbol.favorite &&
+      widget.filled == filled,
+  description: 'favorite star (filled: $filled)',
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -310,8 +319,8 @@ void main() {
       await tester.pumpAndSettle();
       data.favorite.complete(true);
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.star_border), findsOneWidget);
-      expect(find.byIcon(Icons.star), findsNothing);
+      expect(favoriteIcon(filled: false), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -321,7 +330,7 @@ void main() {
   ) async {
     final data = _DelayedToggleSource();
     await pumpTraining(tester, questions: 1, source: data);
-    await tester.tap(find.byIcon(Icons.star_border));
+    await tester.tap(favoriteIcon(filled: false));
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
     data.toggle.complete();
@@ -498,26 +507,26 @@ void main() {
       expect(find.text('Следующий вопрос'), findsOneWidget);
       expect(find.byType(QuestionFavoriteButton), findsOneWidget);
       expect(find.byTooltip('Добавить в избранное'), findsOneWidget);
-      expect(find.byIcon(Icons.star_border), findsOneWidget);
+      expect(favoriteIcon(filled: false), findsOneWidget);
 
       await tester.tap(find.byType(QuestionFavoriteButton));
       await tester.pumpAndSettle();
       expect(await data.isFavorite('q0', TicketCategory.ab), isTrue);
-      expect(find.byIcon(Icons.star), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsOneWidget);
       expect(find.byTooltip('Убрать из избранного'), findsOneWidget);
 
       await nextOrFinish(tester);
-      expect(find.byIcon(Icons.star_border), findsOneWidget);
-      expect(find.byIcon(Icons.star), findsNothing);
+      expect(favoriteIcon(filled: false), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsNothing);
 
       // Возврат к уже отвеченному вопросу сохраняет статус избранного и даёт его снять.
       tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(0);
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.star), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsOneWidget);
       await tester.tap(find.byType(QuestionFavoriteButton));
       await tester.pumpAndSettle();
       expect(await data.isFavorite('q0', TicketCategory.ab), isFalse);
-      expect(find.byIcon(Icons.star_border), findsOneWidget);
+      expect(favoriteIcon(filled: false), findsOneWidget);
     },
   );
 
@@ -562,12 +571,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(await data.isFavorite('q0', TicketCategory.cd), isTrue);
       expect(await data.isFavorite('q0', TicketCategory.ab), isFalse);
-      expect(find.byIcon(Icons.star), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsOneWidget);
 
       await tester.tap(find.text('Следующий'));
       await tester.pumpAndSettle();
       expect(find.text('Закрыть'), findsOneWidget);
-      expect(find.byIcon(Icons.star_border), findsOneWidget);
+      expect(favoriteIcon(filled: false), findsOneWidget);
       await tester.tap(find.byType(QuestionFavoriteButton));
       await tester.pumpAndSettle();
       expect(await data.isFavorite('q1', TicketCategory.cd), isTrue);
@@ -592,8 +601,8 @@ void main() {
       await tester.pumpAndSettle();
       delayedFav.favorite.complete(true);
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.star_border), findsOneWidget);
-      expect(find.byIcon(Icons.star), findsNothing);
+      expect(favoriteIcon(filled: false), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsNothing);
 
       final delayedToggle = _DelayedToggleSource();
       await pumpTraining(
@@ -678,10 +687,10 @@ void main() {
       if (!review) await answer(tester, correct: false);
       await tester.tap(find.byType(QuestionFavoriteButton));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.star), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsOneWidget);
       source.firstRead.complete(false);
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.star), findsOneWidget);
+      expect(favoriteIcon(filled: true), findsOneWidget);
       expect(await source.isFavorite('q0', TicketCategory.ab), isTrue);
     });
 
@@ -706,7 +715,7 @@ void main() {
         source.toggle.complete();
         await tester.pumpAndSettle();
         expect(await source.isFavorite('q0', TicketCategory.ab), isTrue);
-        expect(find.byIcon(Icons.star), findsOneWidget);
+        expect(favoriteIcon(filled: true), findsOneWidget);
       },
     );
   }

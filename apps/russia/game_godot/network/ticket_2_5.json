@@ -4007,7 +4007,23 @@
   }
  ],
  "actors": [],
- "lights": [],
+ "lights": [
+  {
+   "id": "reversible_0",
+   "pos": [
+    -7.34,
+    -8.531
+   ],
+   "yaw": 3.142,
+   "scale": 1,
+   "reversible": "off",
+   "mount": "cantilever",
+   "reach": 7.5,
+   "armSide": "left",
+   "clearance": 5.5,
+   "state": "off"
+  }
+ ],
  "decor": [],
  "question": {
   "text": {
@@ -4150,21 +4166,7 @@
  "reviewed": false,
  "regulator": false,
  "staticScene": false,
- "signs": [
-  {
-   "id": "sign_1",
-   "code": "5.15.1",
-   "pos": [
-    -9.338,
-    -8.531
-   ],
-   "yaw": 3.142,
-   "mount": "cantilever",
-   "reach": 7.5,
-   "armSide": "left",
-   "clearance": 5.5
-  }
- ],
+ "signs": [],
  "officers": [],
  "tracks": [],
  "questionCamera": [],

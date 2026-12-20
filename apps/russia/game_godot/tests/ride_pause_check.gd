@@ -283,9 +283,14 @@ func _check_pause_collection(options: Dictionary) -> void:
 	menu.voice_premium_requested.connect(func(): premium_requests[0] += 1)
 	menu._voice_hold_handled = false
 	menu._voice_button.pressed.emit()
-	check(premium_requests[0] == 1 and not menu.voice_enabled and menu._voice_lock.visible,
+	check(premium_requests[0] == 1 and not menu.voice_enabled and menu._voice_pro.visible and menu._voice_pro.text == "PRO",
 		"Locked narration requests Premium without changing voice setting")
+	var pro_surface: StyleBoxFlat = menu._voice_button.get_theme_stylebox("normal")
+	var pro_tag: StyleBoxFlat = menu._voice_pro.get_theme_stylebox("normal")
+	check(pro_surface.bg_color == (Ui.c("field") if Ui.dark else Color(Ui.DARK.gray)) and pro_tag.bg_color == Color("#DFFF12"),
+		"PRO voice keeps the lime label on a graphite surface in both themes")
 	menu.update_voice_access(true, false, 1.0)
+	check(not menu._voice_pro.visible and menu._voice_button.get_child(0).visible, "Unlocked voice shows the control instead of the PRO badge")
 
 	for i in 8:
 		menu._select_paint(i)

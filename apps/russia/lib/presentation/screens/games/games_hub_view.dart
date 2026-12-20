@@ -7,6 +7,7 @@ import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/data/services/game_runs_service.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_fuel_widgets.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
 import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
@@ -590,7 +591,13 @@ class _HubCard extends StatelessWidget {
                     child: ScaleTransition(scale: animation, child: child),
                   ),
                   child: premiumOnly
-                      ? const _PremiumBadge()
+                      ? ExcludeSemantics(
+                          child: PremiumBadge(
+                            key: const ValueKey('games-premium-badge'),
+                            label: appL10n.gamesPremiumBadge,
+                            compact: false,
+                          ),
+                        )
                       : const SizedBox.shrink(),
                 ),
               ),
@@ -676,54 +683,6 @@ class _HubCard extends StatelessWidget {
             child: trailingAction!,
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A solid amber chip: the hub's upsell colour, readable on any cover photo.
-/// Text grows with the system size only up to a point; readers get the label
-/// from the card itself.
-class _PremiumBadge extends StatelessWidget {
-  const _PremiumBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.3,
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          key: const ValueKey('games-premium-badge'),
-          decoration: BoxDecoration(
-            color: colors.premiumAmber,
-            borderRadius: BorderRadius.circular(100),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.lock_rounded,
-                  size: 14,
-                  color: AppColors.primaryText,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  appL10n.gamesPremiumBadge,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    height: 1.2,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

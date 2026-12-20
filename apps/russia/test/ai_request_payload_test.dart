@@ -1,3 +1,4 @@
+import 'package:pdd_app/data/services/premium_service.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({
+      'premium_is_active': true,
+      'premium_owner_id': 'test-pro',
+    });
+    await PremiumService.instance.init();
+  });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<http.Request> send({

@@ -197,14 +197,15 @@ void main() {
   }
 
   testWidgets(
-    'free narration shows a lock and a contextual paywall, no speed picker',
+    'free narration shows a PRO marker and a contextual paywall, no speed picker',
     (tester) async {
       final (container, _) = await mount(
         tester,
         premium: false,
         reducedMotion: true,
       );
-      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      expect(find.text('PRO'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_rounded), findsNothing);
       expect(find.byIcon(Icons.record_voice_over_rounded), findsOneWidget);
       await capture(tester, 'locked');
       await tester.tap(find.byType(QuestionVoiceToggle));

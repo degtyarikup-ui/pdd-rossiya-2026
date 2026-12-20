@@ -68,6 +68,33 @@ class AppLocalizationsRu extends AppLocalizations {
   String get showHint => 'Показать подсказку';
 
   @override
+  String get premiumBadgeShort => 'PRO';
+
+  @override
+  String get videoHint => 'Видеоразбор';
+
+  @override
+  String get videoHintShort => 'Видео';
+
+  @override
+  String get aiTutorPremiumRequired => 'ИИ-чат доступен с Премиумом';
+
+  @override
+  String get videoHintPremiumRequired => 'Видеоразбор доступен с Премиумом';
+
+  @override
+  String get videoHintSeek => 'Перемотка видео';
+
+  @override
+  String get videoHintError => 'Не удалось воспроизвести видео';
+
+  @override
+  String get videoHintPause => 'Пауза';
+
+  @override
+  String get videoHintResume => 'Продолжить';
+
+  @override
   String get comment => 'Комментарий';
 
   @override

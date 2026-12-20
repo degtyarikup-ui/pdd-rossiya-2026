@@ -21,6 +21,7 @@ RETENTION_FROM = "accounts@schools.pdd-drive.app"
 SOCIAL_PUBLISHER_REQUIRED = "true"
 SOCIAL_QUEUE_REQUIRED = "true"
 AI_GLOBAL_DAILY_LIMIT = "5000"
+AI_TUTOR_PRO_ONLY = "true"
 STORE_REVIEWS_ENABLED = "true"
 AI_LEGACY_EXPLANATIONS = "true"
 AI_LEGACY_UNTIL = "2026-11-18T00:00:00Z"
@@ -125,3 +126,8 @@ new_sqlite_classes = ["SchoolLoginGrant"]
 [[migrations]]
 tag = "v14-rating-leagues"
 new_sqlite_classes = ["RatingState"]
+
+# Enable only after the private Standard bucket exists on this account.
+# [[r2_buckets]]
+# binding = "QUESTION_VIDEOS"
+# bucket_name = "pdd-ru-question-videos"

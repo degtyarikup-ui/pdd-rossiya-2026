@@ -12,6 +12,7 @@ import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 
 String _voiceSpeedLabel(double speed) => speed == speed.roundToDouble()
     ? speed.toInt().toString()
@@ -24,11 +25,9 @@ class QuestionVoiceToggle extends ConsumerStatefulWidget {
     super.key,
     this.onSheetVisibilityChanged,
     this.compact = false,
-    this.minHeight,
   });
 
   final bool compact;
-  final double? minHeight;
 
   final ValueChanged<bool>? onSheetVisibilityChanged;
 
@@ -132,12 +131,12 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
         ? appL10n.gameVoiceOn
         : appL10n.gameVoiceOff;
     final foreground = locked
-        ? colors.premiumAmber
+        ? PremiumBadge.buttonForeground
         : enabled
         ? colors.accent
         : colors.secondaryText;
-    final background = locked
-        ? colors.gold.withValues(alpha: 0.2)
+    final background = locked && !colors.isDark
+        ? PremiumBadge.buttonBackground
         : enabled
         ? colors.accentSurface10
         : colors.cardBackground;
@@ -177,10 +176,8 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
                       ? Duration.zero
                       : const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,
-                  constraints: BoxConstraints(
-                    minHeight: widget.minHeight ?? (widget.compact ? 28 : 32),
-                    minWidth: widget.minHeight != null ? 52 : 56,
-                  ),
+                  height: AppChromeIconButton.size,
+                  width: widget.compact ? 66 : 78,
                   decoration: BoxDecoration(
                     color: background,
                     borderRadius: BorderRadius.circular(
@@ -197,48 +194,35 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
                       onLongPress: () => _interact(speed: true),
                       onSecondaryTap: () => _interact(speed: true),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.compact ? 5 : 9,
                         ),
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
                               enabled || locked
                                   ? Icons.record_voice_over_rounded
                                   : Icons.voice_over_off_rounded,
-                              size:
-                                  widget.minHeight != null &&
-                                      widget.minHeight! >=
-                                          AppChromeIconButton.size
-                                  ? 18
-                                  : (widget.compact ? 16 : 20),
+                              size: 18,
                               color: foreground,
                             ),
                             const SizedBox(width: 5),
-                            if (locked)
-                              Icon(
-                                Icons.lock_rounded,
-                                size: 13,
-                                color: foreground,
-                              )
-                            else
-                              // Fixed width keeps adjacent header content still.
-                              SizedBox(
-                                width: 29,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    '${speed}x',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: foreground,
-                                    ),
-                                  ),
-                                ),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: locked
+                                    ? const PremiumBadge(onColoredSurface: true)
+                                    : Text(
+                                        '${speed}x',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: foreground,
+                                        ),
+                                      ),
                               ),
+                            ),
                           ],
                         ),
                       ),

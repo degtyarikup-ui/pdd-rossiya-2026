@@ -68,6 +68,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showHint => 'Show hint';
 
   @override
+  String get premiumBadgeShort => 'PRO';
+
+  @override
+  String get videoHint => 'Video explanation';
+
+  @override
+  String get videoHintShort => 'Video';
+
+  @override
+  String get aiTutorPremiumRequired => 'AI chat is available with Premium';
+
+  @override
+  String get videoHintPremiumRequired =>
+      'Video explanations are available with Premium';
+
+  @override
+  String get videoHintSeek => 'Seek video';
+
+  @override
+  String get videoHintError => 'Video could not be played';
+
+  @override
+  String get videoHintPause => 'Pause';
+
+  @override
+  String get videoHintResume => 'Resume';
+
+  @override
   String get comment => 'Comment';
 
   @override

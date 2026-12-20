@@ -1,5 +1,5 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:pdd_app/presentation/widgets/app_press_feedback.dart';
 
 /// Shared timing for the premium flow. Entry runs once; controls never wait
 /// for an animation before carrying out their existing action.
@@ -53,81 +53,16 @@ class PremiumReveal extends StatelessWidget {
   }
 }
 
-/// Adds a restrained press response to the native button/InkWell underneath.
-/// The Listener observes pointers without competing with taps, scrolling,
-/// keyboard focus, semantics or the original payment callbacks.
-class PremiumPressFeedback extends StatefulWidget {
+/// Keep the gentler, non-spring response on plans and checkout cards.
+class PremiumPressFeedback extends AppPressFeedback {
   const PremiumPressFeedback({
     super.key,
-    required this.child,
-    this.enabled = true,
-    this.pressedScale = .98,
-  });
-
-  final Widget child;
-  final bool enabled;
-  final double pressedScale;
-
-  @override
-  State<PremiumPressFeedback> createState() => _PremiumPressFeedbackState();
-}
-
-class _PremiumPressFeedbackState extends State<PremiumPressFeedback> {
-  int? _pointer;
-  Offset? _origin;
-
-  @override
-  void didUpdateWidget(PremiumPressFeedback oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.enabled) {
-      _pointer = null;
-      _origin = null;
-    }
-  }
-
-  void _release(PointerEvent event) {
-    if (_pointer == event.pointer) {
-      setState(() {
-        _pointer = null;
-        _origin = null;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final pressed = _pointer != null && widget.enabled && !reducedMotion;
-    return Listener(
-      onPointerDown: (event) {
-        if (widget.enabled &&
-            !reducedMotion &&
-            event.buttons == kPrimaryButton &&
-            _pointer == null) {
-          setState(() {
-            _pointer = event.pointer;
-            _origin = event.position;
-          });
-        }
-      },
-      onPointerMove: (event) {
-        if (_pointer == event.pointer &&
-            (event.position - _origin!).distance > kTouchSlop) {
-          _release(event);
-        }
-      },
-      onPointerUp: _release,
-      onPointerCancel: _release,
-      child: AnimatedScale(
-        scale: pressed ? widget.pressedScale : 1,
-        duration: reducedMotion
-            ? Duration.zero
-            : pressed
-            ? PremiumMotion.press
-            : PremiumMotion.release,
-        curve: Curves.easeOutCubic,
-        child: widget.child,
-      ),
-    );
-  }
+    required super.child,
+    super.enabled,
+    super.pressedScale = .98,
+  }) : super(
+         pressDuration: PremiumMotion.press,
+         releaseDuration: PremiumMotion.release,
+         releaseCurve: Curves.easeOutCubic,
+       );
 }

@@ -1,30 +1,52 @@
+import 'package:pdd_app/presentation/widgets/app_press_feedback.dart';
+import 'package:pdd_app/presentation/widgets/question_pro_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 
 /// Opens the AI tutor in training, exam review and the feed.
 class AiTutorButton extends StatelessWidget {
-  const AiTutorButton({super.key, required this.onPressed, required this.size});
+  const AiTutorButton({
+    super.key,
+    required this.onPressed,
+    required this.size,
+    this.locked = false,
+  });
 
   final VoidCallback onPressed;
   final double size;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: IconButton(
-        tooltip: appL10n.aiSheetTitle,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          backgroundColor: AppColors.premiumLime,
-          foregroundColor: AppColors.primaryText,
-          padding: EdgeInsets.zero,
-          shape: const CircleBorder(),
-        ),
-        icon: const CustomPaint(
-          size: Size.square(26),
-          painter: _TutorIconPainter(),
+    final small = size < 52;
+    final icon = CustomPaint(
+      size: Size.square(locked ? (small ? 18 : 21) : 26),
+      painter: const _TutorIconPainter(),
+    );
+    final label = locked
+        ? appL10n.aiTutorPremiumRequired
+        : appL10n.aiSheetTitle;
+    return Semantics(
+      label: label,
+      button: true,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: AppPressFeedback(
+        child: SizedBox.square(
+          dimension: size,
+          child: IconButton(
+            tooltip: label,
+            onPressed: onPressed,
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.premiumLime,
+              foregroundColor: AppColors.primaryText,
+              padding: EdgeInsets.zero,
+              splashFactory: NoSplash.splashFactory,
+              shape: const CircleBorder(),
+            ),
+            icon: locked ? QuestionProIcon(icon: icon, small: small) : icon,
+          ),
         ),
       ),
     );

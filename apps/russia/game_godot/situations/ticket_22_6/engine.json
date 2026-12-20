@@ -1,0 +1,155 @@
+{
+ "id": "ticket_22_6",
+ "procedural": true,
+ "geometry": null,
+ "type": "intersection",
+ "reviewed": false,
+ "regulator": false,
+ "crop": 90,
+ "centerZ": 0,
+ "startZ": -90.0,
+ "stopZ": -18,
+ "playerStartX": -1.75,
+ "playerStartRotY": 0,
+ "leftLane": 1.75,
+ "rightLane": 1.75,
+ "kerbZ": 7,
+ "kerbX": 7,
+ "approachW": 7,
+ "exitWidths": {
+  "straight": 7
+ },
+ "segmentLength": 0,
+ "roadMask": {
+  "cell": 0.25,
+  "x": -90.0,
+  "z": -90.0,
+  "width": 720,
+  "height": 720
+ },
+ "spec": {
+  "maneuver": "straight",
+  "yieldTo": [],
+  "paths": null,
+  "pathRules": null
+ },
+ "exits": {},
+ "props": [],
+ "actors": [],
+ "lights": [],
+ "officers": [],
+ "labels": [],
+ "trajectories": [],
+ "legend": [],
+ "trafficLights": null,
+ "stopPositions": null,
+ "requiredStop": null,
+ "redWait": null,
+ "speedLimit": null,
+ "questionCamera": [
+  {
+   "bottom": 0,
+   "look": [
+    -2.45,
+    1.286
+   ],
+   "size": 47.394
+  },
+  {
+   "bottom": 150,
+   "look": [
+    -2.45,
+    -4.813
+   ],
+   "size": 47.394
+  },
+  {
+   "bottom": 300,
+   "look": [
+    -2.45,
+    -10.913
+   ],
+   "size": 47.394
+  },
+  {
+   "bottom": 380,
+   "look": [
+    -2.45,
+    -14.472
+   ],
+   "size": 48.821
+  },
+  {
+   "bottom": 460,
+   "look": [
+    -2.45,
+    -22.176
+   ],
+   "size": 64.197
+  },
+  {
+   "bottom": 540,
+   "look": [
+    -2.45,
+    -31.185
+   ],
+   "size": 77.28
+  }
+ ],
+ "text": {
+  "ru": {
+   "ticket": "Билет 22 · Вопрос 6",
+   "title": "В данной ситуации водитель автомобиля с включенными проблесковыми маячками:",
+   "options": [
+    "Должен ожидать разрешающего сигнала светофора",
+    "Может двигаться только прямо или направо",
+    "Может двигаться в любом направлении"
+   ],
+   "explanation": "Водители транспортных средств с включенным проблесковым маячком синего цвета, выполняя неотложное служебное задание, могут отступать от требований сигналов светофоров, дорожных знаков, дорожной разметки, без исключения при условии обеспечения безопасности движения.«Оперативник» может двигаться в любом направлении по своему усмотрению.(Пункт 3.1 ПДД)",
+   "pddRule": ""
+  },
+  "en": {
+   "ticket": "Ticket 22 · Question 6",
+   "title": "In this situation, the driver of a car with flashing lights on:",
+   "options": [
+    "Must wait for the traffic light to clear",
+    "Can only move straight or right",
+    "Can move in any direction"
+   ],
+   "explanation": "Drivers of vehicles with a blue flashing light turned on, when performing an urgent official task, may deviate from the requirements of traffic lights, road signs, road markings, without exception, provided that traffic safety is ensured. The “operative” can move in any direction at his discretion. (Clause 3.1 of the traffic rules)",
+   "pddRule": ""
+  },
+  "kk": {
+   "ticket": "22-билет · 6-сұрақ",
+   "title": "Бұл жағдайда шамдары жанып тұрған көлік жүргізушісі:",
+   "options": [
+    "Бағдаршамның өшкенін күту керек",
+    "Тек түзу немесе оңға қозғала алады",
+    "Кез келген бағытта қозғала алады"
+   ],
+   "explanation": "Көгілдір жыпылықтау шамы қосылған көлік құралдарының жүргізушілері кезек күттірмейтін қызметтік тапсырманы орындау кезінде қозғалыс қауіпсіздігі қамтамасыз етілген жағдайда, ерекшеліксіз бағдаршамның, жол белгілерінің және таңбалаудың талаптарын орындаудан ауытқуы мүмкін. «оперативник» өз қалауы бойынша кез келген бағытта қозғала алады. (Жол қозғалысы ережесінің 3.1 тармағы)",
+   "pddRule": ""
+  }
+ },
+ "sourceTextLength": 206,
+ "correctAnswerIndex": 2,
+ "showPlayerGuide": true,
+ "sourceQuestionId": "c9243a942dcca6943e24b6c44968ccdb",
+ "sourceCategory": "ab",
+ "sourceImage": "60576ad098e1256f40f78f971738c9ad",
+ "assistantReview": {
+  "author": "codex",
+  "batch": "2026-11-16-fifty-scenes",
+  "status": "pending"
+ },
+ "questionView": {
+  "centre": [
+   -4.5,
+   0.5
+  ],
+  "height": 32,
+  "yaw": 0,
+  "pitch": 0.62,
+  "elevation": 0
+ }
+}

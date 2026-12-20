@@ -17,7 +17,6 @@ import 'package:pdd_app/presentation/screens/feed/widgets/feed_streak_dialog.dar
 import 'package:pdd_app/presentation/screens/feed/widgets/tip_feed_card.dart';
 import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
 import 'package:pdd_app/presentation/widgets/ai_tutor_button.dart';
-import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_app/presentation/widgets/question_voice_toggle.dart';
@@ -309,24 +308,26 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
   }
 
   Future<void> _openAiChatForCurrentItem(FeedItem currentItem) async {
-    setState(() {
-      _isAiSheetOpen = true;
-    });
-
-    final qId = currentItem.rawQuestionId ?? currentItem.id;
-    await AiExplanationSheet.show(
-      context: context,
-      questionId: qId,
-      questionText: currentItem.questionText,
-      answers: currentItem.answers,
-      correctAnswerIndex: currentItem.correctAnswerIndex,
-      officialExplanation: currentItem.explanation,
-    );
-
-    if (mounted) {
-      setState(() {
-        _isAiSheetOpen = false;
-      });
+    if (_isAiSheetOpen || currentItem.isTip) return;
+    final index = _currentIndex;
+    setState(() => _isAiSheetOpen = true);
+    try {
+      await AiExplanationSheet.show(
+        context: context,
+        source: 'feed_ai',
+        isCurrent: () =>
+            mounted &&
+            _currentIndex == index &&
+            index < _items.length &&
+            _items[index].id == currentItem.id,
+        questionId: currentItem.rawQuestionId ?? currentItem.id,
+        questionText: currentItem.questionText,
+        answers: currentItem.answers,
+        correctAnswerIndex: currentItem.correctAnswerIndex,
+        officialExplanation: currentItem.explanation,
+      );
+    } finally {
+      if (mounted) setState(() => _isAiSheetOpen = false);
     }
   }
 
@@ -400,7 +401,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
 
   Widget _buildVoiceControl() => QuestionVoiceToggle(
     compact: true,
-    minHeight: AppChromeIconButton.size,
     onSheetVisibilityChanged: (visible) {
       if (mounted) setState(() => _isVoiceSheetOpen = visible);
     },
@@ -412,7 +412,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     AppThemeColors colors,
   ) {
     final settings = ref.watch(appSettingsProvider);
-    final voiceEnabled = settings.voiceEnabled && ref.watch(isPremiumProvider);
+    final premium = ref.watch(isPremiumProvider);
+    final voiceEnabled = settings.voiceEnabled && premium;
     final isPaused =
         _isAiSheetOpen || _isVoiceSheetOpen || !_isAppActive || _isRefreshing;
     final currentItem = _currentIndex < displayItems.length
@@ -587,19 +588,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AiTutorButton(
-                    size: 44,
-                    onPressed: () {
-                      final currentItem = _currentIndex < displayItems.length
-                          ? displayItems[_currentIndex]
-                          : null;
-                      if (currentItem != null && !currentItem.isTip) {
-                        _openAiChatForCurrentItem(currentItem);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-
+                  if (!currentItem.isTip) ...[
+                    AiTutorButton(
+                      size: 44,
+                      locked: !premium,
+                      onPressed: () => _openAiChatForCurrentItem(currentItem),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   Consumer(
                     builder: (context, ref, _) {
                       final currentItem = _currentIndex < displayItems.length

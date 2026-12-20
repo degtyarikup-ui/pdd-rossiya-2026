@@ -92,6 +92,7 @@ import { aiScopePrompt, aiScopeContents, AI_SCOPE_SCHEMA, aiScopeRefusal, isExpl
 import { routeAccountRequest, accountRead, accountWrite, accountRpc } from './account_state.js';
 export { AccountState } from './account_state.js';
 export { AiQuotaState } from './ai_quota.js';
+import { questionVideos } from './question_videos.js';
 import { aiQuota } from './ai_quota.js';
 import { privatePushTopic } from './notification_identity.js';
 import { scanRetention } from './account_retention.js';
@@ -4486,6 +4487,8 @@ const workerHandlers = {
       });
       if (usersResponse) return usersResponse;
     }
+
+    if (url.pathname.startsWith('/api/question-videos/')) return questionVideos(request, env);
 
     if (url.pathname === '/api/ai/status' && request.method === 'GET') {
       const access = await aiQuota(request, env, {}, false);

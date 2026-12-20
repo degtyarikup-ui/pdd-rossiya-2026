@@ -501,17 +501,27 @@ class TtsService {
   }
 
   Future<void> stop() {
-    _activeRequestId++;
+    final request = ++_activeRequestId;
     _utteranceId++;
     _hasSource = false;
     _status.value = NarrationStatus.idle;
     return _enqueue(() async {
+      // Always stop both engines. Expose a failed handoff without throwing
+      // into fire-and-forget stops used during navigation and disposal.
+      var failed = false;
       try {
         await _audioPlayer?.stop();
-      } catch (_) {}
+      } catch (_) {
+        failed = true;
+      }
       try {
         await _tts?.stop();
-      } catch (_) {}
+      } catch (_) {
+        failed = true;
+      }
+      if (failed && request == _activeRequestId && !_disposed) {
+        _status.value = NarrationStatus.unavailable;
+      }
     });
   }
 

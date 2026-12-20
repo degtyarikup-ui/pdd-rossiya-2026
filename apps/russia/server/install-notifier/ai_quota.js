@@ -6,6 +6,8 @@ const reply = (body, status = 200) => Response.json(body, { status, headers: { '
 const limitNumber = (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 && Number(value) <= 100000 ? Number(value) : fallback;
 export async function aiQuota(request, env, body = {}, reserve = true) {
   const session = await readSession(request, env);
+  const proOnly = env.AI_TUTOR_PRO_ONLY === 'true';
+  if (proOnly && !session) return { response: reply({ error: 'authentication required' }, 401) };
   if (!session && reserve && (body.userMessage || body.messages?.length)) return { response: reply({ error: 'authentication required' }, 401) };
   let installation = body.installationId || body.installId || new URL(request.url).searchParams.get('installationId');
   const legacyAllowed = env.AI_LEGACY_EXPLANATIONS === 'true' && Date.parse(env.AI_LEGACY_UNTIL || '') > Date.now()
@@ -19,6 +21,8 @@ export async function aiQuota(request, env, body = {}, reserve = true) {
     userProfile = raw ? JSON.parse(raw) : null;
     premium = Boolean(userProfile && applyEntitlements(userProfile).isPremium);
   }
+  // Apply the policy to both status and generation, before reserving any quota.
+  if (proOnly && !premium) return { response: reply({ error: 'premium_required' }, 403) };
   const actor = session
     ? {
         userType: 'account',

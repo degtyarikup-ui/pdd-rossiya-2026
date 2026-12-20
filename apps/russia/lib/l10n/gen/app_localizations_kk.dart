@@ -68,6 +68,33 @@ class AppLocalizationsKk extends AppLocalizations {
   String get showHint => 'Кеңесті көрсету';
 
   @override
+  String get premiumBadgeShort => 'PRO';
+
+  @override
+  String get videoHint => 'Бейнеталдау';
+
+  @override
+  String get videoHintShort => 'Бейне';
+
+  @override
+  String get aiTutorPremiumRequired => 'AI-чат Премиуммен қолжетімді';
+
+  @override
+  String get videoHintPremiumRequired => 'Бейнеталдау Премиуммен қолжетімді';
+
+  @override
+  String get videoHintSeek => 'Бейнені айналдыру';
+
+  @override
+  String get videoHintError => 'Бейнені ойнату мүмкін болмады';
+
+  @override
+  String get videoHintPause => 'Кідірту';
+
+  @override
+  String get videoHintResume => 'Жалғастыру';
+
+  @override
   String get comment => 'Түсініктеме';
 
   @override

@@ -39,7 +39,7 @@ var _voice_hold: Timer
 var _voice_hold_handled := false
 var _voice_speed_panel: VBoxContainer
 var _voice_slider: HSlider
-var _voice_lock: Label
+var _voice_pro: Label
 var _voice_speed_buttons: Array[Button] = []
 var debug_perf_visible := false
 ## Carousel position in items; whole numbers are resting positions. Circular with three or more cars.
@@ -352,12 +352,13 @@ func _stage(i: int) -> Dictionary:
 	_carousel.add_child(rect)
 	if _locked(i):
 		rect.self_modulate = Color.BLACK
-		var lock := Ui.icon(0xf889, 24, Ui.c("gold") if vehicle.get("premium_only", false) else Color.WHITE)
-		lock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rect.add_child(lock)
-		lock.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var marker := CenterContainer.new()
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rect.add_child(marker)
+		marker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var badge := _pro_badge() if vehicle.get("premium_only", false) else Ui.icon(0xf889, 24, Color.WHITE)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marker.add_child(badge)
 	_stages[i] = {"viewport": viewport, "car": car, "rect": rect}
 	return _stages[i]
 
@@ -684,6 +685,16 @@ func _apply_paint(colour: Color) -> void:
 
 # --- Sound and voice ------------------------------------------------------------------------
 
+func _pro_badge() -> Label:
+	var badge := Ui.label("PRO", 10, 800, Color("#121212"))
+	badge.add_theme_stylebox_override("normal", Ui.box(Color("#DFFF12"), 5))
+	badge.custom_minimum_size = Vector2(32, 18)
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return badge
+
+
 func _build_audio_controls() -> void:
 	var row := GridContainer.new()
 	row.columns = 2
@@ -732,11 +743,11 @@ func _build_audio_controls() -> void:
 		voice_changed.emit(voice_enabled)
 	)
 	row.add_child(_voice_button)
-	_voice_lock = Ui.icon(0xf889, 12, Ui.c("gold")) # lock_rounded
-	_voice_lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_voice_button.add_child(_voice_lock)
-	_voice_lock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_voice_lock.position = Vector2(-18, 6)
+	_voice_pro = _pro_badge()
+	_voice_button.add_child(_voice_pro)
+	_voice_pro.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	_voice_pro.offset_left = -44
+	_voice_pro.offset_right = -12
 	_build_voice_speed()
 	_refresh_audio_controls(null)
 
@@ -888,14 +899,17 @@ func _refresh_audio_controls(toggled: Button) -> void:
 			button.tooltip_text += "\n" + Ui.t("voiceSpeedHint")
 		button.accessibility_name = button.tooltip_text
 		if is_voice:
-			_voice_lock.visible = locked
+			_voice_pro.visible = locked
 			button.set_pressed_no_signal(voice_enabled)
 		var icon: Label = button.get_child(0)
 		var label: Label = button.get_child(1)
-		icon.text = char(0xf00e5 if locked else code)
+		icon.visible = not locked
+		icon.text = char(code)
 		if is_voice: label.text = _speed_text(voice_speed) if voice_premium and voice_available else Ui.t("gamePauseVoice")
-		var ink := Ui.c("gold") if locked else (Ui.c("accent") if enabled else Ui.c("secondary"))
-		var background := Ui.c("gold_surface") if locked else (Ui.c("accent_light") if enabled else Ui.c("field"))
+		var ink := Color(Ui.DARK.text) if locked else (Ui.c("accent") if enabled else Ui.c("secondary"))
+		var background := Ui.c("accent_light") if enabled else Ui.c("field")
+		if locked and not Ui.dark:
+			background = Color(Ui.DARK.gray)
 		var fill: StyleBoxFlat = button.get_theme_stylebox("normal")
 		button.modulate.a = 0.55 if button.disabled else 1.0
 		if not animate:

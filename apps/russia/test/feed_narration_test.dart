@@ -5,12 +5,40 @@ import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/app_settings.dart';
 import 'package:pdd_app/data/models/feed_item.dart';
+import 'package:pdd_app/data/models/ticket_category.dart';
+import 'package:pdd_app/data/repositories/feed_repository.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
+import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/screens/feed/feed_screen.dart';
+import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
+import 'package:pdd_app/presentation/widgets/ai_tutor_button.dart';
+import 'package:pdd_app/presentation/widgets/premium_benefits_screen.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
 import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:pdd_app/presentation/screens/feed/widgets/feed_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/achievement_awards.dart';
+
+class _OneQuestion extends Fake implements FeedRepository {
+  @override
+  Future<List<FeedItem>> generateFeedItems({
+    required TicketCategory category,
+    int count = 60,
+    Set<String>? excludeQuestionIds,
+    String? lang,
+  }) async => const [
+    FeedItem(
+      id: 'q',
+      rawQuestionId: 'q',
+      type: FeedItemType.ticketQuestion,
+      questionText: 'Вопрос?',
+      answers: ['Да', 'Нет'],
+      correctAnswerIndex: 0,
+    ),
+  ];
+}
 
 class _FeedNarration implements TtsService {
   int starts = 0;
@@ -59,6 +87,84 @@ final _paused = StateProvider<bool>((ref) => false);
 final _premium = StateProvider<bool>((ref) => true);
 
 void main() {
+  testWidgets(
+    'Feed pauses for PRO, then opens the same item and dismisses chat on expiry',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      updateAppLocale(const Locale('ru'));
+      final source = ProgressDataSource();
+      await source.init();
+      await source.saveAppSettings(const AppSettings(languageCode: 'ru'));
+      final container = ProviderContainer(
+        overrides: [
+          noAchievementAwards,
+          progressDataSourceProvider.overrideWithValue(source),
+          feedRepositoryProvider.overrideWithValue(_OneQuestion()),
+          ttsServiceProvider.overrideWithValue(_FeedNarration()),
+          _premium.overrideWith((ref) => false),
+          isPremiumProvider.overrideWith((ref) => ref.watch(_premium)),
+        ],
+      );
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        container.dispose();
+        tester.view.reset();
+      });
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      await container.read(appSettingsProvider.notifier).ready;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const FeedScreen(),
+          ),
+        ),
+      );
+      Future<void> advance() async {
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+      }
+
+      await advance();
+      final tutor = find.byType(AiTutorButton);
+      expect(tester.widget<AiTutorButton>(tutor).locked, isTrue);
+      await tester.tap(tutor);
+      await advance();
+      expect(find.byType(PremiumBenefitsScreen), findsOneWidget);
+      expect(find.byType(AiExplanationSheet), findsNothing);
+      final card = find.byType(FeedCard, skipOffstage: false);
+      expect(tester.widget<FeedCard>(card).isPaused, isTrue);
+      await tester.tap(find.byKey(const ValueKey('premium-close-benefits')));
+      await advance();
+      expect(tester.widget<FeedCard>(card).isPaused, isFalse);
+      container.read(_premium.notifier).state = true;
+      await tester.pump();
+      expect(tester.widget<AiTutorButton>(tutor).locked, isFalse);
+      await tester.tap(tutor);
+      await advance();
+      expect(
+        tester
+            .widget<AiExplanationSheet>(find.byType(AiExplanationSheet))
+            .questionId,
+        'q',
+      );
+      expect(tester.widget<FeedCard>(card).isPaused, isTrue);
+      expect(find.byType(TextField), findsOneWidget);
+      container.read(_premium.notifier).state = false;
+      await advance();
+      await advance();
+      expect(find.byType(AiExplanationSheet), findsNothing);
+      expect(tester.widget<FeedCard>(card).isPaused, isFalse);
+      expect(tester.widget<AiTutorButton>(tutor).locked, isTrue);
+    },
+  );
+
   Future<(ProviderContainer, _FeedNarration)> showCard(
     WidgetTester tester, {
     required ValueChanged<int> onTick,

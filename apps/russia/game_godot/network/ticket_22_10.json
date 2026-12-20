@@ -2097,12 +2097,12 @@
  },
  "questionView": {
   "centre": [
-   0,
-   3
+   0.0,
+   3.0
   ],
-  "height": 43,
+  "height": 34,
   "yaw": 0,
-  "pitch": 0.75,
+  "pitch": 0.68,
   "elevation": 0
  }
 }

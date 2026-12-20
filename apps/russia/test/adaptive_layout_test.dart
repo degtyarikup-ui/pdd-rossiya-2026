@@ -470,7 +470,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(actions), bar);
     final origin = tester.getTopLeft(find.byKey(boundary));
-    final gap = Offset(tester.getTopRight(answer).dx - 8, bar.top) - origin;
+    // The tutor now floats above the right end of the answer on both tiers.
+    // Sample the answer itself, away from its number and the floating control.
+    final gap = Offset(tester.getCenter(answer).dx, bar.top) - origin;
     final render = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(boundary),
     );

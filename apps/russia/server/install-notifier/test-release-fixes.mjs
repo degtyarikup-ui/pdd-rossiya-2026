@@ -22,6 +22,30 @@ test('Google access-token audience never becomes optional and expiry must be num
  }finally{globalThis.fetch=original;}
 });
 
+test('Russia PRO tutor rejects guests, free and revoked accounts before quota or generation', async () => {
+  const { env } = fixture();
+  env.AI_TUTOR_PRO_ONLY = 'true';
+  const body = { installationId: 'a'.repeat(32), questionText: 'Question?', isPremium: true };
+  const chat = token => worker.fetch(request('/api/ai/chat', body, token), env);
+  const status = token => worker.fetch(request('/api/ai/status', undefined, token), env);
+  assert.equal((await chat(null)).status, 401);
+  assert.equal((await status(null)).status, 401);
+  const id = 'user:google_123';
+  await env.INSTALLS.put(id, JSON.stringify(identity()));
+  const token = await session(env);
+  assert.equal((await chat(token)).status, 403);
+  assert.equal((await status(token)).status, 403);
+  const grant = expiresAt => accountWrite(env, 'google_123', id, JSON.stringify({
+    ...identity(), entitlements: { admin_grant: { expiresAt } },
+  }));
+  await grant(null);
+  const quota = await (await status(token)).json();
+  assert.equal(quota.limit, 200);
+  assert.equal(quota.remaining, 200);
+  await grant('2020-01-01T00:00:00Z');
+  assert.equal((await chat(token)).status, 403);
+});
+
 test('AI guest explanation quota is atomic; app key cannot authorize a free-form chat',async()=>{
  const{env}=fixture();env.GEMINI_API_KEY='fixture-provider';const original=globalThis.fetch;let calls=0;
  globalThis.fetch=async()=>{calls++;return Response.json({candidates:[{content:{parts:[{text:'fixture answer'}]}}]});};

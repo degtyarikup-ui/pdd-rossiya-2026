@@ -8,6 +8,7 @@ class QuestionFloatingActions extends StatelessWidget {
     super.key,
     this.videoButton,
     this.onTutorPressed,
+    this.tutorLocked = false,
   });
 
   // miniEndFloat changes only the margin. Keep the circles centred over the star.
@@ -22,6 +23,7 @@ class QuestionFloatingActions extends StatelessWidget {
 
   final Widget? videoButton;
   final VoidCallback? onTutorPressed;
+  final bool tutorLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,11 @@ class QuestionFloatingActions extends StatelessWidget {
           children: [
             ?videoButton,
             if (onTutorPressed case final open?)
-              AiTutorButton(size: diameter, onPressed: open),
+              AiTutorButton(
+                size: diameter,
+                locked: tutorLocked,
+                onPressed: open,
+              ),
           ],
         ),
       ),

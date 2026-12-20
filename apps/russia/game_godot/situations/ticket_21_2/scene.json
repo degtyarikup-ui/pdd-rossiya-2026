@@ -1043,12 +1043,12 @@
  "annotations": [],
  "questionView": {
   "centre": [
-   -17,
-   6
+   -6,
+   -3
   ],
-  "height": 65,
+  "height": 34,
   "yaw": 0,
-  "pitch": 0.8,
+  "pitch": 0.55,
   "elevation": 0
  }
 }

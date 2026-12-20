@@ -8,6 +8,34 @@ import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
 import 'package:pdd_app/presentation/widgets/question_floating_actions.dart';
 
 void main() {
+  testWidgets(
+    'Compact feed tutor has a readable PRO label and one hit target',
+    (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Material(
+              child: Center(
+                child: AiTutorButton(
+                  size: 44,
+                  locked: true,
+                  onPressed: () => taps++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('PRO'), findsOneWidget);
+      expect(tester.getSize(find.byType(AiTutorButton)), const Size.square(44));
+      await tester.tap(find.byTooltip(appL10n.aiTutorPremiumRequired));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    },
+  );
+
   testWidgets('Video appears above the tutor without moving it', (
     tester,
   ) async {

@@ -208,6 +208,60 @@ abstract class AppLocalizations {
   /// **'Показать подсказку'**
   String get showHint;
 
+  /// No description provided for @premiumBadgeShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'PRO'**
+  String get premiumBadgeShort;
+
+  /// No description provided for @videoHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Видеоразбор'**
+  String get videoHint;
+
+  /// No description provided for @videoHintShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Видео'**
+  String get videoHintShort;
+
+  /// No description provided for @aiTutorPremiumRequired.
+  ///
+  /// In ru, this message translates to:
+  /// **'ИИ-чат доступен с Премиумом'**
+  String get aiTutorPremiumRequired;
+
+  /// No description provided for @videoHintPremiumRequired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Видеоразбор доступен с Премиумом'**
+  String get videoHintPremiumRequired;
+
+  /// No description provided for @videoHintSeek.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перемотка видео'**
+  String get videoHintSeek;
+
+  /// No description provided for @videoHintError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось воспроизвести видео'**
+  String get videoHintError;
+
+  /// No description provided for @videoHintPause.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пауза'**
+  String get videoHintPause;
+
+  /// No description provided for @videoHintResume.
+  ///
+  /// In ru, this message translates to:
+  /// **'Продолжить'**
+  String get videoHintResume;
+
   /// No description provided for @comment.
   ///
   /// In ru, this message translates to:

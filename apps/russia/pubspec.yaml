@@ -34,6 +34,7 @@ dependencies:
   flutter_timezone: ^4.1.1
   in_app_review: ^2.0.12
   audioplayers: ^6.8.1
+  video_player: 2.9.2
   google_sign_in: ^6.2.2
   google_sign_in_web: ^0.12.4+4
   google_identity_services_web: ^0.3.3+1
@@ -59,6 +60,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
   url_launcher_platform_interface: ^2.3.2
+  video_player_platform_interface: ^6.9.0
 
   webview_flutter_platform_interface: any
 flutter_launcher_icons:
@@ -110,6 +112,7 @@ flutter:
     - assets/icons/game/
     - assets/audio/
     - assets/audio/feed/
+    - assets/videos/question_hints/
     - assets/game/
     - assets/game/garage/
     # Only the production loader and static fallback; experiments stay unbundled.

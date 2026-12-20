@@ -39,7 +39,7 @@ class GameFuelEmptyIcon extends StatelessWidget {
   }
 }
 
-/// The pitch: a warm gold panel, the infinity sign and one button.
+/// The subscription offer pairs a lime action with the unlimited runs icon.
 class GameFuelPremiumPitch extends StatelessWidget {
   final VoidCallback onBuyPremium;
   const GameFuelPremiumPitch({super.key, required this.onBuyPremium});
@@ -52,8 +52,8 @@ class GameFuelPremiumPitch extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            colors.gold.withValues(alpha: 0.22),
-            colors.gold.withValues(alpha: 0.08),
+            AppColors.premiumLime.withValues(alpha: 0.22),
+            AppColors.premiumLime.withValues(alpha: 0.08),
           ],
         ),
         borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
@@ -69,7 +69,7 @@ class GameFuelPremiumPitch extends StatelessWidget {
                   fontSize: 28,
                   height: 1,
                   fontWeight: FontWeight.w800,
-                  color: colors.gold,
+                  color: colors.primaryText,
                 ),
               ),
               const SizedBox(width: 10),
@@ -91,8 +91,8 @@ class GameFuelPremiumPitch extends StatelessWidget {
           ElevatedButton(
             onPressed: onBuyPremium,
             style: ElevatedButton.styleFrom(
-              backgroundColor: colors.gold,
-              foregroundColor: Colors.white,
+              backgroundColor: AppColors.premiumLime,
+              foregroundColor: AppColors.primaryText,
               elevation: 0,
               minimumSize: const Size.fromHeight(46),
               shape: RoundedRectangleBorder(
@@ -271,7 +271,6 @@ class _GameRunsWaitBarState extends State<GameRunsWaitBar> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     final radius = BorderRadius.circular(AppDimensions.radiusLarge);
     final text = appL10n.gameRunsNextIn(gameFuelCountdown(widget.refillAt));
     return Semantics(
@@ -279,7 +278,7 @@ class _GameRunsWaitBarState extends State<GameRunsWaitBar> {
       label: text,
       hint: appL10n.gameRunsGetPremium,
       child: Material(
-        color: colors.premiumAmber,
+        color: AppColors.premiumLime,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -296,7 +295,7 @@ class _GameRunsWaitBarState extends State<GameRunsWaitBar> {
                   const Icon(
                     Icons.schedule_rounded,
                     size: 20,
-                    color: AppColors.white,
+                    color: AppColors.primaryText,
                   ),
                   const SizedBox(width: 8),
                   Flexible(
@@ -308,7 +307,7 @@ class _GameRunsWaitBarState extends State<GameRunsWaitBar> {
                           fontFamily: 'Onest',
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.white,
+                          color: AppColors.primaryText,
                         ),
                       ),
                     ),
@@ -566,7 +565,7 @@ class GameRunsSheetState extends State<GameRunsSheet> {
                         ? Icons.all_inclusive_rounded
                         : Icons.check_circle_rounded,
                     size: 20,
-                    color: widget.unlimited ? colors.gold : colors.green,
+                    color: widget.unlimited ? colors.primaryText : colors.green,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -578,7 +577,9 @@ class GameRunsSheetState extends State<GameRunsSheet> {
                         fontFamily: 'Onest',
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: widget.unlimited ? colors.gold : colors.green,
+                        color: widget.unlimited
+                            ? colors.primaryText
+                            : colors.green,
                       ),
                     ),
                   ),
@@ -593,8 +594,8 @@ class GameRunsSheetState extends State<GameRunsSheet> {
                   widget.onBuyPremium!();
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: colors.gold,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.premiumLime,
+                  foregroundColor: AppColors.primaryText,
                   elevation: 0,
                   minimumSize: const Size.fromHeight(48),
                   shape: RoundedRectangleBorder(

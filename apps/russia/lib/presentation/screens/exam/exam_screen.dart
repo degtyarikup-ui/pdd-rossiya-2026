@@ -803,15 +803,15 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                           ),
                         );
                         final timer = Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
+                          height: AppChromeIconButton.size,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
                             color: _remainingTime < 120
                                 ? colors.redLight
                                 : colors.accentSurface10,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(
+                              AppChromeIconButton.radius,
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -824,22 +824,33 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                                     : colors.accent,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                _formatTime(_remainingTime),
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: _remainingTime < 120
-                                      ? colors.red
-                                      : colors.accent,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _formatTime(_remainingTime),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    fontWeight: FontWeight.w600,
+                                    color: _remainingTime < 120
+                                        ? colors.red
+                                        : colors.accent,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         );
-                        const voice = QuestionVoiceToggle();
-                        const gap = SizedBox(width: AppDimensions.spacingM);
-                        if (constraints.maxWidth < 340 ||
+                        final compact = constraints.maxWidth < 360;
+                        final voice = QuestionVoiceToggle(compact: compact);
+                        final gap = SizedBox(
+                          width: compact
+                              ? AppDimensions.spacingS
+                              : AppDimensions.spacingM,
+                        );
+                        if (constraints.maxWidth < 310 ||
                             (constraints.maxWidth < 400 &&
                                 MediaQuery.textScalerOf(context).scale(16) >
                                     22)) {

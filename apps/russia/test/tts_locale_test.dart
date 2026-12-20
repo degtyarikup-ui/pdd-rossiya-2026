@@ -39,7 +39,12 @@ class _Player implements AudioPlayer {
   @override
   Future<void> pause() async => pauses++;
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop() async {
+    stops++;
+    if (failStop) throw StateError('Simulated stop failure');
+  }
+
+  bool failStop = false;
   @override
   Future<void> dispose() async {}
   @override
@@ -197,6 +202,18 @@ void main() {
     },
   );
 
+  test('A failed stop is visible to the player and retry clears it', () async {
+    await play();
+    final before = systemTts.stops;
+    player.failStop = true;
+    await voice.stop();
+    expect(systemTts.stops, greaterThan(before));
+    expect(voice.status.value, NarrationStatus.unavailable);
+    player.failStop = false;
+    await voice.stop();
+    expect(voice.status.value, NarrationStatus.idle);
+  });
+
   test('revoked premium stops playback and blocks resume', () async {
     await play();
     final stops = player.stops;
@@ -295,20 +312,17 @@ void main() {
     expect(await play(), isNull);
   });
 
-  test(
-    'Kazakh uses Russian studio recordings and never system TTS',
-    () async {
-      await voice.updateLanguage('kk');
-      await voice.configure(enabled: true, speed: 1.5);
-      expect(await play('question:v:ticket_2_3'), const Duration(seconds: 8));
-      expect(loads, ['assets/audio/feed/q_question.opus']);
-      expect(player.sources, ['audio/feed/q_question.opus']);
-      expect(player.rates, [1.5]);
-      expect(player.starts, 1);
-      expect(systemTts.languages, isEmpty);
-      expect(systemTts.spoken, isEmpty);
-    },
-  );
+  test('Kazakh uses Russian studio recordings and never system TTS', () async {
+    await voice.updateLanguage('kk');
+    await voice.configure(enabled: true, speed: 1.5);
+    expect(await play('question:v:ticket_2_3'), const Duration(seconds: 8));
+    expect(loads, ['assets/audio/feed/q_question.opus']);
+    expect(player.sources, ['audio/feed/q_question.opus']);
+    expect(player.rates, [1.5]);
+    expect(player.starts, 1);
+    expect(systemTts.languages, isEmpty);
+    expect(systemTts.spoken, isEmpty);
+  });
 
   test('missing recording in Kazakh never falls back to system TTS', () async {
     final kkPlayer = _Player();
@@ -339,18 +353,15 @@ void main() {
     expect(kkTts.languages, isEmpty);
   });
 
-  test(
-    'English uses selected device locale and never Russian audio',
-    () async {
-      await voice.updateLanguage('en');
-      expect(await play(), isNotNull);
-      expect(systemTts.languages, ['en-US']);
-      expect(systemTts.spoken, hasLength(1));
-      expect(systemTts.spoken.single, contains('1 — Да'));
-      expect(player.sources, isEmpty);
-      expect(loads, isEmpty);
-    },
-  );
+  test('English uses selected device locale and never Russian audio', () async {
+    await voice.updateLanguage('en');
+    expect(await play(), isNotNull);
+    expect(systemTts.languages, ['en-US']);
+    expect(systemTts.spoken, hasLength(1));
+    expect(systemTts.spoken.single, contains('1 — Да'));
+    expect(player.sources, isEmpty);
+    expect(loads, isEmpty);
+  });
 
   test('missing device language reports explicit unavailable voice', () async {
     systemTts.available = false;

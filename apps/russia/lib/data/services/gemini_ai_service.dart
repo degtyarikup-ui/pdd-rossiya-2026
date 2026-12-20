@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:pdd_app/core/config/backend_config.dart';
@@ -140,7 +141,12 @@ class GeminiAiService {
   Future<Map<String, dynamic>> _send(Map<String, dynamic> payload) async {
     final revision = AuthService.instance.accountRevision;
     final wasPremium = PremiumService.instance.isPremium;
+    if (!wasPremium) throw const AiServiceException(premiumRequired: true);
     final installation = await InstallReporter.installationId();
+    if (revision != AuthService.instance.accountRevision ||
+        !PremiumService.instance.isPremium) {
+      throw const AiServiceException(premiumRequired: true);
+    }
     payload['installationId'] = installation.length > 128
         ? installation.substring(0, 128)
         : installation;
@@ -179,6 +185,10 @@ class GeminiAiService {
     if (response.statusCode == 401) {
       throw const AiServiceException(authenticationRequired: true);
     }
+    if (response.statusCode == 403 && data['error'] == 'premium_required') {
+      unawaited(PremiumService.instance.syncWithServer());
+      throw const AiServiceException(premiumRequired: true);
+    }
     if (response.statusCode == 429) {
       throw AiServiceException(
         quotaExceeded: data['remaining'] == 0,
@@ -199,6 +209,7 @@ class GeminiAiService {
   Future<void> refreshQuota() async {
     final revision = AuthService.instance.accountRevision;
     final wasPremium = PremiumService.instance.isPremium;
+    if (!wasPremium) return;
     try {
       final installation = await InstallReporter.installationId();
       final response = await sendWithRetry(
@@ -210,9 +221,16 @@ class GeminiAiService {
         ),
         hosts: BackendConfig.notifierHosts,
       );
-      if (response.statusCode == 200 &&
-          revision == AuthService.instance.accountRevision &&
-          wasPremium == PremiumService.instance.isPremium) {
+      if (revision != AuthService.instance.accountRevision ||
+          !PremiumService.instance.isPremium) {
+        return;
+      }
+      if (response.statusCode == 403) {
+        final denial = jsonDecode(response.body);
+        if (denial is Map && denial['error'] == 'premium_required') {
+          await PremiumService.instance.syncWithServer();
+        }
+      } else if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data is Map<String, dynamic>) {
           PremiumService.instance.applyAiQuota(data);
@@ -230,6 +248,15 @@ class GeminiAiService {
     required int correctAnswerIndex,
     required String? officialExplanation,
   }) async {
+    String comment() => buildInstantPrewrittenExplanation(
+      questionText: questionText,
+      correctAnswerText:
+          correctAnswerIndex >= 0 && correctAnswerIndex < answers.length
+          ? answers[correctAnswerIndex]
+          : '',
+      officialExplanation: officialExplanation,
+    );
+    if (!PremiumService.instance.isPremium) return comment();
     final key = _cacheKey(
       questionId,
       questionText,
@@ -239,6 +266,7 @@ class GeminiAiService {
     );
     if (_memoryCache.containsKey(key)) return _memoryCache[key]!;
     final prefs = await SharedPreferences.getInstance();
+    if (!PremiumService.instance.isPremium) return comment();
     final cached = prefs.getString('$_prefKeyPrefix$key');
     if (cached != null) return _memoryCache[key] = cached;
     try {
@@ -257,14 +285,7 @@ class GeminiAiService {
       return reply;
     } catch (_) {
       // A local comment is never cached as a generated model explanation.
-      return buildInstantPrewrittenExplanation(
-        questionText: questionText,
-        correctAnswerText:
-            correctAnswerIndex >= 0 && correctAnswerIndex < answers.length
-            ? answers[correctAnswerIndex]
-            : '',
-        officialExplanation: officialExplanation,
-      );
+      return comment();
     }
   }
 
@@ -316,10 +337,12 @@ class GeminiAiService {
 class AiServiceException implements Exception {
   const AiServiceException({
     this.authenticationRequired = false,
+    this.premiumRequired = false,
     this.quotaExceeded = false,
     this.retryAfterSeconds = 0,
   });
   final bool authenticationRequired;
+  final bool premiumRequired;
   final bool quotaExceeded;
   final int retryAfterSeconds;
 }

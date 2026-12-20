@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:intl/intl.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
@@ -406,19 +407,18 @@ String _odometer(BuildContext context, int millimeters) {
 }
 
 class _GarageBadge extends StatelessWidget {
-  const _GarageBadge(this.label, {this.premium = false}) : outlined = true;
-  const _GarageBadge.mileage(this.label) : premium = false, outlined = false;
+  const _GarageBadge(this.label) : outlined = true;
+  const _GarageBadge.mileage(this.label) : outlined = false;
 
   static const background = Color(0xD9162034);
-  static const premiumInk = Color(0xFF352005);
 
   final String label;
-  final bool premium, outlined;
+  final bool outlined;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: premium ? AppColors.of(context).gold : background,
+      color: background,
       borderRadius: BorderRadius.circular(7),
       border: outlined ? Border.all(color: const Color(0x35FFFFFF)) : null,
     ),
@@ -427,7 +427,7 @@ class _GarageBadge extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          color: premium ? premiumInk : AppColors.white,
+          color: AppColors.white,
           fontSize: 12,
           fontWeight: FontWeight.w700,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -458,9 +458,6 @@ class _GarageCarCard extends StatelessWidget {
     final reward = _modelReward(car.id);
     final name = gameCarName(car.id);
     final premium = !unlocked && reward == null;
-    final badgeColor = premium
-        ? AppColors.of(context).gold
-        : _GarageBadge.background;
     final detail = unlocked
         ? _odometer(context, mileageMm)
         : reward == null
@@ -506,14 +503,18 @@ class _GarageCarCard extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           child: unlocked
                               ? _GarageBadge.mileage(detail)
-                              : _GarageBadge(detail, premium: premium),
+                              : premium
+                              ? PremiumBadge(label: detail, compact: false)
+                              : _GarageBadge(detail),
                         ),
                       ),
-                      if (!unlocked || selected) ...[
+                      if ((!unlocked && !premium) || selected) ...[
                         const SizedBox(width: 6),
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            color: selected ? AppColors.accent : badgeColor,
+                            color: selected
+                                ? AppColors.accent
+                                : _GarageBadge.background,
                             shape: BoxShape.circle,
                             border: Border.all(color: const Color(0x35FFFFFF)),
                           ),
@@ -523,9 +524,7 @@ class _GarageCarCard extends StatelessWidget {
                               selected
                                   ? Icons.check_rounded
                                   : Icons.lock_rounded,
-                              color: premium
-                                  ? _GarageBadge.premiumInk
-                                  : AppColors.white,
+                              color: AppColors.white,
                               size: 15,
                             ),
                           ),

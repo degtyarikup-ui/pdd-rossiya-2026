@@ -10,6 +10,13 @@ import 'package:pdd_app/l10n/l10n.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({
+      'premium_is_active': true,
+      'premium_owner_id': 'test-pro',
+    });
+    await PremiumService.instance.init();
+  });
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     updateAppLocale(const Locale('ru'));
@@ -122,14 +129,14 @@ void main() {
             ),
           );
           expect(PremiumService.instance.remainingAiMessages, 0);
-          expect(PremiumService.instance.aiDailyLimit, 10);
+          expect(PremiumService.instance.aiDailyLimit, 200);
         },
         () => MockClient(
           (_) async => http.Response(
             jsonEncode({
               'error': 'ai_quota_exceeded',
               'remaining': 0,
-              'limit': 10,
+              'limit': 200,
               'resetsAt': DateTime.now()
                   .add(const Duration(days: 1))
                   .toUtc()

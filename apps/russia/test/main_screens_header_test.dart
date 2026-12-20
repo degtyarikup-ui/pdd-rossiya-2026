@@ -24,7 +24,6 @@ import 'package:pdd_app/presentation/screens/home/home_screen.dart';
 import 'package:pdd_app/presentation/screens/profile/profile_screen.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
 import 'package:pdd_app/presentation/screens/support/support_chat_screen.dart';
-import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_navigation_shell.dart';
 import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
 import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
@@ -349,10 +348,7 @@ void main() {
             home: Scaffold(
               body: FeedCard(
                 item: item,
-                voiceControl: const QuestionVoiceToggle(
-                  compact: true,
-                  minHeight: AppChromeIconButton.size,
-                ),
+                voiceControl: const QuestionVoiceToggle(compact: true),
                 isCurrent: false,
                 voiceEnabled: false,
                 onAutoNext: () {},
@@ -553,10 +549,7 @@ void main() {
                 ],
                 correctAnswerIndex: 2,
               ),
-              voiceControl: const QuestionVoiceToggle(
-                compact: true,
-                minHeight: AppChromeIconButton.size,
-              ),
+              voiceControl: const QuestionVoiceToggle(compact: true),
               isCurrent: false,
               voiceEnabled: false,
               onAutoNext: () {},

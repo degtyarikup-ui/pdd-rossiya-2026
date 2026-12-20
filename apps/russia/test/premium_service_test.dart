@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdd_app/data/services/gemini_ai_service.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
@@ -16,7 +17,7 @@ void main() {
     });
 
     test(
-      'Unauthenticated guest user has 5 daily feed cards and 10 AI messages',
+      'Unauthenticated guest user has 5 daily feed cards and no AI access',
       () async {
         final service = PremiumService.instance;
         expect(AuthService.instance.isAuthenticated, false);
@@ -25,10 +26,10 @@ void main() {
         expect(service.dailyCardsCount, 0);
         expect(service.remainingFreeCards, 5);
         expect(service.canAccessFeed, true);
-        expect(service.aiFreeLimit, 10);
+        expect(service.aiFreeLimit, 0);
         expect(service.aiMessagesCount, 0);
-        expect(service.remainingAiMessages, 10);
-        expect(service.canSendAiMessage, true);
+        expect(service.remainingAiMessages, 0);
+        expect(service.canSendAiMessage, false);
       },
     );
 
@@ -48,40 +49,41 @@ void main() {
       expect(service.canAccessFeed, false);
     });
 
-    test('AI messages limit is 10 and independent from feed cards', () async {
-      final service = PremiumService.instance;
-
-      // Guest exhausts feed cards
-      for (int i = 0; i < 5; i++) {
-        await service.recordCardCompleted();
-      }
-      expect(service.remainingFreeCards, 0);
-      expect(service.canAccessFeed, false);
-
-      // AI messages are independent and still 10
-      expect(service.remainingAiMessages, 10);
-      expect(service.canSendAiMessage, true);
-
-      // Send 10 AI messages
-      for (int i = 0; i < 9; i++) {
-        await service.recordAiMessageSent();
-      }
-      expect(service.aiMessagesCount, 9);
-      expect(service.remainingAiMessages, 1);
-      expect(service.canSendAiMessage, true);
-
-      await service.recordAiMessageSent();
-      expect(service.aiMessagesCount, 10);
-      expect(service.remainingAiMessages, 0);
-      expect(service.canSendAiMessage, false);
-    });
+    test(
+      'Free devices ignore legacy AI allowances and cannot send a chat request',
+      () async {
+        final service = PremiumService.instance;
+        service.applyAiQuota({'remaining': 10, 'limit': 10});
+        expect(service.hasServerAiQuota, isFalse);
+        expect(service.aiDailyLimit, 0);
+        expect(service.canSendAiMessage, isFalse);
+        await expectLater(
+          GeminiAiService.instance.askAiQuestion(
+            questionId: 'q',
+            questionText: 'question',
+            answers: ['yes'],
+            correctAnswerIndex: 0,
+            officialExplanation: null,
+            conversationHistory: [],
+            userMessage: 'why',
+          ),
+          throwsA(
+            isA<AiServiceException>().having(
+              (e) => e.premiumRequired,
+              'PRO required',
+              true,
+            ),
+          ),
+        );
+      },
+    );
 
     test(
-      'Authenticated user has 10 daily cards and fresh 10 AI messages',
+      'Signing in grants 10 feed cards, legacy message counts never unlock AI',
       () async {
         final service = PremiumService.instance;
 
-        // Guest used all 5 cards and 10 AI messages
+        // Simulate a legacy account with cached AI usage.
         for (int i = 0; i < 5; i++) {
           await service.recordCardCompleted();
         }
@@ -102,18 +104,18 @@ void main() {
 
         await service.onAuthChanged(testUser);
 
-        // Authenticated user should have fresh 10 feed cards and 10 AI messages
+        // The feed has its own allowance.
         expect(service.dailyFreeLimit, 10);
         expect(service.dailyCardsCount, 0);
         expect(service.remainingFreeCards, 10);
         expect(service.canAccessFeed, true);
 
-        expect(service.aiFreeLimit, 10);
+        expect(service.aiFreeLimit, 0);
         expect(service.aiMessagesCount, 0);
-        expect(service.remainingAiMessages, 10);
-        expect(service.canSendAiMessage, true);
+        expect(service.remainingAiMessages, 0);
+        expect(service.canSendAiMessage, false);
 
-        // User answers 3 cards and sends 2 AI messages
+        // Load usage from the old policy and answer three cards.
         await service.recordCardCompleted();
         await service.recordCardCompleted();
         await service.recordCardCompleted();
@@ -122,7 +124,7 @@ void main() {
         expect(service.dailyCardsCount, 3);
         expect(service.remainingFreeCards, 7);
         expect(service.aiMessagesCount, 2);
-        expect(service.remainingAiMessages, 8);
+        expect(service.remainingAiMessages, 0);
 
         // User logs out -> returns to guest state (5 cards used, 10 AI used)
         await service.onAuthChanged(null);
@@ -138,7 +140,7 @@ void main() {
         expect(service.dailyCardsCount, 3);
         expect(service.remainingFreeCards, 7);
         expect(service.aiMessagesCount, 2);
-        expect(service.remainingAiMessages, 8);
+        expect(service.remainingAiMessages, 0);
       },
     );
 

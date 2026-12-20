@@ -1,0 +1,155 @@
+{
+ "id": "ticket_22_7",
+ "procedural": true,
+ "geometry": null,
+ "type": "crossroad",
+ "reviewed": false,
+ "regulator": false,
+ "crop": 90.0,
+ "centerZ": 0,
+ "startZ": -90.0,
+ "stopZ": -18,
+ "playerStartX": -1.75,
+ "playerStartRotY": 0,
+ "leftLane": 1.75,
+ "rightLane": 1.75,
+ "kerbZ": 7,
+ "kerbX": 7,
+ "approachW": 7,
+ "exitWidths": {
+  "straight": 7
+ },
+ "segmentLength": 0,
+ "roadMask": {
+  "cell": 0.25,
+  "x": -90.0,
+  "z": -90.0,
+  "width": 720,
+  "height": 720
+ },
+ "spec": {
+  "maneuver": "straight",
+  "yieldTo": [],
+  "paths": null,
+  "pathRules": null
+ },
+ "exits": {},
+ "props": [],
+ "actors": [],
+ "lights": [],
+ "officers": [],
+ "labels": [],
+ "trajectories": [],
+ "legend": [],
+ "trafficLights": null,
+ "stopPositions": null,
+ "requiredStop": null,
+ "redWait": null,
+ "speedLimit": null,
+ "questionCamera": [
+  {
+   "bottom": 0,
+   "look": [
+    -2.648,
+    0.512
+   ],
+   "size": 48.251
+  },
+  {
+   "bottom": 150,
+   "look": [
+    -2.648,
+    -5.698
+   ],
+   "size": 48.251
+  },
+  {
+   "bottom": 300,
+   "look": [
+    -2.648,
+    -11.908
+   ],
+   "size": 48.251
+  },
+  {
+   "bottom": 380,
+   "look": [
+    -2.648,
+    -15.993
+   ],
+   "size": 51.854
+  },
+  {
+   "bottom": 460,
+   "look": [
+    -2.648,
+    -24.176
+   ],
+   "size": 68.187
+  },
+  {
+   "bottom": 540,
+   "look": [
+    -2.648,
+    -33.744
+   ],
+   "size": 82.082
+  }
+ ],
+ "text": {
+  "ru": {
+   "ticket": "Билет 22 · Вопрос 7",
+   "title": "Обязаны ли Вы в данной ситуации включить указатели левого поворота?",
+   "options": [
+    "Обязаны",
+    "Обязаны, если будете выполнять разворот",
+    "Не обязаны"
+   ],
+   "explanation": "С крайней левой полосы Вы можете согласно знаку 4.1.6 «Движение направо или налево» совершить поворот налево или разворот. В любом случае Вы обязаны включить левые указатели поворота.(«Дорожные знаки», пункт 8.1 ПДД)",
+   "pddRule": ""
+  },
+  "en": {
+   "ticket": "Ticket 22 · Question 7",
+   "title": "Are you required to turn on your left turn signals in this situation?",
+   "options": [
+    "Required",
+    "Required if you make a U-turn",
+    "Not required"
+   ],
+   "explanation": "From the leftmost lane, you can, according to sign 4.1.6 “Move to the right or left,” make a left turn or a U-turn. In any case, you are required to turn on the left direction indicators. (“Road signs”, clause 8.1 of the traffic rules)",
+   "pddRule": ""
+  },
+  "kk": {
+   "ticket": "22-билет · 7-сұрақ",
+   "title": "Бұл жағдайда сіз сол жақ бұрылыс сигналдарын қосуға міндеттісіз бе?",
+   "options": [
+    "Міндетті",
+    "Кері бұрылыс жасасаңыз міндетті",
+    "Міндетті емес"
+   ],
+   "explanation": "Ең сол жақ жолақтан 4.1.6 «Оңға немесе солға жылжыту» белгісіне сәйкес солға немесе кері бұрылуды жасауға болады. Қалай болғанда да, сол жақ бағыттағы индикаторларды қосу қажет. («Жол белгілері», Жол қозғалысы ережелерінің 8.1 тармағы)",
+   "pddRule": ""
+  }
+ },
+ "sourceTextLength": 206,
+ "correctAnswerIndex": 0,
+ "showPlayerGuide": true,
+ "sourceQuestionId": "9e90595d3479ca4f87cfbf95312da7ea",
+ "sourceCategory": "ab",
+ "sourceImage": "f713876149d9bf8f88fb53682357348f",
+ "assistantReview": {
+  "author": "codex",
+  "batch": "2026-11-16-fifty-scenes",
+  "status": "pending"
+ },
+ "questionView": {
+  "centre": [
+   0.0,
+   1.5
+  ],
+  "height": 31,
+  "yaw": 0,
+  "pitch": 0.62,
+  "elevation": 0
+ }
+}

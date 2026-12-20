@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
@@ -699,11 +700,7 @@ class _LockedGameNote extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.lock_open_rounded,
-            size: MediaQuery.textScalerOf(context).scale(16),
-            color: AppColors.white,
-          ),
+          const PremiumBadge(onColoredSurface: true),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
