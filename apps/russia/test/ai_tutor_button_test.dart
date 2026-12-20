@@ -17,6 +17,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
+            floatingActionButtonLocation: QuestionFloatingActions.location,
             floatingActionButton: QuestionFloatingActions(
               videoButton: videoButton,
               onTutorPressed: () {},
@@ -47,6 +48,7 @@ void main() {
           MaterialApp(
             theme: theme,
             home: Scaffold(
+              floatingActionButtonLocation: QuestionFloatingActions.location,
               floatingActionButton: QuestionFloatingActions(
                 onTutorPressed: () => opened++,
               ),
@@ -86,6 +88,8 @@ void main() {
           tester.getCenter(tutor).dx,
           tester.getCenter(find.byType(QuestionFavoriteButton)).dx,
         );
+        final bar = tester.getRect(find.byType(QuestionNextBottomBar));
+        expect(bar.top - tester.getRect(tutor).bottom, closeTo(12, .001));
         expect(opened, 0);
         await tester.tap(tutor);
         await tester.pumpAndSettle();

@@ -305,6 +305,7 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
             ],
           ),
         ),
+        floatingActionButtonLocation: QuestionFloatingActions.location,
         floatingActionButton: QuestionFloatingActions(
           onTutorPressed: ref.watch(isPremiumProvider)
               ? () {

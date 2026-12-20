@@ -10,14 +10,15 @@ class QuestionFloatingActions extends StatelessWidget {
     this.onTutorPressed,
   });
 
+  // miniEndFloat changes only the margin. Keep the circles centred over the star.
+  static const location = FloatingActionButtonLocation.miniEndFloat;
+  static const _margin =
+      kFloatingActionButtonMargin - kMiniButtonOffsetAdjustment;
   static const double diameter = 52;
 
   // The final line can scroll above both controls and the gap to the footer.
   static const double scrollClearance =
-      diameter * 2 +
-      AppDimensions.spacingS +
-      AppDimensions.screenPadding +
-      AppDimensions.spacingM;
+      diameter * 2 + AppDimensions.spacingS + _margin + AppDimensions.spacingM;
 
   final Widget? videoButton;
   final VoidCallback? onTutorPressed;
@@ -27,9 +28,10 @@ class QuestionFloatingActions extends StatelessWidget {
     if (videoButton == null && onTutorPressed == null) {
       return const SizedBox.shrink();
     }
-    const inset = AppDimensions.screenPadding - kFloatingActionButtonMargin;
     return Padding(
-      padding: const EdgeInsets.only(right: inset, bottom: inset),
+      padding: const EdgeInsetsDirectional.only(
+        end: AppDimensions.screenPadding - _margin,
+      ),
       child: SizedBox(
         width: AppDimensions.answerOptionHeight,
         child: Column(

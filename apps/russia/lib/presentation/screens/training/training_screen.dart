@@ -560,6 +560,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                 ),
               ),
             ),
+            floatingActionButtonLocation: QuestionFloatingActions.location,
             floatingActionButton: QuestionFloatingActions(
               onTutorPressed: ref.watch(isPremiumProvider)
                   ? () {
