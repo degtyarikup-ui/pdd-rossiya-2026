@@ -9,12 +9,17 @@ class QuestionContentLayout extends StatelessWidget {
     required this.pageIndex,
     required this.question,
     required this.answers,
+    this.clipBehavior = Clip.hardEdge,
     this.image,
     this.explanation = const [],
     this.bottomSpace = AppDimensions.spacingXXL,
   });
 
   final int pageIndex;
+
+  /// Training clips the pages and header together so content can scroll under it.
+  final Clip clipBehavior;
+
   final Widget? image;
   final Widget question;
   final List<Widget> answers;
@@ -50,6 +55,7 @@ class QuestionContentLayout extends StatelessWidget {
         if (!wide) {
           // Same spacing and scroll structure as the original phone page.
           return SingleChildScrollView(
+            clipBehavior: clipBehavior,
             key: ValueKey<int>(pageIndex),
             padding: const EdgeInsets.all(AppDimensions.screenPadding),
             child: Column(
@@ -73,6 +79,7 @@ class QuestionContentLayout extends StatelessWidget {
             children: [
               Expanded(
                 child: SingleChildScrollView(
+                  clipBehavior: clipBehavior,
                   key: PageStorageKey('question-prompt-$pageIndex'),
                   primary: false,
                   padding: const EdgeInsets.only(bottom: 24),
@@ -85,6 +92,7 @@ class QuestionContentLayout extends StatelessWidget {
               const SizedBox(width: 24),
               Expanded(
                 child: SingleChildScrollView(
+                  clipBehavior: clipBehavior,
                   key: PageStorageKey('question-answers-$pageIndex'),
                   primary: false,
                   padding: const EdgeInsets.only(top: 12),

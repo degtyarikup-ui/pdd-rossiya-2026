@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'package:pdd_app/core/layout/app_max_width_frame.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
@@ -27,6 +29,7 @@ import 'package:pdd_app/presentation/widgets/result_stage.dart';
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
 import 'package:pdd_app/presentation/widgets/question_content_layout.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
+import 'package:pdd_app/presentation/widgets/question_number_chip.dart';
 import 'helpers/achievement_awards.dart';
 
 class _SilentTts implements TtsService {
@@ -382,6 +385,53 @@ void main() {
       AppContentFrame.readingWidth,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('training fades under the pinned, tappable question strip', (
+    tester,
+  ) async {
+    viewport(tester, const Size(390, 640));
+    final boundary = GlobalKey();
+    final questions = _questions();
+    await open(
+      tester,
+      RepaintBoundary(
+        key: boundary,
+        child: TrainingScreen(questions: questions, title: 'Билет 1'),
+      ),
+    );
+    final chips = find.byType(QuestionNumberChip);
+    final chip = tester.getRect(chips.at(5));
+    final answer = find.text('Верный ответ').first;
+    await tester.tap(answer);
+    await tester.pumpAndSettle();
+
+    // Move the green answer behind the strip. Sample the gap after a chip,
+    // away from the answer text, to catch clipping by either scroll view.
+    final scroll = Scrollable.of(tester.element(answer)).position;
+    scroll.jumpTo(scroll.pixels + tester.getCenter(answer).dy - chip.center.dy);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(chips.at(5)), chip);
+    final gap = chip.bottomRight - tester.getTopLeft(find.byKey(boundary));
+    final render = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(boundary),
+    );
+    await tester.runAsync(() async {
+      final image = await render.toImage();
+      final width = image.width;
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      final x = gap.dx.round() - 2;
+      int red(int dy) =>
+          bytes.getUint8(((gap.dy.round() + dy) * width + x) * 4);
+      expect(red(2), (AppThemeColors.light.green.r * 255).round());
+      expect(red(-8), greaterThan(red(2)));
+      expect(red(-30), greaterThan(red(-8)));
+      expect(red(-30), lessThan(red(-40)));
+    });
+    await tester.tap(chips.at(1));
+    await tester.pumpAndSettle();
+    expect(find.text(questions[1]['question'] as String), findsOneWidget);
   });
 
   testWidgets('wide questions use two independently scrollable columns', (

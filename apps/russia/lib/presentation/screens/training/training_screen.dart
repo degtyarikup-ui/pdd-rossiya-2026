@@ -550,21 +550,10 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
             body: SafeArea(
               child: Column(
                 children: [
-                  _buildAppBar(context),
-                  SizedBox(
-                    height: 36,
-                    width: double.infinity,
-                    child: ClipRect(child: _buildQuestionNumbers(context)),
-                  ),
                   Expanded(
                     child: Stack(
                       children: [
-                        PageView.builder(
-                          controller: _pageController,
-                          itemCount: _unlockedCount,
-                          onPageChanged: _onQuestionPageChanged,
-                          itemBuilder: _buildTrainingQuestionPage,
-                        ),
+                        _buildQuestionPager(context, colors.background),
                         if (ref.watch(isPremiumProvider))
                           Positioned(
                             right: AppDimensions.screenPadding,
@@ -603,6 +592,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     final showCommentAfterAnswer = pageAnswered && hasHint;
 
     return QuestionContentLayout(
+      clipBehavior: Clip.none,
       pageIndex: pageIndex,
       image: hasImage
           ? ClipRRect(
@@ -659,6 +649,56 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
         ],
       ],
       bottomSpace: 120,
+    );
+  }
+
+  Widget _buildQuestionPager(BuildContext context, Color background) {
+    final header = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.25, 0.45, 0.65, 0.85, 1],
+          colors: [
+            background,
+            background.withValues(alpha: 0.96),
+            background.withValues(alpha: 0.7),
+            background.withValues(alpha: 0.24),
+            background.withValues(alpha: 0),
+          ],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildAppBar(context),
+          SizedBox(
+            height: 36,
+            width: double.infinity,
+            child: ClipRect(child: _buildQuestionNumbers(context)),
+          ),
+        ],
+      ),
+    );
+
+    // Clip once around both axes of scrolling. Painting the header last lets
+    // the pages slide underneath while its natural height sets their origin.
+    return ClipRect(
+      child: Column(
+        verticalDirection: VerticalDirection.up,
+        children: [
+          Expanded(
+            child: PageView.builder(
+              clipBehavior: Clip.none,
+              controller: _pageController,
+              itemCount: _unlockedCount,
+              onPageChanged: _onQuestionPageChanged,
+              itemBuilder: _buildTrainingQuestionPage,
+            ),
+          ),
+          header,
+        ],
+      ),
     );
   }
 
