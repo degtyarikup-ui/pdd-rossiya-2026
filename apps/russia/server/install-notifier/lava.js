@@ -22,7 +22,19 @@ const validEmail = s => s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) 
 class ProviderError extends Error {
   constructor(code = 0, reason = 'invalid_response') { super('Lava unavailable'); this.code = code; this.reason = reason; }
 }
-function requireMatch(ok) { if (!ok) throw new ProviderError(); }
+function requireMatch(ok, reason) { if (!ok) throw new ProviderError(0, reason); }
+
+// Only fixed stage codes may leave this module. Never log a contract, buyer,
+// payment URL or even the provider's error text.
+async function readContract(env, order, stage) {
+  const path = stage === 'invoice' ? 'v2/invoices/' : 'v1/subscriptions/';
+  try {
+    return await api(env, path + order.contract);
+  } catch (error) {
+    if (error instanceof ProviderError) error.reason = stage + '_' + error.reason;
+    throw error;
+  }
+}
 
 async function api(env, path, method = 'GET', body) {
   if (!env.LAVA_API_KEY?.trim()) throw new ProviderError();
@@ -198,21 +210,30 @@ async function settlement(env, order, user) {
     return;
   }
   const previous = order.previous;
-  await settleOne(env, order, user);
-  try {
-    await settleOne(env, previous, user);
-    // Both contracts were verified. A partial read below keeps the warning.
+  // Either URL may have been paid. Check both even if the first GET failed.
+  // Never swallow storage errors or offer another URL after a partial check.
+  let failed, failure;
+  for (const item of [order, previous]) {
+    try {
+      await settleOne(env, item, user);
+    } catch (err) {
+      if (!(err instanceof ProviderError)) throw err;
+      if (failed) throw failure;
+      failed = item;
+      failure = err;
+    }
+  }
+  if (failed) {
+    const verified = failed === order ? previous : order;
+    if (verified.state !== 'paid') throw failure;
+    failed.next = Date.now() + 2 * MIN;
+    console.warn('lava_partial_recheck', { status: failure.code, reason: failure.reason });
+  } else {
     recordLavaSyncRecovery(env, order);
     recordLavaSyncRecovery(env, previous);
-  } catch (err) {
-    // A stale invoice outage must not prevent a confirmed payment on
-    // the active contract from being saved together with its ledger entry.
-    if (!(err instanceof ProviderError) || order.state !== 'paid') throw err;
-    previous.next = Date.now() + 15 * MIN;
-    console.warn('lava_previous_recheck', { status: err.code });
   }
   delete order.previous;
-  if (order.state === 'failed' || (previous.state === 'paid' && order.state !== 'paid')) {
+  if (order.state === 'failed' || (previous.state === 'paid' && (order.state !== 'paid' || failed === order))) {
     const other = { ...order };
     for (const key of Object.keys(order)) delete order[key];
     Object.assign(order, previous);
@@ -234,9 +255,11 @@ async function settleOne(env, order, user) {
     if (Date.now() >= order.next) await restore(env, order);
     return;
   }
+  let invoiceEmail;
   if (order.state === 'pending') {
-    const bill = await api(env, 'v2/invoices/' + order.contract);
-    requireMatch(bill?.id === order.contract && bill.type === 'SUBSCRIPTION_FIRST_INVOICE');
+    const bill = await readContract(env, order, 'invoice');
+    requireMatch(bill?.id === order.contract, 'invoice_id');
+    requireMatch(bill.type === 'SUBSCRIPTION_FIRST_INVOICE', 'invoice_type');
     if (bill.status === 'FAILED') {
       order.state = 'failed';
       delete order.url;
@@ -249,17 +272,29 @@ async function settleOne(env, order, user) {
       order.next = Date.now() + pollingDelay(order);
       return;
     }
-    requireMatch(bill.status === 'COMPLETED' && matchesPrice(bill.receipt, order) && normalize(bill.buyer?.email) === order.email);
+    requireMatch(bill.status === 'COMPLETED', 'invoice_status');
+    requireMatch(matchesPrice(bill.receipt, order), 'invoice_price');
+    invoiceEmail = normalize(bill.buyer?.email);
+    requireMatch(validEmail(invoiceEmail), 'invoice_buyer');
   }
-  const sub = await api(env, 'v1/subscriptions/' + order.contract);
-  requireMatch(sub?.id === order.contract && sub.periodicity === order.period &&
-    normalize(sub.buyer?.email) === order.email && sub.status === 'COMPLETED' &&
-    matchesPrice(sub.receipt, order) && ['ACTIVE', 'CANCELLED', 'FAILED'].includes(sub.subscriptionStatus));
-  const payments = (sub.recurrentPayments || []).filter(p => p.status === 'COMPLETED');
+  const sub = await readContract(env, order, 'subscription');
+  requireMatch(sub?.id === order.contract, 'subscription_id');
+  requireMatch(sub.periodicity === order.period, 'subscription_period');
+  requireMatch(sub.status === 'COMPLETED', 'subscription_status');
+  requireMatch(matchesPrice(sub.receipt, order), 'subscription_price');
+  requireMatch(['ACTIVE', 'CANCELLED', 'FAILED'].includes(sub.subscriptionStatus), 'subscription_state');
+  const buyer = normalize(sub.buyer?.email);
+  requireMatch(!invoiceEmail || invoiceEmail === buyer, 'buyers_disagree');
+  requireMatch(buyer === order.email, 'buyer_changed');
+  requireMatch(Array.isArray(sub.recurrentPayments ?? []), 'renewal_list');
+  const payments = (sub.recurrentPayments ?? []).filter(p => p?.status === 'COMPLETED');
   const charges = [{ id: sub.id, datetime: sub.datetime }, ...payments];
   const paid = charges.map(p => Date.parse(p.datetime));
-  requireMatch(payments.every(p => matchesPrice(p, order)) && charges.every(p => UUID.test(p.id)) &&
-    paid.every(t => Number.isFinite(t) && t >= order.created - 10 * MIN && t <= Date.now() + 10 * MIN));
+  requireMatch(payments.every(p => matchesPrice(p, order)), 'renewal_price');
+  requireMatch(charges.every(p => UUID.test(p.id)), 'charge_id');
+  requireMatch(paid.every(Number.isFinite), 'charge_time');
+  requireMatch(paid.every(t => t >= order.created - 10 * MIN), 'charge_early');
+  requireMatch(paid.every(t => t <= Date.now() + 10 * MIN), 'charge_future');
   const latest = charges[paid.indexOf(Math.max(...paid))];
   // Lava omits the nullable expiredAt on live ACTIVE subscriptions.
   // Anchor access to the verified charge even on a delayed first sync.
@@ -267,14 +302,14 @@ async function settleOne(env, order, user) {
   const chargedAt = Date.parse(latest.datetime);
   const days = { MONTHLY: 30, PERIOD_90_DAYS: 90, PERIOD_180_DAYS: 180 }[order.period];
   const until = sub.expiredAt == null ? chargedAt + days * DAY : Date.parse(sub.expiredAt);
-  requireMatch(Number.isFinite(until) && until > order.created - MIN);
+  requireMatch(Number.isFinite(until) && until > order.created - MIN, 'subscription_expiry');
   const end = new Date(until).toISOString();
   const last = Date.parse(order.expiresAt || '');
   const awarded = !order.expiresAt || (until > last && chargedAt > order.lastPaid);
   if (awarded) {
     const key = 'payment_ledger:lava:' + latest.id;
     const previous = await read(env, key);
-    requireMatch(!previous);
+    requireMatch(!previous, 'charge_recorded');
     const current = entitlementsOf(user).lava;
     if (!current || (current.expiresAt && Date.parse(current.expiresAt) < until)) setEntitlement(user, 'lava', end);
     order.lastPaid = chargedAt;
@@ -320,9 +355,13 @@ async function stop(env, order, reason = 'request') {
   await recordLavaRenewalChange(env, order, reason);
 }
 
-export async function syncLava(env) {
+export async function syncLava(env, recheck = false) {
   const order = await read(env, privateKey(env));
-  if (!order?.next || order.next > Date.now()) return;
+  if (recheck) {
+    // Ops can only expedite an already scheduled checkout. No creation,
+    // cancellation, deletion, manual entitlement or caller-supplied contract.
+    if (!order?.next || order.deleting || order.state !== 'pending') return { state: 'skipped' };
+  } else if (!order?.next || order.next > Date.now()) return;
   const user = await read(env, 'user:' + env.__ACCOUNT_ID);
   try {
     if (order.deleting) {
@@ -344,20 +383,23 @@ export async function syncLava(env) {
       await env.INSTALLS.delete(privateKey(env));
       return;
     }
-    requireMatch(user?.id === env.__ACCOUNT_ID);
+    requireMatch(user?.id === env.__ACCOUNT_ID, 'account_missing');
     await settlement(env, order, user);
     if (order.state === 'creating') return;
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;
     order.failures = Math.min((order.failures || 0) + 1, 8);
-    order.next = Date.now() + Math.min(6 * 60, 2 ** order.failures) * MIN;
-    console.warn('lava_recheck', { status: err.code, attempts: order.failures });
+    const recent = order.state === 'pending' && Date.now() - order.created < 60 * MIN;
+    const delay = recent ? Math.min(120, 15 * 2 ** (order.failures - 1)) * 1000 : 2 ** order.failures * MIN;
+    order.next = Math.min(recheck ? order.next : Infinity, Date.now() + delay);
+    console.warn('lava_recheck', { status: err.code, attempts: order.failures, reason: err.reason });
     recordLavaSyncFailure(env, order, err);
     await save(env, order);
-    return;
+    return { state: 'unverified', reason: err.reason, status: err.code };
   }
   delete order.failures;
   await save(env, order);
+  return { state: order.state };
 }
 
 export async function deleteLava(env) {
@@ -434,6 +476,7 @@ export async function lavaAction(env, identity, action, data, returnUrl = RETURN
     return reply({ state: 'ready', plans, failed: order?.state === 'failed' });
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;
+    console.warn('lava_checkout_unavailable', { status: err.code, reason: err.reason });
     return reply({ error: 'provider_unavailable' }, 502);
   }
 }

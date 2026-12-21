@@ -453,10 +453,10 @@ export class AccountState {
     } else if (path === '/_account/lava') {
       const { lavaAccount } = await import('./lava_web.js');
       response = await lavaAccount(request, env);
-    } else if (path === '/_account/lava-sync') {
+    } else if (path === '/_account/lava-sync' || path === '/_account/lava-recheck') {
       const { syncLava } = await import('./lava.js');
-      await syncLava(env);
-      response = json({ ok: true });
+      const result = await syncLava(env, path === '/_account/lava-recheck');
+      response = json({ ok: true, result });
     } else if (path === '/_account/read-many') {
       const { keys, options } = await request.json();
       if (!Array.isArray(keys) || !keys.length || keys.length > 8
