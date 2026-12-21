@@ -89,8 +89,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _timer?.cancel();
-    } else if (_snapshot?.phase == CheckoutPhase.pending ||
-        _snapshot?.phase == CheckoutPhase.creating) {
+    } else if (_snapshot?.phase != CheckoutPhase.ready) {
       _polls = 0;
       unawaited(_read());
     }
@@ -100,7 +99,14 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
     _timer?.cancel();
     final state = WidgetsBinding.instance.lifecycleState;
     if (!_here || (state != null && state != AppLifecycleState.resumed)) return;
-    if (after == null && _polls++ >= 24) return;
+    // A lost first read may hide an existing invoice. Keep that retry window
+    // short and never turn it into another create request.
+    if (_polls++ >= (_snapshot == null ? 3 : 24)) {
+      if (_snapshot?.phase == CheckoutPhase.creating) {
+        setState(() => _error = appL10n.mobileStatusDelayed);
+      }
+      return;
+    }
     _timer = Timer(
       after ?? Duration(seconds: _polls <= 5 ? 3 : 10),
       () => _read(),
@@ -120,6 +126,12 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
   Future<void> _apply(CheckoutSnapshot next) async {
     if (!_here) return;
     _timer?.cancel();
+    // Lava subscriptions always have a term. An old or incomplete receipt
+    // cannot be confirmed by some other Premium entitlement on the account.
+    if (next.phase == CheckoutPhase.paid &&
+        next.expires?.isAfter(DateTime.now()) != true) {
+      throw CheckoutIssue.network;
+    }
     if (next.phase == CheckoutPhase.paid ||
         next.phase == CheckoutPhase.existing) {
       final premium = PremiumService.instance;
@@ -169,7 +181,15 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
     });
     final previous = _selected;
     try {
-      final next = await _session.read(switchFrom: switchFrom);
+      // Once checkout has confirmed a payment, only the account sync remains.
+      // A subsequent outage at Lava must not block an already verified grant.
+      final receipt = _snapshot;
+      final next =
+          receipt != null &&
+              receipt.phase == CheckoutPhase.paid &&
+              receipt.expires?.isAfter(DateTime.now()) == true
+          ? receipt
+          : await _session.read(switchFrom: switchFrom);
       await _apply(next);
       if (_here &&
           reopen &&
@@ -178,7 +198,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
         _polls = 0;
         await _launch(next.url!);
       }
-    } catch (_) {
+    } catch (error) {
       if (_here) {
         final pending =
             _snapshot?.phase == CheckoutPhase.pending ||
@@ -188,7 +208,13 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
               ? appL10n.mobileStatusDelayed
               : appL10n.mobileUnavailable,
         );
-        if (_snapshot != null) _schedule();
+        if (error == CheckoutIssue.account) return;
+        if (_snapshot == null || pending) {
+          // An alarm can already have credited the account. Refresh access
+          // without treating an unrelated grant as proof of this payment.
+          await PremiumService.instance.checkForGrant();
+        }
+        _schedule();
       }
     } finally {
       if (_here) setState(() => _checking = false);
@@ -252,12 +278,13 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
         try {
           await _apply(await _session.read());
           if (_here) setState(() => _error = appL10n.mobilePriceChanged);
-        } catch (_) {
+        } catch (error) {
           if (_here) {
             setState(() {
               _snapshot = null;
               _error = appL10n.mobileUnavailable;
             });
+            if (error != CheckoutIssue.account) _schedule();
           }
         }
       } else if (e == CheckoutIssue.email || e == CheckoutIssue.rejected) {
@@ -272,6 +299,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
           _snapshot = null;
           _error = appL10n.mobileUnavailable;
         });
+        if (e != CheckoutIssue.account) _schedule();
       }
     } finally {
       if (_here) setState(() => _busy = false);

@@ -79,6 +79,20 @@ void _login([String owner = _owner]) {
   );
 }
 
+Future<void> _openCheckout(WidgetTester tester, VoidCallback onPaid) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('ru'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: MobileCheckoutSheet(checkout: MobileCheckout(), onPaid: onPaid),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _shot(WidgetTester tester, String name) async {
   if (!_capture) return;
   await tester.runAsync(() async {
@@ -495,7 +509,138 @@ void main() {
     );
   });
 
+  testWidgets('lost invoice and checkout responses only retry reads', (
+    tester,
+  ) async {
+    final actions = <String>[];
+    var completed = 0;
+    await http.runWithClient(
+      () async {
+        await _openCheckout(tester, () => completed++);
+        await tester.ensureVisible(find.byKey(_action));
+        await tester.tap(find.byKey(_action));
+        await tester.pumpAndSettle();
+        expect(actions, ['checkout', 'create', 'checkout']);
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(seconds: 3));
+          await tester.pumpAndSettle();
+          expect(completed, 0);
+        }
+        expect(actions.skip(3), ['checkout', 'checkout', 'checkout']);
+        expect(find.text('Продолжить оплату'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      () => MockClient((request) async {
+        if (request.url.path == '/api/user/status') {
+          return http.Response(
+            '{"isPremium":true,"premiumExpiresAt":null,"premiumSource":"admin_grant"}',
+            200,
+          );
+        }
+        actions.add(jsonDecode(request.body)['action']);
+        return switch (actions.length) {
+          1 => http.Response(jsonEncode(_ready), 200),
+          2 || 3 => http.Response('{"error":"provider_unavailable"}', 502),
+          4 => http.Response('{"state":"paid"}', 200),
+          5 => http.Response(
+            '{"state":"paid","expiresAt":"2000-01-01T00:00:00Z"}',
+            200,
+          ),
+          _ => http.Response(jsonEncode(_pending), 200),
+        };
+      }),
+    );
+  });
+
+  testWidgets('a prolonged checkout outage stops after three read retries', (
+    tester,
+  ) async {
+    final actions = <String>[];
+    await http.runWithClient(
+      () async {
+        await _openCheckout(tester, () => fail('No verified payment'));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(seconds: 15));
+        }
+        expect(actions, List.filled(4, 'checkout'));
+        expect(find.byKey(_action), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      () => MockClient((request) async {
+        if (request.url.path == '/api/user/status') {
+          return http.Response('{"isPremium":false}', 200);
+        }
+        actions.add(jsonDecode(request.body)['action']);
+        return http.Response('{"error":"provider_unavailable"}', 502);
+      }),
+    );
+  });
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets(
+      'first checkout 502 recovers on $platform and resumes the verified grant',
+      (tester) async {
+        final now = DateTime.now().toUtc();
+        final previous = now.add(const Duration(days: 1));
+        final paidUntil = now.add(const Duration(days: 90));
+        final actions = <String>[];
+        var completed = 0, syncs = 0;
+        await http.runWithClient(
+          () async {
+            await _openCheckout(tester, () => completed++);
+            expect(syncs, 1);
+            expect(PremiumService.instance.expiresAt, previous);
+            expect(completed, 0);
+            await tester.pump(const Duration(seconds: 4));
+            await tester.pumpAndSettle();
+            expect(actions, ['checkout', 'checkout']);
+            expect(syncs, 2);
+            expect(completed, 0, reason: 'Previous grant is shorter');
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.paused,
+            );
+            await tester.pump(const Duration(seconds: 30));
+            expect(syncs, 2);
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            );
+            await tester.pumpAndSettle();
+            expect(actions, ['checkout', 'checkout']);
+            expect(syncs, 3);
+            expect(completed, 1);
+            expect(PremiumService.instance.expiresAt, paidUntil);
+            await tester.pumpWidget(const SizedBox.shrink());
+          },
+          () => MockClient((req) async {
+            if (req.url.path == '/api/user/status') {
+              syncs++;
+              return http.Response(
+                jsonEncode({
+                  'isPremium': true,
+                  'premiumSource': syncs < 3 ? 'admin_grant' : 'lava',
+                  'premiumExpiresAt': (syncs < 3 ? previous : paidUntil)
+                      .toIso8601String(),
+                }),
+                200,
+              );
+            }
+            actions.add(jsonDecode(req.body)['action']);
+            if (actions.length != 2) {
+              return http.Response('{"error":"provider_unavailable"}', 502);
+            }
+            return http.Response(
+              jsonEncode({
+                'state': 'paid',
+                'expiresAt': paidUntil.toIso8601String(),
+              }),
+              200,
+            );
+          }),
+        );
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+
     testWidgets(
       'one tap from signed-in plans to $platform and confirmed return',
       (tester) async {
@@ -623,6 +768,8 @@ void main() {
               find.textContaining('Статус пока недоступен'),
               findsOneWidget,
             );
+            expect(requests.last, 'sync');
+            expect(result, isNull);
             expect(posts, 1);
             unavailable = false;
             paid = true;
