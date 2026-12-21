@@ -186,9 +186,19 @@ void main() {
             (dirty['snapshot'] as Map)['questionProgressAb'],
             contains('during'),
           );
+          int dailyCount(http.Request request) {
+            final days =
+                _payload(request)['progress']['dailyAnswers']['ab'] as Map;
+            return days.values
+                .expand((day) => (day as Map).values)
+                .fold<int>(0, (n, value) => n + (value['count'] as int));
+          }
+
+          expect(dailyCount(requests.first), 1);
           held.complete(_echo(requests.first));
           await uploading;
           await _until(() => requests.length == 2);
+          expect(dailyCount(requests.last), 2);
           expect(
             (_payload(requests[0])['progress'] as Map)['questionProgressAb'],
             isNot(contains('during')),
