@@ -650,7 +650,7 @@ void main() {
           );
           expect(
             tester.widget<ColoredBox>(surface).color,
-            id == 'city' ? AppColors.accent : colors.accentSurface10,
+            id == 'city' ? AppColors.accent : colors.gray,
           );
           expect(
             tester.widget<Text>(heading).style?.color,

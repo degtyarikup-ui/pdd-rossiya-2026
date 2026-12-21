@@ -551,7 +551,7 @@ class _HubCard extends StatelessWidget {
               locked: locked,
               duration: animation,
               child: ColoredBox(
-                color: activeCity ? AppColors.accent : colors.accentSurface10,
+                color: activeCity ? AppColors.accent : colors.gray,
                 child: featured
                     ? DefaultTextStyle.merge(
                         style: TextStyle(color: foreground),
