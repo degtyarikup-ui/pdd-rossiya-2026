@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:">
+<title>ПДД · План видеоразборов АВ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#161a22;background:#f4f5f8;font:15px/1.46 Onest,system-ui,sans-serif}
+main{max-width:1300px;margin:auto;padding:26px 32px}header,.line,nav{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.logo{font-weight:850;background:#d6ff13;padding:6px 13px;border-radius:10px;font-size:16px;letter-spacing:-.02em}
+h1{font-size:clamp(22px,3vw,34px);line-height:1.12;margin:0;letter-spacing:-.047em;flex:1}
+small,.meta{font-size:13px;color:#596170}b{font-weight:650}p{margin:6px 0 0}button,select,input{font:inherit;color:inherit;min-width:0;background:white;border-radius:13px;border:1px solid #e0e4ec;padding:10px 12px}
+select,button{cursor:pointer}button:hover{background:#edf4ff}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2582ff}
+.filters{display:grid;grid-template-columns:1.4fr 1.12fr 1fr 1fr 1.12fr;gap:9px;margin:22px 0 15px}
+section{display:grid;grid-template-columns:36% 1fr;gap:16px;align-items:start}
+aside,article{background:white;border-radius:22px;padding:22px;min-width:0}
+aside{padding:16px 10px 10px}aside>.line{padding:0 10px 12px}
+#list{max-height:calc(100vh - 236px);overflow:auto;scrollbar-width:thin}
+.row{display:grid;grid-template-columns:59px 1fr;gap:1px 10px;text-align:left;width:100%;padding:13px 10px;border:0}
+.row b{font-variant-numeric:tabular-nums;grid-row:1/3;color:#0756bc}
+.row span{font-weight:560;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row small{font-size:12px;margin-top:4px}.row[aria-current=true]{background:#e6f0ff;box-shadow:inset 3px 0 #106cff}
+h2{font-size:clamp(19px,2vw,25px);letter-spacing:-.03em;line-height:1.23;margin:15px 0}
+h3{font-size:16px;line-height:1.25;margin:0 0 7px;letter-spacing:-.018em}
+article{padding:24px 28px 26px;overflow-wrap:anywhere}
+nav b{font-size:14px;color:#1253b0}
+nav button{padding:6px 12px;font-weight:600;font-size:17px}button:disabled{opacity:.35;cursor:default}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.tag{background:#f2f4f8;padding:4px 9px;border-radius:8px;font-size:12px;color:#3f485a;font-weight:550}
+.tag:first-child{background:#d6ff13;color:#151a0e}
+img{display:block;max-width:100%;width:100%;max-height:238px;object-fit:contain;border-radius:12px;margin-bottom:18px}
+.brief{background:#eff5ff;border-radius:16px;padding:16px 18px;color:#102340}.brief h3{color:#0a5bcc}
+#shot{font-size:18px;font-weight:550;line-height:1.35}.block{margin:18px 0}
+summary{cursor:pointer;font-weight:600;padding:13px 0}details{border-top:1px solid #e4e6ea}details p{margin:0 0 10px}
+#peers button{font-size:14px;color:#1354b5;margin:0 6px 10px 0}
+#answers li{padding:4px} .yes{font-weight:650}
+footer{color:#505967;font-size:13px;margin-top:14px} #empty{margin:15px}[hidden]{display:none!important}
+@media(max-width:940px){main{padding:16px}.filters{grid-template-columns:repeat(3,1fr)}#search{grid-column:span 2}header{flex-wrap:wrap}header small{width:100%}article{padding:17px}.row{grid-template-columns:46px 1fr;font-size:14px}}
+@media(max-width:690px){section{grid-template-columns:100%}#list{max-height:185px}.filters{grid-template-columns:1fr 1fr;margin-top:14px}button,input,select{font-size:16px;padding:10px 7px}article{padding:16px}main{padding:12px}h1{font-size:21px}nav button{min-height:44px;min-width:44px}.brief{padding:14px}.line{flex-wrap:wrap}nav{gap:4px}}
+</style>
+<main>
+<header><span class="logo">ПДД</span><h1>План видеоразборов АВ</h1><small id="total"></small></header>
+<div class="filters">
+<input id="search" type="search" placeholder="Номер 9/14 или слово" aria-label="Поиск по номеру или тексту">
+<select id="batch" aria-label="Партия"><option value="">Все партии</option></select>
+<select id="method" aria-label="Формат"><option value="">Все форматы</option></select>
+<select id="visual" aria-label="Иллюстрация"><option value="">Любой вопрос</option><option value="none">Без рисунка</option><option value="some">С рисунком</option></select>
+<select id="review" aria-label="Проверка"><option value="">Все проверки</option></select>
+</div>
+<section>
+<aside><div class="line"><b id="count" aria-live="polite"></b><button id="reset">Сбросить</button></div><div id="list"></div></aside>
+<article>
+<div id="empty" hidden>Совпадений нет. Попробуйте другой номер или уберите фильтры.</div>
+<div id="card">
+<nav><b id="ref"></b><div><button id="prev" aria-label="Предыдущий вопрос">←</button> <button id="next" aria-label="Следующий вопрос">→</button></div></nav>
+<div class="badges" id="badges"></div>
+<h2 id="question"></h2>
+<img id="pic" alt=""><div id="missing" hidden>Для сверки откройте иллюстрацию в папке проекта.</div>
+<div class="brief"><h3 id="kind"></h3><p id="shot"></p><p class="meta" id="direction"></p></div>
+<div class="block"><h3>Как проверить понимание</h3><p id="check"></p></div>
+<div id="peers"></div>
+<details id="source"><summary>Варианты, ответ и комментарий из базы</summary>
+<p class="meta">Рабочий материал. Перед записью нужна сверка с действующими правилами и исходным рисунком.</p>
+<ol id="answers"></ol><p id="hint"></p></details>
+<details><summary>Что сверить перед выпуском</summary>
+<p id="checks"></p><p>Сценарий и реплики → пробный монтаж → звук и титры → один файл для двух тем → тест на устройствах → решение о выпуске.</p>
+<p class="meta" id="key"></p></details>
+</div>
+</article>
+</section>
+<footer>Редакторский план. Очерёдность можно изменить. Готовность приложения и публикацию роликов проверяем отдельно.</footer>
+</main>
+<script>
+'use strict';
+const {rows,base}=/*DATA*/null;
+const el=id=>document.getElementById(id);
+function put(id,text){el(id).textContent=text}
+const norm=text=>text.toLowerCase().replaceAll('ё','е');
+const filters=['batch','method','visual','review'];
+const batches=new Map();
+for(const r of rows){
+ if(!batches.has(r.batch))batches.set(r.batch,[]);
+ batches.get(r.batch).push(r);
+ r.search=norm([r.question,r.shot,...r.topics,...r.options,r.id].join(' '));
+}
+for(const [n,rr] of batches)el('batch').add(new Option(n+' · '+(n===1?'Пилот':'Билет '+rr[0].ticket)+' ('+rr.length+')',n));
+for(const x of ['method','review']){
+ for(const val of [...new Set(rows.flatMap(r=>r[x]))].sort((a,b)=>a.localeCompare(b,'ru'))){
+  if(val!=='Сверка с ПДД')el(x).add(new Option(val,val));
+ }
+}
+put('total',rows.length+' вопросов · партий '+batches.size+' · '+rows.filter(r=>!r.image).length+' без рисунка');
+let visible=[],current;
+function choose(r,scroll){
+ if(!r)return;
+ current=r;
+ const i=visible.indexOf(r);
+ el('prev').disabled=i<=0;el('next').disabled=i===visible.length-1;
+ el('list').querySelector('[aria-current=true]')?.removeAttribute('aria-current');
+ const item=el('list').children[i];item.setAttribute('aria-current','true');
+ if(scroll) item.scrollIntoView({block:'nearest'});
+ put('ref','Билет '+r.ticket+' · Вопрос '+r.n+' · Партия '+r.batch);
+ el('badges').replaceChildren(...[r.status,...r.topics,r.image?'С рисунком':'Без рисунка'].map(t=>{
+  let e=document.createElement('span');e.className='tag';e.textContent=t;return e;
+ }));
+ put('question',r.question);put('kind',r.method);put('shot',r.shot);put('direction',r.direction);
+ put('check',r.check||'Скрыть подсветку и варианты. Попросить объяснить решение своими словами и показать, какое условие изменит ответ. Сверить с комментарием.');
+ el('pic').hidden=!r.image;el('missing').hidden=true;
+ el('pic').onerror=()=>{el('pic').hidden=true;el('missing').hidden=!r.image};
+ if(r.image){el('pic').alt='Исходный рисунок '+r.ref;el('pic').src=base+'/'+r.image+'.webp'}else el('pic').removeAttribute('src');
+ el('peers').replaceChildren(...r.peers.map(k=>{
+   let b=document.createElement('button');b.textContent='Сравнить с '+k+' · общий исходный ID';b.onclick=()=>findRef(k);return b
+ }));
+ el('source').open=false;
+ el('answers').replaceChildren(...r.options.map((s,j)=>{
+   const li=document.createElement('li');li.textContent=s;
+   if(j+1===r.answer){li.className='yes';li.append(' ✓ По базе')}return li;
+ }));
+ put('hint',r.hint);put('checks',r.review.join(' · '));
+ put('key','ID '+r.id+' · Редакция '+r.rev+(r.image?' · '+r.image+'.webp':''));
+}
+function update(){
+ const [b,m,v,risk]=filters.map(id=>el(id).value);
+ const s=norm(el('search').value.trim());
+ visible=rows.filter(r=>(!b||r.batch===Number(b))&&(!m||r.method===m)&&(!v||!!r.image===(v==='some'))&&
+  (!risk||r.review.includes(risk))&&(!s||(s.includes('/')?r.ref===s:r.search.includes(s))));
+ put('count','Вопросов · '+visible.length);
+ el('card').hidden=!visible.length;el('empty').hidden=!!visible.length;
+ el('list').replaceChildren(...visible.map(r=>{
+  const b=document.createElement('button');b.className='row';
+  for(const [tag,value] of [['b',r.ref],['span',r.question],['small',r.method+' · '+(r.image?'рисунок':'без рисунка')]]){
+    const t=document.createElement(tag);t.textContent=value;b.append(t);
+  }
+  b.onclick=()=>choose(r,false);return b;
+ }));
+ el('list').scrollTop=0;
+ choose(visible[0],false);
+}
+function findRef(k){for(const id of filters)el(id).value='';el('search').value=k;update()}
+el('prev').onclick=()=>choose(visible[visible.indexOf(current)-1],true);
+el('next').onclick=()=>choose(visible[visible.indexOf(current)+1],true);
+el('search').oninput=update;for(const id of filters)el(id).onchange=update;
+el('reset').onclick=()=>findRef('');
+el('batch').value='1';update();
+</script></html>

@@ -8,6 +8,7 @@
 | Сервер и API | [server/README.md](server/README.md) |
 | Серверная и локальная админки | [admin/README.md](admin/README.md) |
 | Контент, генераторы и сайт | [content/README.md](content/README.md) |
+| Видеоразборы АВ | [План 800 и производство](video/question-lessons/README.md) · [В приложении](application/question-video.md) |
 | Рабочая папка и очистка | [ops/workspace-cleanup.md](ops/workspace-cleanup.md) |
 | Переход к приложениям RU/BY | [Пошаговый план](architecture/multi-app-migration.md) |
 | Карта кода | [architecture.md](architecture.md) |

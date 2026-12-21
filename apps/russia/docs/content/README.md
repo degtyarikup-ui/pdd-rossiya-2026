@@ -38,6 +38,8 @@
 
 ## Публикация и ролики
 
+[План 800 видеоразборов АВ](../video/question-lessons/README.md) · [Режиссура и эталон 9/14](../video/question-lessons/direction.md) · [От исходников до телефона](../video/question-lessons/delivery.md)
+
 Лендинг и блог: `./scripts/deploy_landing.sh ru`.
 Веб-приложение: `./scripts/deploy_web.sh ru`, адрес `pdd-drive.app/app/`.
 Обычный деплой лендинга сохраняет `/app/`.
