@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
@@ -185,7 +186,6 @@ class GamesHubView extends StatelessWidget {
                                           top: AppDimensions.spacingS,
                                         ),
                                         child: _RunMetric(
-                                          icon: Icons.local_gas_station_rounded,
                                           text: appL10n.ratingFuelBoostBadge(
                                             boostHours,
                                           ),
@@ -198,6 +198,7 @@ class GamesHubView extends StatelessWidget {
                                       )
                               : null,
                           trailingAction: _CityGarageButton(
+                            locked: waiting,
                             compact: compactGarageButton,
                             onTap: onGarage,
                           ),
@@ -265,18 +266,19 @@ class GamesHubView extends StatelessWidget {
 /// Кнопка Гаража внутри карточки «Живой город»: та же высота 40 и скругление 12,
 /// что у кнопок шапки. На узких экранах и при крупном шрифте сворачивается в иконку 40×40.
 class _CityGarageButton extends StatelessWidget {
-  const _CityGarageButton({required this.onTap, this.compact = false});
-
+  const _CityGarageButton({
+    required this.onTap,
+    required this.locked,
+    this.compact = false,
+  });
   final VoidCallback onTap;
   final bool compact;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final background = isDark ? colors.gray : colors.cardBackground;
-    final foreground = colors.primaryText;
-    final borderRadius = BorderRadius.circular(AppChromeIconButton.radius);
+    final foreground = locked ? colors.primaryText : AppColors.white;
 
     return Semantics(
       container: true,
@@ -288,13 +290,10 @@ class _CityGarageButton extends StatelessWidget {
         message: appL10n.gamesGarageTitle,
         child: Material(
           key: const ValueKey('games-garage'),
-          color: background,
-          shape: RoundedRectangleBorder(
-            borderRadius: borderRadius,
-            side: isDark
-                ? BorderSide(color: AppColors.white.withValues(alpha: 0.14))
-                : BorderSide.none,
+          color: (locked ? colors.primaryText : AppColors.black).withValues(
+            alpha: .15,
           ),
+          borderRadius: BorderRadius.circular(AppChromeIconButton.radius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -309,10 +308,14 @@ class _CityGarageButton extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      Icons.directions_car_rounded,
-                      size: 18,
-                      color: foreground,
+                    SvgPicture.asset(
+                      'assets/icons/game/hud_garage.svg',
+                      width: 21,
+                      height: 21,
+                      colorFilter: ColorFilter.mode(
+                        foreground,
+                        BlendMode.srcIn,
+                      ),
                     ),
                     if (!compact) ...[
                       const SizedBox(width: 6),
@@ -320,7 +323,7 @@ class _CityGarageButton extends StatelessWidget {
                         appL10n.gamesGarageTitle,
                         maxLines: 1,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           height: 1.0,
                           fontWeight: FontWeight.w600,
                           color: foreground,
@@ -509,7 +512,9 @@ class _HubCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final launch = onTap;
     final enabled = launch != null;
-    final premiumOnly = locked;
+    final colors = AppColors.of(context);
+    final activeCity = featured && !locked;
+    final foreground = activeCity ? AppColors.white : colors.primaryText;
     final animation = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 260);
@@ -520,7 +525,7 @@ class _HubCard extends StatelessWidget {
         fontSize: featured ? (compact ? 20 : 24) : titleSize,
         height: 1.15,
         fontWeight: FontWeight.w700,
-        color: featured ? AppColors.white : AppColors.of(context).primaryText,
+        color: foreground,
       ),
     );
     final cardBody = Semantics(
@@ -529,11 +534,11 @@ class _HubCard extends StatelessWidget {
       enabled: enabled,
       label: [
         title,
-        if (premiumOnly) appL10n.gamesPremiumBadge,
+        if (locked) appL10n.gamesPremiumBadge,
         ?caption,
         if (semanticDetails.isNotEmpty) semanticDetails,
       ].join(', '),
-      hint: premiumOnly ? appL10n.gamesPremiumHint : null,
+      hint: locked ? appL10n.gamesPremiumHint : null,
       excludeSemantics: true,
       onTap: launch,
       child: ClipRRect(
@@ -542,26 +547,32 @@ class _HubCard extends StatelessWidget {
           alignment: Alignment.bottomLeft,
           fit: featured ? StackFit.passthrough : StackFit.expand,
           children: [
-            _Desaturated(
-              amount: premiumOnly ? 1 : 0,
+            _GameLockEffect(
+              locked: locked,
               duration: animation,
-              child: featured
-                  ? _CityCover(
-                      compact: compact,
-                      trailingReserveWidth: trailingReserveWidth,
-                      title: heading,
-                      caption: caption,
-                      footer: footer,
-                    )
-                  : _MiniCover(
-                      id: id,
-                      horizontalPadding: titleSize < 18
-                          ? AppDimensions.spacingS
-                          : AppDimensions.spacingM,
-                      title: heading,
-                      locked: premiumOnly,
-                      duration: animation,
-                    ),
+              child: ColoredBox(
+                color: activeCity ? AppColors.accent : colors.accentSurface10,
+                child: featured
+                    ? DefaultTextStyle.merge(
+                        style: TextStyle(color: foreground),
+                        child: _CityCover(
+                          compact: compact,
+                          trailingReserveWidth: trailingReserveWidth,
+                          title: heading,
+                          caption: caption,
+                          footer: footer,
+                        ),
+                      )
+                    : _MiniCover(
+                        id: id,
+                        horizontalPadding: titleSize < 18
+                            ? AppDimensions.spacingS
+                            : AppDimensions.spacingM,
+                        title: heading,
+                        locked: locked,
+                        duration: animation,
+                      ),
+              ),
             ),
             Positioned(
               top: AppDimensions.spacingS,
@@ -576,7 +587,7 @@ class _HubCard extends StatelessWidget {
                     opacity: animation,
                     child: ScaleTransition(scale: animation, child: child),
                   ),
-                  child: premiumOnly
+                  child: locked
                       ? const PremiumBadge.locked(
                           key: ValueKey('games-premium-badge'),
                         )
@@ -613,7 +624,11 @@ class _HubCard extends StatelessWidget {
             left: compact ? AppDimensions.spacingS : null,
             right: compact ? null : AppDimensions.spacingL,
             bottom: compact ? null : AppDimensions.spacingL,
-            child: trailingAction!,
+            child: _GameLockEffect(
+              locked: locked,
+              duration: animation,
+              child: trailingAction!,
+            ),
           ),
         ],
       ),
@@ -621,45 +636,43 @@ class _HubCard extends StatelessWidget {
   }
 }
 
-/// The cover fading between colour (0) and black and white (1).
-class _Desaturated extends StatelessWidget {
-  const _Desaturated({
-    required this.amount,
+/// One pass dims and desaturates the whole surface. The PRO badge is a sibling
+/// so that the lock stays fully opaque and keeps its brand colour.
+class _GameLockEffect extends StatelessWidget {
+  const _GameLockEffect({
+    required this.locked,
     required this.duration,
     required this.child,
   });
-  final double amount;
+  static const _lockedOpacity = .62;
+
+  final bool locked;
   final Duration duration;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: amount),
+    tween: Tween(end: locked ? 1.0 : 0.0),
     duration: duration,
     curve: Curves.easeOut,
     child: child,
-    builder: (context, t, child) {
-      final cover = t <= 0
-          ? child!
-          : ColorFiltered(colorFilter: _grey(t), child: child);
-      return cover;
-    },
+    builder: (context, t, child) =>
+        t <= 0 ? child! : ColorFiltered(colorFilter: _filter(t), child: child),
   );
 
   /// Rec. 709 luminance mixed with the original colour by `t`.
-  static ColorFilter _grey(double t) {
+  static ColorFilter _filter(double t) {
     final s = 1 - t;
     const r = .2126, g = .7152, b = .0722;
     return ColorFilter.matrix([
       r * t + s, g * t, b * t, 0, 0, //
       r * t, g * t + s, b * t, 0, 0, //
       r * t, g * t, b * t + s, 0, 0, //
-      0, 0, 0, 1, 0,
+      0, 0, 0, s + _lockedOpacity * t, 0,
     ]);
   }
 }
 
-/// The art has alpha. Its surface and title adapt to the app theme.
 class _MiniCover extends StatelessWidget {
   const _MiniCover({
     required this.id,
@@ -676,65 +689,27 @@ class _MiniCover extends StatelessWidget {
   final Widget title;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final tint = switch (id) {
-      'signs' => const Color(0xFFFF7858),
-      'road_signs' => const Color(0xFF509FFF),
-      'regulator' => const Color(0xFF978AEB),
-      'crossroads' => const Color(0xFF3CC6A2),
-      'violator' => const Color(0xFFFFB333),
-      'parking' => const Color(0xFF51AEE8),
-      _ => colors.accent,
-    };
-    final surface = locked && !colors.isDark
-        ? colors.gray
-        : colors.cardBackground;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(0, -.45),
-          radius: 1.05,
-          colors: [
-            Color.alphaBlend(
-              tint.withValues(alpha: colors.isDark ? .28 : .24),
-              surface,
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: AnimatedPadding(
+            duration: duration,
+            padding: EdgeInsets.only(top: locked ? 22 : 4),
+            child: FractionallySizedBox(
+              heightFactor: .9,
+              widthFactor: .85,
+              child: _CoverImage(id),
             ),
-            Color.alphaBlend(
-              tint.withValues(alpha: colors.isDark ? .035 : .10),
-              surface,
-            ),
-          ],
+          ),
         ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          horizontalPadding,
-          8,
-          horizontalPadding,
-          12,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: AnimatedPadding(
-                duration: duration,
-                padding: EdgeInsets.only(top: locked ? 22 : 4),
-                child: FractionallySizedBox(
-                  heightFactor: .9,
-                  widthFactor: .85,
-                  child: _CoverImage(id),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            FittedBox(fit: BoxFit.scaleDown, child: title),
-          ],
-        ),
-      ),
-    );
-  }
+        const SizedBox(height: 6),
+        FittedBox(fit: BoxFit.scaleDown, child: title),
+      ],
+    ),
+  );
 }
 
 /// The title and live status take their natural height first. The vehicle
@@ -756,7 +731,6 @@ class _CityCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = AppColors.of(context).isDark;
     final labels = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -792,39 +766,23 @@ class _CityCover extends StatelessWidget {
             )
           : labels,
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? const [Color(0xFF425872), Color(0xFF202A38), Color(0xFF1E2632)]
-              : const [Color(0xFF91C5FF), Color(0xFF3366AA), Color(0xFF214683)],
-          stops: [
-            0,
-            MediaQuery.textScalerOf(context).scale(24) > 32 ? .26 : .55,
-            1,
-          ],
-        ),
-      ),
-      child: IntrinsicHeight(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: compact ? AppChromeIconButton.size + 16 : 64,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 6),
-                  child: Center(
-                    child: AspectRatio(aspectRatio: 1.5, child: _CityCar()),
-                  ),
+    return IntrinsicHeight(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: compact ? AppChromeIconButton.size + 16 : 64,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: Center(
+                  child: AspectRatio(aspectRatio: 1.5, child: _CityCar()),
                 ),
               ),
             ),
-            if (compact) Flexible(child: details) else details,
-          ],
-        ),
+          ),
+          if (compact) Flexible(child: details) else details,
+        ],
       ),
     );
   }
@@ -887,7 +845,6 @@ class _RunsFooter extends StatelessWidget {
       children: [
         if (runs > 0)
           _RunMetric(
-            icon: Icons.local_gas_station_rounded,
             text: appL10n.gamesRunsFraction(runs, GameRunsService.maxRuns),
           ),
         if (refillAt != null) ...[
@@ -900,15 +857,18 @@ class _RunsFooter extends StatelessWidget {
 }
 
 class _RunMetric extends StatelessWidget {
-  const _RunMetric({required this.icon, required this.text});
-  final IconData icon;
+  const _RunMetric({required this.text});
   final String text;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(icon, size: 16, color: AppColors.of(context).gold),
+      const Icon(
+        Icons.local_gas_station_rounded,
+        size: 16,
+        color: AppColors.white,
+      ),
       const SizedBox(width: 5),
       Flexible(
         child: Text(
@@ -969,7 +929,6 @@ class _RefillCountdownState extends State<_RefillCountdown> {
       style: const TextStyle(
         fontSize: 12,
         height: 1.2,
-        color: AppColors.white,
         fontFeatures: [FontFeature.tabularFigures()],
       ),
     ),

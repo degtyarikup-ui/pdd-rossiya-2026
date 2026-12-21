@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
@@ -643,11 +644,27 @@ void main() {
             reason: '$size / $id',
           );
           final colors = dark ? AppThemeColors.dark : AppThemeColors.light;
+          final surface = find.descendant(
+            of: card,
+            matching: find.byType(ColoredBox),
+          );
+          expect(
+            tester.widget<ColoredBox>(surface).color,
+            id == 'city' ? AppColors.accent : colors.accentSurface10,
+          );
           expect(
             tester.widget<Text>(heading).style?.color,
             id == 'city' ? AppColors.white : colors.primaryText,
           );
         }
+        final pump = inCity(find.byIcon(Icons.local_gas_station_rounded));
+        expect(tester.widget<Icon>(pump).color, AppColors.white);
+        final garage = find.byKey(const ValueKey('games-garage'));
+        expect(tester.widget<Material>(garage).shape, isNull);
+        expect(
+          find.descendant(of: garage, matching: find.byType(SvgPicture)),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       }
     }
@@ -663,6 +680,21 @@ void main() {
       expect(find.byIcon(Icons.lock_rounded), findsNWidgets(3));
       for (final id in ['parking', 'violator', 'city']) {
         final card = find.byKey(ValueKey('games-card-$id'));
+        final muted = find.descendant(
+          of: card,
+          matching: find.byType(ColorFiltered),
+        );
+        expect(muted, findsOneWidget);
+        for (final type in [ColoredBox, Image, Text]) {
+          expect(
+            find.descendant(of: muted, matching: find.byType(type)),
+            findsWidgets,
+          );
+        }
+        expect(
+          find.descendant(of: muted, matching: find.text('PRO')),
+          findsNothing,
+        );
         final badge = find.descendant(
           of: card,
           matching: find.byKey(const ValueKey('games-premium-badge')),
@@ -683,7 +715,16 @@ void main() {
           lessThan(tester.getRect(label).left),
         );
       }
+      final garage = find.byKey(const ValueKey('games-garage'));
+      expect(
+        find.ancestor(of: garage, matching: find.byType(ColorFiltered)),
+        findsOneWidget,
+      );
       await open(tester, dark: dark, runs: 0, premium: true);
+      expect(
+        find.ancestor(of: garage, matching: find.byType(ColorFiltered)),
+        findsNothing,
+      );
       expect(find.byIcon(Icons.lock_rounded), findsNothing);
       expect(find.text('PRO'), findsNothing);
     }
