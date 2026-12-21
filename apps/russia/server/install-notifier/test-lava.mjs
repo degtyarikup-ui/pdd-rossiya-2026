@@ -48,7 +48,8 @@ function setup(t) {
       }
       return Response.json({ id: contract, amountTotal: mock.total ?? { amount, currency }, paymentUrl: mock.paymentUrl }, { status: 201 });
     }
-    if (mock.usd && path === 'v2/invoices/' + mock.usd.id) return Response.json(mock.usd);
+    if (mock.usd && path === 'v2/invoices/' + mock.usd.id)
+      return mock.usdUnavailable ? new Response(null, { status: 503 }) : Response.json(mock.usd);
     if (mock.usd && path === 'v1/subscriptions/' + mock.usd.id) return Response.json(mock.usdSub);
     if (path === 'v2/invoices/' + contract) return mock.unreachable ? new Response(null,{status:503}) : Response.json(bill);
     if (path === 'v1/subscriptions/' + contract) return Response.json(sub);
@@ -468,7 +469,8 @@ for (const status of [400, 500]) {
   });
 }
 
-for (const scenario of ['direct', 'switch', 'old unavailable', 'late RUB', 'refusal', 'paid before switch']) {
+for (const scenario of ['direct', 'switch', 'old unavailable', 'late RUB', 'refusal', 'paid before switch',
+  'USD unavailable on checkout', 'USD unavailable on alarm']) {
   test('international card checkout: ' + scenario, async t => {
     const f = setup(t);
     const {env, mock, stored} = f;
@@ -520,6 +522,38 @@ for (const scenario of ['direct', 'switch', 'old unavailable', 'late RUB', 'refu
       mock.bill.status = 'COMPLETED';
       assert.equal((await send('checkout')).currency,'RUB');
       assert.equal((await stored()).premiumSource,'lava');
+      return;
+    }
+    if (scenario.startsWith('USD unavailable')) {
+      const notices = captureLavaNotices(f);
+      mock.bill.status = 'COMPLETED';
+      mock.usdUnavailable = true;
+      const assertRub = result => {
+        assert.equal(result.state, 'paid');
+        assert.equal(result.reference, usd.switchFrom);
+        assert.equal(result.currency, 'RUB');
+        assert.equal(result.expiresAt, mock.sub.expiredAt);
+        assert.equal(result.paymentUrl, undefined);
+      };
+      if (scenario.endsWith('alarm')) await f.alarm();
+      else assertRub(await send('checkout'));
+      assert.equal((await stored()).entitlements?.lava?.expiresAt, mock.sub.expiredAt);
+      const receipt = await stored('payment_ledger:lava:' + mock.contract);
+      assert.equal(receipt?.awarded, true);
+      assertRub(await send('create', usd));
+
+      // The other contract stays under observation, even across a restart.
+      mock.usdUnavailable = false;
+      f.restart(id);
+      const start = mock.calls.length;
+      assertRub(await send('checkout'));
+      await f.alarm();
+      assert.ok(mock.calls.slice(start).some(c => c.path === 'v2/invoices/' + mock.usd.id));
+      assert.equal((await stored()).premiumExpiresAt, mock.sub.expiredAt);
+      assert.deepEqual(await stored('payment_ledger:lava:' + mock.contract), receipt);
+      assert.equal(await stored('payment_ledger:lava:' + mock.usd.id), null);
+      assert.equal(mock.calls.filter(c => c.method === 'POST').length, 2);
+      assert.equal((await notices(205)).length, 1);
       return;
     }
     mock.usd.status = 'COMPLETED';
@@ -1003,3 +1037,81 @@ for (const [periodicity,listPrice,discounted] of [['PERIOD_90_DAYS',370,333],['P
     assert.equal(Date.parse((await stored()).premiumExpiresAt),Date.parse(mock.sub.datetime)+(listPrice===370?90:180)*day);
   });
 }
+
+test('private checkout recheck uses only the account contract and retains a longer manual grant', async t => {
+  const { recheckLavaPayment } = await import('./ops_lava_recheck.js');
+  const { accountWrite } = await import('./account_state.js');
+  const { login, create, mock, stored, env, alarm, restart } = setup(t);
+  await login();
+  const receipt = { amount: 370, currency: 'RUB' };
+  mock.total = mock.bill.receipt = mock.sub.receipt = receipt;
+  mock.sub.periodicity = 'PERIOD_90_DAYS';
+  mock.sub.expiredAt = null;
+  await create({ ...receipt, period: mock.sub.periodicity });
+  const user = await stored();
+  const until = new Date(Date.now() + 91 * day).toISOString();
+  const { setEntitlement } = await import('./entitlements.js');
+  setEntitlement(user, 'admin_grant', until);
+  await accountWrite(env, id, 'user:' + id, JSON.stringify(user));
+  const job = { requestId: 'f'.repeat(32), userId: id, until: Date.now() + 120000, contract: crypto.randomUUID() };
+  const key = 'ops:lava-recheck:v1';
+  const result = () => env.INSTALLS.get('ops:lava-result:' + job.requestId, 'json');
+  const initial = mock.calls.length;
+  for (const change of [{ until: 0 }, { until: Date.now() + day }, { requestId: 'invalid' }, { userId: 'bad' }]) {
+    await env.INSTALLS.put(key, JSON.stringify({ ...job, ...change }));
+    await recheckLavaPayment(env);
+  }
+  assert.equal(mock.calls.length, initial);
+  await env.INSTALLS.put(key, JSON.stringify(job));
+  mock.bill.status = 'COMPLETED';
+  await recheckLavaPayment(env);
+  assert.deepEqual(await result(), { state: 'paid' });
+  assert.deepEqual(mock.calls.slice(initial).map(c => c.path),
+    ['v2/invoices/' + mock.contract, 'v1/subscriptions/' + mock.contract]);
+  restart(id);
+  await recheckLavaPayment(env);
+  assert.equal(mock.calls.length, initial + 2);
+  assert.equal((await stored('lava:' + id)).state, 'paid');
+  await alarm();
+  const updated = await stored();
+  assert.equal(updated.premiumSource, 'admin_grant');
+  assert.equal(updated.premiumExpiresAt, until);
+  assert.equal(updated.entitlements.lava.expiresAt, new Date(Date.parse(mock.sub.datetime) + 90 * day).toISOString());
+  assert.equal((await stored('payment_ledger:lava:' + mock.contract)).amount, 370);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('redacted failure stage, prompt retry for new payments, no operations on deleted profiles', async t => {
+  const { recheckLavaPayment } = await import('./ops_lava_recheck.js');
+  const { accountWrite } = await import('./account_state.js');
+  const { login, create, mock, stored, env, alarm, call } = setup(t);
+  await login();
+  await create();
+  mock.bill.status = 'COMPLETED';
+  mock.sub.buyer = { email: 'another@example.com' };
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const response = await call('status');
+  assert.equal(response.code, 502);
+  assert.equal(response.data.error, 'provider_unavailable');
+  assert.equal(response.data.reason, undefined);
+  await alarm();
+  const order = await stored('lava:' + id);
+  assert.ok(order.next > Date.now() && order.next <= Date.now() + 15000);
+  const job = { userId: id, until: Date.now() + 120000, requestId: 'a'.repeat(32) };
+  const run = async () => {
+    await env.INSTALLS.put('ops:lava-recheck:v1', JSON.stringify(job));
+    await recheckLavaPayment(env);
+    return env.INSTALLS.get('ops:lava-result:' + job.requestId, 'json');
+  };
+  assert.deepEqual(await run(), { state: 'unverified', status: 0, reason: 'buyers_disagree' });
+  const output = JSON.stringify(warnings.mock.calls.map(c => c.arguments));
+  assert.ok(!output.includes('@') && !output.includes(mock.contract));
+  assert.ok(!(await stored()).isPremium);
+  assert.equal(await stored('payment_ledger:lava:' + mock.contract), null);
+  assert.ok((await stored('lava:' + id)).next <= order.next);
+  await accountWrite(env, id, 'lava:' + id, JSON.stringify({ ...order, deleting: true }));
+  job.requestId = 'b'.repeat(32);
+  const count = mock.calls.length;
+  assert.deepEqual(await run(), { state: 'skipped' });
+  assert.equal(mock.calls.length, count);
+});

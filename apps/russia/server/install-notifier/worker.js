@@ -32,6 +32,7 @@ import { getUsdRate } from './economy_fx.js';
 import { getCloudflareBilling } from './economy_cloudflare.js';
 import { handleEconomyAdmin } from './economy_admin.js';
 import { monitorLavaCatalog } from './ops_lava_monitor.js';
+import { recheckLavaPayment } from './ops_lava_recheck.js';
 import { monitorPlatega } from './ops_platega_monitor.js';
 import { receiveRuApiMonitor } from './ops_ru_api_monitor.js';
 import { monitorPublicApi, monitorVps, receiveVpsSnapshot } from './ops_vps_monitor.js';
@@ -957,7 +958,7 @@ export function buildReportMessage(b, user = null) {
 // Крон автопостинга (см. wrangler.toml). Раз в пять минут, а не раз в час:
 // он же доводит до конца публикации, которые Cloudflare оборвал на полпути.
 const HOURLY_CRON = '*/5 * * * *';
-const CRON_TASKS = new Set(['task_lifecycle', 'cloudflare_billing', 'economy_fx', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'subscription_topic', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'public_api', 'lava_catalog', 'platega_monitor', 'expense_notifications']);
+const CRON_TASKS = new Set(['task_lifecycle', 'cloudflare_billing', 'economy_fx', 'game_week', 'rating_season', 'provider_keys', 'reconcile', 'subscription_topic', 'autopost', 'threads', 'notifications', 'daily_report', 'reviews', 'error_digest', 'vps_monitor', 'public_api', 'lava_catalog', 'lava_recheck', 'platega_monitor', 'expense_notifications']);
 // Marks which scheduled task failed; the error itself is passed on unchanged.
 const cronTask = (task, work) => Promise.resolve().then(() => (typeof work === 'function' ? work() : work)).catch(error => {
   if (error && typeof error === 'object') { try { error.cronTask = task; } catch (_) {} }
@@ -4955,6 +4956,7 @@ const workerHandlers = {
     if (event.cron === HOURLY_CRON) {
       const notify = (text, key, options) => sendTelegram(env, text, key, options);
       ctx.waitUntil(cronTask('apple_resubscription', () => reconcileAppleResubscription(env)));
+      ctx.waitUntil(cronTask('lava_recheck', () => recheckLavaPayment(env)));
       ctx.waitUntil(cronTask('vps_monitor', () => monitorVps(env, notify)));
       ctx.waitUntil(cronTask('public_api', () => monitorPublicApi(env, notify)));
       ctx.waitUntil(cronTask('lava_catalog', () => monitorLavaCatalog(env, notify, event.scheduledTime || Date.now())));
