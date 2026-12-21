@@ -88,7 +88,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               _buildAppBar(context),
               Expanded(
@@ -116,8 +116,10 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
                             ? 2
                             : 1;
                         return ListView.builder(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimensions.screenPadding,
+                          padding: const EdgeInsets.only(
+                            top: AppScrollFade.headerInset,
+                            right: AppDimensions.screenPadding,
+                            left: AppDimensions.screenPadding,
                           ),
                           itemCount: (topics.length / columns).ceil(),
                           itemBuilder: (context, row) {
@@ -145,7 +147,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
                                     ),
                             );
                           },
-                        ).withScrollFade();
+                        ).withScrollFade(underHeader: true);
                       },
                     );
                   },

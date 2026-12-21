@@ -317,17 +317,18 @@ class _GaragePage extends StatelessWidget {
                 AppDimensions.screenPadding,
                 0,
               ),
-              child: Column(
+              child: AppHeaderColumn(
                 children: [
                   _GarageHeader(title: title, action: action),
                   const SizedBox(height: AppDimensions.spacingL),
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.only(
+                        top: AppScrollFade.headerInset,
                         bottom: AppDimensions.screenPadding,
                       ),
                       children: children,
-                    ).withScrollFade(),
+                    ).withScrollFade(underHeader: true),
                   ),
                 ],
               ),

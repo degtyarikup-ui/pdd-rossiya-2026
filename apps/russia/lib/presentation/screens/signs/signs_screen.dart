@@ -87,7 +87,7 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
         const <String, List<Map<String, String>>>{};
     final colors = AppColors.of(context);
 
-    final content = Column(
+    final content = AppHeaderColumn(
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
@@ -251,7 +251,12 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
               }
 
               return ListView.builder(
-                padding: const EdgeInsets.all(AppDimensions.screenPadding),
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimensions.screenPadding,
+                  AppScrollFade.headerInset + AppDimensions.screenPadding,
+                  AppDimensions.screenPadding,
+                  AppDimensions.screenPadding,
+                ),
                 itemCount: filteredCategories.length,
                 itemBuilder: (context, index) {
                   final category = filteredCategories[index];
@@ -262,7 +267,7 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
                     child: _buildSignCategory(context, category),
                   );
                 },
-              ).withScrollFade();
+              ).withScrollFade(underHeader: true);
             },
             loading: () => const Center(child: AppLoadingIndicator()),
             error: (e, _) => Center(child: Text(dataLoadErrorMessage(e))),
@@ -398,7 +403,7 @@ class SignCategoryScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               Padding(
                 padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -443,7 +448,10 @@ class SignCategoryScreen extends StatelessWidget {
                         : 2;
 
                     return GridView.builder(
-                      padding: const EdgeInsets.all(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppDimensions.screenPadding,
+                        AppScrollFade.headerInset + AppDimensions.screenPadding,
+                        AppDimensions.screenPadding,
                         AppDimensions.screenPadding,
                       ),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -571,7 +579,7 @@ class SignCategoryScreen extends StatelessWidget {
                           ),
                         );
                       },
-                    ).withScrollFade();
+                    ).withScrollFade(underHeader: true);
                   },
                 ),
               ),

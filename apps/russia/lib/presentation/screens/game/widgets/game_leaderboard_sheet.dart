@@ -86,7 +86,7 @@ class _GameLeaderboardSheetState extends State<GameLeaderboardSheet> {
         height: height,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-          child: Column(
+          child: AppHeaderColumn(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
@@ -235,6 +235,9 @@ class _GameLeaderboardSheetState extends State<GameLeaderboardSheet> {
             onRefresh: _refresh,
             child: board.top.isEmpty
                 ? ListView(
+                    padding: const EdgeInsets.only(
+                      top: AppScrollFade.headerInset,
+                    ),
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: [
                       const SizedBox(height: 40),
@@ -243,14 +246,23 @@ class _GameLeaderboardSheetState extends State<GameLeaderboardSheet> {
                         text: appL10n.gameRatingEmpty,
                       ),
                     ],
-                  ).withScrollFade(backgroundColor: colors.cardBackground)
+                  ).withScrollFade(
+                    underHeader: true,
+                    backgroundColor: colors.cardBackground,
+                  )
                 : ListView.separated(
+                    padding: const EdgeInsets.only(
+                      top: AppScrollFade.headerInset,
+                    ),
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: board.top.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, i) =>
                         GameLeaderboardRow(entry: board.top[i]),
-                  ).withScrollFade(backgroundColor: colors.cardBackground),
+                  ).withScrollFade(
+                    underHeader: true,
+                    backgroundColor: colors.cardBackground,
+                  ),
           ),
         ),
         if (pinned != null) ...[const SizedBox(height: 8), pinned],

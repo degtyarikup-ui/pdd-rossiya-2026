@@ -93,7 +93,7 @@ class GamesHubView extends StatelessWidget {
                 AppDimensions.screenPadding,
                 shortScreen ? AppDimensions.spacingS : AppDimensions.spacingL,
               ),
-              child: Column(
+              child: AppHeaderColumn(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AppTabHeader(
@@ -476,10 +476,11 @@ class _CatalogueScrollState extends State<_CatalogueScroll> {
     thumbVisibility: widget.overflow,
     thickness: 3,
     child: SingleChildScrollView(
+      clipBehavior: Clip.none,
       key: const ValueKey('games-scroll'),
       controller: _controller,
       child: widget.child,
-    ).withScrollFade(),
+    ).withScrollFade(underHeader: true),
   );
 }
 

@@ -851,10 +851,11 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
             ),
           ];
           final content = SingleChildScrollView(
+            clipBehavior: Clip.none,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              AppDimensions.spacingL,
+              0,
               AppDimensions.screenPadding,
               bottomPadding,
             ),

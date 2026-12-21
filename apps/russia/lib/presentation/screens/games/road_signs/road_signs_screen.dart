@@ -364,7 +364,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
               padding: const EdgeInsets.symmetric(
                 horizontal: AppDimensions.screenPadding,
               ),
-              child: Column(
+              child: AppHeaderColumn(
                 children: [
                   _buildHeader(colors),
                   if (currentQuestion != null)
@@ -389,6 +389,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
             math.max(212.0, constraints.maxHeight - 16),
           );
           return SingleChildScrollView(
+            clipBehavior: Clip.none,
             child: SizedBox(
               height: math.max(side + 16, constraints.maxHeight),
               child: Row(
@@ -419,7 +420,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
                 ],
               ),
             ),
-          ).withScrollFade();
+          ).withScrollFade(underHeader: true);
         }
         final compact = constraints.maxHeight < 520;
         final questionHeight = (compact ? 96.0 : 124.0) * scale;
@@ -434,6 +435,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
           ),
         );
         return SingleChildScrollView(
+          clipBehavior: Clip.none,
           key: const ValueKey('road-signs-question-scroll'),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
@@ -460,7 +462,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
               ],
             ),
           ),
-        ).withScrollFade();
+        ).withScrollFade(underHeader: true);
       },
     );
   }
@@ -695,7 +697,7 @@ class _RoadSignsMistakesSheet extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Column(
+        child: AppHeaderColumn(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -716,71 +718,77 @@ class _RoadSignsMistakesSheet extends StatelessWidget {
               ),
             ),
             Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.screenPadding,
-                  vertical: AppDimensions.spacingM,
-                ),
-                itemCount: mistakes.length,
-                separatorBuilder: (context, index) => Divider(
-                  color: colors.divider.withValues(alpha: 0.4),
-                  height: 1,
-                ),
-                itemBuilder: (context, i) {
-                  final mistake = mistakes[i];
-                  final sign = mistake.correctSign;
-
-                  return InkWell(
-                    onTap: () => onSelectMistake(mistake),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: SvgPicture.asset(
-                              sign.assetPath,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                          const SizedBox(width: AppDimensions.spacingM),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  appL10n.roadSignsSignNumber(sign.number),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: colors.accent,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  sign.title,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: colors.primaryText,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: colors.secondaryText,
-                          ),
-                        ],
-                      ),
+              child:
+                  ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimensions.screenPadding,
+                      AppScrollFade.headerInset + AppDimensions.spacingM,
+                      AppDimensions.screenPadding,
+                      AppDimensions.spacingM,
                     ),
-                  );
-                },
-              ).withScrollFade(backgroundColor: colors.cardBackground),
+                    itemCount: mistakes.length,
+                    separatorBuilder: (context, index) => Divider(
+                      color: colors.divider.withValues(alpha: 0.4),
+                      height: 1,
+                    ),
+                    itemBuilder: (context, i) {
+                      final mistake = mistakes[i];
+                      final sign = mistake.correctSign;
+
+                      return InkWell(
+                        onTap: () => onSelectMistake(mistake),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: SvgPicture.asset(
+                                  sign.assetPath,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                              const SizedBox(width: AppDimensions.spacingM),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      appL10n.roadSignsSignNumber(sign.number),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: colors.accent,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      sign.title,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: colors.primaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: colors.secondaryText,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ).withScrollFade(
+                    underHeader: true,
+                    backgroundColor: colors.cardBackground,
+                  ),
             ),
           ],
         ),

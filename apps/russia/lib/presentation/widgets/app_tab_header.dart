@@ -7,7 +7,7 @@ import 'package:pdd_app/presentation/screens/support/support_chat_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
-/// Закрепляет шапку раздела. Зазор до первой карточки входит в прокрутку.
+/// Закрепляет шапку раздела. Отступ после кнопок даёт место для размытия.
 class AppTabBody extends StatelessWidget {
   const AppTabBody({
     super.key,
@@ -24,7 +24,7 @@ class AppTabBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return AppHeaderColumn(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (header != null)
@@ -35,12 +35,16 @@ class AppTabBody extends StatelessWidget {
                   AppDimensions.screenPadding,
                   MediaQuery.paddingOf(context).top + AppDimensions.spacingL,
                   AppDimensions.screenPadding,
-                  0,
+                  AppDimensions.spacingL,
                 ),
             child: header,
           ),
         Expanded(
-          child: AppScrollFade(backgroundColor: backgroundColor, child: child),
+          child: AppScrollFade(
+            underHeader: header != null,
+            backgroundColor: backgroundColor,
+            child: child,
+          ),
         ),
       ],
     );

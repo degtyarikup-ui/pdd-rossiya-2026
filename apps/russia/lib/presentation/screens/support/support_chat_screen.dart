@@ -537,12 +537,11 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                 ),
           ),
           child: SafeArea(
-            child: Container(
+            child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppDimensions.spacingM,
                 vertical: AppDimensions.spacingXS,
               ),
-              color: colors.background,
               child: Row(
                 children: [
                   AppChromeIconButton(
@@ -630,15 +629,17 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         onRefresh: () => _refreshMessages(silent: false),
                         child: ListView.builder(
                           controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimensions.spacingM,
-                            vertical: AppDimensions.spacingM,
+                          padding: const EdgeInsets.fromLTRB(
+                            AppDimensions.spacingM,
+                            AppScrollFade.headerInset + AppDimensions.spacingM,
+                            AppDimensions.spacingM,
+                            AppDimensions.spacingM,
                           ),
                           itemCount: _messages.length,
                           itemBuilder: (context, index) {
                             return _buildMessageItem(_messages[index], colors);
                           },
-                        ).withScrollFade(),
+                        ).withScrollFade(underHeader: true),
                       ),
               ),
               _buildInputArea(colors),

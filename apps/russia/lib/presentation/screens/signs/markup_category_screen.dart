@@ -102,7 +102,7 @@ class MarkupCategoryScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               Padding(
                 padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -140,7 +140,7 @@ class MarkupCategoryScreen extends StatelessWidget {
                 child: ListView.builder(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
-                    0,
+                    AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
                     24,
                   ),
@@ -222,7 +222,7 @@ class MarkupCategoryScreen extends StatelessWidget {
                       ),
                     );
                   },
-                ).withScrollFade(),
+                ).withScrollFade(underHeader: true),
               ),
             ],
           ),

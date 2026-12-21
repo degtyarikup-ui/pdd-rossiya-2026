@@ -347,7 +347,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             systemNavigationBarDividerColor: Colors.transparent,
             systemNavigationBarContrastEnforced: false,
           ),
-          child: Column(
+          child: AppHeaderColumn(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SafeArea(
@@ -382,7 +382,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
-                    0,
+                    AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
                     32,
                   ),
@@ -693,7 +693,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ],
-                ).withScrollFade(),
+                ).withScrollFade(underHeader: true),
               ),
             ],
           ),

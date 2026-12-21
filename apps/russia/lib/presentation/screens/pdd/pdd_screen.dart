@@ -74,7 +74,7 @@ class _PddScreenState extends ConsumerState<PddScreen> {
           systemNavigationBarDividerColor: Colors.transparent,
           systemNavigationBarContrastEnforced: false,
         ),
-        child: Column(
+        child: AppHeaderColumn(
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(
@@ -247,7 +247,12 @@ class _PddScreenState extends ConsumerState<PddScreen> {
         }
 
         return ListView(
-          padding: const EdgeInsets.all(AppDimensions.screenPadding),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.screenPadding,
+            AppScrollFade.headerInset + AppDimensions.screenPadding,
+            AppDimensions.screenPadding,
+            AppDimensions.screenPadding,
+          ),
           children: [
             ...filteredSections.map((section) {
               return Padding(
@@ -260,7 +265,7 @@ class _PddScreenState extends ConsumerState<PddScreen> {
               );
             }),
           ],
-        ).withScrollFade();
+        ).withScrollFade(underHeader: true);
       },
     );
   }
@@ -380,7 +385,7 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               Padding(
                 padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -412,7 +417,7 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
-                    0,
+                    AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
                     24,
                   ),
@@ -449,7 +454,7 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
                       );
                     }),
                   ],
-                ).withScrollFade(),
+                ).withScrollFade(underHeader: true),
               ),
             ],
           ),

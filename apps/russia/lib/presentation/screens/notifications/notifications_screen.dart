@@ -157,7 +157,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 900 && !largeText;
-                  return Column(
+                  return AppHeaderColumn(
                     children: [
                       _header(colors, wide),
                       Expanded(
@@ -179,6 +179,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           'desktop-inbox-list',
                                         ),
                                         padding: const EdgeInsets.only(
+                                          top: AppScrollFade.headerInset,
                                           right: 16,
                                           bottom: 24,
                                         ),
@@ -193,11 +194,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                             () => _selectedId = items[i].id,
                                           ),
                                         ),
-                                      ).withScrollFade(),
+                                      ).withScrollFade(underHeader: true),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: SingleChildScrollView(
+                                        clipBehavior: Clip.none,
                                         key: PageStorageKey(
                                           'inbox-detail-${selected!.id}',
                                         ),
@@ -211,7 +213,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           detail: true,
                                           onAction: () => _run(selected),
                                         ),
-                                      ).withScrollFade(),
+                                      ).withScrollFade(underHeader: true),
                                     ),
                                   ],
                                 ),
@@ -219,7 +221,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             : ListView.separated(
                                 padding: const EdgeInsets.fromLTRB(
                                   AppDimensions.screenPadding,
-                                  0,
+                                  AppScrollFade.headerInset,
                                   AppDimensions.screenPadding,
                                   32,
                                 ),
@@ -232,7 +234,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   fresh: _fresh.contains(items[i].id),
                                   onAction: () => _run(items[i]),
                                 ),
-                              ).withScrollFade(),
+                              ).withScrollFade(underHeader: true),
                       ),
                     ],
                   );
@@ -255,6 +257,7 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: SingleChildScrollView(
+        clipBehavior: Clip.none,
         padding: const EdgeInsets.all(AppDimensions.spacingXL),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -272,7 +275,7 @@ class _Empty extends StatelessWidget {
             ),
           ],
         ),
-      ).withScrollFade(),
+      ).withScrollFade(underHeader: true),
     );
   }
 }

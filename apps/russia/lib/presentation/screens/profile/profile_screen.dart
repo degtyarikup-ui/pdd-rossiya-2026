@@ -179,7 +179,7 @@ class ProfileScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              AppDimensions.spacingL,
+              AppScrollFade.headerInset,
               AppDimensions.screenPadding,
               32,
             ),

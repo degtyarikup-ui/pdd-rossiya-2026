@@ -80,12 +80,13 @@ void main() {
         }
 
         expect(sample(0), greaterThan(230));
-        expect(sample(2), greaterThan(sample(20)));
-        expect(sample(20), greaterThan(sample(32)));
-        expect(sample(32), greaterThan(sample(42)));
-        expect(sample(42), 0);
+        final end = AppScrollFade.maxExtent.toInt();
+        expect(sample(2), greaterThan(sample(end ~/ 2)));
+        expect(sample(end ~/ 2), greaterThan(sample(end - 4)));
+        expect(sample(end - 4), greaterThan(sample(end + 2)));
+        expect(sample(end + 2), 0);
         // The edge of the card bleeds into its margin only where blurred.
-        expect(sample(24, x: 18), lessThan(sample(42, x: 18)));
+        expect(sample(end ~/ 2, x: 18), lessThan(sample(end + 2, x: 18)));
         if (artwork) expect(sample(0, channel: 2), 0);
       });
 
@@ -98,6 +99,169 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
     });
   }
+
+  testWidgets('lazy rows fade behind the title without moving or covering it', (
+    tester,
+  ) async {
+    final boundaryKey = GlobalKey();
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    var headerTaps = 0;
+    var rowTaps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: boundaryKey,
+            child: SizedBox(
+              width: 160,
+              height: 280,
+              child: ColoredBox(
+                color: Colors.white,
+                child: AppHeaderColumn(
+                  children: [
+                    SizedBox(
+                      height: 80,
+                      child: Center(
+                        child: GestureDetector(
+                          onTap: () => headerTaps++,
+                          child: const ColoredBox(
+                            color: Colors.black,
+                            child: SizedBox.square(dimension: 24),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child:
+                          ListView.builder(
+                            controller: controller,
+                            padding: const EdgeInsets.only(
+                              top: AppScrollFade.headerInset,
+                            ),
+                            itemExtent: 20,
+                            itemCount: 30,
+                            itemBuilder: (_, i) => GestureDetector(
+                              key: ValueKey(i),
+                              onTap: () => rowTaps++,
+                              child: const ColoredBox(color: Colors.black),
+                            ),
+                          ).withScrollFade(
+                            underHeader: true,
+                            backgroundColor: Colors.white,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final origin = tester.getTopLeft(find.byKey(boundaryKey));
+    expect(tester.getTopLeft(find.byKey(const ValueKey(0))).dy, origin.dy + 80);
+    expect(controller.position.maxScrollExtent, 400);
+    expect(find.byType(BackdropFilter), findsNothing);
+    controller.jumpTo(160);
+    await tester.pumpAndSettle();
+    final blur = tester.getRect(find.byType(BackdropFilter)).shift(-origin);
+    expect(blur.top, lessThanOrEqualTo(30));
+    expect(blur.bottom, inInclusiveRange(80, 92));
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(boundaryKey),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final data = (await image.toByteData())!;
+      image.dispose();
+      int sample(int y, [int x = 40]) => data.getUint8((y * 160 + x) * 4);
+      expect(sample(40, 80), 0, reason: 'The button stays sharp');
+      expect(sample(24), greaterThan(245));
+      for (final y in [30, 40, 50, 60, 70, 80]) {
+        expect(sample(y), greaterThan(sample(y + 10)), reason: 'y=$y');
+      }
+      expect(sample(92), 0);
+    });
+    await tester.tapAt(origin + const Offset(80, 40));
+    await tester.tapAt(origin + const Offset(40, 60));
+    expect(headerTaps, 1);
+    expect(rowTaps, 0);
+    await tester.tapAt(origin + const Offset(40, 94));
+    expect(rowTaps, 1);
+  });
+
+  testWidgets('revealing a control keeps it tappable below the pinned row', (
+    tester,
+  ) async {
+    var taps = 0;
+    const key = ValueKey('control');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppHeaderColumn(
+          children: [
+            const SizedBox(height: 80),
+            Expanded(
+              child: SingleChildScrollView(
+                clipBehavior: Clip.none,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 700),
+                    GestureDetector(
+                      key: key,
+                      onTap: () => taps++,
+                      child: const ColoredBox(
+                        color: Colors.black,
+                        child: SizedBox.square(dimension: 40),
+                      ),
+                    ),
+                    const SizedBox(height: 700),
+                  ],
+                ),
+              ).withScrollFade(underHeader: true),
+            ),
+          ],
+        ),
+      ),
+    );
+    final target = find.byKey(key);
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    final blur = tester.getRect(find.byType(BackdropFilter));
+    expect(blur.top, 80 - AppScrollFade.headerInset);
+    expect(blur.bottom, 80 + AppScrollFade.headerTail);
+    expect(tester.getTopLeft(target).dy, 80);
+    await tester.tap(target);
+    expect(taps, 1);
+  });
+
+  testWidgets('a short sheet keeps its natural height under a fixed title', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: AppHeaderColumn(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 64),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(
+                    top: AppScrollFade.headerInset,
+                  ),
+                  children: const [SizedBox(height: 48)],
+                ).withScrollFade(underHeader: true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(AppHeaderColumn)).height, 112);
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
 
   testWidgets('restored offset, partial scroll and shorter search results', (
     tester,

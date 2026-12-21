@@ -118,7 +118,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               _buildAppBar(context),
               Expanded(
@@ -137,7 +137,12 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                             ? AppDimensions.spacingS
                             : AppDimensions.screenPadding;
                         return GridView.builder(
-                          padding: EdgeInsets.all(gridPad),
+                          padding: EdgeInsets.fromLTRB(
+                            gridPad,
+                            AppScrollFade.headerInset + gridPad,
+                            gridPad,
+                            gridPad,
+                          ),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: crossAxisCount,
@@ -176,7 +181,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                                   .toList(),
                             );
                           },
-                        ).withScrollFade();
+                        ).withScrollFade(underHeader: true);
                       },
                     );
                   },

@@ -56,7 +56,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
       maxWidth: AppContentFrame.readingWidth,
       child: Scaffold(
         backgroundColor: colors.background,
-        body: Column(
+        body: AppHeaderColumn(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SafeArea(
@@ -190,7 +190,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
             key: const PageStorageKey('mistakes-list'),
             padding: EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              0,
+              AppScrollFade.headerInset,
               AppDimensions.screenPadding,
               listBottomPad,
             ),
@@ -299,7 +299,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                     child: _buildQuestionCard(context, entry),
                   ),
             ],
-          ).withScrollFade(),
+          ).withScrollFade(underHeader: true),
         ),
         if (hasActiveMistakes)
           _buildBottomRepeatBar(context, [
@@ -634,6 +634,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
     final colors = AppColors.of(context);
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
+        clipBehavior: Clip.none,
         padding: const EdgeInsets.all(AppDimensions.screenPadding),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -681,7 +682,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
             ],
           ),
         ),
-      ).withScrollFade(),
+      ).withScrollFade(underHeader: true),
     );
   }
 

@@ -39,7 +39,7 @@ class SignDetailScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               Padding(
                 padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -85,7 +85,7 @@ class SignDetailScreen extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
-                    0,
+                    AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
                     24,
                   ),
@@ -214,7 +214,7 @@ class SignDetailScreen extends StatelessWidget {
                       ),
                     ],
                   ],
-                ).withScrollFade(),
+                ).withScrollFade(underHeader: true),
               ),
             ],
           ),

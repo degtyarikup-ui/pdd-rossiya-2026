@@ -75,7 +75,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   ? AppDimensions.spacingL
                   : AppDimensions.screenPadding;
               final headerPadding = constraints.maxHeight < 420 ? 8.0 : 16.0;
-              return Column(
+              return AppHeaderColumn(
                 children: [
                   Padding(
                     padding: EdgeInsets.symmetric(
@@ -120,6 +120,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   ),
                   Expanded(
                     child: SingleChildScrollView(
+                      clipBehavior: Clip.none,
                       key: ValueKey(category),
                       padding: EdgeInsets.fromLTRB(
                         inset,
@@ -164,7 +165,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                           ),
                         ],
                       ),
-                    ).withScrollFade(),
+                    ).withScrollFade(underHeader: true),
                   ),
                 ],
               );

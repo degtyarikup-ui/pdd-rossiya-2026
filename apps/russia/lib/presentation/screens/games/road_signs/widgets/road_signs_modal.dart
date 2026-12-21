@@ -66,7 +66,7 @@ class _RoadSignsModalState extends State<RoadSignsModal> {
           constraints: const BoxConstraints(maxWidth: 440),
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Column(
+            child: AppHeaderColumn(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -92,114 +92,119 @@ class _RoadSignsModalState extends State<RoadSignsModal> {
                 ),
                 const SizedBox(height: 12),
                 Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          question.prompt,
-                          style: TextStyle(
-                            fontSize: 16,
-                            height: 1.4,
-                            fontWeight: FontWeight.w500,
-                            color: colors.primaryText,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Row(
+                  child:
+                      SingleChildScrollView(
+                        clipBehavior: Clip.none,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (
-                              var i = 0;
-                              i < question.options.length;
-                              i++
-                            ) ...[
-                              if (i > 0) const SizedBox(width: 8),
-                              Expanded(child: _miniSign(i, colors)),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Icon(
-                              correct
-                                  ? Icons.check_circle_rounded
-                                  : Icons.cancel_rounded,
-                              size: 20,
-                              color: correct ? colors.green : colors.red,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                correct
-                                    ? appL10n.gameAnswerCorrectStatus
-                                    : appL10n.gameAnswerWrongStatus,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.primaryText,
-                                ),
+                            Text(
+                              question.prompt,
+                              style: TextStyle(
+                                fontSize: 16,
+                                height: 1.4,
+                                fontWeight: FontWeight.w500,
+                                color: colors.primaryText,
                               ),
                             ),
-                          ],
-                        ),
-                        if (!correct) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            appL10n.gameYourChoiceSign(
-                              result.selectedSign.number,
+                            const SizedBox(height: 20),
+                            Row(
+                              children: [
+                                for (
+                                  var i = 0;
+                                  i < question.options.length;
+                                  i++
+                                ) ...[
+                                  if (i > 0) const SizedBox(width: 8),
+                                  Expanded(child: _miniSign(i, colors)),
+                                ],
+                              ],
                             ),
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: colors.secondaryText,
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Icon(
+                                  correct
+                                      ? Icons.check_circle_rounded
+                                      : Icons.cancel_rounded,
+                                  size: 20,
+                                  color: correct ? colors.green : colors.red,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    correct
+                                        ? appL10n.gameAnswerCorrectStatus
+                                        : appL10n.gameAnswerWrongStatus,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.primaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: colors.background,
-                            borderRadius: BorderRadius.circular(
-                              AppDimensions.cardRadius,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                            if (!correct) ...[
+                              const SizedBox(height: 8),
                               Text(
-                                appL10n.gameCorrectAnswerSection,
+                                appL10n.gameYourChoiceSign(
+                                  result.selectedSign.number,
+                                ),
                                 style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13,
                                   color: colors.secondaryText,
                                 ),
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '${result.correctSign.number} «${result.correctSign.title}»',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.4,
-                                  color: colors.primaryText,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                question.officialRuleQuote,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  height: 1.5,
-                                  color: colors.primaryText,
-                                ),
-                              ),
                             ],
-                          ),
+                            const SizedBox(height: 24),
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: colors.background,
+                                borderRadius: BorderRadius.circular(
+                                  AppDimensions.cardRadius,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    appL10n.gameCorrectAnswerSection,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: colors.secondaryText,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    '${result.correctSign.number} «${result.correctSign.title}»',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.4,
+                                      color: colors.primaryText,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    question.officialRuleQuote,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      height: 1.5,
+                                      color: colors.primaryText,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ).withScrollFade(backgroundColor: colors.cardBackground),
+                      ).withScrollFade(
+                        underHeader: true,
+                        backgroundColor: colors.cardBackground,
+                      ),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(

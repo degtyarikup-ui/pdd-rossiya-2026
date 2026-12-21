@@ -69,7 +69,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       maxWidth: AppContentFrame.readingWidth,
       child: Scaffold(
         backgroundColor: colors.background,
-        body: Column(
+        body: AppHeaderColumn(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SafeArea(
@@ -141,7 +141,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                       final listBottomPad =
                           barVerticalPad * 2 + buttonHeight + bottomInset + 8;
 
-                      return Column(
+                      return AppHeaderColumn(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Padding(
@@ -183,7 +183,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                             child: ListView(
                               padding: EdgeInsets.fromLTRB(
                                 AppDimensions.screenPadding,
-                                0,
+                                AppScrollFade.headerInset,
                                 AppDimensions.screenPadding,
                                 listBottomPad,
                               ),
@@ -203,7 +203,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                                     );
                                   }),
                               ],
-                            ).withScrollFade(),
+                            ).withScrollFade(underHeader: true),
                           ),
                           _buildBottomPassAllBar(context, allQuestions),
                         ],

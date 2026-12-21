@@ -37,6 +37,7 @@ class LeaguesScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(
+          forceMaterialTransparency: true,
           toolbarHeight: AppChromeIconButton.size + 2 * AppDimensions.spacingM,
           leadingWidth: AppChromeIconButton.size + AppDimensions.screenPadding,
           leading: Padding(
@@ -75,7 +76,7 @@ class LeaguesScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              0,
+              AppScrollFade.headerInset,
               AppDimensions.screenPadding,
               AppDimensions.spacingXL,
             ),
@@ -131,7 +132,7 @@ class LeaguesScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: caption),
               ),
             ],
-          ).withScrollFade(),
+          ).withScrollFade(underHeader: true),
         ),
       ),
     );

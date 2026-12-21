@@ -475,7 +475,7 @@ class _MistakesSheet extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Column(
+        child: AppHeaderColumn(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -496,64 +496,72 @@ class _MistakesSheet extends StatelessWidget {
               ),
             ),
             Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: AppDimensions.spacingM),
-                itemCount: mistakes.length,
-                itemBuilder: (context, i) {
-                  final card = mistakes[i];
-                  return InkWell(
-                    onTap: () => SignExplanationSheet.show(context, card: card),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDimensions.screenPadding,
-                        vertical: AppDimensions.spacingM,
-                      ),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: card.sign.image.endsWith('.svg')
-                                ? SvgPicture.asset(card.sign.assetPath)
-                                : Image.asset(card.sign.assetPath),
-                          ),
-                          const SizedBox(width: AppDimensions.spacingM),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  card.sign.number,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: colors.accent,
-                                  ),
-                                ),
-                                Text(
-                                  card.sign.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                    color: colors.primaryText,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: colors.secondaryText,
-                          ),
-                        ],
-                      ),
+              child:
+                  ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(
+                      top: AppScrollFade.headerInset,
+                      bottom: AppDimensions.spacingM,
                     ),
-                  );
-                },
-              ).withScrollFade(backgroundColor: colors.cardBackground),
+                    itemCount: mistakes.length,
+                    itemBuilder: (context, i) {
+                      final card = mistakes[i];
+                      return InkWell(
+                        onTap: () =>
+                            SignExplanationSheet.show(context, card: card),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimensions.screenPadding,
+                            vertical: AppDimensions.spacingM,
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: card.sign.image.endsWith('.svg')
+                                    ? SvgPicture.asset(card.sign.assetPath)
+                                    : Image.asset(card.sign.assetPath),
+                              ),
+                              const SizedBox(width: AppDimensions.spacingM),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      card.sign.number,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: colors.accent,
+                                      ),
+                                    ),
+                                    Text(
+                                      card.sign.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                        color: colors.primaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: colors.secondaryText,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ).withScrollFade(
+                    underHeader: true,
+                    backgroundColor: colors.cardBackground,
+                  ),
             ),
           ],
         ),

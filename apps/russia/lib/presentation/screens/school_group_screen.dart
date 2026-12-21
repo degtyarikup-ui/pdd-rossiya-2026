@@ -268,11 +268,13 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
               ? appL10n.studentSchoolTitle
               : appL10n.studentSchoolJoinTitle)
         : group.name;
+    final hasHeader = Navigator.of(context).canPop();
     return Scaffold(
-      appBar: Navigator.of(context).canPop() ? AppBar() : null,
+      appBar: hasHeader ? AppBar(forceMaterialTransparency: true) : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
+            clipBehavior: hasHeader ? Clip.none : Clip.hardEdge,
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
@@ -470,7 +472,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
                 ),
               ),
             ),
-          ).withScrollFade(),
+          ).withScrollFade(underHeader: hasHeader),
         ),
       ),
     );

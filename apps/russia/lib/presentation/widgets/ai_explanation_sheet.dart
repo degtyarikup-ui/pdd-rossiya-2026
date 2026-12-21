@@ -349,7 +349,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               top: false,
               child: Padding(
                 padding: EdgeInsets.only(bottom: bottomInset),
-                child: Column(
+                child: AppHeaderColumn(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -410,6 +410,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                           : _initialError != null
                           ? _buildErrorInitial(colors)
                           : AppScrollFade(
+                              underHeader: true,
                               backgroundColor: sheetColor,
                               child: _buildChatList(colors),
                             ),
@@ -547,7 +548,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(
         AppDimensions.screenPadding,
-        8,
+        AppScrollFade.headerInset + 8,
         AppDimensions.screenPadding,
         14,
       ),

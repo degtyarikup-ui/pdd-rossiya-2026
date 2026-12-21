@@ -89,8 +89,9 @@ class DesktopStudyDashboard extends StatelessWidget {
           ],
         );
         final content = SingleChildScrollView(
+          clipBehavior: header == null ? Clip.hardEdge : Clip.none,
           key: const PageStorageKey('desktop-study-scroll'),
-          padding: EdgeInsets.fromLTRB(32, header == null ? 32 : 20, 32, 24),
+          padding: EdgeInsets.fromLTRB(32, header == null ? 32 : 0, 32, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -157,7 +158,7 @@ class DesktopStudyDashboard extends StatelessWidget {
         );
         return AppTabBody(
           header: header,
-          headerPadding: const EdgeInsets.fromLTRB(32, 32, 32, 0),
+          headerPadding: const EdgeInsets.fromLTRB(32, 32, 32, 20),
           backgroundColor: colors.homeScreenBackground,
           child: content,
         );

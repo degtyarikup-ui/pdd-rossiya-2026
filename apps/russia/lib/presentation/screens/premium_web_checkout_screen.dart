@@ -499,6 +499,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
     return Scaffold(
       backgroundColor: pageBackground,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         automaticallyImplyLeading: false,
         backgroundColor: pageBackground,
         foregroundColor: pageForeground,
@@ -541,35 +542,41 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
       body: _paid
           ? SafeArea(
               child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: (constraints.maxHeight - 64).clamp(
-                        0.0,
-                        double.infinity,
-                      ),
-                    ),
-                    child: Center(
-                      child: AppContentFrame(
-                        maxWidth: 600,
-                        child: TickerMode(
-                          enabled: _active,
-                          child: PremiumCheckoutHeader(
-                            stage: stage,
-                            title: title,
-                            subtitle: subtitle,
+                builder: (context, constraints) =>
+                    SingleChildScrollView(
+                      clipBehavior: Clip.none,
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - 64).clamp(
+                            0.0,
+                            double.infinity,
+                          ),
+                        ),
+                        child: Center(
+                          child: AppContentFrame(
+                            maxWidth: 600,
+                            child: TickerMode(
+                              enabled: _active,
+                              child: PremiumCheckoutHeader(
+                                stage: stage,
+                                title: title,
+                                subtitle: subtitle,
+                              ),
+                            ),
                           ),
                         ),
                       ),
+                    ).withScrollFade(
+                      underHeader: true,
+                      backgroundColor: pageBackground,
                     ),
-                  ),
-                ).withScrollFade(backgroundColor: pageBackground),
               ),
             )
           : SafeArea(
               child: SingleChildScrollView(
+                clipBehavior: Clip.none,
                 controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                 child: AppContentFrame(
@@ -865,7 +872,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                     ],
                   ),
                 ),
-              ).withScrollFade(backgroundColor: pageBackground),
+              ).withScrollFade(underHeader: true, backgroundColor: pageBackground),
             ),
     );
   }
