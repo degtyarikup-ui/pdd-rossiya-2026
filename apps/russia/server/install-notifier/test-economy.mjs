@@ -855,3 +855,27 @@ test('Apple history stays on the purchase date and reconciles restored, renewed 
   users[0].verifiedPurchase.refunded = true;
   assert.equal((await stats(env, '2026-10', deps)).usd.revenue.grossUsd, 0);
 });
+
+test('Lava ledger and renewals enter receipts, gross and paying accounts without the Platega fee', async () => {
+  const env = environment();
+  await seedConfig(env);
+  await order(env, 'sbp');
+  const at = '2026-10-10T12:00Z';
+  for (const [id, changes] of Object.entries({ month: {}, renewal: { renewal: true, currency: 'USD', amount: 1.74 },
+    past: { at: '2026-09-30T20:59Z' }, test: { isTest: true }, unpaid: { awarded: false } })) {
+    await env.INSTALLS.put('payment_ledger:lava:' + id, JSON.stringify({ provider: 'lava', awarded: true,
+      at, amount: 145, currency: 'RUB', period: 'MONTHLY', ...changes }));
+  }
+  const result = await stats(env, 'month', { listUserSummaries: async () =>
+    [{ id: 'buyer', isPremium: true, premiumSource: 'lava', purchasedAt: at,
+      verifiedPurchase: { store: 'googleplay', orderId: 'old-play' } }] });
+  assert.equal(result.revenue.lavaRub, 310.30);
+  assert.equal(result.revenue.grossRub, 409.30);
+  assert.equal(result.revenue.ordersCount, 3);
+  assert.equal(result.revenue.storeCounts.lava, 1);
+  assert.equal(result.revenue.activePayingCount, 1);
+  assert.equal(result.usd.revenue.lavaUsd, 3.27);
+  assert.equal(result.usd.revenue.grossUsd, 4.31);
+  assert.equal(result.usd.expenses.paymentFeesUsd, 0.08);
+  assert.equal(result.usd.receipts.find(row => row.id === 'lava:renewal').amountUsd, 1.74);
+});

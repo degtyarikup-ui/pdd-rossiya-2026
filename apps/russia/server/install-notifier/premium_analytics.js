@@ -3,7 +3,7 @@ import { privatePushTopic } from './notification_identity.js';
 
 // A grant is access, not a purchase. Keep the source of the actual transaction
 // separate from the user's effective premiumSource (a longer grant can win).
-const PAID_SOURCES = new Set(['appstore', 'googleplay', 'rustore', 'web']);
+const PAID_SOURCES = new Set(['appstore', 'googleplay', 'rustore', 'web', 'lava']);
 const MANUAL_SOURCES = new Set(['admin', 'admingrant', 'manual', 'manualgrant', 'gift']);
 const normalize = value => String(value || '').toLowerCase().replace(/[\s_-]/g, '');
 
@@ -54,6 +54,7 @@ export function recordPremiumPurchase(slot, event) {
 
 const METHODS = {
   web: ['Platega', 'СБП'],
+  lava: ['Lava.top', 'Lava.top'],
   appstore: ['App Store', 'App Store'],
   googleplay: ['Google Play', 'Google Play'],
   rustore: ['RuStore', 'RuStore'],
@@ -70,7 +71,7 @@ export function premiumChartSlots(slots, history) {
   if (!premiumHistoryMissing(slots) || !history || typeof history !== 'object') return slots;
   const premiumPurchases = [];
   for (const [method, entries] of Object.entries(history)) {
-    if (!PAID_SOURCES.has(method) || !Array.isArray(entries) || !entries.every(validPremiumMoney)) return slots;
+    if (method === 'lava' || !PAID_SOURCES.has(method) || !Array.isArray(entries) || !entries.every(validPremiumMoney)) return slots;
     for (const money of entries) premiumPurchases.push([method, 'unknown', null, money]);
   }
   const purchases = premiumCount(slots);
@@ -78,9 +79,9 @@ export function premiumChartSlots(slots, history) {
 }
 
 export function premiumChartPoint(date, slots, fx) {
-  const { web, appstore, googleplay } = premiumSalesUsd(slots, fx);
-  const available = slots.some(Boolean) && [web, appstore, googleplay].some(value => value !== null);
-  return { date, available, web, appstore, googleplay };
+  const { web, lava, appstore, googleplay } = premiumSalesUsd(slots, fx);
+  const available = slots.some(Boolean) && [web, lava, appstore, googleplay].some(value => value !== null);
+  return { date, available, web, lava, appstore, googleplay };
 }
 
 export function validPremiumMoney(money) {
@@ -113,7 +114,7 @@ export function buildPremiumDailyMessage(slots, period, fx) {
   const total = premiumCount(slots);
   const purchases = premiumPurchases(slots);
   const buyers = new Set();
-  const plans = { weekly: new Set(), threeMonths: new Set() };
+  const plans = { weekly: [], monthly: [], threeMonths: [], sixMonths: [] };
   const methods = new Map();
   const channels = new Map();
   const increment = (counts, key, count = 1) => counts.set(key, (counts.get(key) || 0) + count);
@@ -125,7 +126,7 @@ export function buildPremiumDailyMessage(slots, period, fx) {
   for (const [method, source, buyer, , plan] of purchases) {
     add(method, source, 1);
     if (buyer) buyers.add(buyer);
-    if (buyer && Object.hasOwn(plans, plan)) plans[plan].add(buyer);
+    if (Object.hasOwn(plans, plan)) plans[plan].push(buyer);
   }
   if (total > purchases.length) add('legacy', 'unknown', total - purchases.length);
 
@@ -135,18 +136,21 @@ export function buildPremiumDailyMessage(slots, period, fx) {
     '<b>Premium за сутки</b>', `<i>${period}</i>`, '',
     `⭐ Покупатели: ${bold(buyersKnown ? buyers.size : '—')}`,
   ];
-  if (!buyersKnown) lines.push(`Подтверждённые покупки: ${bold(total)}`);
-  const plansKnown = buyersKnown && purchases.every(([, , , , plan]) => Object.hasOwn(plans, plan));
-  lines.push('', '📅 <b>Какие тарифы купили</b>',
-    `На неделю: ${bold(plansKnown ? plans.weekly.size : '—')}`,
-    `На 3 месяца: ${bold(plansKnown ? plans.threeMonths.size : '—')}`);
+  if (!buyersKnown || buyers.size !== total) lines.push(`Подтверждённые покупки: ${bold(total)}`);
+  const plansKnown = total === purchases.length && purchases.every(([, , , , plan]) => Object.hasOwn(plans, plan));
+  const planCount = buyers => !plansKnown ? '—' : buyersKnown ? new Set(buyers).size : buyers.length;
+  lines.push('', buyersKnown ? '📅 <b>Какие тарифы купили</b>' : '📅 <b>Оплаты по тарифам</b>',
+    `На неделю: ${bold(planCount(plans.weekly))}`,
+    `На месяц: ${bold(planCount(plans.monthly))}`,
+    `На 3 месяца: ${bold(planCount(plans.threeMonths))}`,
+    `На 6 месяцев: ${bold(planCount(plans.sixMonths))}`);
 
   const byCount = ([, a], [, b]) => b - a;
   const channelCount = ([, entries]) => [...entries.values()].reduce((sum, count) => sum + count, 0);
   lines.push('', '💳 <b>Как оплатили</b>');
   for (const [method, [label]] of Object.entries(METHODS)) {
     const count = methods.get(method) || 0;
-    if (count || ['web', 'appstore', 'googleplay'].includes(method)) lines.push(`${label}: ${bold(count)}`);
+    if (count || ['web', 'lava', 'appstore', 'googleplay'].includes(method)) lines.push(`${label}: ${bold(count)}`);
   }
   if (total) lines.push('', '📍 <b>Откуда пришли и как оплатили</b>');
   const knownChannels = [...channels].filter(([source]) => source !== 'unknown').sort((a, b) => channelCount(b) - channelCount(a));
@@ -165,7 +169,7 @@ export function buildPremiumDailyMessage(slots, period, fx) {
   for (const [method, [label]] of Object.entries(METHODS)) {
     if (method !== 'legacy' && methods.has(method)) lines.push(`${label}: ${usd(sales[method])}`);
   }
-  if (!plansKnown || salesTotal === null) lines.push('<i>— нет данных</i>');
+  if (!buyersKnown || !plansKnown || salesTotal === null) lines.push('<i>— нет данных</i>');
   const detailedSources = sourceLines(false);
   const grouped = lines.join('\n').length + detailedSources.join('\n').length >= 4096;
   lines.splice(sourceIndex, 0, ...(grouped ? sourceLines(true) : detailedSources));

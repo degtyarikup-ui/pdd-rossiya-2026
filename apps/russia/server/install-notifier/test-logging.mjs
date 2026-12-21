@@ -22,6 +22,8 @@ class Storage {
 }
 function setup(){
   const env={INSTALLS:new Storage(), TELEGRAM_TOPIC_SUBSCRIPTIONS:'45', BOT_TOKEN:'test',CHAT_ID:'test',SHARED_SECRET:'test',SESSION_SECRET:'test'};
+  env.INSTALLS.list = async ({prefix}) => ({keys:[...env.INSTALLS.data.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})),list_complete:true});
+  env.INSTALLS.get = async key => Array.isArray(key) ? new Map(key.map(k=>[k,JSON.parse(env.INSTALLS.data.get(k)??null)])) : env.INSTALLS.data.get(key);
   const state={storage:new Storage()},queue=new TelegramQueue(state,env);
   env.TELEGRAM={idFromName:s=>s,get:()=>({fetch:(u,o)=>queue.fetch(new Request(u,o))})};
   return {env,state,queue};
@@ -285,12 +287,12 @@ test('Premium totals deduplicate buyers across slots and chart actual amounts wi
   const slots = await Promise.all(['night', 'day'].map(async slot => JSON.parse(await env.INSTALLS.get(`slot:${date}:${slot}`))));
   assert.equal(slots[0].premiumPurchases[0][2], slots[1].premiumPurchases[0][2]);
   assert.notEqual((await premiumPurchaseEvent(env, account, 'web', 'web', end)).premiumBuyer, events[0].event.premiumBuyer);
-  assert.deepEqual(premiumChartPoint(date, slots, fx), { date, available: true, web: 1.2375, appstore: 3.6, googleplay: 0 });
+  assert.deepEqual(premiumChartPoint(date, slots, fx), { date, available: true, web: 1.2375, lava: 0, appstore: 3.6, googleplay: 0 });
   assert.equal(premiumChartPoint(date, [{ purchases: 1 }], fx).available, false);
   assert.equal(premiumChartPoint(date, [{ purchases: 1, premiumPurchases: [['appstore', 'unknown', null, null]] }], fx).appstore, null);
   const message = buildPremiumDailyMessage(slots, date, fx);
   assert.match(message, /Покупатели: <b>1<\/b>/);
-  assert.match(message, /На неделю: <b>1<\/b>\nНа 3 месяца: <b>1<\/b>/);
+  assert.match(message, /На неделю: <b>1<\/b>\nНа месяц: <b>0<\/b>\nНа 3 месяца: <b>1<\/b>/);
   assert.match(message, /Threads → СБП: <b>1<\/b>\nThreads → App Store: <b>1<\/b>/);
   assert.match(message, /💰 <b>Сумма покупок: \$4.84<\/b>\nPlatega: \$1.24\nApp Store: \$3.60$/);
   assert.doesNotMatch(message, /fixture-buyer|[a-f0-9]{64}/);
@@ -571,4 +573,36 @@ test('subscription_topic failure preserves task name in cron incident code, and 
   } finally { globalThis.fetch = fetchOrig; }
   const codes = incidents.filter(i => i.operation === 'cron.maintenance').map(i => i.code);
   assert.ok(codes.includes('operation_failed:subscription_topic'), JSON.stringify(codes));
+});
+
+test('both daily messages include Lava charges at 22 MSK exactly once, with real currencies and daily buyer identity', async () => {
+  const { env, state } = setup();
+  const end = Date.parse('2026-12-21T19:00Z');
+  const account = { id: 'fixture-user', marketingSource: 'instagram' };
+  const base = await premiumPurchaseEvent(env, account, 'web', 'web', end - 1000);
+  await flushBufferedStats(env, [{ kind: 'analytics', ts: end - 1000, event: {
+    ...base, premiumPlan: 'weekly', premiumMoney: { milliunits: 99000, currency: 'RUB' },
+  }}]);
+  const { lavaReportFields } = await import('./lava_revenue.js');
+  for (const [i, ts] of [end - 86400001, end - 86400000, end - 1, end].entries()) {
+    await env.INSTALLS.put('payment_ledger:lava:' + i, JSON.stringify({
+      provider: 'lava', awarded: true, at: new Date(ts).toISOString(), renewal: i === 2,
+      ...(i === 2 ? { amount: 1.74, currency: 'USD', period: 'PERIOD_180_DAYS' }
+        : { amount: 145, currency: 'RUB', period: 'MONTHLY' }),
+      ...await lavaReportFields(env, account, {}, ts),
+    }));
+  }
+  await env.INSTALLS.put('economy_fx_usd_v1', JSON.stringify({ rubPerUsd: 100, rubPerUnit: { RUB: 1 },
+    requestedDay: '2026-12-21', effectiveDate: '2026-12-21', checkedAt: new Date(end).toISOString() }));
+  await env.INSTALLS.put('tg:daily_pending', JSON.stringify({ scheduledTime: end }));
+  await finishPendingDailyReport(env);
+  const items = [...(await state.storage.list({prefix:'q:'})).values()];
+  assert.ok(items.some(item => item.text.includes('Покупки Premium: <b>3</b>')));
+  const report = items.find(item => item.text.includes('Premium за сутки'));
+  assert.ok(report.photoBase64);
+  for (const expected of ['Покупатели: <b>1</b>', 'На месяц: <b>1</b>', 'На 6 месяцев: <b>1</b>',
+    'Instagram → Lava.top: <b>2</b>', 'Lava.top: $3.19', 'Сумма покупок: $4.18']) {
+    assert.ok(report.text.includes(expected), report.text);
+  }
+  assert.doesNotMatch(report.text, /fixture-user|[a-f0-9]{64}/);
 });

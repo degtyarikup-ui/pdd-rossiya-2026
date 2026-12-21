@@ -195,7 +195,7 @@ export const ECONOMY_VIEW_HTML = String.raw`
 <section id="ec-ledger" aria-label="Журнал операций" hidden>
 <section class="ec-card" aria-labelledby="ec-income-title">
  <div class="ec-head"><div class="ec-head-title"><h2 id="ec-income-title">Операции</h2><span class="ec-caption" id="ec-receipts-count"></span></div><span class="ec-caption" id="ec-withdrawn-total"></span></div>
-<div class="ec-ledger-tools"><input type="search" class="ec-search" id="ec-search" placeholder="Поиск операций" aria-label="Поиск операций"><select id="ec-receipt-mode" aria-label="Вид операций"><option value="all">Все операции</option><option value="income">Поступления</option><option value="expense">Расходы</option><option value="withdrawal">Выводы</option><option value="payout">Выплаты долей</option><option value="development">Расходы фонда</option><option value="commission">Комиссии</option></select><select id="ec-store-filter" aria-label="Источник операции"><option value="all">Все источники</option><option value="web">СБП · Platega</option><option value="appstore">App Store</option><option value="googleplay">Google Play</option><option value="rustore">RuStore</option><option value="other">Другие</option></select></div>
+<div class="ec-ledger-tools"><input type="search" class="ec-search" id="ec-search" placeholder="Поиск операций" aria-label="Поиск операций"><select id="ec-receipt-mode" aria-label="Вид операций"><option value="all">Все операции</option><option value="income">Поступления</option><option value="expense">Расходы</option><option value="withdrawal">Выводы</option><option value="payout">Выплаты долей</option><option value="development">Расходы фонда</option><option value="commission">Комиссии</option></select><select id="ec-store-filter" aria-label="Источник операции"><option value="all">Все источники</option><option value="web">СБП · Platega</option><option value="lava">Lava.top</option><option value="appstore">App Store</option><option value="googleplay">Google Play</option><option value="rustore">RuStore</option><option value="other">Другие</option></select></div>
  <div class="ec-table-wrap"><table class="ec-table"><thead><tr><th>Дата</th><th>Операция</th><th>Тип</th><th class="ec-money">Сумма</th><th aria-label="Действия"></th></tr></thead><tbody id="ec-receipts-body"><tr><td colspan="5" class="ec-empty">Загрузка операций…</td></tr></tbody></table></div>
  <div class="ec-pager"><span id="ec-page-info"></span><div class="ec-actions"><button type="button" class="btn-action" id="ec-prev" aria-label="Предыдущая страница" disabled>←</button><button type="button" class="btn-action" id="ec-next" aria-label="Следующая страница" disabled>→</button></div></div>
 </section>
@@ -221,13 +221,13 @@ export const ECONOMY_CLIENT_JS = String.raw`
 (function() {
  'use strict';
  var splitProfit=${splitProfit.toString()};
- var sourceLogos=${JSON.stringify({appstore:BRAND_SVGS.apple,googleplay:BRAND_SVGS.gplay,rustore:BRAND_SVGS.rustore,web:'<img src="data:image/svg+xml,'+encodeURIComponent(PLATEGA_LOGO)+'" alt="">'})};
+ var sourceLogos=${JSON.stringify({lava:BRAND_SVGS.lava,appstore:BRAND_SVGS.apple,googleplay:BRAND_SVGS.gplay,rustore:BRAND_SVGS.rustore,web:'<img src="data:image/svg+xml,'+encodeURIComponent(PLATEGA_LOGO)+'" alt="">'})};
  function sourceLogo(key){return sourceLogos[key]?'<span class="ec-source-logo" aria-hidden="true">'+sourceLogos[key]+'</span>':'';}
  ${reportUpdatedLabel.toString()}
  var lastUpdatedAt=null,periodRequest=null;
  var stats=null,period='month',receiptMode='all',page=0,requestId=0,loading=null,dialogContext=null,saving=false,returnFocus=null,journal=[],plategaData=null,plategaLoading=false;
  var feedbackTimer=null;
- var stores={web:'СБП · Platega',appstore:'App Store',googleplay:'Google Play',rustore:'RuStore',other:'Другое'};
+ var stores={web:'СБП · Platega',lava:'Lava.top',appstore:'App Store',googleplay:'Google Play',rustore:'RuStore',other:'Другое'};
  var frequencies={once:'Без повторения',monthly:'Ежемесячно',yearly:'Ежегодно'};
  var operationTypes={revenue:'Поступление',expense:'Расход',withdrawal:'Вывод',payout:'Выплата доли',development:'Расход фонда',commission:'Комиссия'};
  var kindLabels={income:'Поступление',expense:'Расход',withdrawal:'Вывод',payout:'Выплата доли',development:'Расход фонда',commission:'Комиссия'};
@@ -348,6 +348,7 @@ export const ECONOMY_CLIENT_JS = String.raw`
   var rev=stats.revenue,exp=stats.expenses;
   var income=[{title:'Platega',logo:'web',amount:rev.webUsd},
    {title:stores.appstore,logo:'appstore',amount:rev.appstoreUsd},{title:stores.googleplay,logo:'googleplay',amount:rev.gplayUsd}];
+  if(rev.lavaUsd)income.splice(1,0,{title:stores.lava,logo:'lava',amount:rev.lavaUsd,note:'До комиссии Lava.top'});
   if(rev.rustoreUsd)income.push({title:stores.rustore,logo:'rustore',amount:rev.rustoreUsd});
   if(rev.otherUsd)income.push({title:stores.other,amount:rev.otherUsd});
   el('ec-gross-sub').innerHTML=income.map(function(item){return '<li>'+breakdownRow(item)+'</li>';}).join('');
@@ -664,6 +665,7 @@ export const ECONOMY_CLIENT_JS = String.raw`
   returnFocus=document.activeElement;dialogContext={kind:'detail'};set('ec-dialog-title',row.title);var receipt=row.original||{},html=detailLine('Сумма',row.amountUsd==null?'—':usd(row.amountUsd))+detailLine('Дата',row.dateLabel||(row.date&&row.date.includes('T')?new Date(row.date).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})+' МСК':dateText(row.date,true)))+detailLine('Источник',row.source);
   if(receipt.amount!=null||receipt.amountRub!=null)html+=detailLine('Исходная сумма',money(receipt.amount??receipt.amountRub,receipt.currency||'RUB'));
   if(receipt.imported)html+=detailLine('Счёт',receipt.receipt||receipt.id)+detailLine('В валюте счёта',money(receipt.amount,receipt.currency))+detailLine('Курс ЦБ','$1 = '+num(stats.fx.rubPerUsd)+' ₽')+detailLine('Учёт','Закрытый счёт · весь аккаунт')+(receipt.matchedManualId?detailLine('Сверка','Заменяет совпадающую ручную запись'): '');
+  if(receipt.storeKey==='lava'&&receipt.type==='payment')html+=detailLine('Учёт','Подтверждено Lava.top, до комиссии');
   if(receipt.type==='store'){
    html+=detailLine('Учёт',receipt.includedInRevenue?'По чеку магазина, до комиссии':'Сумма в USD неизвестна');
    if(receipt.verifiedAt)html+=detailLine('Проверка чека',new Date(receipt.verifiedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'})+' МСК');

@@ -2,6 +2,7 @@
 // Premium page is eligible. Never accept an offer, price or contract from a URL.
 import { setEntitlement, entitlementsOf } from './entitlements.js';
 import { putUserRecord } from './user_store.js';
+import { lavaReportFields } from './lava_revenue.js';
 import { lavaCheckoutContext, lavaPurchaseEffect, recordLavaRenewalChange, recordLavaInvoiceError,
   recordLavaSyncFailure, recordLavaSyncRecovery } from './lava_purchase.js';
 
@@ -384,6 +385,7 @@ async function settleOne(env, order, user) {
     if (!(Date.parse(user.purchasedAt) >= order.lastPaid)) user.purchasedAt = new Date(order.lastPaid).toISOString();
     await putUserRecord(env, user);
     await env.INSTALLS.put(key, JSON.stringify({ provider: 'lava', amount: order.amount, currency: order.currency || 'RUB', period: order.period,
+      ...await lavaReportFields(env, user, order, chargedAt),
       renewal: latest.id !== sub.id, at: latest.datetime, expiresAt: end, awarded: true,
       ...(periodSource === 'subscription' ? {} : { periodSource, reportedPeriod: periodCode(sub.periodicity) }) }));
     order.expiresAt = end;

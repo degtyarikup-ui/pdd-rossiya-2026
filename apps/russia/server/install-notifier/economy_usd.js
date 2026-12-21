@@ -11,7 +11,7 @@ export function economyInUsd(data,fx){
    if (r.type === 'store') {
      const rubPerUnit = r.currency === 'RUB' ? 1 : fx.rubPerUnit?.[r.currency];
      amountUsd = !r.includedInRevenue ? null : r.currency === 'USD' ? round(r.amount) : convert(r.amount * rubPerUnit);
-   } else amountUsd = r.type === 'manual' ? native(r.amount,r.currency) : convert(r.amountRub);
+   } else amountUsd = r.type === 'manual' || r.storeKey === 'lava' ? native(r.amount,r.currency) : convert(r.amountRub);
    const feeUsd=r.storeKey==='web'&&r.includedInRevenue?round(amountUsd*data.config.paymentFeePercent/100):0;
    return {...r,amountUsd,feeUsd,netUsd:amountUsd===null?null:round(amountUsd-feeUsd)};
  });
@@ -32,7 +32,7 @@ export function economyInUsd(data,fx){
  const allocation=profitAllocation(data.config,operatingUsd);
  const monthlyUsd=round(sum(lines,'monthlyUsd')+(data.cloudflare?.subscriptions||[]).reduce((n,s)=>n+s.usd,0));
  return {currency:'USD',fx,receipts,withdrawals,withdrawalSummary:{count:withdrawals.length,amountUsd:sum(withdrawals,'amountUsd'),feeUsd:withdrawalFeesUsd,receivedUsd:sum(withdrawals,'receivedUsd'),debitedUsd:sum(withdrawals,'debitedUsd')},
- revenue:{...data.revenue,grossUsd,webUsd:byStore('web'),appstoreUsd:byStore('appstore'),gplayUsd:byStore('googleplay'),rustoreUsd:byStore('rustore'),otherUsd:byStore('other'),includedStoreSalesUsd:sum(included.filter(r=>r.type==='estimate'||r.type==='store'),'amountUsd')},
+ revenue:{...data.revenue,grossUsd,webUsd:byStore('web'),lavaUsd:byStore('lava'),appstoreUsd:byStore('appstore'),gplayUsd:byStore('googleplay'),rustoreUsd:byStore('rustore'),otherUsd:byStore('other'),includedStoreSalesUsd:sum(included.filter(r=>r.type==='estimate'||r.type==='store'),'amountUsd')},
  expenses:{...data.expenses,totalUsd,monthlyUsd,paymentFeesUsd,withdrawalFeesUsd,lines,ai:{...data.expenses.ai,usd:aiUsd,periodUsd:aiPeriod}},
  profit:{...data.profit,operatingUsd,reinvestUsd:allocation.reinvest,distributableNetUsd:allocation.distributable,marginPercent:grossUsd>0?round(allocation.distributable/grossUsd*100):0},
  profitShares:allocation.shares.map(({amount,...share},i)=>({...data.profitShares[i],...share,payoutUsd:amount})),

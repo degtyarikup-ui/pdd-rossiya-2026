@@ -16,6 +16,7 @@ const FONT = {
   'Ь':['10000','10000','10000','11110','10001','10001','11110'], 'Ч':['10001','10001','10001','01111','00001','00001','00001'],
   '/':['00001','00010','00010','00100','01000','01000','10000'], '.':['00000','00000','00000','00000','00000','00110','00110'],
   'Х':['10001','10001','01010','00100','01010','10001','10001'],
+  'V':['10001','10001','10001','10001','10001','01010','00100'],
   'A':['01110','10001','10001','11111','10001','10001','10001'], 'E':['11111','10000','10000','11110','10000','10000','11111'],
   'G':['01110','10001','10000','10111','10001','10001','01110'], 'L':['10000','10000','10000','10000','10000','10000','11111'],
   'O':['01110','10001','10001','10001','10001','10001','01110'], 'P':['11110','10001','10001','11110','10000','10000','10000'],
@@ -26,15 +27,16 @@ const FONT = {
 };
 // Orange matches AppColors.premiumAmber in the app.
 const COLORS = [[246,248,252],[27,39,60],[216,223,235],[0,122,255],[39,174,96],[117,128,150],
-  [255,165,60],[24,24,26],[142,62,0],[0,80,184]];
+  [255,165,60],[24,24,26],[142,62,0],[0,80,184],[144,76,226],[97,36,160]];
 const GENERAL_SERIES = [
   { key: 'installs', label: 'УСТАНОВКИ', legendX: 40, offset: 0, width: 32, color: 3 },
   { key: 'registrations', label: 'АККАУНТЫ', legendX: 320, offset: 42, width: 32, color: 4 },
 ];
 const PREMIUM_SERIES = [
-  { key: 'web', label: 'PLATEGA', legendX: 40, offset: 0, width: 24, color: 6, valueColor: 8 },
-  { key: 'appstore', label: 'APP STORE', legendX: 215, offset: 33, width: 24, color: 7 },
-  { key: 'googleplay', label: 'GOOGLE PLAY', legendX: 420, offset: 66, width: 24, color: 3, valueColor: 9 },
+  { key: 'web', label: 'PLATEGA', legendX: 40, offset: 0, width: 19, color: 6, valueColor: 8 },
+  { key: 'lava', label: 'LAVA', legendX: 210, offset: 26, width: 19, color: 10, valueColor: 11 },
+  { key: 'appstore', label: 'APP STORE', legendX: 325, offset: 52, width: 19, color: 7 },
+  { key: 'googleplay', label: 'GOOGLE PLAY', legendX: 530, offset: 78, width: 19, color: 3, valueColor: 9 },
 ];
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -73,7 +75,7 @@ export async function renderDailyChart(points, { premium = false } = {}) {
   for (const { label, legendX, color } of series) {
     rect(legendX,91,20,20,color); text(label,legendX+32,91,1,3);
   }
-  text('22:00-22:00 МСК',premium ? 695 : 630,94,5,2);
+  text('22:00-22:00 МСК',premium ? 770 : 630,94,5,2);
   const count = v => Number.isFinite(Number(v)) ? Math.max(0,Math.min(1e8,Number(v))) : 0;
   const max=Math.max(5,...points.flatMap(p=>series.map(({ key })=>count(p[key]))));
   const magnitude=10**Math.floor(Math.log10(max/5));
@@ -83,9 +85,9 @@ export async function renderDailyChart(points, { premium = false } = {}) {
     const y=base-i*plot/5;
     rect(110,y,805,1,2); text(Math.round(i*step),20,y-7,5,2);
   }
+  const labels = [];
   points.forEach((p,i)=>{
     const x=128+i*112;
-    const labels = [];
     if(p.available === false) text('Н/Д',x+7,base-30,5,3);
     else for (const { key, offset, width, color, valueColor = color } of series) {
       const value=count(p[key]);
@@ -97,11 +99,16 @@ export async function renderDailyChart(points, { premium = false } = {}) {
       const labelX=premium ? x+offset+(width-labelWidth)/2 : x+offset;
       let labelY=base-bh-20;
       while (premium && labels.some(other => labelX < other.right && labelX+labelWidth > other.left && Math.abs(labelY-other.y)<15)) labelY-=16;
-      labels.push({ left: labelX, right: labelX+labelWidth, y: labelY });
-      text(label,labelX,labelY,premium && p[key] == null ? 5 : valueColor,labelScale);
+      labels.push({ left: labelX, right: labelX+labelWidth, y: labelY, label, labelScale,
+        color: premium && p[key] == null ? 5 : valueColor });
     }
     text(String(p.date).slice(8,10)+'.'+String(p.date).slice(5,7),x-4,453,1,3);
   });
+  // Keep numbers legible when the adjacent bar is taller.
+  for (const { left, right, y, label, labelScale, color } of labels) {
+    if (premium) rect(left - 1,y - 1,right - left + 1,7 * labelScale + 2,0);
+    text(label,left,y,color,labelScale);
+  }
   text('Н/Д - НЕТ ДАННЫХ',40,493,5,2);
   const raw=new Uint8Array((w+1)*h);
   for(let y=0;y<h;y++) raw.set(pixels.subarray(y*w,(y+1)*w),y*(w+1)+1);

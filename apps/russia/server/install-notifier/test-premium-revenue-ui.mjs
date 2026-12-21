@@ -149,6 +149,10 @@ test('premium revenue combines currencies in USD with four metrics and logos acr
    }
   }
 
+  const lava=revenueFixture(7);
+  lava.methods[1].key='lava';
+  await render(lava);
+  assert.match(compact(await page.locator('#an-premium-sources .an-premium-source').filter({hasText:'Lava.top'}).innerText()),/Lava.top4,99\$/);
   const incomplete=revenueFixture(7);incomplete.coverage.unverifiedPurchases=3;
   await render(incomplete);
   assert.doesNotMatch(await card.innerText(),/Неполная история/);

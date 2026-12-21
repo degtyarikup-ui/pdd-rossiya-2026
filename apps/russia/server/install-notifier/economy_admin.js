@@ -1,6 +1,9 @@
 // Админский учёт экономики. Платежи и сроки Premium здесь не изменяются.
 // Магазинные выплаты справочные. Для App Store приоритет у подтверждённых транзакций.
 import { readPremiumHistory, mergePremiumTransaction, mergePremiumDay, premiumTransactionId } from './premium_transactions.js';
+import { isTestOrder } from './payment_tests.js';
+export { isTestOrder } from './payment_tests.js';
+import { readLavaSales } from './lava_revenue.js';
 import { isTrialProduct } from './store_products.js';
 import { readCatalog, WEB_TARIFFS } from './premium_offers.js';
 import { getUsdRate } from './economy_fx.js';
@@ -32,7 +35,7 @@ const DAY = 86400000;
 // Вся админка ведёт календарные даты по МСК (UTC+3). Суррогат UTC
 // используется только для арифметики календаря, а не для времени платежа.
 const MOSCOW_OFFSET = 3 * 3600000;
-const stores = { web: 'СБП (Platega)', appstore: 'App Store', googleplay: 'Google Play', rustore: 'RuStore', other: 'Другое' };
+const stores = { web: 'СБП (Platega)', lava: 'Lava.top', appstore: 'App Store', googleplay: 'Google Play', rustore: 'RuStore', other: 'Другое' };
 const numericRules = {
   usdRate: [0.0001, 100000], paymentFeePercent: [0, 100], cloudflareMonthlyUsd: [0, 100000000],
   domainMonthlyRub: [0, 100000000], reinvestPercent: [0, 100],
@@ -170,15 +173,6 @@ function safeConfig(parsed = {}) {
   result.withdrawals = normalizeList(parsed.withdrawals, item => normalizeWithdrawal(item, Date.now(), true, result.usdRate));
   result.excludeTestOrders = true;
   return result;
-}
-export function isTestOrder(order) {
-  if (!order) return false;
-  if (order.verifiedPurchase && isTestOrder(order.verifiedPurchase)) return true;
-  if (order.isTest === true || order.test === true || String(order.environment || '').toLowerCase() === 'sandbox') return true;
-  // Старые собственные проверки не имели isTest. Цена 99 ₽, имя и способ
-  // оплаты не являются признаками теста: это также обычные покупки клиентов.
-  const email = String(order.email || order.accountEmail || '').trim().toLowerCase();
-  return email === 'mojomaker.play@gmail.com';
 }
 export async function getEconomyConfig(env) {
   if (!env?.INSTALLS) return safeConfig();
@@ -333,7 +327,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   const monthStart = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), 1);
   const calendarPeriodStart = selectedMonth ? monthStart : period === '30d' ? calendarNow - 29 * DAY : 0;
   const periodStart = period === 'all' ? 0 : calendarPeriodStart - MOSCOW_OFFSET;
-  const [currentConfig, orderKeys, users, cloudflare, fx, entries, quarterPriceRub, storeTransactions] = await Promise.all([
+  const [currentConfig, orderKeys, users, cloudflare, fx, entries, quarterPriceRub, storeTransactions, lavaSales] = await Promise.all([
     getEconomyConfig(env), listAll(env, 'pay_order:'),
     typeof deps.listUserSummaries === 'function' ? deps.listUserSummaries(env) : [],
     getCloudflareBilling(env, deps), getUsdRate(env, { ...deps, allCurrencies: true, ...(selectedMonth && now < actualNow ? { reportDay: reportDay(now) } : {}) }),
@@ -344,7 +338,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     env.ACCOUNTS
       ? readCatalog(env).then(catalog => catalog.tariffs.threeMonths.priceRub).catch(() => null)
       : WEB_TARIFFS.threeMonths.priceRub,
-    appleTransactions(env, periodStart, now),
+    appleTransactions(env, periodStart, now), readLavaSales(env),
   ]);
   const config = selectedMonth ? { ...currentConfig, profitShares: undefined, ...schemeForMonth(currentConfig, selectedMonth) } : currentConfig;
   const orders = await mapAdminReads(orderKeys, async key => {
@@ -353,7 +347,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   });
   const receipts = [], estimatedReceipts = [];
   const knownDates = [];
-  const revenueByStore = { web: 0, appstore: 0, googleplay: 0, rustore: 0, other: 0 };
+  const revenueByStore = { web: 0, lava: 0, appstore: 0, googleplay: 0, rustore: 0, other: 0 };
   const remember = value => { const time = timestamp(value); if (time !== null && time <= now) knownDates.push(time); return time; };
   let webConfirmedOrdersCount = 0;
   for (let index = 0; index < orderKeys.length; index++) {
@@ -378,6 +372,19 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
       if (!isTest || !config.excludeTestOrders) { revenueByStore.web += amount; webConfirmedOrdersCount++; }
     } catch (_) { /* Повреждённая отдельная запись не скрывает всю страницу. */ }
   }
+  let lavaOrdersCount = 0;
+  for (const sale of lavaSales) {
+    if (!inPeriod(remember(sale.time), periodStart, now)) continue;
+    const { currency, milliunits } = sale.money;
+    const amount = milliunits / 1000;
+    const amountRub = currency === 'USD' ? round(amount * fx.rubPerUsd) : amount;
+    receipts.push({ id: 'lava:' + sale.id, date: new Date(sale.time).toISOString(),
+      customer: sale.renewal ? 'Продление Lava.top' : 'Покупка Lava.top', store: stores.lava, storeKey: 'lava',
+      tier: sale.tier, amount, currency, amountRub, txId: sale.id, isTest: false, status: 'confirmed',
+      type: 'payment', includedInRevenue: true });
+    revenueByStore.lava += amountRub;
+    lavaOrdersCount++;
+  }
   const fullUsers = await mapAdminReads(users, async user => {
     const source = String(user.premiumSource || '').toLowerCase();
     if ((!['appstore', 'googleplay', 'rustore'].includes(source) && !user.purchasedAt && !user.storeVerifiedAt)
@@ -388,7 +395,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     catch (_) { return user; }
   });
   const realUsersCount = fullUsers.filter(user => !isTestOrder(user)).length;
-  const storeCounts = { web: 0, appstore: 0, googleplay: 0, rustore: 0, admin_grant: 0 };
+  const storeCounts = { web: 0, lava: 0, appstore: 0, googleplay: 0, rustore: 0, admin_grant: 0 };
   let activePayingCount = 0;
   const seenTransactions = new Set(), appleOwners = new Map(), excludedApple = new Set();
   for (let index = 0; index < users.length; index++) {
@@ -418,7 +425,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     const isUnpaidTrial = isTrialProduct(activePurchase.productId) && activePurchase.paid !== true;
     if (user.isPremium && (!expiry || expiry > now)) {
       if (Object.hasOwn(storeCounts, source)) storeCounts[source]++;
-      if (['web', 'appstore', 'googleplay', 'rustore'].includes(source) && (source === 'web' || !isUnpaidTrial)) activePayingCount++;
+      if (['web', 'lava'].includes(source) || (['appstore', 'googleplay', 'rustore'].includes(source) && !isUnpaidTrial)) activePayingCount++;
     }
     if (!['appstore', 'googleplay', 'rustore'].includes(source) && !user.purchasedAt && !user.storeVerifiedAt) continue;
     const purchase = full.verifiedPurchase || {};
@@ -428,7 +435,9 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     // Проверка подписки может повторяться: storeVerifiedAt не дата продажи.
     if (purchaseSource === 'appstore' && (!purchase.transactionId || purchase.evidenceVersion === 1 ||
         (appleId && storeTransactions.has(appleId)))) continue;
-    const time = remember(full.purchasedAt || user.purchasedAt);
+    // Lava also updates the profile's last purchase time. A stale store
+    // receipt must not create another sale on the date of a Lava payment.
+    const time = remember(purchase.purchasedAt || (source === 'lava' ? null : full.purchasedAt || user.purchasedAt));
     if (!inPeriod(time, periodStart, now)) continue;
     const txId = purchase.transactionId || purchase.orderId || user.id;
     const unique = purchaseSource + ':' + txId;
@@ -570,9 +579,9 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
       budgetMonths: Math.round(multiplier * 10000) / 10000, infrastructureBasis: cloudflare.configured ? 'cloudflare_invoices_and_domain_budget' : 'prorated_monthly_budget',
       allTimeStartBasis: period === 'all' ? 'earliest_known_record' : undefined },
     config,
-    revenue: { grossRub: grossRevenueRub, webRub: round(revenueByStore.web), appstoreRub: round(revenueByStore.appstore),
+    revenue: { grossRub: grossRevenueRub, webRub: round(revenueByStore.web), lavaRub: round(revenueByStore.lava), appstoreRub: round(revenueByStore.appstore),
       gplayRub: round(revenueByStore.googleplay), rustoreRub: round(revenueByStore.rustore), otherRub: round(revenueByStore.other),
-      manualRub: round(manualRevenuesRub), ordersCount: webConfirmedOrdersCount, activePayingCount, storeCounts,
+      manualRub: round(manualRevenuesRub), ordersCount: webConfirmedOrdersCount + lavaOrdersCount, lavaOrdersCount, activePayingCount, storeCounts,
       unpricedStorePurchases, estimatedStoresRub, includedStoreSalesRub: round(includedStoreSalesRub),
       estimatesIncludedInGross: estimatedReceipts.some(receipt => receipt.includedInRevenue) },
     receipts, estimatedReceipts, withdrawals, withdrawalSummary,
