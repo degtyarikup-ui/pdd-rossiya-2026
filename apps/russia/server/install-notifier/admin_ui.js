@@ -10,7 +10,7 @@ export const ADMIN_UI_STYLES = `
   .country-tabs{display:flex;flex:none;gap:3px;background:#F1F3F6;border-radius:12px;padding:4px;margin:0 0 12px}
   .country-tabs>*{flex:1;min-width:0;text-align:center;color:#636D7B;font:600 12px/30px var(--font);border-radius:9px;text-decoration:none}
   .country-tabs a:hover{color:#0574F8;background:#E8ECF1}
-  .country-tabs [aria-current]{color:#17191E;background:white;box-shadow:0 1px 3px #17191E12}
+  .country-tabs [aria-current="page"]{color:#17191E;background:white;box-shadow:0 1px 3px #17191E12}
   @media(min-width:901px){.sidebar.collapsed .country-tabs{display:none}}
   @media(max-width:900px){.country-tabs{width:155px;margin:0 6px 0 0}}
   .sidebar-context {
@@ -516,12 +516,13 @@ export const ADMIN_UI_CLIENT_JS = `
   }
   var initial = adminRouteFeature(location.hash ? location.hash.slice(1) : currentFeature);
   var allowed = ['analytics', 'tasks', 'links', 'publications', 'users', 'ai', 'economy', 'promocodes', 'offers', 'paywall', 'notifications'];
+  if (window.__pddAdminCountry === 'il') allowed.push('support');
   var countryLinks = document.querySelectorAll('[data-country]');
   countryLinks.forEach(function (link) {
     link.addEventListener('click', function (event) {
       event.preventDefault();
       var section = location.hash.slice(1).split('/')[0] || currentFeature;
-      if (!allowed.includes(section)) section = 'analytics';
+      if (!allowed.includes(section) || (section === 'support' && link.dataset.country !== 'il')) section = 'analytics';
       location.href = '/admin?country=' + link.dataset.country + '#' + section;
     });
     link.setAttribute('aria-current', link.dataset.country === window.__pddAdminCountry ? 'page' : 'false');
