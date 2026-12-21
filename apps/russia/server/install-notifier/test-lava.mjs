@@ -53,6 +53,8 @@ function setup(t) {
     if (mock.usd && path === 'v1/subscriptions/' + mock.usd.id) return Response.json(mock.usdSub);
     if (path === 'v2/invoices/' + contract) return mock.unreachable ? new Response(null,{status:503}) : Response.json(bill);
     if (path === 'v1/subscriptions/' + contract) return Response.json(sub);
+    if (path.startsWith('v1/subscriptions?') && init.method === 'GET')
+      return Response.json({ items: mock.register ?? [] });
     if (path.startsWith('v1/subscriptions?')) return new Response(null, { status: mock.cancellation });
     throw new Error('unhandled');
   });
@@ -1037,6 +1039,33 @@ for (const [periodicity,listPrice,discounted] of [['PERIOD_90_DAYS',370,333],['P
     assert.equal(Date.parse((await stored()).premiumExpiresAt),Date.parse(mock.sub.datetime)+(listPrice===370?90:180)*day);
   });
 }
+
+test('a conflicting period needs an independent exact match, never just a similarly priced sale', async t => {
+  const { login, create, mock, stored, call, alarm } = setup(t);
+  await login();
+  mock.total = mock.bill.receipt = mock.sub.receipt = { amount: 370, currency };
+  const quarter = 'PERIOD_90_DAYS';
+  await create({ period: quarter, amount: 370 });
+  mock.bill.status = 'COMPLETED';
+  mock.sub.expiredAt = null;
+  mock.sub.periodicity = 'private@example.org';
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const exact = { ...mock.sub, periodicity: quarter };
+  const other = { ...exact, id: crypto.randomUUID() };
+  for (const register of [[], [other], [exact, exact], [{ ...exact, status: 'FAILED' }],
+    [{ ...exact, receipt: { amount: 370, currency: 'USD' } }], [{ ...exact, buyer: { email: 'other@example.org' } }],
+    [{ ...exact, periodicity: 'PERIOD_180_DAYS' }], [{ ...exact, datetime: 'bad' }]]) {
+    mock.register = register;
+    assert.equal((await call('status')).code, 502);
+    assert.ok(!(await stored()).isPremium);
+  }
+  assert.ok(!JSON.stringify(warnings.mock.calls.map(c => c.arguments)).includes('@'));
+  mock.register = [other, exact];
+  await alarm();
+  assert.equal((await stored()).entitlements.lava.expiresAt, new Date(Date.parse(exact.datetime) + 90 * day).toISOString());
+  assert.equal((await stored('payment_ledger:lava:' + mock.contract)).period, quarter);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
 
 test('private checkout recheck uses only the account contract and retains a longer manual grant', async t => {
   const { recheckLavaPayment } = await import('./ops_lava_recheck.js');

@@ -250,6 +250,38 @@ async function settlement(env, order, user) {
   }
 }
 
+// A subscription read and the original charge may disagree on periodicity.
+// Compare only the same contract in the merchant's subscription register.
+// Never infer a term from the amount alone or expose the raw provider value.
+function periodCode(value) {
+  if (value == null) return 'missing';
+  if (typeof value !== 'string') return 'invalid';
+  return /^(MONTHLY|ONE_TIME|PERIOD_YEAR|QUARTERLY|SEMI_ANNUAL|HALF_YEARLY|(?:PERIOD_)?(?:30|90|180)_DAYS|(?:PERIOD_)?(?:3|6)_MONTHS)$/.test(value)
+    ? value : 'unknown';
+}
+
+async function verifyPeriod(env, order, sub) {
+  if (sub.periodicity === order.period) return;
+  const reported = periodCode(sub.periodicity);
+  const at = Date.parse(sub.datetime);
+  const query = new URLSearchParams({
+    beginDate: new Date(at - 10 * MIN).toISOString(),
+    endDate: new Date(at + 10 * MIN).toISOString(),
+    currencies: order.currency || 'RUB',
+    size: '100',
+  });
+  const result = await api(env, 'v1/subscriptions?' + query);
+  const matches = Array.isArray(result?.items) ? result.items.filter(item => item?.id === order.contract) : [];
+  const entry = matches.length === 1 ? matches[0] : null;
+  const registered = entry ? periodCode(entry.periodicity) : 'absent';
+  console.warn('lava_period_check', { expected: periodCode(order.period), reported, registered,
+    expiry: sub.expiredAt == null ? 'missing' : 'provided' });
+  requireMatch(entry && entry.periodicity === order.period && entry.status === 'COMPLETED' &&
+    entry.subscriptionStatus === sub.subscriptionStatus && matchesPrice(entry.receipt, order) &&
+    normalize(entry.buyer?.email) === order.email && Date.parse(entry.datetime) === at,
+    'subscription_period_' + reported + '_' + registered);
+}
+
 async function settleOne(env, order, user) {
   if (order.state === 'creating') {
     if (Date.now() >= order.next) await restore(env, order);
@@ -279,7 +311,6 @@ async function settleOne(env, order, user) {
   }
   const sub = await readContract(env, order, 'subscription');
   requireMatch(sub?.id === order.contract, 'subscription_id');
-  requireMatch(sub.periodicity === order.period, 'subscription_period');
   requireMatch(sub.status === 'COMPLETED', 'subscription_status');
   requireMatch(matchesPrice(sub.receipt, order), 'subscription_price');
   requireMatch(['ACTIVE', 'CANCELLED', 'FAILED'].includes(sub.subscriptionStatus), 'subscription_state');
@@ -295,6 +326,7 @@ async function settleOne(env, order, user) {
   requireMatch(paid.every(Number.isFinite), 'charge_time');
   requireMatch(paid.every(t => t >= order.created - 10 * MIN), 'charge_early');
   requireMatch(paid.every(t => t <= Date.now() + 10 * MIN), 'charge_future');
+  await verifyPeriod(env, order, sub);
   const latest = charges[paid.indexOf(Math.max(...paid))];
   // Lava omits the nullable expiredAt on live ACTIVE subscriptions.
   // Anchor access to the verified charge even on a delayed first sync.
