@@ -26,6 +26,9 @@ async function handle(request, env) {
   if (route==='POST /admin/from-ru') return acceptSwitch(request,env);
   if (path === '/admin' && request.method === 'GET') {
     const section = query.get('section');
+    // Diagnostics has no view in the shared shell. Serve the existing IL login
+    // and client here. All data still goes through authenticated admin routes.
+    if (section === 'diagnostics') return admin(request,env,new URL(request.url));
     // Legacy Telegram buttons use /admin#support/<topic>. The fragment never
     // reaches this server. Leave it off Location so the browser carries it over.
     return Response.redirect(

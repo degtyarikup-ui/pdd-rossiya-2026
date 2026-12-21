@@ -344,6 +344,14 @@ test('IL keeps recovered logins in admin only and distinguishes catalog requests
   await record('d','purchase','iap.buy','googleplay','item_unavailable');
   assert.equal(sent.length,3);
   assert.match(sent[0].text,/🟡 Не удалось загрузить тарифы.*products_not_found/);
+  const link = new URL(sent[0].reply_markup.inline_keyboard[0][0].url);
+  assert.equal(link.href,ilPanel+'/admin?section=diagnostics#diagnostics');
+  const page=await call(link.pathname+link.search);
+  assert.equal(page.status,200);
+  assert.equal(page.headers.get('cache-control'),'no-store');
+  const html=await page.text();
+  assert.match(html,/Диагностика приложения/);
+  assert.doesNotMatch(html,/products_not_found|retry_ok:2x/);
   assert.match(sent[1].text,/🟡 Не удалось загрузить тарифы.*storekit_no_response/);
   assert.match(sent[2].text,/🔴 Ошибка покупки.*iap.buy/);
   assert.doesNotMatch(JSON.stringify(sent),/PRIVATE|paywall/);
@@ -844,6 +852,19 @@ function accept(env,ticket,section='economy',origin=ruPanel) {
     method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body,
   }),env);
 }
+test('shared sign-in returns to the IL diagnostic view, including after ticket expiry',async()=>{
+  const {env,call}=fixture();
+  env.IL_ADMIN_HASH=random();
+  const ticket=await issueSwitch(env,random(),Date.now()+90000);
+  const response=await accept(env,ticket,'diagnostics');
+  assert.equal(response.headers.get('location'),ilPanel+'/admin?section=diagnostics#diagnostics');
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  assert.equal((await call('/api/admin/diagnostics',undefined,{cookie})).status,200);
+  const expired=await accept(env,ticket,'diagnostics');
+  assert.equal(expired.headers.get('location'),ilPanel+'/admin?section=diagnostics&switch=expired#diagnostics');
+  assert.equal(expired.headers.has('set-cookie'),false);
+});
+
 test('switch is one-use, revocable and independent from a direct Israel login',async()=>{
   const {env,call,sql} = fixture();
   const direct = await operator(call,env);

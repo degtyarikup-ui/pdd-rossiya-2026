@@ -76,7 +76,10 @@ async function telegram(c, method, params, file) {
 }
 
 function adminButton(section) {
-  return {inline_keyboard:[[{text:'Открыть в админке ↗',url:admin+section}]]};
+  const url = section === 'diagnostics'
+    ? 'https://pdd-israel-api.sergei-pdd.workers.dev/admin?section=diagnostics#diagnostics'
+    : admin+section;
+  return {inline_keyboard:[[{text:'Открыть в админке ↗',url}]]};
 }
 
 function send(c, thread, text, section) {

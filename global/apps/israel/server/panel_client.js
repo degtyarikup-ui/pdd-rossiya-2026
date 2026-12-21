@@ -832,11 +832,17 @@ export function mount() {
     const tab = location.hash.slice(1).split('/')[0];
     $('#sso').hash = Object.hasOwn(sections, tab) ? tab : 'analytics';
   }
+  const query = new URLSearchParams(location.search);
+  if (!location.hash && query.get('section') === 'diagnostics') location.hash = 'diagnostics';
   syncLoginLink();
   window.addEventListener('hashchange', () => { syncLoginLink(); load(); });
   const fromRussia = location.search === '?from=ru';
-  const expired = location.search === '?switch=expired';
-  if (fromRussia || expired) history.replaceState(null, '', '/admin' + location.hash);
+  const expired = query.get('switch') === 'expired';
+  if (fromRussia || expired) {
+    query.delete('switch');
+    query.delete('from');
+    history.replaceState(null, '', '/admin' + (query.size ? '?' + query : '') + location.hash);
+  }
   api('session').then(open, () => {
     if (fromRussia) return location.replace($('#sso').href);
     locked();

@@ -65,9 +65,13 @@ export async function acceptSwitch(request, env) {
       AND EXISTS (SELECT 1 FROM il_admin_sessions WHERE key=?)`).bind(key, hash, key),
   ]);
   const row = insert.results[0];
+  const destination = new URL('/admin',il);
+  if (target === 'diagnostics') destination.searchParams.set('section',target);
+  if (!row) destination.searchParams.set('switch','expired');
+  destination.hash = target;
   const headers = new Headers({
     'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-    Location: il + '/admin' + (row ? '' : '?switch=expired') + '#' + target,
+    Location: destination.href,
   });
   if (row) headers.set('Set-Cookie', sessionCookie(token, Math.ceil((row.created + week - now) / 1000)));
   return new Response(null, {status:303, headers});
