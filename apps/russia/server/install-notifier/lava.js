@@ -70,7 +70,7 @@ async function api(env, path, method = 'GET', body) {
 
 // Resolve the current price from the authenticated seller catalog, including
 // longer periods which Lava omits by default. Never substitute another offer.
-export async function lavaPlans(env, cards = false) {
+async function offerPrices(env) {
   const result = await api(env, 'v2/products?productTypes=SUBSCRIPTION&showAllSubscriptionPeriods=true');
   // Some seller catalogs return the product directly in items[]. Other
   // responses wrap it in items[].data. Apply the same identity checks to both.
@@ -81,10 +81,15 @@ export async function lavaPlans(env, cards = false) {
   requireMatch(offers.length === 1);
   const [offer] = offers;
   requireMatch(Array.isArray(offer?.prices));
+  return offer.prices;
+}
+
+export async function lavaPlans(env, cards = false) {
+  const catalog = await offerPrices(env);
   const plans = [];
   for (const currency of cards ? ['RUB', 'USD'] : ['RUB']) {
     for (const period of PERIODS) {
-      const prices = offer.prices.filter(p => p?.currency === currency && p.periodicity === period);
+      const prices = catalog.filter(p => p?.currency === currency && p.periodicity === period);
       if (!prices.length) continue;
       const amount = prices[0].amount;
       requireMatch(prices.length === 1 && Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) / 100 === amount);
@@ -160,6 +165,7 @@ async function create(env, user, data, plans, returnUrl, previous) {
         await restore(env, order);
         return reply({ error:'promo_rejected' }, 422);
       }
+      order.listAmount = plan.amount;
       order.amount = total.amount;
       order.discounted = true;
     }
@@ -256,13 +262,29 @@ async function settlement(env, order, user) {
 function periodCode(value) {
   if (value == null) return 'missing';
   if (typeof value !== 'string') return 'invalid';
-  return /^(MONTHLY|ONE_TIME|PERIOD_YEAR|QUARTERLY|SEMI_ANNUAL|HALF_YEARLY|(?:PERIOD_)?(?:30|90|180)_DAYS|(?:PERIOD_)?(?:3|6)_MONTHS)$/.test(value)
-    ? value : 'unknown';
+  // Limit diagnostics to period tokens. An arbitrary API string may contain PII.
+  return /^(?:PERIOD[_-]?)?(?:MONTHLY|ONE_TIME|YEAR|YEARLY|ANNUAL|QUARTER(?:LY)?|SEMI_ANNUAL|HALF_YEARLY|(?:30|90|180)[_-]?DAYS?|(?:THREE|SIX|3|6)[_-]?MONTHS?|P(?:3M|6M|90D|180D))$/i.test(value)
+    ? value.toUpperCase() : 'unknown';
+}
+
+// Some long subscriptions use a different enum in both read APIs than the
+// one the seller catalog and invoice creation use. A conflicting known plan
+// must never be reinterpreted, even if its price happens to match.
+function possibleLongTerm(value, period) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,48}$/.test(value)) return false;
+  const token = value.toUpperCase().replace(/[_-]/g, '').replace(/^(PERIOD|EVERY|P)/, '');
+  if (period === 'PERIOD_90_DAYS') return /^(?:90(?:D|DAYS?)?|(?:3|THREE)(?:M|MONTHS?|MONTHLY)|QUARTER(?:LY)?)$/.test(token);
+  if (period === 'PERIOD_180_DAYS') return /^(?:180(?:D|DAYS?)?|(?:6|SIX)(?:M|MONTHS?|MONTHLY)|HALFYEAR(?:LY)?|SEMIANNUAL(?:LY)?)$/.test(token);
+  return false;
 }
 
 async function verifyPeriod(env, order, sub) {
-  if (sub.periodicity === order.period) return;
+  if (sub.periodicity === order.period) return 'subscription';
   const reported = periodCode(sub.periodicity);
+  // Reuse a verified mapping only on this same paid contract. The charge,
+  // currency, owner and all renewal receipts are still checked on every read.
+  if (order.state === 'paid' && order.verifiedPeriodToken === sub.periodicity &&
+      possibleLongTerm(sub.periodicity, order.period)) return 'catalog';
   const at = Date.parse(sub.datetime);
   const query = new URLSearchParams({
     beginDate: new Date(at - 10 * MIN).toISOString(),
@@ -276,10 +298,20 @@ async function verifyPeriod(env, order, sub) {
   const registered = entry ? periodCode(entry.periodicity) : 'absent';
   console.warn('lava_period_check', { expected: periodCode(order.period), reported, registered,
     expiry: sub.expiredAt == null ? 'missing' : 'provided' });
-  requireMatch(entry && entry.periodicity === order.period && entry.status === 'COMPLETED' &&
+  requireMatch(entry && entry.status === 'COMPLETED' &&
     entry.subscriptionStatus === sub.subscriptionStatus && matchesPrice(entry.receipt, order) &&
     normalize(entry.buyer?.email) === order.email && Date.parse(entry.datetime) === at,
+    'subscription_register_' + reported + '_' + registered);
+  if (entry.periodicity === order.period) return 'register';
+  requireMatch(entry.periodicity === sub.periodicity && possibleLongTerm(sub.periodicity, order.period),
     'subscription_period_' + reported + '_' + registered);
+  const amount = order.discounted ? order.listAmount : order.amount;
+  requireMatch(Number.isFinite(amount) && amount >= order.amount, 'subscription_quote');
+  const prices = (await offerPrices(env)).filter(p => p?.currency === (order.currency || 'RUB'));
+  const samePrice = prices.filter(p => p.amount === amount);
+  requireMatch(samePrice.length === 1 && samePrice[0].periodicity === order.period &&
+    prices.filter(p => p.periodicity === order.period).length === 1, 'subscription_catalog');
+  return 'catalog';
 }
 
 async function settleOne(env, order, user) {
@@ -326,7 +358,7 @@ async function settleOne(env, order, user) {
   requireMatch(paid.every(Number.isFinite), 'charge_time');
   requireMatch(paid.every(t => t >= order.created - 10 * MIN), 'charge_early');
   requireMatch(paid.every(t => t <= Date.now() + 10 * MIN), 'charge_future');
-  await verifyPeriod(env, order, sub);
+  const periodSource = await verifyPeriod(env, order, sub);
   const latest = charges[paid.indexOf(Math.max(...paid))];
   // Lava omits the nullable expiredAt on live ACTIVE subscriptions.
   // Anchor access to the verified charge even on a delayed first sync.
@@ -335,6 +367,10 @@ async function settleOne(env, order, user) {
   const days = { MONTHLY: 30, PERIOD_90_DAYS: 90, PERIOD_180_DAYS: 180 }[order.period];
   const until = sub.expiredAt == null ? chargedAt + days * DAY : Date.parse(sub.expiredAt);
   requireMatch(Number.isFinite(until) && until > order.created - MIN, 'subscription_expiry');
+  if (periodSource === 'catalog') {
+    requireMatch(Math.abs(until - chargedAt - days * DAY) <= DAY, 'subscription_term_conflict');
+    order.verifiedPeriodToken = sub.periodicity;
+  }
   const end = new Date(until).toISOString();
   const last = Date.parse(order.expiresAt || '');
   const awarded = !order.expiresAt || (until > last && chargedAt > order.lastPaid);
@@ -348,7 +384,8 @@ async function settleOne(env, order, user) {
     if (!(Date.parse(user.purchasedAt) >= order.lastPaid)) user.purchasedAt = new Date(order.lastPaid).toISOString();
     await putUserRecord(env, user);
     await env.INSTALLS.put(key, JSON.stringify({ provider: 'lava', amount: order.amount, currency: order.currency || 'RUB', period: order.period,
-      renewal: latest.id !== sub.id, at: latest.datetime, expiresAt: end, awarded: true }));
+      renewal: latest.id !== sub.id, at: latest.datetime, expiresAt: end, awarded: true,
+      ...(periodSource === 'subscription' ? {} : { periodSource, reportedPeriod: periodCode(sub.periodicity) }) }));
     order.expiresAt = end;
   }
   delete order.url;
