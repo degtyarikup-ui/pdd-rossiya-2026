@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
 import 'package:pdd_app/presentation/widgets/exam_hero_card.dart';
 import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
 
@@ -87,13 +88,12 @@ class DesktopStudyDashboard extends StatelessWidget {
               ),
           ],
         );
-        return SingleChildScrollView(
+        final content = SingleChildScrollView(
           key: const PageStorageKey('desktop-study-scroll'),
-          padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
+          padding: EdgeInsets.fromLTRB(32, header == null ? 32 : 20, 32, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (header != null) ...[header!, const SizedBox(height: 20)],
               if (twoColumns)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -154,6 +154,12 @@ class DesktopStudyDashboard extends StatelessWidget {
               ),
             ],
           ),
+        );
+        return AppTabBody(
+          header: header,
+          headerPadding: const EdgeInsets.fromLTRB(32, 32, 32, 0),
+          backgroundColor: colors.homeScreenBackground,
+          child: content,
         );
       },
     );

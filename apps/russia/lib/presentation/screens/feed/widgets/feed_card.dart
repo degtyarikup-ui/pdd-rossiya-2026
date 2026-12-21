@@ -11,6 +11,7 @@ import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
@@ -517,7 +518,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
             const SizedBox(height: 24),
           ],
         ),
-      ),
+      ).withScrollFade(backgroundColor: colors.homeScreenBackground),
     );
   }
 

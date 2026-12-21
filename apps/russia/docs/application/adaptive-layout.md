@@ -49,6 +49,27 @@ Godot использует отдельную Activity/нативный экра
 потребует также планшетные скриншоты в App Store Connect
 ([требования Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)).
 
+## Прокрутка под заголовком
+
+Переход от контента к шапке задаётся в
+`lib/presentation/widgets/app_scroll_fade.dart`. Цвет, маска и размытие общие
+для списков и панелей вопросов. Кнопки и заголовок остаются поверх эффекта.
+
+- Под закреплённой шапкой добавляйте `.withScrollFade()` к вертикальному
+  `ListView`, `GridView` или `SingleChildScrollView`. Отдельные колонки
+  получают свой эффект. В начале списка первая строка остаётся чёткой.
+- По умолчанию используется цвет страницы. Для шторок передавайте
+  `backgroundColor: colors.cardBackground`, для рисунка на фоне —
+  `backgroundColor: Colors.transparent`.
+- `AppTabBody` уже включает эффект для главной и профиля. В тренировке,
+  экзамене и разборе ошибок `QuestionPager` рисует шапку с `AppFrostedBar`
+  поверх страниц. Второй фильтр на эти области добавлять не нужно.
+- Чтобы прокрутить к началу блока с учётом высоты градиента, используйте
+  `AppScrollFade.reveal`. Примеры есть в разделе ПДД и статистике по темам.
+
+Пиксельные проверки находятся в `test/app_scroll_fade_test.dart` и
+`test/adaptive_layout_test.dart`.
+
 ## Новые доработки и проверки
 
 Для нового экрана выбрать подходящий `AppContentFrame`. Карточки, действия,

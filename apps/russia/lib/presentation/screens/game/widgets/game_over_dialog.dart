@@ -12,6 +12,7 @@ import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/data/models/game_situation.dart';
 import 'package:pdd_app/presentation/screens/game/controllers/game_controller.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_fuel_widgets.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/result_stage.dart';
 
 class GameOverDialog extends StatefulWidget {
@@ -343,7 +344,7 @@ class _GameOverDialogState extends State<GameOverDialog> {
                 ],
               ),
             ),
-          ),
+          ).withScrollFade(backgroundColor: colors.cardBackground),
           if (isNewRecord)
             const Positioned.fill(child: IgnorePointer(child: ConfettiBurst())),
         ],

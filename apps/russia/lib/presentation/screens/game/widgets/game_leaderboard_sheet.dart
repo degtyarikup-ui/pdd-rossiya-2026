@@ -8,6 +8,7 @@ import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/game_leaderboard_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// Weekly top-100 by points; the player's own row is highlighted and, if
 /// outside the top, pinned at the bottom.
@@ -242,14 +243,14 @@ class _GameLeaderboardSheetState extends State<GameLeaderboardSheet> {
                         text: appL10n.gameRatingEmpty,
                       ),
                     ],
-                  )
+                  ).withScrollFade(backgroundColor: colors.cardBackground)
                 : ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: board.top.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, i) =>
                         GameLeaderboardRow(entry: board.top[i]),
-                  ),
+                  ).withScrollFade(backgroundColor: colors.cardBackground),
           ),
         ),
         if (pinned != null) ...[const SizedBox(height: 8), pinned],

@@ -4,6 +4,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/data/models/road_signs_model.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// A compact comparison and the official explanation, with a pinned action.
 class RoadSignsModal extends StatefulWidget {
@@ -198,7 +199,7 @@ class _RoadSignsModalState extends State<RoadSignsModal> {
                         ),
                       ],
                     ),
-                  ),
+                  ).withScrollFade(backgroundColor: colors.cardBackground),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(

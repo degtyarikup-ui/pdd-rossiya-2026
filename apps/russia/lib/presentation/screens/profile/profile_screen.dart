@@ -17,6 +17,7 @@ import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/progress_sync_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/league_badge.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:pdd_app/presentation/widgets/achievement_labels.dart';
@@ -114,7 +115,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ],
           ),
-        ),
+        ).withScrollFade(backgroundColor: colors.cardBackground),
       ),
     );
   }
@@ -123,7 +124,6 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = AppColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final double topInset = MediaQuery.paddingOf(context).top;
     final currentUser = ref.watch(currentUserProvider);
     final achievementsAsync = ref.watch(achievementsProvider);
     final streak = ref.watch(streakProvider).valueOrNull;
@@ -134,72 +134,64 @@ class ProfileScreen extends ConsumerWidget {
     final unlockedCount = achievements.where((a) => a.isUnlocked).length;
     final totalCount = achievements.length;
 
-    return AppContentFrame(
-      maxWidth: AppContentFrame.readingWidth,
-      child: Scaffold(
-        backgroundColor: colors.background,
-        body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: isDark
-                ? Brightness.light
-                : Brightness.dark,
-            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-            systemStatusBarContrastEnforced: false,
-            systemNavigationBarColor: colors.cardBackground,
-            systemNavigationBarIconBrightness: isDark
-                ? Brightness.light
-                : Brightness.dark,
-            systemNavigationBarDividerColor: Colors.transparent,
-            systemNavigationBarContrastEnforced: false,
+    final screen = Scaffold(
+      backgroundColor: colors.background,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemStatusBarContrastEnforced: false,
+          systemNavigationBarColor: colors.cardBackground,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: AppTabBody(
+          header: AppTabHeader(
+            title: appL10n.profile,
+            actions: [
+              const NotificationsBellButton(),
+              const SupportChatChromeButton(),
+              Builder(
+                builder: (context) {
+                  void openSettings() {
+                    HapticFeedbackHelper.tap();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsScreen(),
+                      ),
+                    );
+                  }
+
+                  return Semantics(
+                    button: true,
+                    label: appL10n.settings,
+                    onTap: openSettings,
+                    excludeSemantics: true,
+                    child: Tooltip(
+                      message: appL10n.settings,
+                      child: AppChromeIconButton(
+                        icon: Icons.settings_outlined,
+                        onTap: openSettings,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
           child: ListView(
-            padding: EdgeInsets.fromLTRB(
+            padding: const EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              topInset + 16,
+              AppDimensions.spacingL,
               AppDimensions.screenPadding,
               32,
             ),
             children: [
-              // Шапка: заголовок слева, кнопки уведомлений, поддержки и настроек справа
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppDimensions.spacingL),
-                child: AppTabHeader(
-                  title: appL10n.profile,
-                  actions: [
-                    const NotificationsBellButton(),
-                    const SupportChatChromeButton(),
-                    Builder(
-                      builder: (context) {
-                        void openSettings() {
-                          HapticFeedbackHelper.tap();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SettingsScreen(),
-                            ),
-                          );
-                        }
-
-                        return Semantics(
-                          button: true,
-                          label: appL10n.settings,
-                          onTap: openSettings,
-                          excludeSemantics: true,
-                          child: Tooltip(
-                            message: appL10n.settings,
-                            child: AppChromeIconButton(
-                              icon: Icons.settings_outlined,
-                              onTap: openSettings,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
               // Карточка аккаунта
               if (currentUser != null) ...[
                 _UserProfileCard(
@@ -336,6 +328,10 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    return AppContentFrame(
+      maxWidth: AppContentFrame.readingWidth,
+      child: screen,
     );
   }
 }

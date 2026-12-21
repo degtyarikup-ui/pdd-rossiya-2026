@@ -8,6 +8,7 @@ import 'package:pdd_app/core/utils/weekday_labels.dart';
 import 'package:pdd_app/data/models/streak.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/flame_icon.dart';
 import 'package:pdd_app/presentation/widgets/streak_widgets.dart';
 
@@ -345,7 +346,7 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
             ),
           ],
         ),
-      ),
+      ).withScrollFade(backgroundColor: colors.cardBackground),
     );
   }
 }

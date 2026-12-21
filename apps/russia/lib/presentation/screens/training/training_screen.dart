@@ -8,7 +8,6 @@ import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/usage_reporter.dart';
 
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:pdd_app/data/models/marathon_progress.dart';
 
@@ -26,7 +25,9 @@ import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/question_image.dart';
+import 'package:pdd_app/presentation/widgets/question_pager.dart';
 import 'package:pdd_app/presentation/widgets/question_action_icon.dart';
 import 'package:pdd_app/presentation/widgets/question_number_chip.dart';
 import 'package:pdd_app/presentation/widgets/question_next_bottom_bar.dart';
@@ -572,12 +573,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
             extendBody: true,
             body: SafeArea(
               bottom: false,
-              // Let questions paint behind the measured bottom bar.
-              child: ClipRect(
-                child: SafeArea(
-                  top: false,
-                  child: _buildQuestionPager(context),
-                ),
+              child: QuestionPager(
+                header: _buildAppBar(context),
+                numbers: _buildQuestionNumbers(context),
+                controller: _pageController,
+                itemCount: _unlockedCount,
+                onPageChanged: _onQuestionPageChanged,
+                itemBuilder: _buildTrainingQuestionPage,
               ),
             ),
             floatingActionButtonLocation: QuestionFloatingActions.location,
@@ -600,7 +602,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                 );
               },
             ),
-            bottomNavigationBar: _TrainingBar(
+            bottomNavigationBar: AppFrostedBar(
               bottom: true,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -638,7 +640,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     final showCommentAfterAnswer = pageAnswered && hasHint;
 
     return QuestionContentLayout(
-      clipBehavior: Clip.none,
       pageIndex: pageIndex,
       image: hasImage
           ? ClipRRect(
@@ -693,37 +694,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
         ],
       ],
       bottomSpace: hasVideo ? QuestionFloatingActions.scrollClearance : 120,
-    );
-  }
-
-  Widget _buildQuestionPager(BuildContext context) {
-    // Paint the header last, so the scrolling pages pass underneath it.
-    return Column(
-      verticalDirection: VerticalDirection.up,
-      children: [
-        Expanded(
-          child: PageView.builder(
-            clipBehavior: Clip.none,
-            controller: _pageController,
-            itemCount: _unlockedCount,
-            onPageChanged: _onQuestionPageChanged,
-            itemBuilder: _buildTrainingQuestionPage,
-          ),
-        ),
-        _TrainingBar(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildAppBar(context),
-              SizedBox(
-                height: 36,
-                width: double.infinity,
-                child: ClipRect(child: _buildQuestionNumbers(context)),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -1047,92 +1017,4 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       showFavorite: questionId.isNotEmpty,
     );
   }
-}
-
-/// Keep controls sharp and interactive. Only the backdrop extends past them.
-class _TrainingBar extends StatelessWidget {
-  const _TrainingBar({required this.child, this.bottom = false});
-
-  final Widget child;
-  final bool bottom;
-
-  @override
-  Widget build(BuildContext context) {
-    final background = AppColors.of(context).background;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          // The footer already includes padding above its controls.
-          top: bottom ? -AppDimensions.spacingXXL : 0,
-          bottom: bottom ? 0 : -28,
-          child: IgnorePointer(
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                child: CustomPaint(painter: _TrainingFade(background, bottom)),
-              ),
-            ),
-          ),
-        ),
-        child,
-      ],
-    );
-  }
-}
-
-/// Fade the blurred layer back into the sharp page, then tint it for the theme.
-/// drawPaint covers the entire clip, even if its edge lies between pixels.
-class _TrainingFade extends CustomPainter {
-  const _TrainingFade(this.background, this.bottom);
-
-  final Color background;
-  final bool bottom;
-
-  static const _mask = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    stops: [0.67, 0.78, 0.90, 0.97, 1],
-    colors: [
-      Colors.black,
-      Color(0xDD000000),
-      Color(0x44000000),
-      Color(0x06000000),
-      Colors.transparent,
-    ],
-  );
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    if (bottom) {
-      canvas.save();
-      canvas.translate(0, size.height);
-      canvas.scale(1, -1);
-    }
-    canvas.drawPaint(
-      Paint()
-        ..blendMode = BlendMode.dstIn
-        ..shader = _mask.createShader(rect),
-    );
-    final tint = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: const [0.32, 0.50, 0.65, 0.78, 0.92, 1],
-      colors: [
-        background,
-        background.withValues(alpha: 0.96),
-        background.withValues(alpha: 0.77),
-        background.withValues(alpha: 0.52),
-        background.withValues(alpha: 0.12),
-        background.withValues(alpha: 0),
-      ],
-    );
-    canvas.drawPaint(Paint()..shader = tint.createShader(rect));
-    if (bottom) canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_TrainingFade oldDelegate) =>
-      oldDelegate.background != background || oldDelegate.bottom != bottom;
 }

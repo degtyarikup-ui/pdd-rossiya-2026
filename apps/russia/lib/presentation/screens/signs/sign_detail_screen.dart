@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 
 class SignDetailScreen extends StatelessWidget {
@@ -213,7 +214,7 @@ class SignDetailScreen extends StatelessWidget {
                       ),
                     ],
                   ],
-                ),
+                ).withScrollFade(),
               ),
             ],
           ),

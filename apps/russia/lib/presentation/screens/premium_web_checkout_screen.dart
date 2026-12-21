@@ -17,6 +17,7 @@ import 'package:pdd_app/data/services/web_checkout_route.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:pdd_app/presentation/widgets/premium_plan_card.dart';
 import 'package:pdd_app/presentation/widgets/premium_checkout_header.dart';
@@ -564,7 +565,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                       ),
                     ),
                   ),
-                ),
+                ).withScrollFade(backgroundColor: pageBackground),
               ),
             )
           : SafeArea(
@@ -864,7 +865,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                     ],
                   ),
                 ),
-              ),
+              ).withScrollFade(backgroundColor: pageBackground),
             ),
     );
   }

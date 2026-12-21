@@ -5,6 +5,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/data/services/remote_notifications_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 Color textOnNoticeAccent(Color accent) =>
     accent.computeLuminance() > .179 ? Colors.black : Colors.white;
@@ -167,7 +168,10 @@ class AppNoticeDialog extends StatelessWidget {
               maxWidth: 420,
               maxHeight: size.height * .85,
             ),
-            child: SingleChildScrollView(child: content),
+            child: AppScrollFade(
+              backgroundColor: colors.cardBackground,
+              child: SingleChildScrollView(child: content),
+            ),
           ),
           Positioned(
             top: 8,

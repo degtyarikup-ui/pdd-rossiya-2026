@@ -25,6 +25,7 @@ import 'package:pdd_app/presentation/screens/games/road_signs/widgets/road_signs
 import 'package:pdd_app/presentation/screens/games/widgets/game_ui.dart';
 import 'package:pdd_app/presentation/screens/games/widgets/mini_game_hud.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// Главный экран игровой сессии «Знаки» (Road Signs Quiz).
 class RoadSignsScreen extends ConsumerStatefulWidget {
@@ -422,7 +423,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
                 ],
               ),
             ),
-          );
+          ).withScrollFade();
         }
         final compact = constraints.maxHeight < 520;
         final questionHeight = (compact ? 96.0 : 124.0) * scale;
@@ -463,7 +464,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
               ],
             ),
           ),
-        );
+        ).withScrollFade();
       },
     );
   }
@@ -783,7 +784,7 @@ class _RoadSignsMistakesSheet extends StatelessWidget {
                     ),
                   );
                 },
-              ),
+              ).withScrollFade(backgroundColor: colors.cardBackground),
             ),
           ],
         ),

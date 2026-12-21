@@ -8,6 +8,7 @@ import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/services/school_group_route.dart';
 import 'package:pdd_app/data/services/school_group_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -469,7 +470,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
                 ),
               ),
             ),
-          ),
+          ).withScrollFade(),
         ),
       ),
     );

@@ -9,6 +9,7 @@ import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/core/utils/safe_user_message.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 
@@ -144,7 +145,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
                                     ),
                             );
                           },
-                        );
+                        ).withScrollFade();
                       },
                     );
                   },

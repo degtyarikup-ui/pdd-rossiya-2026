@@ -24,6 +24,7 @@ import 'package:pdd_app/presentation/screens/games/widgets/game_ui.dart';
 import 'package:pdd_app/presentation/screens/games/widgets/mini_game_hud.dart';
 import 'package:pdd_app/presentation/widgets/achievement_award_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 class SignSwiperScreen extends ConsumerStatefulWidget {
   const SignSwiperScreen({super.key});
@@ -552,7 +553,7 @@ class _MistakesSheet extends StatelessWidget {
                     ),
                   );
                 },
-              ),
+              ).withScrollFade(backgroundColor: colors.cardBackground),
             ),
           ],
         ),

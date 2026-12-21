@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/inline_load_error.dart';
 import 'package:flutter/services.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
@@ -204,7 +205,7 @@ class _ReferralModalSheetState extends State<ReferralModalSheet> {
               ),
             ],
           ),
-        ),
+        ).withScrollFade(backgroundColor: colors.cardBackground),
       ),
     );
   }

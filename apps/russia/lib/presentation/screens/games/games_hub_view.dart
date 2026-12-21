@@ -7,6 +7,7 @@ import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/data/services/game_runs_service.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_fuel_widgets.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
@@ -478,7 +479,7 @@ class _CatalogueScrollState extends State<_CatalogueScroll> {
       key: const ValueKey('games-scroll'),
       controller: _controller,
       child: widget.child,
-    ),
+    ).withScrollFade(),
   );
 }
 

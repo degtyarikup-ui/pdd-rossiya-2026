@@ -15,6 +15,7 @@ import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 class AiExplanationSheet extends StatefulWidget {
   final String questionId;
@@ -318,7 +319,9 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetColor = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF1C1C1E)
+        : Colors.white;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return ListenableBuilder(
@@ -337,7 +340,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               maxHeight: MediaQuery.of(context).size.height * 0.88,
             ),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+              color: sheetColor,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(24),
               ),
@@ -406,7 +409,10 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                           ? _buildLoadingInitial(colors)
                           : _initialError != null
                           ? _buildErrorInitial(colors)
-                          : _buildChatList(colors),
+                          : AppScrollFade(
+                              backgroundColor: sheetColor,
+                              child: _buildChatList(colors),
+                            ),
                     ),
 
                     // 3. Quick Suggestion Chips (only when limit not reached)

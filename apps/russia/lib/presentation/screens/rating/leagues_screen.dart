@@ -8,6 +8,7 @@ import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart'
     show gamePaintName;
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/league_badge.dart';
 
@@ -130,7 +131,7 @@ class LeaguesScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: caption),
               ),
             ],
-          ),
+          ).withScrollFade(),
         ),
       ),
     );

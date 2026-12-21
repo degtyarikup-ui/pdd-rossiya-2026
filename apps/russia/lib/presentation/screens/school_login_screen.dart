@@ -7,6 +7,7 @@ import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/school_login_route.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -248,7 +249,7 @@ class _SchoolLoginPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
+              ).withScrollFade(),
             );
           },
         ),

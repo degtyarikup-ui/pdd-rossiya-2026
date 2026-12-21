@@ -11,6 +11,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/paywall_buttons.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
@@ -400,7 +401,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                 ),
                               ),
                             ),
-                          ),
+                          ).withScrollFade(backgroundColor: AppColors.accent),
                         ),
                         SafeArea(
                           top: false,

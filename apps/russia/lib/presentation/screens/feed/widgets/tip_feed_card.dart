@@ -6,6 +6,7 @@ import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/tts_service.dart';
 import 'package:pdd_app/data/sources/driver_tips_data.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 
 class TipFeedCard extends StatefulWidget {
@@ -412,7 +413,7 @@ class _TipFeedCardState extends State<TipFeedCard>
             const SizedBox(height: 32),
           ],
         ),
-      ),
+      ).withScrollFade(backgroundColor: colors.homeScreenBackground),
     );
   }
 }

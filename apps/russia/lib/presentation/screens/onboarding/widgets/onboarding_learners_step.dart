@@ -6,6 +6,7 @@ import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// Экран 1 онбординга: живая двухрядная мозаика выпускников с российскими
 /// правами + подтверждённые показатели рейтинга и сдачи.
@@ -187,7 +188,7 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
               ],
             ),
           ),
-        );
+        ).withScrollFade();
       },
     );
   }

@@ -5,6 +5,7 @@ import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/services/usage_reporter.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 import 'statistics_style.dart';
 import 'study_statistics.dart';
@@ -28,11 +29,9 @@ class _TopicStatisticsCardState extends State<TopicStatisticsCard> {
     // Keep the beginning of the list in view after the button moves.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      Scrollable.ensureVisible(
+      AppScrollFade.reveal(
         context,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 230),
+        duration: const Duration(milliseconds: 230),
         curve: Curves.easeOut,
       );
     });

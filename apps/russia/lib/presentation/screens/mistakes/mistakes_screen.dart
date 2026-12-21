@@ -14,6 +14,7 @@ import 'package:pdd_app/data/services/usage_reporter.dart';
 import 'package:pdd_app/domain/services/mistakes_test_generator.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 
@@ -298,7 +299,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                     child: _buildQuestionCard(context, entry),
                   ),
             ],
-          ),
+          ).withScrollFade(),
         ),
         if (hasActiveMistakes)
           _buildBottomRepeatBar(context, [
@@ -680,7 +681,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
             ],
           ),
         ),
-      ),
+      ).withScrollFade(),
     );
   }
 

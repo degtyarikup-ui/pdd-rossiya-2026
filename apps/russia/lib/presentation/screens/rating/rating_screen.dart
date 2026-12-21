@@ -16,6 +16,7 @@ import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/games/games_hub_screen.dart';
 import 'package:pdd_app/presentation/screens/rating/leagues_screen.dart';
 import 'package:pdd_app/presentation/screens/tickets/tickets_screen.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
@@ -638,7 +639,7 @@ class _GuestView extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      ).withScrollFade(),
     );
   }
 }
@@ -935,7 +936,7 @@ class _RankedBoardState extends State<_RankedBoard> {
                     if (widget.entries.isEmpty && me == null) widget.empty,
                   ],
                 ),
-              ),
+              ).withScrollFade(),
             ),
           ),
         ),
@@ -1371,7 +1372,7 @@ class _LoadState extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      ).withScrollFade(),
     );
   }
 }

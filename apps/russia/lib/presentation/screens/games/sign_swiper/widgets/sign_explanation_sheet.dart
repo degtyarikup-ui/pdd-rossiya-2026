@@ -6,6 +6,7 @@ import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/sign_swiper_model.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/games/widgets/game_ui.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// Шторка с разбором знака: что он значит и что говорит ПДД.
 class SignExplanationSheet extends StatelessWidget {
@@ -163,7 +164,7 @@ class SignExplanationSheet extends StatelessWidget {
                     color: colors.primaryText.withValues(alpha: 0.85),
                   ),
                 ),
-              ),
+              ).withScrollFade(backgroundColor: colors.cardBackground),
             ),
           ],
           const SizedBox(height: AppDimensions.spacingXL),

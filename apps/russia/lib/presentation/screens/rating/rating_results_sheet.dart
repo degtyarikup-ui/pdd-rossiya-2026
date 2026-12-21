@@ -9,6 +9,7 @@ import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/game/widgets/game_garage.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/league_badge.dart';
 
 /// Итоговый лист недели: показывает переход между лигами и открытые покраски
@@ -259,7 +260,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
             ),
           ],
         ),
-      ),
+      ).withScrollFade(backgroundColor: colors.cardBackground),
     );
   }
 

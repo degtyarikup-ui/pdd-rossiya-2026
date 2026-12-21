@@ -1,4 +1,5 @@
 import 'package:pdd_app/data/services/paywall_buttons.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/paywall_notice_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_plan_card.dart';
 import 'package:flutter/services.dart';
@@ -825,7 +826,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                       ),
                     ],
                   ),
-                ),
+                ).withScrollFade(backgroundColor: colors.cardBackground),
               ),
             ),
           ),

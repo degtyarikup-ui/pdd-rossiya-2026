@@ -52,6 +52,7 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: c.background,
         elevation: 0,
+        scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
         systemOverlayStyle: overlayStyle,

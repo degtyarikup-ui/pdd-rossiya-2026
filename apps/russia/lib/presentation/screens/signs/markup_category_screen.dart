@@ -5,6 +5,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 
 class MarkupEntry {
@@ -221,7 +222,7 @@ class MarkupCategoryScreen extends StatelessWidget {
                       ),
                     );
                   },
-                ),
+                ).withScrollFade(),
               ),
             ],
           ),

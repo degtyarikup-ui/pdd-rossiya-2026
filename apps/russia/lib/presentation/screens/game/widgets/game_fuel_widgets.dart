@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// "M:SS" until [at]; "0:00" when it has passed or is unknown.
 String gameFuelCountdown(DateTime? at) {
@@ -349,7 +350,7 @@ Future<void> showGameRunsSheet(
         nextRefillAt: nextRefillAt,
         onBuyPremium: onBuyPremium,
       ),
-    ),
+    ).withScrollFade(backgroundColor: AppColors.of(context).cardBackground),
   );
 }
 

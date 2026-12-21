@@ -16,6 +16,7 @@ import 'package:pdd_app/data/services/sound_effects_service.dart';
 import 'package:pdd_app/data/services/support_chat_service.dart';
 import 'package:pdd_app/data/services/support_inbox.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
@@ -541,15 +542,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                 horizontal: AppDimensions.spacingM,
                 vertical: AppDimensions.spacingXS,
               ),
-              decoration: BoxDecoration(
-                color: colors.background,
-                border: Border(
-                  bottom: BorderSide(
-                    color: colors.divider.withValues(alpha: 0.5),
-                    width: 0.5,
-                  ),
-                ),
-              ),
+              color: colors.background,
               child: Row(
                 children: [
                   AppChromeIconButton(
@@ -645,7 +638,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                           itemBuilder: (context, index) {
                             return _buildMessageItem(_messages[index], colors);
                           },
-                        ),
+                        ).withScrollFade(),
                       ),
               ),
               _buildInputArea(colors),
@@ -698,7 +691,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             ),
           ],
         ),
-      ),
+      ).withScrollFade(),
     );
   }
 

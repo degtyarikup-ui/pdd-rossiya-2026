@@ -6,6 +6,7 @@ import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/services/onboarding_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// Экран 4 онбординга: дата готовности к экзамену по выбранному темпу и
 /// краткие факты о базе.
@@ -184,7 +185,7 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
               ),
             ),
           ),
-        );
+        ).withScrollFade(backgroundColor: Colors.transparent);
       },
     );
   }

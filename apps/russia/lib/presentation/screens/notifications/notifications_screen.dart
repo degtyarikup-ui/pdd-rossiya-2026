@@ -11,6 +11,7 @@ import 'package:pdd_app/data/services/app_update_service.dart';
 import 'package:pdd_app/data/services/notification_inbox_service.dart';
 import 'package:pdd_app/data/services/remote_notifications_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_paywall_sheet.dart';
 
@@ -192,7 +193,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                             () => _selectedId = items[i].id,
                                           ),
                                         ),
-                                      ),
+                                      ).withScrollFade(),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
@@ -210,7 +211,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           detail: true,
                                           onAction: () => _run(selected),
                                         ),
-                                      ),
+                                      ).withScrollFade(),
                                     ),
                                   ],
                                 ),
@@ -231,7 +232,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   fresh: _fresh.contains(items[i].id),
                                   onAction: () => _run(items[i]),
                                 ),
-                              ),
+                              ).withScrollFade(),
                       ),
                     ],
                   );
@@ -271,7 +272,7 @@ class _Empty extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      ).withScrollFade(),
     );
   }
 }

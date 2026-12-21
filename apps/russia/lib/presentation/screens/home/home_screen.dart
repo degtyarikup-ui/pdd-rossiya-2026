@@ -702,7 +702,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           final header = AppTabHeader(
             title: appL10n.training,
             actions: [
-              const NotificationsBellButton(),
+              if (!desktop) const NotificationsBellButton(),
               const SupportChatChromeButton(),
               RatingChromeButton(
                 key: const ValueKey('home-rating-button'),
@@ -719,17 +719,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                 );
           if (desktop) {
             return DesktopStudyDashboard(
-              header: AppTabHeader(
-                title: appL10n.training,
-                actions: [
-                  const SupportChatChromeButton(),
-                  RatingChromeButton(
-                    key: const ValueKey('home-rating-button'),
-                    semanticsLabel: ratingLabel,
-                    onTap: openRating,
-                  ),
-                ],
-              ),
+              header: header,
               progress: progressSection,
               category: categoryLabel,
               resume: resume,
@@ -860,19 +850,17 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               ],
             ),
           ];
-          return SingleChildScrollView(
+          final content = SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
+            padding: const EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              topInset + topPadding,
+              AppDimensions.spacingL,
               AppDimensions.screenPadding,
               bottomPadding,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                header,
-                const SizedBox(height: AppDimensions.spacingL),
                 if (wide)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -899,6 +887,11 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                 ],
               ],
             ),
+          );
+          return AppTabBody(
+            header: header,
+            backgroundColor: colors.homeScreenBackground,
+            child: content,
           );
         },
       );

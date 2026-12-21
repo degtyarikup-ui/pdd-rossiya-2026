@@ -6,6 +6,7 @@ import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/services/onboarding_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
+import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 /// Экран 3 онбординга: выбор категории прав и темпа занятий.
 class OnboardingPersonalizeStep extends StatelessWidget {
@@ -183,7 +184,7 @@ class OnboardingPersonalizeStep extends StatelessWidget {
               ),
             ),
           ),
-        );
+        ).withScrollFade();
       },
     );
   }
