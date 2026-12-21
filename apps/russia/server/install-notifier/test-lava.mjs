@@ -1067,6 +1067,47 @@ test('a conflicting period needs an independent exact match, never just a simila
   assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
 });
 
+for (const [plan, token, price, days] of [
+  ['PERIOD_90_DAYS', 'THREE_MONTHS', 370, 90],
+  ['PERIOD_180_DAYS', 'SIX_MONTHS', 690, 180],
+]) {
+  test('verified long period with alternate provider enum: ' + plan, async t => {
+    const { login, create, mock, stored, call, alarm, restart } = setup(t);
+    await login();
+    mock.halfYear = true;
+    mock.total = mock.bill.receipt = mock.sub.receipt = { amount: price, currency };
+    await create({ period: plan, amount: price });
+    mock.bill.status = 'COMPLETED';
+    mock.sub.expiredAt = null;
+    mock.register = [mock.sub];
+    for (const bad of ['MONTHLY', 'ONE_TIME', 'UNRECOGNIZED', null, days === 90 ? 'SIX_MONTHS' : 'THREE_MONTHS']) {
+      mock.sub.periodicity = bad;
+      assert.equal((await call('status')).code, 502);
+    }
+    mock.sub.periodicity = token;
+    mock.price = price;
+    assert.equal((await call('status')).code, 502, 'same price on another period');
+    mock.price = 145;
+    mock.sub.expiredAt = new Date(Date.now() + 30 * day).toISOString();
+    assert.equal((await call('status')).code, 502, 'contradictory expiry');
+    mock.sub.expiredAt = null;
+    assert.ok(!(await stored()).isPremium);
+    assert.equal(await stored('payment_ledger:lava:' + mock.contract), null);
+    await alarm();
+    const expected = new Date(Date.parse(mock.sub.datetime) + days * day).toISOString();
+    assert.equal((await stored()).premiumExpiresAt, expected);
+    assert.equal((await stored('payment_ledger:lava:' + mock.contract)).periodSource, 'catalog');
+    restart(id);
+    mock.register = [];
+    const count = mock.calls.length;
+    assert.equal((await call('status')).data.expiresAt, expected);
+    assert.equal(mock.calls.length, count + 1);
+    mock.sub.receipt = { amount: 1, currency };
+    assert.equal((await call('status')).code, 502);
+    assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+  });
+}
+
 test('private checkout recheck uses only the account contract and retains a longer manual grant', async t => {
   const { recheckLavaPayment } = await import('./ops_lava_recheck.js');
   const { accountWrite } = await import('./account_state.js');
