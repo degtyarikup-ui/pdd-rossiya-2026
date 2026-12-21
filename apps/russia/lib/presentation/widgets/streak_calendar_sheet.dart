@@ -10,7 +10,7 @@ import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/flame_icon.dart';
-import 'package:pdd_app/presentation/widgets/streak_widgets.dart';
+import 'package:pdd_app/presentation/screens/statistics/statistics_style.dart';
 
 /// Открывает модальный лист с календарём серии: дни с занятиями отмечены
 /// огоньком, можно листать месяцы назад до самого раннего сохранённого дня.
@@ -93,7 +93,10 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
     );
     if (target.isBefore(_minMonth) || target.isAfter(_currentMonth)) return;
     HapticFeedbackHelper.select();
-    setState(() => _displayedMonth = target);
+    setState(() {
+      _direction = delta;
+      _displayedMonth = target;
+    });
   }
 
   String _formatMonthTitle(DateTime month) {
@@ -106,467 +109,348 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
     return DateFormat('MM.yyyy').format(month);
   }
 
-  int _activeDaysInMonth(DateTime month) {
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    var count = 0;
-    for (var day = 1; day <= daysInMonth; day++) {
-      if (widget.streak.hasActivityOn(DateTime(month.year, month.month, day))) {
-        count++;
-      }
-    }
-    return count;
+  double _drag = 0;
+  int _direction = 0;
+
+  void _endDrag(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_drag.abs() < 42 && velocity.abs() < 320) return;
+    _shiftMonth((velocity.abs() < 320 ? _drag : velocity) < 0 ? 1 : -1);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final streak = widget.streak;
-    final active = streak.current > 0;
-    final doneToday = streak.hasActivityOn(_today);
-    final status = !active
-        ? appL10n.streakStartHint
-        : doneToday
-        ? appL10n.streakToday
-        : appL10n.streakTodayPending;
-    final monthActiveCount = _activeDaysInMonth(_displayedMonth);
+    final month = _displayedMonth;
+    final dates = List.generate(
+      DateUtils.getDaysInMonth(month.year, month.month),
+      (i) => DateTime(month.year, month.month, i + 1),
+    );
+    final active = [
+      for (final date in dates)
+        !date.isAfter(_today) && widget.streak.hasActivityOn(date),
+    ];
+    final activeCount = active.where((day) => day).length;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final inset = MediaQuery.sizeOf(context).width < 355
+        ? 14.0
+        : AppDimensions.screenPadding;
 
     return SafeArea(
+      top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppDimensions.screenPadding,
-          0,
-          AppDimensions.screenPadding,
-          AppDimensions.spacingXL,
-        ),
+        padding: EdgeInsets.fromLTRB(inset, 0, inset, AppDimensions.spacingXL),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _Summary(streak: widget.streak),
+            const SizedBox(height: AppDimensions.spacingXXL),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                StreakFlameBadge(active: active, size: 52),
-                const SizedBox(width: AppDimensions.spacingM),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: '${streak.current} ',
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.6,
-                                color: colors.primaryText,
-                              ),
-                            ),
-                            TextSpan(
-                              text: appL10n.streakDaysWord(streak.current),
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: colors.primaryText,
-                              ),
-                            ),
-                          ],
+                  child: Semantics(
+                    liveRegion: true,
+                    header: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _formatMonthTitle(month),
+                          style: TextStyle(
+                            fontSize: 20,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            color: colors.primaryText,
+                            letterSpacing: -.5,
+                          ),
                         ),
-                        style: const TextStyle(height: 1.15),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        status,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.3,
-                          color: doneToday && active
-                              ? colors.green
-                              : colors.secondaryText,
+                        const SizedBox(height: 3),
+                        Text(
+                          appL10n.streakCalendarMonthActiveDays(activeCount),
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.25,
+                            fontWeight: FontWeight.w500,
+                            color: colors.statisticsMuted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                _monthButton(colors, previous: true),
+                const SizedBox(width: 8),
+                _monthButton(colors, previous: false),
               ],
             ),
-            if (streak.longest > 0) ...[
-              const SizedBox(height: AppDimensions.spacingM),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.spacingM,
-                  vertical: AppDimensions.spacingS,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.goldLightSurface,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        appL10n.personalRecord,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: colors.primaryText,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppDimensions.spacingS),
-                    Text(
-                      appL10n.progressStreakDays(streak.longest),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: colors.gold,
-                      ),
-                    ),
-                  ],
+            const SizedBox(height: AppDimensions.spacingXL),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (_) => _drag = 0,
+              onHorizontalDragUpdate: (details) => _drag += details.delta.dx,
+              onHorizontalDragEnd: _endDrag,
+              child: AnimatedSize(
+                alignment: Alignment.topCenter,
+                duration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 190),
+                curve: Curves.easeOutCubic,
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(month),
+                  duration: reduced
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  tween: Tween(
+                    begin: _direction == 0 || reduced ? 1 : 0,
+                    end: 1,
+                  ),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, child) => Transform.translate(
+                    offset: Offset((1 - t) * _direction * 14, 0),
+                    child: Opacity(opacity: .65 + .35 * t, child: child),
+                  ),
+                  child: _MonthGrid(
+                    today: _today,
+                    dates: dates,
+                    active: active,
+                  ),
                 ),
               ),
-            ],
-            const SizedBox(height: AppDimensions.spacingL),
-            StreakGoalBar(current: streak.current),
-            const SizedBox(height: AppDimensions.spacingL),
-            Divider(height: 1, color: colors.divider),
-            const SizedBox(height: AppDimensions.spacingL),
-            Row(
-              children: [
-                Semantics(
-                  label: appL10n.streakCalendarPrevMonth,
-                  button: true,
-                  enabled: _canGoPrev,
-                  child: AppChromeIconButton(
-                    key: const ValueKey('streak_calendar_prev_month'),
-                    icon: Icons.chevron_left_rounded,
-                    backgroundColor: colors.searchFieldFill,
-                    iconColor: _canGoPrev
-                        ? colors.primaryText
-                        : colors.secondaryText.withValues(alpha: 0.4),
-                    onTap: _canGoPrev ? () => _shiftMonth(-1) : null,
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        _formatMonthTitle(_displayedMonth),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: colors.primaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        appL10n.streakCalendarMonthActiveDays(monthActiveCount),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: monthActiveCount > 0
-                              ? colors.gold
-                              : colors.secondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Semantics(
-                  label: appL10n.streakCalendarNextMonth,
-                  button: true,
-                  enabled: _canGoNext,
-                  child: AppChromeIconButton(
-                    key: const ValueKey('streak_calendar_next_month'),
-                    icon: Icons.chevron_right_rounded,
-                    backgroundColor: colors.searchFieldFill,
-                    iconColor: _canGoNext
-                        ? colors.primaryText
-                        : colors.secondaryText.withValues(alpha: 0.4),
-                    onTap: _canGoNext ? () => _shiftMonth(1) : null,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppDimensions.spacingM),
-            _MonthGrid(
-              month: _displayedMonth,
-              today: _today,
-              streak: streak,
-              colors: colors,
-            ),
-            const SizedBox(height: AppDimensions.spacingS),
-            Wrap(
-              spacing: AppDimensions.spacingL,
-              runSpacing: AppDimensions.spacingS,
-              alignment: WrapAlignment.center,
-              children: [
-                _LegendItem(
-                  icon: Container(
-                    width: 20,
-                    height: 20,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      gradient: streakHeatGradient,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const FlameIcon(size: 11, color: AppColors.white),
-                  ),
-                  label: appL10n.streakCalendarStudied,
-                  colors: colors,
-                ),
-                if (_displayedMonth == _currentMonth && !doneToday)
-                  _LegendItem(
-                    icon: Container(
-                      width: 20,
-                      height: 20,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.goldLightSurface,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '${_today.day}',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          height: 1,
-                          color: colors.gold,
-                        ),
-                      ),
-                    ),
-                    label: appL10n.streakCalendarToday,
-                    colors: colors,
-                  ),
-              ],
             ),
           ],
         ),
       ).withScrollFade(backgroundColor: colors.cardBackground),
     );
   }
-}
 
-class _MonthGrid extends StatelessWidget {
-  const _MonthGrid({
-    required this.month,
-    required this.today,
-    required this.streak,
-    required this.colors,
-  });
-
-  final DateTime month;
-  final DateTime today;
-  final Streak streak;
-  final AppThemeColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final labels = weekdayShortLabels();
-    final firstOfMonth = DateTime(month.year, month.month, 1);
-    final leadingEmpty = firstOfMonth.weekday - 1;
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    final totalCells = leadingEmpty + daysInMonth;
-    final rowCount = (totalCells / 7).ceil();
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            for (var i = 0; i < 7; i++) ...[
-              if (i > 0) const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  labels[i],
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: colors.secondaryText,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: AppDimensions.spacingS),
-        for (var row = 0; row < rowCount; row++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                for (var col = 0; col < 7; col++) ...[
-                  if (col > 0) const SizedBox(width: 4),
-                  Expanded(
-                    child: _buildCell(
-                      row * 7 + col - leadingEmpty + 1,
-                      daysInMonth,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildCell(int dayNum, int daysInMonth) {
-    if (dayNum < 1 || dayNum > daysInMonth) {
-      return const SizedBox(height: 46);
-    }
-    final date = DateTime(month.year, month.month, dayNum);
-    final done = streak.hasActivityOn(date);
-    final isToday = date == today;
-    final isFuture = date.isAfter(today);
-    final iso =
-        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-    return _CalendarDayCell(
-      key: ValueKey('streak_calendar_day_$iso'),
-      day: dayNum,
-      done: done,
-      isToday: isToday,
-      isFuture: isFuture,
-      colors: colors,
-    );
-  }
-}
-
-class _CalendarDayCell extends StatelessWidget {
-  const _CalendarDayCell({
-    super.key,
-    required this.day,
-    required this.done,
-    required this.isToday,
-    required this.isFuture,
-    required this.colors,
-  });
-
-  final int day;
-  final bool done;
-  final bool isToday;
-  final bool isFuture;
-  final AppThemeColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final semanticParts = <String>[
-      '$day',
-      if (isToday) appL10n.streakCalendarToday,
-      if (done) appL10n.streakCalendarStudied,
-    ];
-
-    final BoxDecoration decoration;
-    final Widget content;
-
-    if (done) {
-      decoration = BoxDecoration(
-        gradient: streakHeatGradient,
-        borderRadius: BorderRadius.circular(12),
-      );
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const FlameIcon(size: 16, color: AppColors.white),
-          const SizedBox(height: 2),
-          Text(
-            '$day',
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              height: 1,
-              color: AppColors.white,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      );
-    } else if (isToday) {
-      decoration = BoxDecoration(
-        color: colors.goldLightSurface,
-        borderRadius: BorderRadius.circular(12),
-      );
-      content = Text(
-        '$day',
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-          height: 1.1,
-          color: colors.gold,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      );
-    } else {
-      decoration = BoxDecoration(
-        color: isFuture ? Colors.transparent : colors.searchFieldFill,
-        borderRadius: BorderRadius.circular(12),
-      );
-      content = Text(
-        '$day',
-        style: TextStyle(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w500,
-          height: 1.1,
-          color: isFuture
-              ? colors.secondaryText.withValues(alpha: 0.5)
-              : colors.primaryText.withValues(alpha: 0.72),
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      );
-    }
-
+  Widget _monthButton(AppThemeColors colors, {required bool previous}) {
+    final enabled = previous ? _canGoPrev : _canGoNext;
+    final label = previous
+        ? appL10n.streakCalendarPrevMonth
+        : appL10n.streakCalendarNextMonth;
+    void switchMonth() => _shiftMonth(previous ? -1 : 1);
     return Semantics(
-      label: semanticParts.join(', '),
+      label: label,
+      button: true,
+      enabled: enabled,
       excludeSemantics: true,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 46),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          alignment: Alignment.center,
-          decoration: decoration,
-          child: content,
+      onTap: enabled ? switchMonth : null,
+      child: AppChromeIconButton(
+        key: ValueKey(
+          previous
+              ? 'streak_calendar_prev_month'
+              : 'streak_calendar_next_month',
         ),
+        icon: previous
+            ? Icons.chevron_left_rounded
+            : Icons.chevron_right_rounded,
+        backgroundColor: colors.searchFieldFill,
+        iconColor: enabled
+            ? colors.primaryText
+            : colors.secondaryText.withValues(alpha: .5),
+        onTap: enabled ? switchMonth : null,
       ),
     );
   }
 }
 
-class _LegendItem extends StatelessWidget {
-  const _LegendItem({
-    required this.icon,
-    required this.label,
-    required this.colors,
-  });
-
-  final Widget icon;
-  final String label;
-  final AppThemeColors colors;
+class _Summary extends StatelessWidget {
+  const _Summary({required this.streak});
+  final Streak streak;
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
+    Widget stat(int value, String label) => Expanded(
+      child: Semantics(
+        label: '$label, ${appL10n.progressStreakDays(value)}',
+        excludeSemantics: true,
+        child: Column(
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$value',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 34,
+                  height: 1.1,
+                  color: colors.primaryText,
+                  letterSpacing: -1,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colors.statisticsMuted,
+                fontSize: 13,
+                height: 1.25,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        stat(streak.current, appL10n.homeWidgetCurrent),
+        Container(
+          width: 1,
+          height: 44,
+          margin: const EdgeInsets.symmetric(vertical: 7),
+          color: colors.divider,
+        ),
+        stat(streak.longest, appL10n.personalRecord),
+      ],
+    );
+  }
+}
+
+class _MonthGrid extends StatelessWidget {
+  const _MonthGrid({
+    required this.today,
+    required this.dates,
+    required this.active,
+  });
+  final DateTime today;
+  final List<DateTime> dates;
+  final List<bool> active;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final offset = dates.first.weekday - 1;
+    final rows = ((offset + dates.length) / 7).ceil();
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        icon,
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: colors.secondaryText,
-            ),
+        Row(
+          children: [
+            for (final label in weekdayShortLabels())
+              Expanded(
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.statisticsMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppDimensions.spacingS),
+        for (var row = 0; row < rows; row++) ...[
+          if (row > 0) const SizedBox(height: 5),
+          Row(
+            children: [
+              for (var col = 0; col < 7; col++)
+                Expanded(child: _day(row * 7 + col - offset, colors)),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _day(int index, AppThemeColors colors) {
+    if (index < 0 || index >= dates.length) return const SizedBox.shrink();
+    final date = dates[index];
+    final isToday = date == today;
+    final done = active[index];
+    final future = date.isAfter(today);
+    final previous =
+        done &&
+        index > 0 &&
+        date.weekday != DateTime.monday &&
+        active[index - 1];
+    final next =
+        done &&
+        index + 1 < dates.length &&
+        date.weekday != DateTime.sunday &&
+        active[index + 1] &&
+        dates[index + 1] != today;
+    final connectedLeft = previous && !isToday;
+    const round = Radius.circular(15);
+    final color = isToday
+        ? colors.accent
+        : future
+        ? colors.secondaryText.withValues(alpha: .68)
+        : colors.primaryText;
+    final iso = date.toIso8601String().split('T').first;
+    final locale = appL10n.localeName;
+    return Semantics(
+      key: ValueKey('streak_calendar_day_$iso'),
+      label: [
+        if (isToday) appL10n.streakCalendarToday,
+        DateFormat.localeExists(locale)
+            ? DateFormat.yMMMMd(locale).format(date)
+            : iso,
+        if (done) appL10n.streakCalendarStudied,
+      ].join(', '),
+      excludeSemantics: true,
+      child: Container(
+        margin: EdgeInsets.only(
+          left: connectedLeft ? 0 : 1.5,
+          right: next ? 0 : 1.5,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        decoration: BoxDecoration(
+          color: isToday
+              ? colors.lightAccent
+              : done
+              ? colors.goldLightSurface
+              : null,
+          borderRadius: BorderRadius.horizontal(
+            left: connectedLeft ? Radius.zero : round,
+            right: next ? Radius.zero : round,
           ),
         ),
-      ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${date.day}',
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.15,
+                  fontWeight: done || isToday
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            if (done || isToday)
+              FlameIcon(
+                size: 18,
+                color: isToday ? colors.accent : colors.gold,
+                outlined: !done,
+              )
+            else
+              const SizedBox(height: 18),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
+import 'package:pdd_app/presentation/widgets/flame_icon.dart';
 
 /// A white vector flame: its base stays planted while three tips and the inner
 /// tongue move independently. Geometry matches Godot's burning_flame.gd.
@@ -64,28 +65,15 @@ class _FlamePainter extends CustomPainter {
       (size.height - 120 * scale) / 2,
     );
     canvas.scale(scale);
-    final body = Path()
-      ..moveTo(50, 112)
-      ..cubicTo(26, 112, 14, 95, 14, 77)
-      ..cubicTo(14, 64, 20 + left, 54, 26 + left, 47)
-      ..cubicTo(26 + left, 60, 31, 67, 37, 68)
-      ..cubicTo(30, 45, 43 + tip, 25, 60 + tip, 9 + math.sin(a * 2) * 2)
-      ..cubicTo(56 + tip, 32, 70, 38, 76, 52)
-      ..cubicTo(79, 46, 79 + right, 42, 78 + right, 37)
-      ..cubicTo(90 + right, 53, 94, 66, 92, 80)
-      ..cubicTo(90, 100, 73, 112, 50, 112)
-      ..close();
+    final body = FlameShape.body(
+      tip: tip,
+      left: left,
+      right: right,
+      lift: math.sin(a * 2) * 2,
+    );
     canvas.drawPath(body, Paint()..color = AppColors.white);
 
-    final heart = Path()
-      ..moveTo(51, 104)
-      ..cubicTo(35, 104, 32, 91, 36, 82)
-      ..cubicTo(38, 75, 43 + inner, 69, 48 + inner, 61)
-      ..cubicTo(47 + inner, 73, 55, 77, 57, 82)
-      ..cubicTo(58, 78, 59 + inner, 76, 59 + inner, 74)
-      ..cubicTo(66, 83, 70, 92, 63, 100)
-      ..cubicTo(60, 103, 56, 104, 51, 104)
-      ..close();
+    final heart = FlameShape.heart(inner);
     canvas.drawPath(
       heart,
       Paint()..color = Color.lerp(AppColors.gold, AppColors.white, .10)!,

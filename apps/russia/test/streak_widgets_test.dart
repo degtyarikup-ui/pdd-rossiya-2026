@@ -47,39 +47,92 @@ void main() {
     ),
   );
 
-  test('ближайшая цель — следующая ступень лестницы', () {
-    expect(nextStreakMilestone(0), 3);
-    expect(nextStreakMilestone(3), 7);
-    expect(nextStreakMilestone(12), 14);
-    expect(nextStreakMilestone(365), isNull);
-    expect(previousStreakMilestone(12), 7);
+  test('календарная неделя сохраняет порядок на границе года', () {
+    expect(currentWeekDays(DateTime(2027, 1, 1, 23, 55)), [
+      for (var day = 28; day <= 34; day++) DateTime(2026, 12, day),
+    ]);
   });
 
-  testWidgets('карточка: огонёк, число и неделя — без рекорда и цели', (
+  testWidgets('карточка: три оранжевых огонька и синий за сегодня', (
     tester,
   ) async {
     await pump(tester, StreakCard(streak: streakOf(5, 11), today: today));
-    expect(find.textContaining('дней подряд'), findsOneWidget);
-    expect(find.text('Сегодня засчитано'), findsOneWidget);
-    expect(find.textContaining('Рекорд'), findsNothing);
-    expect(find.textContaining('Ещё'), findsNothing);
-    expect(find.byType(StreakFlameBadge), findsOneWidget);
-    // Пн–Чт закрыты (4 дня этой недели), Пт–Вс впереди.
-    expect(find.byIcon(Icons.check_rounded), findsNWidgets(4));
+    expect(find.textContaining('5 дней подряд'), findsOneWidget);
+    expect(find.text(appL10n.streakToday), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    final flames = tester
+        .widgetList<FlameIcon>(find.byType(FlameIcon))
+        .toList();
+    expect(flames.map((f) => f.color), [
+      AppColors.gold,
+      AppColors.gold,
+      AppColors.gold,
+      AppColors.accent,
+    ]);
+    expect(flames.every((f) => !f.outlined), isTrue);
+    expect(flames.map((f) => f.slot), [0, 1, 2, 3]);
+    final motion = flames.first.motion!;
+    expect(flames.every((f) => identical(f.motion, motion)), isTrue);
+    final before = motion.value;
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(motion.value, isNot(before));
   });
 
-  testWidgets('день ещё не засчитан — карточка напоминает', (tester) async {
+  testWidgets('до занятия синий огонёк остаётся контуром, без искр', (
+    tester,
+  ) async {
     await pump(
       tester,
       StreakCard(streak: streakOf(3, 3, today_: false), today: today),
     );
-    expect(find.text('Сегодня ещё не занимались'), findsOneWidget);
+    final flames = tester.widgetList<FlameIcon>(find.byType(FlameIcon));
+    expect(flames.where((f) => !f.outlined), hasLength(3));
+    final pending = flames.singleWhere((f) => f.outlined);
+    expect(pending.slot, DateTime.thursday - 1);
+    expect(pending.color, AppColors.accent);
+    expect(pending.motion, isNull);
+    expect(find.text(appL10n.streakTodayPending), findsNothing);
   });
 
-  testWidgets('без серии — приглашение начать, без рекорда', (tester) async {
+  testWidgets('пустая неделя: шесть точек и контур сегодняшнего дня', (
+    tester,
+  ) async {
     await pump(tester, StreakCard(streak: Streak.empty(), today: today));
-    expect(find.textContaining('зажжётся огонёк'), findsOneWidget);
-    expect(find.textContaining('Рекорд'), findsNothing);
+    await tester.pumpAndSettle();
+    final flame = tester.widget<FlameIcon>(find.byType(FlameIcon));
+    expect(flame.outlined, isTrue);
+    expect(flame.motion, isNull);
+    final dots = find.descendant(
+      of: find.byType(StreakWeekStrip),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).shape == BoxShape.circle,
+      ),
+    );
+    expect(dots, findsNWidgets(6));
+    expect(tester.getSize(dots.first).width, lessThan(flame.size / 2));
+    expect(find.text(appL10n.streakStartHint), findsNothing);
+  });
+
+  testWidgets('системное уменьшение движения останавливает всю неделю', (
+    tester,
+  ) async {
+    for (final disabled in [false, true, false]) {
+      await pump(
+        tester,
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: disabled),
+          child: StreakCard(streak: streakOf(5, 8), today: today),
+        ),
+      );
+      if (disabled) await tester.pumpAndSettle();
+      final flames = tester.widgetList<FlameIcon>(find.byType(FlameIcon));
+      expect(flames, hasLength(4));
+      expect(flames.every((f) => (f.motion == null) == disabled), isTrue);
+      if (disabled) expect(tester.binding.hasScheduledFrame, isFalse);
+    }
   });
 
   testWidgets('лента не расходится с числом: дни серии закрашены', (
@@ -102,13 +155,7 @@ void main() {
         today: today,
       ),
     );
-    expect(find.byIcon(Icons.check_rounded), findsNWidgets(4));
-  });
-
-  testWidgets('огонёк без серии — серый и неподвижный', (tester) async {
-    await pump(tester, const StreakFlameBadge(active: false));
-    await tester.pumpAndSettle();
-    expect(find.byType(StreakFlameBadge), findsOneWidget);
+    expect(find.byType(FlameIcon), findsNWidgets(4));
   });
 
   testWidgets('поздравление: без обводок, без лишнего текста', (tester) async {
@@ -165,26 +212,32 @@ void main() {
       expect(find.text('Октябрь 2026'), findsOneWidget);
       expect(find.text('6 дней с занятиями'), findsOneWidget);
       expect(find.text('Личный рекорд'), findsOneWidget);
-      expect(find.text('11 дней'), findsOneWidget);
-      // Когда сегодня уже засчитано, легенда не показывает кремовый значок «Сегодня».
-      expect(find.text('День с занятием'), findsOneWidget);
+      expect(find.text(appL10n.homeWidgetCurrent), findsOneWidget);
+      expect(find.text('День с занятием'), findsNothing);
+      expect(find.text(appL10n.streakToday), findsNothing);
       expect(find.text('Сегодня'), findsNothing);
 
       // Занятия в октябре (1 и 4..8) отмечены огоньком.
       for (final day in [1, 4, 5, 6, 7, 8]) {
         final cell = find.byKey(
-          ValueKey('streak_calendar_day_2026-10-${day.toString().padLeft(2, '0')}'),
+          ValueKey(
+            'streak_calendar_day_2026-10-${day.toString().padLeft(2, '0')}',
+          ),
         );
-        expect(
+        final flame = tester.widget<FlameIcon>(
           find.descendant(of: cell, matching: find.byType(FlameIcon)),
-          findsOneWidget,
         );
+        expect(flame.color, day == 8 ? AppColors.accent : AppColors.gold);
+        expect(flame.outlined, isFalse);
+        expect(flame.motion, isNull);
       }
 
       // Пропущенные и будущие дни без огонька.
       for (final day in [2, 3, 9, 15]) {
         final cell = find.byKey(
-          ValueKey('streak_calendar_day_2026-10-${day.toString().padLeft(2, '0')}'),
+          ValueKey(
+            'streak_calendar_day_2026-10-${day.toString().padLeft(2, '0')}',
+          ),
         );
         expect(
           find.descendant(of: cell, matching: find.byType(FlameIcon)),
@@ -193,12 +246,16 @@ void main() {
       }
 
       // На текущем месяце кнопка вперёд не перелистывает в будущее.
-      await tester.tap(find.byKey(const ValueKey('streak_calendar_next_month')));
+      await tester.tap(
+        find.byKey(const ValueKey('streak_calendar_next_month')),
+      );
       await tester.pump();
       expect(find.text('Октябрь 2026'), findsOneWidget);
 
       // Листаем на предыдущий месяц — видим сентябрьские занятия.
-      await tester.tap(find.byKey(const ValueKey('streak_calendar_prev_month')));
+      await tester.tap(
+        find.byKey(const ValueKey('streak_calendar_prev_month')),
+      );
       await tester.pump();
       expect(find.text('Сентябрь 2026'), findsOneWidget);
       expect(find.text('2 дня с занятиями'), findsOneWidget);
@@ -219,13 +276,15 @@ void main() {
       );
 
       // Возвращаемся в октябрь.
-      await tester.tap(find.byKey(const ValueKey('streak_calendar_next_month')));
+      await tester.tap(
+        find.byKey(const ValueKey('streak_calendar_next_month')),
+      );
       await tester.pump();
       expect(find.text('Октябрь 2026'), findsOneWidget);
     },
   );
 
-  testWidgets('календарь при незавершённом сегодня не ставит огонёк на сегодня', (
+  testWidgets('календарь показывает сегодняшний контур до первого занятия', (
     tester,
   ) async {
     await pump(
@@ -236,14 +295,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Сегодня'), findsOneWidget);
+    expect(find.text('Сегодня'), findsNothing);
     final todayCell = find.byKey(
       const ValueKey('streak_calendar_day_2026-10-08'),
     );
-    expect(
+    final pending = tester.widget<FlameIcon>(
       find.descendant(of: todayCell, matching: find.byType(FlameIcon)),
-      findsNothing,
     );
+    expect(pending.outlined, isTrue);
+    expect(pending.color, AppColors.accent);
     final yesterdayCell = find.byKey(
       const ValueKey('streak_calendar_day_2026-10-07'),
     );
@@ -252,39 +312,47 @@ void main() {
       findsOneWidget,
     );
 
-    // На прошлом месяце легенда «Сегодня» скрыта.
-    await tester.tap(find.byKey(const ValueKey('streak_calendar_prev_month')));
-    await tester.pump();
-    expect(find.text('Сегодня'), findsNothing);
-  });
-
-  testWidgets('длинная серия без startDate позволяет листать дальше 12 месяцев', (
-    tester,
-  ) async {
-    final streak = Streak(
-      current: 400,
-      longest: 400,
-      lastActiveDate: today,
-      startDate: null,
-      activeDays: {today},
-    );
-    await pump(tester, StreakCard(streak: streak, today: today));
-    await tester.tap(find.byType(StreakCard));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    // Листаем назад на 13 месяцев (до сентября 2025).
-    for (var i = 0; i < 13; i++) {
-      await tester.tap(find.byKey(const ValueKey('streak_calendar_prev_month')));
-      await tester.pump();
+    // Свайп по сетке листает месяцы, но не открывает будущий месяц.
+    await tester.drag(todayCell, const Offset(110, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Сентябрь 2026'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.drag(find.text('15'), const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Октябрь 2026'), findsOneWidget);
     }
-    expect(find.text('Сентябрь 2025'), findsOneWidget);
-    final sep4 = find.byKey(const ValueKey('streak_calendar_day_2025-09-04'));
-    expect(
-      find.descendant(of: sep4, matching: find.byType(FlameIcon)),
-      findsOneWidget,
-    );
   });
+
+  testWidgets(
+    'длинная серия без startDate позволяет листать дальше 12 месяцев',
+    (tester) async {
+      final streak = Streak(
+        current: 400,
+        longest: 400,
+        lastActiveDate: today,
+        startDate: null,
+        activeDays: {today},
+      );
+      await pump(tester, StreakCard(streak: streak, today: today));
+      await tester.tap(find.byType(StreakCard));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // Листаем назад на 13 месяцев (до сентября 2025).
+      for (var i = 0; i < 13; i++) {
+        await tester.tap(
+          find.byKey(const ValueKey('streak_calendar_prev_month')),
+        );
+        await tester.pump();
+      }
+      expect(find.text('Сентябрь 2025'), findsOneWidget);
+      final sep4 = find.byKey(const ValueKey('streak_calendar_day_2025-09-04'));
+      expect(
+        find.descendant(of: sep4, matching: find.byType(FlameIcon)),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('экран профиля: нажатие на StreakCard открывает календарь', (
     tester,
@@ -325,6 +393,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.byType(StreakCard), findsOneWidget);
+    expect(find.text(appL10n.streakTitle), findsNothing);
+    expect(find.text(appL10n.ratingTitle), findsNothing);
     await tester.ensureVisible(find.byType(StreakCard));
     await tester.pump();
     await tester.tap(find.byType(StreakCard));
@@ -339,33 +409,34 @@ void main() {
     );
   });
 
-  testWidgets('календарь: пустая серия, тёмная тема и крупный шрифт без overflow', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 568);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'календарь: пустая серия, тёмная тема и крупный шрифт без overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.darkTheme,
-        home: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
-          child: Scaffold(
-            body: StreakCard(streak: Streak.empty(), today: today),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: Scaffold(
+              body: StreakCard(streak: Streak.empty(), today: today),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.byType(StreakCard));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+      );
+      await tester.tap(find.byType(StreakCard));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.byType(StreakCalendarSheet), findsOneWidget);
-    expect(find.text('0 дней с занятиями'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byType(StreakCalendarSheet), findsOneWidget);
+      expect(find.text('0 дней с занятиями'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('локализация календаря серии работает на ru, en и kk', (
     tester,
@@ -395,7 +466,7 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull, reason: 'locale=$lang');
       expect(find.textContaining('2026'), findsOneWidget);
-      expect(find.text(l10n.streakCalendarStudied), findsOneWidget);
+      expect(find.text(l10n.streakCalendarStudied), findsNothing);
     }
   });
 

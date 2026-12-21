@@ -210,28 +210,11 @@ class ProfileScreen extends ConsumerWidget {
               // Премиум-баннер
               const PremiumBannerCard(),
               const ProfileNoticeBanners(),
-              const SizedBox(height: AppDimensions.spacingXL),
-
-              // Серия дней — над достижениями: привычка рядом с наградами за неё.
               if (streak != null) ...[
-                Padding(
-                  padding: const EdgeInsets.only(
-                    left: AppDimensions.spacingXS,
-                    bottom: AppDimensions.spacingS,
-                  ),
-                  child: Text(
-                    appL10n.streakTitle,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: colors.secondaryText,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
+                const SizedBox(height: AppDimensions.spacingM),
                 StreakCard(streak: streak),
-                const SizedBox(height: AppDimensions.spacingXL),
               ],
+              const SizedBox(height: AppDimensions.spacingXL),
 
               // Раздел «Достижения»
               Row(
