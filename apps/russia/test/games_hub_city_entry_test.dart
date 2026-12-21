@@ -10,6 +10,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 // The real paywall is exercised with only the store boundary replaced.
 // ignore: depend_on_referenced_packages
 import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
+import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
@@ -183,7 +184,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(GameGarage), findsOneWidget);
     expect(find.textContaining('Открыто машин'), findsNothing);
-    expect(find.byKey(const ValueKey('garage-car-mini')), findsOneWidget);
+    final mini = find.byKey(const ValueKey('garage-car-mini'));
+    expect(mini, findsOneWidget);
+    expect(
+      find.descendant(of: mini, matching: find.text('PRO')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: mini, matching: find.byIcon(Icons.lock_rounded)),
+      findsOneWidget,
+    );
     final hatch = find.byKey(const ValueKey('garage-car-hatch'));
     final title = find.descendant(
       of: hatch,
@@ -238,7 +248,21 @@ void main() {
           tester.getBottomLeft(find.byTooltip(lockedPink)).dy,
       closeTo(32, 1),
     );
-    expect(paintIcon(lockedPink, Icons.lock_rounded), findsOneWidget);
+    final pinkLock = paintIcon(lockedPink, Icons.lock_rounded);
+    expect(pinkLock, findsOneWidget);
+    expect(tester.widget<Icon>(pinkLock).color, AppColors.primaryText);
+    expect(
+      find.ancestor(
+        of: pinkLock,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).color == AppColors.premiumLime,
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(
       paintIcon(appL10n.gamePaintRed, Icons.check_rounded),
       findsOneWidget,
@@ -420,21 +444,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    List<Widget> locks() =>
-        tester.widgetList(find.byIcon(Icons.lock_rounded)).toList();
+    final locks = find.byIcon(Icons.lock_rounded);
+    final pro = find.text(appL10n.premiumBadgeShort);
     await preset(appL10n.gamesGaragePreviewNew);
-    expect(locks(), hasLength(5));
-    expect(find.text(appL10n.gamesPremiumBadge), findsNWidgets(2));
+    expect(locks, findsNWidgets(7));
+    expect(pro, findsNWidgets(2));
     await preset(appL10n.gamesGaragePreviewEarned);
-    expect(locks(), isEmpty);
-    expect(find.text(appL10n.gamesPremiumBadge), findsNWidgets(2));
+    expect(locks, findsNWidgets(2));
+    expect(pro, findsNWidgets(2));
     await preset(appL10n.gamesPremiumBadge);
-    expect(locks(), isEmpty);
+    expect(locks, findsNothing);
+    expect(pro, findsNothing);
     final mini = find.text(appL10n.gameCarMini);
     await tester.ensureVisible(mini);
     await tester.tap(mini);
     await tester.pumpAndSettle();
-    expect(locks(), isEmpty);
+    expect(locks, findsNothing);
     await tester.tap(find.byTooltip(appL10n.gamePaintPink));
     await tester.pumpAndSettle();
     expect(
@@ -447,8 +472,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.getString('game_vehicle'), isNull);
     await preset(appL10n.gamesGaragePreviewActual);
-    expect(locks(), isEmpty);
-    expect(find.text(appL10n.gamesPremiumBadge), findsNWidgets(2));
+    expect(locks, findsNWidgets(2));
+    expect(pro, findsNWidgets(2));
     expect(prefs.getInt('game_garage_correct'), 200);
     await close(tester);
   });

@@ -17,10 +17,9 @@ import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 /// progress and leaderboards stay in the code; add a card id here to hide a game.
 const hiddenGames = <String>{};
 
-/// Mini games only Premium players can open. Free players see the cover in black
-/// and white with a Premium badge;
-/// a tap opens the paywall naming the game, and a purchase goes straight into it.
-/// The city looks the same while its free runs are used up, until they refill.
+/// Free players see a greyscale cover with a locked PRO badge. Tapping it
+/// opens the paywall for that game. A purchase starts the selected game.
+/// The city uses the same badge until free runs refill.
 /// Test builds (`GAME_DEBUG`, see `build_dev.py`) open them without Premium.
 const premiumGames = bool.fromEnvironment('GAME_DEBUG')
     ? <String>{}
@@ -513,7 +512,6 @@ class _HubCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     final launch = onTap;
     final enabled = launch != null;
     final premiumOnly = locked;
@@ -533,6 +531,35 @@ class _HubCard extends StatelessWidget {
         : featured
         ? AppDimensions.spacingL
         : AppDimensions.spacingM;
+    final largeCityText =
+        featured && MediaQuery.textScalerOf(context).scale(24) > 32;
+    final labels = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: featured ? (compact ? 20 : 24) : titleSize,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+            color: foreground,
+          ),
+        ),
+        if (status != null) ...[
+          const SizedBox(height: AppDimensions.spacingXS),
+          Text(
+            status,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.25,
+              fontWeight: FontWeight.w600,
+              color: waiting ? AppColors.premiumLime : foreground,
+            ),
+          ),
+        ],
+      ],
+    );
     final cardBody = Semantics(
       key: ValueKey('games-card-$id'),
       button: true,
@@ -569,8 +596,12 @@ class _HubCard extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     stops: const [0, .4, 1],
                     colors: [
-                      Colors.transparent,
-                      featured
+                      largeCityText
+                          ? const Color(0x80000A15)
+                          : Colors.transparent,
+                      largeCityText
+                          ? const Color(0x99000A15)
+                          : featured
                           ? const Color(0x4D000A15)
                           : const Color(0x10000A15),
                       const Color(0xCC000A15),
@@ -593,12 +624,8 @@ class _HubCard extends StatelessWidget {
                     child: ScaleTransition(scale: animation, child: child),
                   ),
                   child: premiumOnly
-                      ? ExcludeSemantics(
-                          child: PremiumBadge(
-                            key: const ValueKey('games-premium-badge'),
-                            label: appL10n.gamesPremiumBadge,
-                            compact: false,
-                          ),
+                      ? const PremiumBadge.locked(
+                          key: ValueKey('games-premium-badge'),
                         )
                       : const SizedBox.shrink(),
                 ),
@@ -620,49 +647,29 @@ class _HubCard extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   horizontalPadding,
-                  verticalPadding,
+                  // In short landscape the garage and PRO share the top row.
+                  compact
+                      ? verticalPadding +
+                            AppChromeIconButton.size +
+                            AppDimensions.spacingXS
+                      : verticalPadding,
                   horizontalPadding + trailingReserveWidth,
                   verticalPadding,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: featured ? MainAxisSize.min : MainAxisSize.max,
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    ExcludeSemantics(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            style: TextStyle(
-                              fontSize: featured
-                                  ? (compact ? 20 : 24)
-                                  : titleSize,
-                              height: 1.15,
-                              fontWeight: FontWeight.w700,
-                              color: foreground,
-                            ),
-                          ),
-                          if (status != null) ...[
-                            const SizedBox(height: AppDimensions.spacingXS),
-                            Text(
-                              status,
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1.25,
-                                fontWeight: FontWeight.w600,
-                                color: waiting ? colors.gold : foreground,
-                              ),
-                            ),
-                          ],
-                        ],
+                child: compact
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.bottomLeft,
+                        child: labels,
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: featured
+                            ? MainAxisSize.min
+                            : MainAxisSize.max,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [labels, ?footer],
                       ),
-                    ),
-                    if (!compact) ?footer,
-                  ],
-                ),
               ),
             ),
           ],

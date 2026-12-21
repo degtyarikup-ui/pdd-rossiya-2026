@@ -9,6 +9,7 @@ import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/game_leaderboard_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
+import 'package:pdd_app/presentation/widgets/premium_badge.dart';
 
 /// Weekly top-100 by points; the player's own row is highlighted and, if
 /// outside the top, pinned at the bottom.
@@ -368,11 +369,7 @@ class GameLeaderboardRow extends StatelessWidget {
                     ),
                     if (entry.isPremium) ...[
                       const SizedBox(width: 4),
-                      Icon(
-                        Icons.verified_rounded,
-                        color: colors.gold,
-                        size: 15,
-                      ),
+                      const PremiumBadge(),
                     ],
                   ],
                 ),

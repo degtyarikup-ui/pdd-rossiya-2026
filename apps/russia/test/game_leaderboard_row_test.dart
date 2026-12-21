@@ -53,7 +53,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.verified_rounded), findsOneWidget);
+      expect(find.text(appL10n.premiumBadgeShort), findsOneWidget);
+      expect(find.byIcon(Icons.lock_rounded), findsNothing);
       expect(find.text('1'), findsOneWidget);
       expect(find.textContaining('234'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -79,6 +80,7 @@ void main() {
         ),
       ),
     );
+    expect(find.text(appL10n.premiumBadgeShort), findsNothing);
     expect(find.text('0'), findsOneWidget);
     expect(find.text(appL10n.gameRatingNotRanked), findsOneWidget);
     expect(find.text('—'), findsNothing);

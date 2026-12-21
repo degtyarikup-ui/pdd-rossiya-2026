@@ -5,20 +5,21 @@ import 'package:pdd_app/l10n/l10n.dart';
 /// Subscription marker. The word is still legible without colour, e.g. in
 /// greyscale. A labelled control supplies its own localized accessibility text.
 class PremiumBadge extends StatelessWidget {
-  const PremiumBadge({
-    super.key,
-    this.label,
-    this.compact = true,
-    this.onColoredSurface = false,
-  });
+  const PremiumBadge({super.key, this.onColoredSurface = false})
+    : _locked = false;
+
+  /// A locked card uses a larger label and a padlock over its artwork.
+  /// Active subscriptions keep the compact PRO mark without a lock.
+  const PremiumBadge.locked({super.key})
+    : onColoredSurface = true,
+      _locked = true;
 
   // Use the same graphite as the dark theme's neutral controls. Only the
   // surrounding surface changes, so the brand lime stays identical.
   static Color get buttonBackground => AppThemeColors.dark.gray;
   static Color get buttonForeground => AppThemeColors.dark.primaryText;
 
-  final String? label;
-  final bool compact;
+  final bool _locked;
   final bool onColoredSurface;
 
   @override
@@ -27,7 +28,7 @@ class PremiumBadge extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: AppColors.premiumLime,
-        borderRadius: BorderRadius.circular(compact ? 5 : 8),
+        borderRadius: BorderRadius.circular(_locked ? 8 : 5),
         border: onColoredSurface || AppColors.of(context).isDark
             ? null
             : Border.all(
@@ -37,19 +38,32 @@ class PremiumBadge extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 5 : 9,
-          vertical: compact ? 3 : 5,
+          horizontal: _locked ? 8 : 5,
+          vertical: _locked ? 5 : 3,
         ),
-        child: Text(
-          label ?? appL10n.premiumBadgeShort,
-          maxLines: 1,
-          style: TextStyle(
-            color: AppColors.primaryText,
-            fontSize: compact ? 10 : 12,
-            fontWeight: FontWeight.w800,
-            height: 1.15,
-            letterSpacing: compact ? .2 : 0,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 3,
+          children: [
+            if (_locked)
+              const Icon(
+                Icons.lock_rounded,
+                size: 14,
+                applyTextScaling: true,
+                color: AppColors.primaryText,
+              ),
+            Text(
+              appL10n.premiumBadgeShort,
+              maxLines: 1,
+              style: TextStyle(
+                color: AppColors.primaryText,
+                fontSize: _locked ? 12 : 10,
+                fontWeight: FontWeight.w800,
+                height: 1.15,
+                letterSpacing: .2,
+              ),
+            ),
+          ],
         ),
       ),
     ),

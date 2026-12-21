@@ -406,6 +406,21 @@ void main() {
           final card = tester.getRect(
             find.byKey(const ValueKey('games-card-city')),
           );
+          final garage = tester.getRect(
+            find.byKey(const ValueKey('games-garage')),
+          );
+          final cityTitle = tester.getRect(find.text(appL10n.gameCityTitle));
+          expect(cityTitle.top, greaterThanOrEqualTo(garage.bottom));
+          if (runs == 0) {
+            final badge = tester.getRect(
+              find.descendant(
+                of: find.byKey(const ValueKey('games-card-city')),
+                matching: find.byKey(const ValueKey('games-premium-badge')),
+              ),
+            );
+            expect(badge.overlaps(garage), isFalse);
+            expect(cityTitle.top, greaterThanOrEqualTo(badge.bottom));
+          }
           for (final text in [
             appL10n.gameCityTitle,
             if (runs == 0) appL10n.gamesUnlimitedAction,
@@ -599,6 +614,49 @@ void main() {
     expect(find.text(appL10n.gamesRunsFraction(0, 3)), findsNothing);
     expect(find.textContaining(appL10n.gamesRefillIn('')), findsOneWidget);
     handle.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('locked covers share a lime PRO badge in both themes', (
+    tester,
+  ) async {
+    for (final dark in [false, true]) {
+      await open(tester, dark: dark, runs: 0);
+      expect(find.text(appL10n.gamesPremiumBadge), findsNothing);
+      expect(find.byIcon(Icons.lock_rounded), findsNWidgets(3));
+      for (final id in ['parking', 'violator', 'city']) {
+        final card = find.byKey(ValueKey('games-card-$id'));
+        final badge = find.descendant(
+          of: card,
+          matching: find.byKey(const ValueKey('games-premium-badge')),
+        );
+        final lock = find.descendant(
+          of: badge,
+          matching: find.byIcon(Icons.lock_rounded),
+        );
+        final label = find.descendant(of: badge, matching: find.text('PRO'));
+        final box = tester.widget<DecoratedBox>(
+          find.descendant(of: badge, matching: find.byType(DecoratedBox)),
+        );
+        expect((box.decoration as BoxDecoration).color, AppColors.premiumLime);
+        expect(tester.widget<Icon>(lock).color, AppColors.primaryText);
+        expect(tester.widget<Text>(label).style?.color, AppColors.primaryText);
+        expect(
+          tester.getRect(lock).right,
+          lessThan(tester.getRect(label).left),
+        );
+      }
+      expect(
+        tester
+            .widget<Text>(find.text(appL10n.gamesUnlimitedAction))
+            .style
+            ?.color,
+        AppColors.premiumLime,
+      );
+      await open(tester, dark: dark, runs: 0, premium: true);
+      expect(find.byIcon(Icons.lock_rounded), findsNothing);
+      expect(find.text('PRO'), findsNothing);
+    }
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -506,7 +506,7 @@ class _GarageCarCard extends StatelessWidget {
                           child: unlocked
                               ? _GarageBadge.mileage(detail)
                               : premium
-                              ? PremiumBadge(label: detail, compact: false)
+                              ? const PremiumBadge.locked()
                               : _GarageBadge(detail),
                         ),
                       ),
@@ -1236,6 +1236,7 @@ class _GarageSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final color = gamePaintColors[paint]!;
+    final premium = GameGarageService.premiumPaints.contains(paint);
     final luminance = color.computeLuminance();
     final ink = luminance > .5 ? const Color(0xFF121212) : AppColors.white;
     final name = gamePaintName(paint);
@@ -1295,7 +1296,9 @@ class _GarageSwatch extends StatelessWidget {
                       Center(
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: luminance > .5
+                            color: premium
+                                ? AppColors.premiumLime
+                                : luminance > .5
                                 ? const Color(0xCFFFFFFF)
                                 : const Color(0xC91B1A22),
                             shape: BoxShape.circle,
@@ -1307,7 +1310,7 @@ class _GarageSwatch extends StatelessWidget {
                                   ? Icons.emoji_events_rounded
                                   : Icons.lock_rounded,
                               size: 15,
-                              color: ink,
+                              color: premium ? AppColors.primaryText : ink,
                             ),
                           ),
                         ),
