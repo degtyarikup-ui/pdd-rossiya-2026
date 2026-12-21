@@ -1,24 +1,18 @@
 import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'dart:math' as math;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/achievement.dart';
-import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/progress_sync_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
-import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_app/presentation/widgets/league_badge.dart';
 import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:pdd_app/presentation/widgets/achievement_labels.dart';
 import 'package:pdd_app/presentation/screens/profile/widgets/achievement_badge.dart';
@@ -42,9 +36,7 @@ String _rankLevelLabel(int levelIndex) => switch (levelIndex) {
 };
 
 class ProfileScreen extends ConsumerWidget {
-  const ProfileScreen({super.key, this.onOpenGames});
-
-  final VoidCallback? onOpenGames;
+  const ProfileScreen({super.key});
 
   void _showAchievementDetails(
     BuildContext context,
@@ -194,10 +186,7 @@ class ProfileScreen extends ConsumerWidget {
             children: [
               // Карточка аккаунта
               if (currentUser != null) ...[
-                _UserProfileCard(
-                  profile: currentUser,
-                  leagueTier: ref.watch(ratingOverviewProvider)?.league.tier,
-                ),
+                _UserProfileCard(profile: currentUser),
                 ValueListenableBuilder<bool>(
                   valueListenable: ProgressSyncService.instance.waitingForSync,
                   builder: (context, waiting, _) => waiting
@@ -221,14 +210,6 @@ class ProfileScreen extends ConsumerWidget {
               // Премиум-баннер
               const PremiumBannerCard(),
               const ProfileNoticeBanners(),
-              const SizedBox(height: AppDimensions.spacingM),
-
-              // Лига и рейтинг
-              _RatingProfileCard(
-                overview: ref.watch(ratingOverviewProvider),
-                isSignedIn: currentUser != null,
-                onOpenGames: onOpenGames,
-              ),
               const SizedBox(height: AppDimensions.spacingXL),
 
               // Серия дней — над достижениями: привычка рядом с наградами за неё.
@@ -338,9 +319,8 @@ class ProfileScreen extends ConsumerWidget {
 
 class _UserProfileCard extends StatelessWidget {
   final UserProfile profile;
-  final int? leagueTier;
 
-  const _UserProfileCard({required this.profile, this.leagueTier});
+  const _UserProfileCard({required this.profile});
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +338,6 @@ class _UserProfileCard extends StatelessWidget {
             UserAvatar(
               url: profile.avatarUrl,
               useDefault: profile.useDefaultAvatar,
-              leagueTier: leagueTier,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -457,106 +436,6 @@ class _SignInCard extends StatelessWidget {
               size: 20,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RatingProfileCard extends StatelessWidget {
-  const _RatingProfileCard({
-    required this.overview,
-    required this.isSignedIn,
-    this.onOpenGames,
-  });
-
-  final RatingOverview? overview;
-  final bool isSignedIn;
-  final VoidCallback? onOpenGames;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tier = isSignedIn ? (overview?.league.tier ?? 1) : 3;
-    final style = LeagueStyle.of(tier);
-    final leagueName = LeagueStyle.localizedName(tier);
-    final fmt = NumberFormat.decimalPattern(
-      Localizations.localeOf(context).toLanguageTag(),
-    );
-    final rank = overview?.cohort.me?.rank;
-    final weekScore = overview?.weekScore ?? 0;
-
-    return Material(
-      color: colors.cardBackground,
-      borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      child: InkWell(
-        key: const ValueKey('profile-rating-card'),
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-        onTap: () {
-          HapticFeedbackHelper.tap();
-          unawaited(RatingScreen.show(context, onOpenGames: onOpenGames));
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              LeagueEmblem(tier: tier, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      appL10n.ratingTitle,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: colors.primaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      !isSignedIn
-                          ? appL10n.ratingGuestTitle
-                          : rank != null && rank > 0
-                          ? appL10n.ratingHomeLeaguePlace(leagueName, rank)
-                          : leagueName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: isSignedIn
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: isSignedIn
-                            ? style.ink(isDark)
-                            : colors.secondaryText,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isSignedIn && weekScore > 0) ...[
-                const SizedBox(width: 8),
-                Text(
-                  fmt.format(weekScore),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: colors.primaryText,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: colors.secondaryText,
-                size: 20,
-              ),
-            ],
-          ),
         ),
       ),
     );

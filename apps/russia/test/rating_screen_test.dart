@@ -981,7 +981,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text(appL10n.studentSchoolTitle), findsNothing);
-    expect(find.byKey(const ValueKey('profile-rating-card')), findsOneWidget);
+    expect(find.text(testUser.name), findsOneWidget);
+    expect(find.text(appL10n.ratingTitle), findsNothing);
 
     await tester.pumpWidget(wrapWithProgress(const SettingsScreen()));
     await tester.pump();

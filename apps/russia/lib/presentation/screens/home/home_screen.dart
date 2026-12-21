@@ -433,7 +433,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         title: appL10n.feedLockedTitle,
         body: appL10n.feedLockedBody,
       ),
-    ProfileScreen(onOpenGames: () => _selectTab(_gameTab)),
+    const ProfileScreen(),
   ];
 
   void _selectTab(int index) {
