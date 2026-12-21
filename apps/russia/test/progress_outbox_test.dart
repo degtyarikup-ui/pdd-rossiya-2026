@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pdd_app/data/models/progress_snapshot.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
@@ -82,6 +83,28 @@ class _FailOneAcknowledgement extends SharedPreferencesStorePlatform {
   }
 }
 
+class _FailGuestCopy extends SharedPreferencesStorePlatform {
+  _FailGuestCopy(this.backend);
+  final SharedPreferencesStorePlatform backend;
+  @override
+  Future<bool> clear() => backend.clear();
+  @override
+  Future<Map<String, Object>> getAll() => backend.getAll();
+  @override
+  Future<bool> remove(String key) => backend.remove(key);
+  @override
+  Future<bool> setValue(String type, String key, Object value) =>
+      key.endsWith('daily_answers_v1:cd:google_a')
+      ? Future.value(false)
+      : backend.setValue(type, key, value);
+}
+
+void _login(String id) => AuthService.instance.setSessionForTesting(
+  user: _user(id),
+  token: 'fixture',
+  expiresAt: DateTime.now().add(const Duration(days: 1)),
+);
+
 UserProfile _user(String id) => UserProfile(
   id: id,
   name: 'Fixture',
@@ -133,7 +156,7 @@ Future<bool> _acknowledged() async {
 }
 
 ProgressSyncService _service(
-  _Auth auth,
+  AuthService auth,
   ProgressDataSource source, {
   Duration base = const Duration(milliseconds: 20),
   Duration cap = const Duration(milliseconds: 80),
@@ -161,6 +184,218 @@ void main() {
       version: '1.0.0',
       buildNumber: '1',
       buildSignature: '',
+    );
+  });
+
+  group('guest history', () {
+    const ab = TicketCategory.ab, cd = TicketCategory.cd;
+    final auth = AuthService.instance;
+    late ProgressDataSource source;
+    setUp(() async {
+      auth.setSessionForTesting();
+      addTearDown(() => auth.setSessionForTesting());
+      source = ProgressDataSource();
+      await source.init();
+    });
+
+    Future<void> answerCd() => source.saveAnswer(
+      questionId: 'cd',
+      category: cd,
+      isCorrect: false,
+      selectedAnswerIndex: 1,
+    );
+
+    test('guest reset discards earlier guest work only', () async {
+      _login('google_a');
+      await _answer(source, 'signed-in');
+      auth.setSessionForTesting();
+      await _answer(source, 'before-guest-reset');
+      await source.resetAllProgress();
+      await _answer(source, 'after-guest-reset');
+      _login('google_a');
+      await source.claimGuestAnswers('google_a');
+      expect(source.dailyAnswerCounts(ab).values.single, 2);
+      await source.resetAllProgress();
+      auth.setSessionForTesting();
+      await _answer(source, 'after-account-reset');
+      _login('google_a');
+      await source.claimGuestAnswers('google_a');
+      expect(source.dailyAnswerCounts(ab).values.single, 1);
+    });
+
+    test(
+      'first verified session uploads both categories and merges a remote day once',
+      () async {
+        await _answer(source, 'guest');
+        await _answer(source, 'guest');
+        await answerCd();
+        final day = DateTime.now().toIso8601String().split('T').first;
+        final cloud = <String, dynamic>{
+          'dailyAnswers': {
+            'ab': {
+              day: {
+                'aaaaaaaaaaaaaaaaaaaaaaaa': {
+                  'count': 4,
+                  'firstAt': DateTime.now().millisecondsSinceEpoch,
+                },
+              },
+            },
+          },
+        };
+        final uploads = <Map<String, dynamic>>[];
+        await http.runWithClient(
+          () async {
+            final service = _service(auth, source);
+            // Neither an unverified profile nor a cancelled login owns these days.
+            auth.setSessionForTesting(user: _user('google_b'));
+            await service.syncWithServer();
+            auth.setSessionForTesting();
+            expect(source.dailyAnswerCounts(ab).values.single, 2);
+            expect(uploads, isEmpty);
+            _login('google_a');
+            await _until(_acknowledged);
+            expect(uploads.first['questionProgressAb'], contains('guest'));
+            expect(uploads.first['dailyAnswers']['cd'], isNotEmpty);
+            expect(source.dailyAnswerCounts(ab).values.single, 6);
+            expect(source.dailyAnswerCounts(cd).values.single, 1);
+            await service.syncWithServer();
+            expect(source.dailyAnswerCounts(ab).values.single, 6);
+            auth.setSessionForTesting();
+            expect(source.dailyAnswerCounts(ab), isEmpty);
+            expect(source.dailyAnswerCounts(cd), isEmpty);
+            await _answer(source, 'new-guest');
+            _login('google_a');
+            await _until(() => source.dailyAnswerCounts(ab).values.single == 7);
+            await service.syncWithServer();
+            await _until(_acknowledged);
+            expect(source.dailyAnswerCounts(ab).values.single, 7);
+            auth.setSessionForTesting();
+            _login('google_b');
+            await _until(
+              () async =>
+                  (await _outbox('google_b'))['acknowledgedRevision'] == 1,
+            );
+            expect(source.dailyAnswerCounts(ab), isEmpty);
+            expect(source.dailyAnswerCounts(cd), isEmpty);
+          },
+          () => MockClient((request) async {
+            final body = _payload(request);
+            final progress = body['progress'] as Map<String, dynamic>;
+            uploads.add(progress);
+            return _echo(
+              request,
+              progress: body['userId'] == 'google_a'
+                  ? mergeProgressSnapshots(progress, cloud)
+                  : progress,
+            );
+          }),
+        );
+      },
+    );
+
+    test(
+      'restored session adopts old guest days even when the first upload fails',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final yesterday = DateTime.now().subtract(const Duration(days: 1));
+        await prefs.setString(
+          'daily_answers_v1:ab:',
+          jsonEncode({
+            yesterday.toIso8601String().split('T').first: {
+              'count': 3,
+              'firstAt': yesterday.millisecondsSinceEpoch,
+            },
+          }),
+        );
+        _login('google_a');
+        await _answer(source, 'signed-in');
+        var offline = true;
+        await http.runWithClient(
+          () async {
+            final service = _service(
+              auth,
+              source,
+              base: const Duration(seconds: 1),
+            );
+            await service.syncWithServer();
+            expect(
+              (await _outbox())['snapshot']['dailyAnswers']['ab'],
+              hasLength(2),
+            );
+            expect(source.dailyAnswerCounts(ab).values, [3, 1]);
+            service.dispose();
+            await prefs.reload();
+            source = ProgressDataSource();
+            await source.init();
+            offline = false;
+            final resumed = _service(auth, source);
+            await resumed.syncWithServer();
+            await _until(_acknowledged);
+            expect(source.dailyAnswerCounts(ab).values, [3, 1]);
+            auth.setSessionForTesting();
+            expect(source.dailyAnswerCounts(ab), isEmpty);
+          },
+          () => MockClient(
+            (request) async =>
+                offline ? http.Response('{}', 503) : _echo(request),
+          ),
+        );
+      },
+    );
+
+    test(
+      'a failed second category write survives restart and a different login',
+      () async {
+        await _answer(source, 'guest');
+        await answerCd();
+        _login('google_a');
+        final backend = SharedPreferencesStorePlatform.instance;
+        SharedPreferencesStorePlatform.instance = _FailGuestCopy(backend);
+        try {
+          await expectLater(
+            source.claimGuestAnswers('google_a'),
+            throwsStateError,
+          );
+        } finally {
+          SharedPreferencesStorePlatform.instance = backend;
+        }
+        await (await SharedPreferences.getInstance()).reload();
+        source = ProgressDataSource();
+        await source.init();
+        auth.setSessionForTesting();
+        expect(source.dailyAnswerCounts(ab), isEmpty);
+        await _answer(source, 'new-guest');
+        await _answer(source, 'new-guest');
+        _login('google_b');
+        await source.claimGuestAnswers('google_b');
+        expect(source.dailyAnswerCounts(ab).values.single, 2);
+        expect(source.dailyAnswerCounts(cd), isEmpty);
+        _login('google_a');
+        await source.claimGuestAnswers('google_a');
+        await source.claimGuestAnswers('google_a');
+        expect(source.dailyAnswerCounts(ab).values.single, 1);
+        expect(source.dailyAnswerCounts(cd).values.single, 1);
+      },
+    );
+
+    test(
+      'an immediate account switch cannot redirect the first verified claim',
+      () async {
+        await _answer(source, 'guest');
+        await http.runWithClient(() async {
+          _service(auth, source);
+          _login('google_a');
+          _login('google_b');
+          await _until(
+            () async =>
+                (await _outbox('google_b'))['acknowledgedRevision'] == 1,
+          );
+          expect(source.dailyAnswerCounts(ab), isEmpty);
+          _login('google_a');
+          await _until(_acknowledged);
+          expect(source.dailyAnswerCounts(ab).values.single, 1);
+        }, () => MockClient((request) async => _echo(request)));
+      },
     );
   });
 

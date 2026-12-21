@@ -151,6 +151,8 @@ class ProgressSyncService with WidgetsBindingObserver {
     if (context != null) {
       unawaited(() async {
         try {
+          await _restore(context);
+          if (!_current(context)) return;
           await _stored(() async {
             final outbox = await _load(context.id);
             if (!_current(context) || !outbox.blocked) return;
@@ -163,6 +165,7 @@ class ProgressSyncService with WidgetsBindingObserver {
           if (_current(context)) await syncWithServer();
         } catch (error) {
           _deferred(error);
+          _arm(context, _retryBase);
         }
       }());
     }
@@ -259,6 +262,8 @@ class ProgressSyncService with WidgetsBindingObserver {
     _restoringGeneration = context.generation;
     return _restoration = () async {
       try {
+        await context.source.claimGuestAnswers(context.id);
+        if (!_current(context)) return;
         final snapshot = await _stored(() async {
           final outbox = await _load(context.id);
           return outbox.pending ? outbox.snapshot : null;

@@ -253,8 +253,83 @@ class ProgressDataSource {
 
   String get answerHistoryOwner => AuthService.instance.currentUser?.id ?? '';
 
+  // The empty slot is the original device-only guest history.
+  static const _guestHistory = 'daily_answers_guest_v1';
+
+  // A literal colon cannot occur in an encoded account ID. Even a damaged
+  // guest index must never select an account key for cleanup.
+  String _guestKey(TicketCategory category, String slot) =>
+      'daily_answers_v1:${category.name}:${slot.isEmpty ? '' : 'guest:$slot'}';
+
   String _dailyAnswersKey(TicketCategory category, String owner) =>
-      'daily_answers_v1:${category.name}:${Uri.encodeComponent(owner)}';
+      owner.isEmpty
+      ? _guestKey(category, _loadMap(_guestHistory)['active'] as String? ?? '')
+      : 'daily_answers_v1:${category.name}:${Uri.encodeComponent(owner)}';
+
+  /// Called with a verified account before restoring or uploading its outbox.
+  /// Rotate both categories together. If the app closes during the copy, only
+  /// this account can resume it, even if another person signs in next.
+  Future<void> claimGuestAnswers(String owner) async {
+    if (owner.isEmpty || owner != answerHistoryOwner) return;
+    final state = _loadMap(_guestHistory);
+    final pending = state['pending'] as Map? ?? <String, dynamic>{};
+    final slot = state['active'] as String? ?? '';
+    if (TicketCategory.values.any(
+      (c) => _prefs.containsKey(_guestKey(c, slot)),
+    )) {
+      pending[slot] = owner;
+      state['pending'] = pending;
+      state['active'] = newAnswerWriter();
+    }
+    final slots = pending.keys
+        .whereType<String>()
+        .where((id) => pending[id] == owner)
+        .toList();
+    if (slots.isEmpty) return;
+
+    // SharedPreferences updates its cache synchronously, including on failed
+    // writes. Confirm the assignment on disk on every attempt before copying.
+    if (!await _prefs.setString(_guestHistory, jsonEncode(state))) {
+      throw StateError('Cannot persist guest history owner');
+    }
+    final now = DateTime.now();
+    final writes = <Future<bool>>[];
+    final claimed = <String>[];
+    for (final category in TicketCategory.values) {
+      var days = _readDailyAnswers(category, owner, now);
+      for (final slot in slots) {
+        final key = _guestKey(category, slot);
+        if (_prefs.get(key) is! String) continue;
+        claimed.add(key);
+        days = mergeAnswerDays(
+          days,
+          _loadMap(key),
+          reset: _dailyReset(owner),
+          now: now,
+          migrateLocal: true,
+        );
+      }
+      if (days.isNotEmpty) {
+        writes.add(
+          _prefs.setString(_dailyAnswersKey(category, owner), jsonEncode(days)),
+        );
+      }
+    }
+    if ((await Future.wait(writes)).contains(false)) {
+      throw StateError('Cannot persist guest history');
+    }
+    _imports.add(++_importRevision);
+    if ((await Future.wait(claimed.map(_prefs.remove))).contains(false)) return;
+    // A second sign-in may have rotated the guest slot while we were writing.
+    final latest = _loadMap(_guestHistory);
+    final remaining = latest['pending'] as Map?;
+    if (remaining == null) return;
+    remaining.removeWhere(
+      (id, target) => target == owner && slots.contains(id),
+    );
+    if (remaining.isEmpty) latest.remove('pending');
+    await _prefs.setString(_guestHistory, jsonEncode(latest));
+  }
 
   String _dailyResetKey(String owner) =>
       'daily_answers_reset:${Uri.encodeComponent(owner)}';
