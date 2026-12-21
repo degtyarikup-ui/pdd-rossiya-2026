@@ -929,7 +929,13 @@ void main() {
       final rating = find.byKey(const ValueKey('games-leaderboard'));
       expect(rating, findsOneWidget);
       expect(tester.getSemantics(rating).label, contains('#3'));
-      expect(find.text(appL10n.gamesUnlimitedAction), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('games-card-city')),
+          matching: find.byKey(const ValueKey('games-premium-badge')),
+        ),
+        findsNothing,
+      );
       expect(find.text(appL10n.ratingFuelBoostBadge(12)), findsOneWidget);
       handle.dispose();
     },

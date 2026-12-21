@@ -147,11 +147,6 @@ class GamesHubView extends StatelessWidget {
                               runs: runs,
                               fuelBoost: fuelBoost,
                             );
-                        final caption = waiting
-                            ? appL10n.gamesUnlimitedAction
-                            : hasPendingRun
-                            ? appL10n.gamesResumeRide
-                            : null;
                         final boostHours = fuelBoost
                             ? fuelBoostUntil!
                                   .difference(now)
@@ -161,11 +156,12 @@ class GamesHubView extends StatelessWidget {
                         final city = _HubCard(
                           id: 'city',
                           title: appL10n.gameCityTitle,
-                          caption: caption,
+                          caption: hasPendingRun && !waiting
+                              ? appL10n.gamesResumeRide
+                              : null,
                           onTap: onCity,
                           featured: true,
                           compact: compactCity,
-                          waiting: waiting,
                           // No free runs left: Premium only until they refill.
                           locked: waiting,
                           semanticDetails: [
@@ -490,7 +486,6 @@ class _HubCard extends StatelessWidget {
     this.caption,
     this.onTap,
     this.featured = false,
-    this.waiting = false,
     this.locked = false,
     this.compact = false,
     this.semanticDetails = '',
@@ -503,7 +498,7 @@ class _HubCard extends StatelessWidget {
   final String id, title;
   final String? caption;
   final VoidCallback? onTap;
-  final bool featured, waiting, locked, compact;
+  final bool featured, locked, compact;
   final String semanticDetails;
   final double titleSize;
   final Widget? footer;
@@ -550,11 +545,11 @@ class _HubCard extends StatelessWidget {
           const SizedBox(height: AppDimensions.spacingXS),
           Text(
             status,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 13,
               height: 1.25,
               fontWeight: FontWeight.w600,
-              color: waiting ? AppColors.premiumLime : foreground,
+              color: foreground,
             ),
           ),
         ],

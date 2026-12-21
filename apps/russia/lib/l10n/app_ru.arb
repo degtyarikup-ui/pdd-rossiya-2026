@@ -1822,7 +1822,6 @@
       }
     }
   },
-  "gamesUnlimitedAction": "Играть без ограничений",
   "gamesPremiumBadge": "Премиум",
   "@gamesPremiumBadge": {
     "description": "Badge on a game cover that only Premium players can open."

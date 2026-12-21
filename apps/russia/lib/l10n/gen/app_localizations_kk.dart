@@ -3866,9 +3866,6 @@ class AppLocalizationsKk extends AppLocalizations {
   }
 
   @override
-  String get gamesUnlimitedAction => 'Шектеусіз ойнау';
-
-  @override
   String get gamesPremiumBadge => 'Премиум';
 
   @override

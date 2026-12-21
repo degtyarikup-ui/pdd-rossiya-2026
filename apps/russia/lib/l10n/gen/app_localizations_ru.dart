@@ -3885,9 +3885,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get gamesUnlimitedAction => 'Играть без ограничений';
-
-  @override
   String get gamesPremiumBadge => 'Премиум';
 
   @override

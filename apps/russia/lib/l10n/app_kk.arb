@@ -1190,7 +1190,6 @@
   "gamesRecordScore": "Рекорд: {score}",
   "gamesRunsFraction": "{max, plural, one{{count}/{max} жүріс} other{{count}/{max} жүріс}}",
   "gamesRefillIn": "Жүрістердің қалпына келуіне: {time}",
-  "gamesUnlimitedAction": "Шектеусіз ойнау",
   "gamesPremiumBadge": "Премиум",
   "gamesPremiumHint": "Премиуммен қолжетімді",
   "paywallLockedGame": "«{game}» ойыны Премиуммен қолжетімді",

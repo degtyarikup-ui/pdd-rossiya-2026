@@ -136,6 +136,11 @@ void main() {
     ),
   );
 
+  Finder inCity(Finder matching) => find.descendant(
+    of: find.byKey(const ValueKey('games-card-city')),
+    matching: matching,
+  );
+
   void expectCityVisible(WidgetTester tester, Size size, {double top = 0}) {
     final city = tester.getRect(find.byKey(const ValueKey('games-card-city')));
     final navigation = find.byType(_AppNavigation);
@@ -382,64 +387,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Short landscape keeps the city action readable with large text',
-    (tester) async {
-      for (final device in [
-        (size: const Size(568, 320), scale: 1.6),
-        (size: const Size(568, 320), scale: 2.0),
-        (size: const Size(640, 360), scale: 2.0),
-      ]) {
-        for (final runs in [3, 0]) {
-          await open(
-            tester,
-            size: device.size,
-            textScale: device.scale,
-            navigation: true,
-            runs: runs,
-            safePadding: const EdgeInsets.only(bottom: 21),
-            refillAt: runs == 0
-                ? DateTime.now().add(const Duration(minutes: 38))
-                : null,
+  testWidgets('Short landscape keeps the city title readable with large text', (
+    tester,
+  ) async {
+    for (final device in [
+      (size: const Size(568, 320), scale: 1.6),
+      (size: const Size(568, 320), scale: 2.0),
+      (size: const Size(640, 360), scale: 2.0),
+    ]) {
+      for (final runs in [3, 0]) {
+        await open(
+          tester,
+          size: device.size,
+          textScale: device.scale,
+          navigation: true,
+          runs: runs,
+          safePadding: const EdgeInsets.only(bottom: 21),
+          refillAt: runs == 0
+              ? DateTime.now().add(const Duration(minutes: 38))
+              : null,
+        );
+        expectCityVisible(tester, device.size);
+        final card = tester.getRect(
+          find.byKey(const ValueKey('games-card-city')),
+        );
+        final garage = tester.getRect(
+          find.byKey(const ValueKey('games-garage')),
+        );
+        final cityTitle = tester.getRect(find.text(appL10n.gameCityTitle));
+        expect(cityTitle.top, greaterThanOrEqualTo(garage.bottom));
+        if (runs == 0) {
+          final badge = tester.getRect(
+            inCity(find.byKey(const ValueKey('games-premium-badge'))),
           );
-          expectCityVisible(tester, device.size);
-          final card = tester.getRect(
-            find.byKey(const ValueKey('games-card-city')),
-          );
-          final garage = tester.getRect(
-            find.byKey(const ValueKey('games-garage')),
-          );
-          final cityTitle = tester.getRect(find.text(appL10n.gameCityTitle));
-          expect(cityTitle.top, greaterThanOrEqualTo(garage.bottom));
-          if (runs == 0) {
-            final badge = tester.getRect(
-              find.descendant(
-                of: find.byKey(const ValueKey('games-card-city')),
-                matching: find.byKey(const ValueKey('games-premium-badge')),
-              ),
-            );
-            expect(badge.overlaps(garage), isFalse);
-            expect(cityTitle.top, greaterThanOrEqualTo(badge.bottom));
-          }
-          for (final text in [
-            appL10n.gameCityTitle,
-            if (runs == 0) appL10n.gamesUnlimitedAction,
-          ]) {
-            final rect = tester.getRect(
-              find.descendant(
-                of: find.byKey(const ValueKey('games-card-city')),
-                matching: find.text(text),
-              ),
-            );
-            expect(card.contains(rect.topLeft), isTrue);
-            expect(card.contains(rect.bottomRight), isTrue);
-          }
-          expect(tester.takeException(), isNull, reason: '$device / $runs');
+          expect(badge.overlaps(garage), isFalse);
+          expect(cityTitle.top, greaterThanOrEqualTo(badge.bottom));
         }
+        expect(card.contains(cityTitle.topLeft), isTrue);
+        expect(card.contains(cityTitle.bottomRight), isTrue);
+        expect(tester.takeException(), isNull, reason: '$device / $runs');
       }
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('Waiting state stays readable at intermediate text sizes', (
     tester,
@@ -458,7 +448,7 @@ void main() {
       for (final finder in [
         find.text(appL10n.gameCityTitle),
         find.textContaining(appL10n.gamesRefillIn('')),
-        find.text(appL10n.gamesUnlimitedAction),
+        inCity(find.text(appL10n.premiumBadgeShort)),
       ]) {
         final label = tester.getRect(finder);
         expect(card.contains(label.topLeft), isTrue);
@@ -603,7 +593,7 @@ void main() {
     expect(card.properties.label, contains(appL10n.gameFuelEmptyTitle));
     expect(card.properties.label, contains(appL10n.gamesPremiumBadge));
     expect(card.properties.hint, appL10n.gamesPremiumHint);
-    expect(card.properties.label, contains(appL10n.gamesUnlimitedAction));
+    expect(card.properties.label, contains(appL10n.gamesRefillIn('')));
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('games-card-city')),
@@ -646,13 +636,6 @@ void main() {
           lessThan(tester.getRect(label).left),
         );
       }
-      expect(
-        tester
-            .widget<Text>(find.text(appL10n.gamesUnlimitedAction))
-            .style
-            ?.color,
-        AppColors.premiumLime,
-      );
       await open(tester, dark: dark, runs: 0, premium: true);
       expect(find.byIcon(Icons.lock_rounded), findsNothing);
       expect(find.text('PRO'), findsNothing);
@@ -663,10 +646,6 @@ void main() {
   testWidgets('The city without runs is closed like a Premium game', (
     tester,
   ) async {
-    Finder inCity(Finder matching) => find.descendant(
-      of: find.byKey(const ValueKey('games-card-city')),
-      matching: matching,
-    );
     await open(
       tester,
       runs: 0,
@@ -677,6 +656,17 @@ void main() {
       findsOneWidget,
     );
     expect(inCity(find.byType(ColorFiltered)), findsOneWidget);
+    // Only the title, PRO badge and countdown belong on the locked cover.
+    expect(
+      tester
+          .widgetList<Text>(inCity(find.byType(Text)))
+          .map((text) => text.data),
+      unorderedEquals([
+        appL10n.gameCityTitle,
+        appL10n.premiumBadgeShort,
+        startsWith(appL10n.gamesRefillIn('')),
+      ]),
+    );
     final city = tester.getRect(find.byKey(const ValueKey('games-card-city')));
     final badge = tester.getRect(
       inCity(find.byKey(const ValueKey('games-premium-badge'))),
@@ -714,6 +704,8 @@ void main() {
     expect(card.properties.label, contains(appL10n.gameFuelEmptyTitle));
     expect(card.properties.label, isNot(contains(appL10n.gamesResumeRide)));
     expect(find.text(appL10n.gamesResumeRide), findsNothing);
+    await open(tester, runs: 1, pending: true);
+    expect(find.text(appL10n.gamesResumeRide), findsOneWidget);
     handle.dispose();
     await tester.pumpWidget(const SizedBox());
   });
@@ -792,9 +784,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Premium removes run limits and the unlimited upsell', (
-    tester,
-  ) async {
+  testWidgets('Premium removes run limits and the lock badge', (tester) async {
     await open(
       tester,
       premium: true,
@@ -802,7 +792,7 @@ void main() {
       refillAt: DateTime.now().add(const Duration(minutes: 38)),
     );
     expect(find.text(appL10n.gamesRunsFraction(0, 3)), findsNothing);
-    expect(find.text(appL10n.gamesUnlimitedAction), findsNothing);
+    expect(inCity(find.text(appL10n.premiumBadgeShort)), findsNothing);
     expect(find.textContaining('38:'), findsNothing);
     expect(find.byIcon(Icons.local_gas_station_rounded), findsNothing);
     expect(tester.takeException(), isNull);
@@ -823,10 +813,9 @@ void main() {
       );
       expect(find.text(appL10n.gamesRunsFraction(0, 3)), findsNothing);
       expect(find.textContaining(appL10n.gamesRefillIn('')), findsOneWidget);
-      expect(find.text(appL10n.gamesUnlimitedAction), findsOneWidget);
-      await tester.tapAt(
-        tester.getCenter(find.text(appL10n.gamesUnlimitedAction)),
-      );
+      final badge = inCity(find.text(appL10n.premiumBadgeShort));
+      expect(badge, findsOneWidget);
+      await tester.tapAt(tester.getCenter(badge));
       expect(city, 1);
       await tester.tap(find.byKey(const ValueKey('games-card-signs')));
       expect(signs, 1);

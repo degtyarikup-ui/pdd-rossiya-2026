@@ -3863,9 +3863,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get gamesUnlimitedAction => 'Play without limits';
-
-  @override
   String get gamesPremiumBadge => 'Premium';
 
   @override

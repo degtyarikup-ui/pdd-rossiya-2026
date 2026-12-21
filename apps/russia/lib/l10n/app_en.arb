@@ -1190,7 +1190,6 @@
   "gamesRecordScore": "Best: {score}",
   "gamesRunsFraction": "{max, plural, one{{count}/{max} run} other{{count}/{max} runs}}",
   "gamesRefillIn": "Runs refill in: {time}",
-  "gamesUnlimitedAction": "Play without limits",
   "gamesPremiumBadge": "Premium",
   "gamesPremiumHint": "Available with Premium",
   "paywallLockedGame": "“{game}” is available with Premium",

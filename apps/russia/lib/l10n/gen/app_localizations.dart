@@ -6406,12 +6406,6 @@ abstract class AppLocalizations {
   /// **'Заезды восстановятся через: {time}'**
   String gamesRefillIn(String time);
 
-  /// No description provided for @gamesUnlimitedAction.
-  ///
-  /// In ru, this message translates to:
-  /// **'Играть без ограничений'**
-  String get gamesUnlimitedAction;
-
   /// Badge on a game cover that only Premium players can open.
   ///
   /// In ru, this message translates to:
