@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'daily_answers.dart';
+
 /// Числовые поля мини-игр в слепке; все сливаются по максимуму.
 /// Тот же список — в server/install-notifier/progress_merge.js.
 const Map<String, List<String>> miniGameCounters = {
@@ -125,6 +127,27 @@ Map<String, dynamic> mergeProgressSnapshots(
   }
 
   final out = <String, dynamic>{...remote, 'resetAt': reset};
+  final localDaily = map(local['dailyAnswers']);
+  final remoteDaily = map(remote['dailyAnswers']);
+  final now = DateTime.now();
+  // The main progress is shared with guest mode, but chart resets belong
+  // to the signed-in account. Older clients only know the global reset.
+  int dailyReset(Map daily, Map snapshot) =>
+      time(daily['resetAt'] ?? snapshot['resetAt']);
+  final dailyCutoff = [
+    dailyReset(localDaily, local),
+    dailyReset(remoteDaily, remote),
+  ].reduce((a, b) => a > b ? a : b);
+  out['dailyAnswers'] = {
+    'resetAt': dailyCutoff,
+    for (final category in ['ab', 'cd'])
+      category: mergeAnswerDays(
+        localDaily[category],
+        remoteDaily[category],
+        reset: dailyCutoff,
+        now: now,
+      ),
+  };
   for (final suffix in ['Ab', 'Cd']) {
     for (final prefix in ['questionProgress', 'ticketProgress']) {
       out['$prefix$suffix'] = records('$prefix$suffix');

@@ -165,7 +165,8 @@ void main() {
       await answer();
       await answer(category: cd);
       final snapshot = data.exportProgressSnapshot();
-      expect(jsonEncode(snapshot), isNot(contains('daily_answers')));
+      expect(snapshot['dailyAnswers']['ab'], isNotEmpty);
+      expect(snapshot['dailyAnswers']['cd'], isNotEmpty);
       await data.importProgressSnapshot(snapshot);
       expect(data.dailyAnswerCounts(ab), {today: 1});
       final remoteReset = DateTime.now().millisecondsSinceEpoch + 1000;
@@ -178,13 +179,19 @@ void main() {
     },
   );
 
+  // The provider owns the shared AuthService. Keep its container alive until
+  // all tests have finished switching accounts.
+  ProviderContainer? authContainer;
+  tearDownAll(() => authContainer?.dispose());
+
   test(
     'the provider follows account, category, refresh and reset without leaking guest data',
     () async {
       final container = ProviderContainer(
         overrides: [progressDataSourceProvider.overrideWithValue(data)],
       );
-      addTearDown(container.dispose);
+      authContainer = container;
+      addTearDown(container.pump);
       final auth = AuthService.instance;
       addTearDown(() => auth.setSessionForTesting());
       void signIn(String id) => auth.setSessionForTesting(
@@ -200,6 +207,7 @@ void main() {
       final settings = container.read(appSettingsProvider.notifier);
       await settings.ready;
       final counts = container.listen(dailyAnswerCountsProvider, (_, _) {});
+      addTearDown(counts.close);
       expect(counts.read(), isEmpty);
       await answer();
       container.read(appDataRefreshProvider.notifier).state++;
@@ -228,6 +236,85 @@ void main() {
       await data.resetAllProgress();
       await container.pump();
       expect(counts.read(), isEmpty);
+    },
+  );
+  test(
+    'reinstall, offline edits on a second phone and retries converge',
+    () async {
+      await answer();
+      await answer(correct: false);
+      await answer(category: cd);
+      final phone = data.exportProgressSnapshot();
+      await answer();
+      final offlinePhone = data.exportProgressSnapshot();
+
+      SharedPreferences.setMockInitialValues({});
+      data = ProgressDataSource();
+      await data.init();
+      expect(data.dailyAnswerCounts(ab), isEmpty);
+      await data.importProgressSnapshot(phone);
+      await data.importProgressSnapshot(phone);
+      expect(data.dailyAnswerCounts(ab), {today: 2});
+      expect(data.dailyAnswerCounts(cd), {today: 1});
+      await answer();
+      await answer(correct: false);
+      final tablet = data.exportProgressSnapshot();
+      await data.importProgressSnapshot(offlinePhone);
+      await data.importProgressSnapshot(tablet);
+      await data.importProgressSnapshot(phone);
+      expect(data.dailyAnswerCounts(ab), {today: 5});
+      expect(data.dailyAnswerCounts(cd), {today: 1});
+      final combined = data.exportProgressSnapshot();
+      await data.resetAllProgress();
+      await answer();
+      await data.importProgressSnapshot(combined);
+      expect(data.dailyAnswerCounts(ab), {today: 1});
+      expect(data.dailyAnswerCounts(cd), isEmpty);
+    },
+  );
+
+  test(
+    'existing account days migrate once and stay separate from other accounts and guest',
+    () async {
+      final auth = AuthService.instance;
+      addTearDown(() => auth.setSessionForTesting());
+      void login(String id) => auth.setSessionForTesting(
+        user: UserProfile(
+          id: id,
+          name: 'User',
+          email: '',
+          provider: AuthProviderType.google,
+          createdAt: today,
+        ),
+      );
+      final yesterday = Streak.shiftDay(today, -1);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'daily_answers_v1:ab:google_a',
+        jsonEncode({
+          yesterday.toIso8601String().split('T').first: {
+            'count': 7,
+            'firstAt': yesterday.millisecondsSinceEpoch,
+          },
+        }),
+      );
+      login('google_a');
+      final old = data.exportProgressSnapshot();
+      expect(jsonEncode(old['dailyAnswers']), isNot(contains('google_a')));
+      await answer();
+      await data.importProgressSnapshot(old);
+      await data.importProgressSnapshot(old);
+      expect(data.dailyAnswerCounts(ab), {yesterday: 7, today: 1});
+      final cloud = data.exportProgressSnapshot();
+      login('google_b');
+      expect(data.dailyAnswerCounts(ab), isEmpty);
+      await data.resetAllProgress();
+      expect(data.exportProgressSnapshot()['dailyAnswers']['ab'], isEmpty);
+      login('google_a');
+      await data.importProgressSnapshot(cloud);
+      expect(data.dailyAnswerCounts(ab), {yesterday: 7, today: 1});
+      auth.setSessionForTesting();
+      expect(data.dailyAnswerCounts(ab), isEmpty);
     },
   );
 }
