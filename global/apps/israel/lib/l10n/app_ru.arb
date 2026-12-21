@@ -745,7 +745,7 @@
   "profileProviderGoogle": "Google Аккаунт",
   "profileSignedOut": "Вы вышли из аккаунта",
   "profileDeleteConfirmTitle": "Удалить аккаунт?",
-  "profileDeleteConfirmBody": "Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту. Удаление аккаунта не отменяет подписку в App Store. Её можно отменить в настройках аккаунта Apple.",
+  "profileDeleteConfirmBody": "Профиль и привязка Premium к нему будут удалены навсегда. Чтобы остановить списания, отдельно отмените подписку в Google Play или App Store, где вы её оформили.",
   "profileDeleteConfirmAction": "Удалить",
   "profileSignOutAction": "Выйти из аккаунта",
   "profileDeleteAccountAction": "Удалить аккаунт и данные",

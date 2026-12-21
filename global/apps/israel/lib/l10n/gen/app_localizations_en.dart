@@ -1391,7 +1391,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileDeleteConfirmBody =>
-      'This will permanently delete your profile and the premium access linked to your account. Deleting the app account does not cancel an App Store subscription. Manage it in your Apple Account settings.';
+      'This permanently deletes your profile and its link to Premium. To stop recurring payments, cancel your subscription separately in the store where you purchased it, Google Play or the App Store.';
 
   @override
   String get profileDeleteConfirmAction => 'Delete';

@@ -1,4 +1,11 @@
 import { digest, requireThat, json } from './http.js';
+
+export function billingMode(env, store) {
+  const override = store === 'appstore' ? env.IL_APPSTORE_MODE : env.IL_PLAY_MODE;
+  const mode = override ?? env.IL_BILLING_MODE;
+  return ['test', 'production'].includes(mode) ? mode : 'off';
+}
+
 export const defaults = {
   ai: { enabled: true, guest: 3, premium: 50, cap: 120 },
   paywall: {

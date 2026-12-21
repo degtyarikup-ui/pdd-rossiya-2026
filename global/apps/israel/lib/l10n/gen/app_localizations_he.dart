@@ -1332,7 +1332,7 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get profileDeleteConfirmBody =>
-      'הפרופיל שלך וגישת הפרימיום המשויכת לחשבון יימחקו לצמיתות. מחיקת החשבון אינה מבטלת מינוי ב־App Store. אפשר לבטל אותו בהגדרות חשבון Apple.';
+      'הפרופיל והקישור שלו למינוי הפרימיום יימחקו לצמיתות. כדי להפסיק את החיובים יש לבטל את המינוי בנפרד בחנות שבה רכשתם אותו, Google Play או App Store.';
 
   @override
   String get profileDeleteConfirmAction => 'מחיקה';

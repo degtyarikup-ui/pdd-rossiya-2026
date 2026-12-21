@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:pdd_israel/core/config/store_config.dart';
 
 /// Правила теоретического экзамена.
 class ExamRules {
@@ -198,7 +199,9 @@ class CountryConfig {
           'IL_APPSTORE_SALES',
           defaultValue: true,
         ),
-        TargetPlatform.android => const bool.fromEnvironment('IL_STORE_SALES'),
+        TargetPlatform.android =>
+          StoreConfig.current == AppStore.googlePlay &&
+              const bool.fromEnvironment('IL_STORE_SALES', defaultValue: true),
         _ => false,
       };
   static const host = 'pdd-israel-api.sergei-pdd.workers.dev';

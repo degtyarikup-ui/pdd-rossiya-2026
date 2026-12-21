@@ -41,6 +41,7 @@ class IapOffer {
     if (product is GooglePlayProductDetails) {
       final plan = _playPlan(product);
       if (plan == null ||
+          plan.basePlanId != (months == 1 ? 'monthly' : 'six-months') ||
           plan.offerId != null ||
           plan.offerIdToken.isEmpty ||
           plan.installmentPlanDetails != null ||

@@ -1,7 +1,7 @@
 import { authenticate } from './admin_auth.js';
-import { defaults, setting, save } from './config.js';
+import { billingMode, defaults, setting, save } from './config.js';
 import { requireThat, readBody, json, text, ApiError } from './http.js';
-import { billingMode, configured } from './billing.js';
+import { configured } from './billing.js';
 import { sendPush } from './services.js';
 import { periods, analyticsRange } from './periods.js';
 import { telegramStatus } from './telegram.js';

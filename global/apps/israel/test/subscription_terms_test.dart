@@ -31,7 +31,11 @@ AppStoreProduct2Details appleProduct(int months, {double? price}) {
   );
 }
 
-GooglePlayProductDetails playProduct(int months, {String? period}) {
+GooglePlayProductDetails playProduct(
+  int months, {
+  String? period,
+  String? plan,
+}) {
   final cost = months == 1 ? 39.90 : 99.90;
   return GooglePlayProductDetails.fromProductDetails(
     ProductDetailsWrapper(
@@ -44,7 +48,7 @@ GooglePlayProductDetails playProduct(int months, {String? period}) {
       title: 'Premium',
       subscriptionOfferDetails: [
         SubscriptionOfferDetailsWrapper(
-          basePlanId: months == 1 ? 'monthly' : 'six-months',
+          basePlanId: plan ?? (months == 1 ? 'monthly' : 'six-months'),
           offerTags: const [],
           offerIdToken: 'sample',
           pricingPhases: [
@@ -74,6 +78,13 @@ void main() {
           months == 1 ? PremiumTier.monthly : PremiumTier.sixMonths,
         );
       }
+      expect(
+        IapOffer.isRegularPlan(
+          playProduct(months, plan: 'old'),
+          months: months,
+        ),
+        isFalse,
+      );
       for (final period in ['P1W', 'P3M', 'P30D']) {
         expect(
           IapOffer.isRegularPlan(

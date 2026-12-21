@@ -2431,7 +2431,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileDeleteConfirmBody.
   ///
   /// In ru, this message translates to:
-  /// **'Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту. Удаление аккаунта не отменяет подписку в App Store. Её можно отменить в настройках аккаунта Apple.'**
+  /// **'Профиль и привязка Premium к нему будут удалены навсегда. Чтобы остановить списания, отдельно отмените подписку в Google Play или App Store, где вы её оформили.'**
   String get profileDeleteConfirmBody;
 
   /// No description provided for @profileDeleteConfirmAction.

@@ -1,18 +1,13 @@
 import { SignJWT, importPKCS8, decodeJwt, CompactEncrypt, compactDecrypt } from 'jose';
 import { requireThat, json, digest, hex } from './http.js';
 import { googleToken } from './services.js';
-import { defaults } from './config.js';
+import { billingMode, defaults } from './config.js';
 import { openReviewPass, sealReviewPass } from './review_pass.js';
 
 const pkg = 'online.pdddrive.israel';
 const products = new Set(defaults.offers.plans.map((plan) => plan.productId));
 const hour = 3600000;
 const missingAppleTransaction = Symbol('missingAppleTransaction');
-
-export function billingMode(env, store) {
-  const mode = store === 'appstore' ? env.IL_APPSTORE_MODE ?? env.IL_BILLING_MODE : env.IL_BILLING_MODE;
-  return ['test', 'production'].includes(mode) ? mode : 'off';
-}
 
 export function ready(env, store) {
   return billingMode(env, store) !== 'off' && configured(env, store);
@@ -52,20 +47,26 @@ async function storeGet(url, jwt, trySandbox = false) {
   return response.json();
 }
 
-async function play(env, id, product, proof) {
+async function play(env, id, product, proof, renewal) {
   requireThat(typeof proof === 'string' && /^[\w.:-]{10,4096}$/.test(proof));
   const token = await googleToken(env.IL_PLAY, 'androidpublisher');
   const data = await storeGet('https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' +
     pkg + '/purchases/subscriptionsv2/tokens/' + encodeURIComponent(proof), token);
-  requireThat(!!data.testPurchase === (env.IL_BILLING_MODE === 'test'), 400, 'wrong_environment');
+  const sandbox = data.testPurchase != null;
+  const test = billingMode(env,'googleplay') === 'test';
+  // License testers use the same Play app and channel as paying users.
+  // Only a fresh checkout or restore can receive a device-only test pass.
+  requireThat(test ? sandbox : !sandbox || !renewal, 400, 'wrong_environment');
   requireThat(data.externalAccountIdentifiers?.obfuscatedExternalAccountId === await digest(id),
     403, 'wrong_owner');
   const item = data.lineItems?.find((row) => row.productId === product);
-  requireThat(item && data.subscriptionState, 400, 'invalid_product');
+  const basePlan = product === pkg+'.sub.month' ? 'monthly' : 'six-months';
+  requireThat(item?.offerDetails?.basePlanId === basePlan && data.subscriptionState, 400, 'invalid_product');
   const active = ['ACTIVE', 'IN_GRACE_PERIOD', 'CANCELED']
     .some((s) => data.subscriptionState === 'SUBSCRIPTION_STATE_' + s);
   return {
     receipt: await digest('googleplay:' + proof),
+    sandbox,
     expires: active ? Date.parse(item.expiryTime) : 0,
     product,
   };
@@ -115,7 +116,7 @@ async function apple(env, id, product, proof, renewal) {
 async function verify(env, id, store, product, proof, renewal = false) {
   requireThat(ready(env, store), 503, 'verification_unavailable');
   requireThat(products.has(product), 400, 'invalid_product');
-  const result = store === 'googleplay' ? await play(env, id, product, proof) :
+  const result = store === 'googleplay' ? await play(env, id, product, proof, renewal) :
     await apple(env, id, product, proof, renewal);
   requireThat(Number.isSafeInteger(result.expires) && result.expires >= 0, 503, 'invalid_expiry');
   return result;
@@ -134,7 +135,7 @@ export async function purchase(env, user, body) {
   requireThat(expires > Date.now(), 400, 'inactive');
   const mode = billingMode(env, store);
   if (sandbox && mode === 'production') {
-    const sandboxPass = await sealReviewPass(env, user, { proof, product, expires, checked });
+    const sandboxPass = await sealReviewPass(env, user, { store, proof, product, expires, checked });
     return json({ok:true, isPremium:true, premiumSource:store, sandboxPass,
       premiumExpiresAt:new Date(Math.max(expires,user.premium_until)).toISOString()});
   }
@@ -175,13 +176,14 @@ export async function subscriptionStatus(request, env, user) {
   const pass = await openReviewPass(request, env, user);
   if (pass) {
     let expires = pass.expires;
-    sandboxPass = request.headers.get('x-il-apple-sandbox');
+    sandboxPass = pass.token;
     if (expires <= now || pass.checked + 60000 <= now) {
       try {
-        const check = await verify({...env, IL_APPSTORE_MODE:'test'}, user.id, 'appstore', pass.product, pass.proof, true);
+        const testEnv = pass.store === 'appstore' ? {...env, IL_APPSTORE_MODE:'test'} : {...env, IL_PLAY_MODE:'test'};
+        const check = await verify(testEnv, user.id, pass.store, pass.product, pass.proof, true);
         expires = check.expires;
         if (expires > now) sandboxPass = await sealReviewPass(env, user, {
-          proof:pass.proof, product:check.product, expires, checked:now,
+          store:pass.store, proof:pass.proof, product:check.product, expires, checked:now,
         });
       } catch (error) {
         if (error.status < 500) expires = 0;
@@ -190,7 +192,7 @@ export async function subscriptionStatus(request, env, user) {
     }
     if (expires > now) {
       expiry = Math.max(expiry, expires);
-      premiumSource ??= 'appstore';
+      premiumSource ??= pass.store;
     } else sandboxPass = undefined;
   }
   return json({ok:true,isPremium:expiry > now,premiumSource,sandboxPass,

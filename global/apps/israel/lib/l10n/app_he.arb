@@ -435,7 +435,7 @@
   "profileProviderGoogle": "חשבון Google",
   "profileSignedOut": "יצאת מהחשבון",
   "profileDeleteConfirmTitle": "למחוק את החשבון?",
-  "profileDeleteConfirmBody": "הפרופיל שלך וגישת הפרימיום המשויכת לחשבון יימחקו לצמיתות. מחיקת החשבון אינה מבטלת מינוי ב־App Store. אפשר לבטל אותו בהגדרות חשבון Apple.",
+  "profileDeleteConfirmBody": "הפרופיל והקישור שלו למינוי הפרימיום יימחקו לצמיתות. כדי להפסיק את החיובים יש לבטל את המינוי בנפרד בחנות שבה רכשתם אותו, Google Play או App Store.",
   "profileDeleteConfirmAction": "מחיקה",
   "profileSignOutAction": "יציאה מהחשבון",
   "profileDeleteAccountAction": "מחיקת החשבון והנתונים",

@@ -577,7 +577,7 @@ test('Google Play validates owner, period, test flag, expiry, duplicates and rev
   const {sql,env,id,body,buy,status}=await paymentFixture('googleplay');
   let expires=Date.now()+86400000;
   const data={testPurchase:{},externalAccountIdentifiers:{obfuscatedExternalAccountId:'foreign'},
-    subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',lineItems:[{productId:body.productId,expiryTime:new Date(expires).toISOString()}]};
+    subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',lineItems:[{productId:body.productId,offerDetails:{basePlanId:'monthly'},expiryTime:new Date(expires).toISOString()}]};
   t.mock.method(globalThis,'fetch',async url=>{
     if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'mock'});
     assert.ok(url.endsWith('/online.pdddrive.israel/purchases/subscriptionsv2/tokens/'+body.purchaseToken));
@@ -586,9 +586,9 @@ test('Google Play validates owner, period, test flag, expiry, duplicates and rev
   assert.equal((await buy({productId:'online.pdddrive.israel.sub.week'})).status,400);
   assert.equal((await buy()).status,403);
   data.externalAccountIdentifiers.obfuscatedExternalAccountId=await digest(id);
-  env.IL_BILLING_MODE='production';
+  delete data.testPurchase;
   assert.equal((await buy()).status,400);
-  env.IL_BILLING_MODE='test';
+  data.testPurchase={};
   data.subscriptionState='SUBSCRIPTION_STATE_PENDING';
   assert.equal((await buy()).status,400);
   assert.equal((await status()).isPremium,false);
@@ -604,6 +604,54 @@ test('Google Play validates owner, period, test flag, expiry, duplicates and rev
   assert.equal((await status()).premiumExpiresAt,new Date(bonus).toISOString());
   sql.exec('DELETE FROM il_accounts');
   assert.equal(sql.prepare('SELECT count(*) AS n FROM il_receipt_checks').get().n,0);
+});
+
+test('Play production validates the base plan and keeps license purchases off the ledger',async t=>{
+  const {sql,env,id,app,body,buy,status,headers,call}=await paymentFixture('googleplay');
+  Object.assign(env,{IL_BILLING_MODE:'off',IL_PLAY_MODE:'production',IL_APPSTORE_MODE:'production',IL_AI:{}});
+  const expires=Date.now()+300000;
+  const item={productId:app+'.sub.6months',offerDetails:{basePlanId:'monthly'},expiryTime:new Date(expires).toISOString()};
+  const data={testPurchase:{},externalAccountIdentifiers:{obfuscatedExternalAccountId:await digest(id)},
+    subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',lineItems:[item]};
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'mock'});
+    assert.equal(url,'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/'+app+'/purchases/subscriptionsv2/tokens/'+body.purchaseToken);
+    return Response.json(data);
+  });
+  const subscribe=()=>buy({productId:item.productId});
+  assert.equal((await subscribe()).status,400);
+  item.offerDetails.basePlanId='six-months';
+  const test=await (await subscribe()).json();
+  assert.equal(test.premiumSource,'googleplay');
+  assert.ok(test.sandboxPass && !test.sandboxPass.includes(body.purchaseToken));
+  const review={...headers,'x-il-play-sandbox':test.sandboxPass};
+  const sync=async h=>(await call('/api/user/sync',{},h)).json();
+  assert.equal((await sync(review)).isPremium,true);
+  assert.equal((await sync({...headers,'x-il-apple-sandbox':test.sandboxPass})).isPremium,false);
+  assert.equal((await status()).isPremium,false);
+  assert.equal((await (await call('/api/ai/status?installationId='+'0'.repeat(32),undefined,review)).json()).limit,50);
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now+70000);
+  item.expiryTime=new Date(expires+300000).toISOString();
+  assert.equal((await sync(review)).premiumExpiresAt,item.expiryTime);
+  data.subscriptionState='SUBSCRIPTION_STATE_EXPIRED';
+  assert.equal((await sync(review)).isPremium,false);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_store').get().n,0);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_receipt_checks').get().n,0);
+  assert.equal(sql.prepare("SELECT count(*) n FROM il_tg_queue WHERE kind IN ('purchase','renew')").get().n,0);
+  delete data.testPurchase;
+  data.subscriptionState='SUBSCRIPTION_STATE_ACTIVE';
+  for(let i=0;i<2;i++) {
+    const paid=await (await subscribe()).json();
+    assert.equal(paid.isPremium,true);
+    assert.equal(paid.sandboxPass,undefined);
+  }
+  assert.equal((await status()).premiumSource,'googleplay');
+  assert.equal(sql.prepare('SELECT mode FROM il_receipt_checks').get().mode,'production');
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_store').get().n,1);
+  data.subscriptionState='SUBSCRIPTION_STATE_ON_HOLD';
+  await refreshReceipts(env,now+7*3600000);
+  assert.equal((await status()).isPremium,false);
 });
 
 test('Apple sandbox checks latest transaction, bundle, owner, renewal and refund; unconfigured mode blocks sale',async t=>{
@@ -715,12 +763,14 @@ test('App Review uses a sealed session pass only for a verified Apple Sandbox pu
   assert.equal(sql.prepare("SELECT count(*) n FROM il_tg_queue WHERE kind IN ('purchase','renew')").get().n,0);
 });
 
-test('all supported languages explain Apple payments and purchase data',async()=>{
+test('all supported languages explain both stores and purchase data',async()=>{
   const {call}=fixture();
   for (const lang of ['ru','he','en']) {
     const terms=await (await call('/terms?lang='+lang)).text();
     const privacy=await (await call('/privacy?lang='+lang)).text();
     assert.match(terms,/App Store/);
+    assert.match(terms,/Google Play/);
+    assert.match(privacy,/Google Play/);
     assert.match(terms,/Premium/);
     assert.match(terms,/24/);
     assert.match(privacy,/транзакции|transaction identifier|מזהה העסקה/);

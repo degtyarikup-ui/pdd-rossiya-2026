@@ -79,12 +79,16 @@ class PremiumService extends ChangeNotifier {
   bool _isPremium = false;
   DateTime? _expiresAt;
   String? _purchaseStore;
-  static const _sandboxKey = 'il_apple_sandbox_pass';
+  static bool get _isPlay => defaultTargetPlatform == TargetPlatform.android;
+  static String get _sandboxKey =>
+      _isPlay ? 'il_play_sandbox_pass' : 'il_apple_sandbox_pass';
+  static String get _sandboxHeader =>
+      _isPlay ? 'x-il-play-sandbox' : 'x-il-apple-sandbox';
   String? _sandboxPass;
   Map<String, String> get entitlementHeaders => {
     ...AuthService.instance.serverHeaders,
     if (_sandboxPass != null && AuthService.instance.hasServerSession)
-      'x-il-apple-sandbox': _sandboxPass!,
+      _sandboxHeader: _sandboxPass!,
   };
   String? get purchaseStore => _purchaseStore;
   int _dailyCardsCount = 0;

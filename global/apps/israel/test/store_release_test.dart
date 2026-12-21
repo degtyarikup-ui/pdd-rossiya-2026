@@ -7,7 +7,7 @@ import 'package:pdd_israel/data/services/iap_service.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'subscription_terms_test.dart' show appleProduct;
+import 'subscription_terms_test.dart' show appleProduct, playProduct;
 
 class _Store extends InAppPurchasePlatform {
   @override
@@ -19,8 +19,12 @@ class _Store extends InAppPurchasePlatform {
       'online.pdddrive.israel.sub.month',
       'online.pdddrive.israel.sub.6months',
     });
+    final play = defaultTargetPlatform == TargetPlatform.android;
     return ProductDetailsResponse(
-      productDetails: [appleProduct(1), appleProduct(6)],
+      productDetails: [
+        if (play) playProduct(1) else appleProduct(1),
+        if (play) playProduct(6) else appleProduct(6),
+      ],
       notFoundIDs: [],
     );
   }
@@ -28,7 +32,9 @@ class _Store extends InAppPurchasePlatform {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('Play keeps free practice and does not start billing', () {
+  test('Platforms without a store retain free practice', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(CountryConfig.storeSales, isFalse);
     expect(IapService.instance.supportsStoreBilling, isFalse);
     final service = PremiumService.instance;
@@ -36,25 +42,30 @@ void main() {
     expect(service.hasPracticeAccess, isTrue);
     expect(service.canAccessFeed, isTrue);
   });
-  test('iOS loads both App Store prices without granting Premium', () async {
-    SharedPreferences.setMockInitialValues({});
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    InAppPurchase.instance;
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    InAppPurchasePlatform.instance = _Store();
-    final store = IapService.forTesting();
-    addTearDown(store.dispose);
-    expect(CountryConfig.storeSales, isTrue);
-    expect(store.supportsStoreBilling, isTrue);
-    await store.loadProducts(phase: ProductLoadPhase.paywall);
-    expect(store.hasCompleteStoreProducts, isTrue);
-    expect(store.storePrice(PremiumTier.monthly), '₪39.90');
-    expect(store.storePrice(PremiumTier.sixMonths), '₪99.90');
-    expect(PremiumService.instance.isPremium, isFalse);
-    expect(PremiumService.instance.hasPracticeAccess, isFalse);
-    expect(PremiumService.instance.canAccessFeed, isTrue);
-  });
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    test(
+      '$platform loads both store prices without granting Premium',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        InAppPurchase.instance;
+        debugDefaultTargetPlatformOverride = platform;
+        InAppPurchasePlatform.instance = _Store();
+        final store = IapService.forTesting();
+        addTearDown(store.dispose);
+        expect(CountryConfig.storeSales, isTrue);
+        expect(store.supportsStoreBilling, isTrue);
+        await store.loadProducts(phase: ProductLoadPhase.paywall);
+        expect(store.hasCompleteStoreProducts, isTrue);
+        expect(store.storePrice(PremiumTier.monthly), '₪39.90');
+        expect(store.storePrice(PremiumTier.sixMonths), '₪99.90');
+        expect(PremiumService.instance.isPremium, isFalse);
+        expect(PremiumService.instance.hasPracticeAccess, isFalse);
+        expect(PremiumService.instance.canAccessFeed, isTrue);
+      },
+    );
+  }
   test('Israeli store and public links use the matching locale and host', () {
     const config = CountryConfig.current;
     expect(config.appStoreId, '6849475542');

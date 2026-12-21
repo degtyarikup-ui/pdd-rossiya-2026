@@ -10,6 +10,7 @@ keep_names = false
 COUNTRY = "il"
 IL_BILLING_MODE = "off"
 IL_APPSTORE_MODE = "production"
+IL_PLAY_MODE = "production"
 
 [[d1_databases]]
 binding = "IL_DB"

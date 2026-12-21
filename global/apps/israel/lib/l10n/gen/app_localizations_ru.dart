@@ -1410,7 +1410,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get profileDeleteConfirmBody =>
-      'Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту. Удаление аккаунта не отменяет подписку в App Store. Её можно отменить в настройках аккаунта Apple.';
+      'Профиль и привязка Premium к нему будут удалены навсегда. Чтобы остановить списания, отдельно отмените подписку в Google Play или App Store, где вы её оформили.';
 
   @override
   String get profileDeleteConfirmAction => 'Удалить';
