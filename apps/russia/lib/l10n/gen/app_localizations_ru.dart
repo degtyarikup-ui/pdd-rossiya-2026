@@ -35,6 +35,63 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tickets => 'Билеты';
 
   @override
+  String get studyStatistics => 'Статистика';
+
+  @override
+  String statisticsCorrectOf(int count, int total) {
+    return 'Верно $count из $total';
+  }
+
+  @override
+  String get statisticsByDay => 'Ответы по дням';
+
+  @override
+  String statisticsPeriod(int days) {
+    return '$days дн.';
+  }
+
+  @override
+  String statisticsPeriodTotal(int days) {
+    return 'За $days дней';
+  }
+
+  @override
+  String get statisticsToday => 'сегодня';
+
+  @override
+  String get statisticsYesterday => 'вчера';
+
+  @override
+  String get statisticsPassed => 'Сдано';
+
+  @override
+  String statisticsTicket(int number) {
+    return 'Билет №$number';
+  }
+
+  @override
+  String get statisticsAnswers => 'Ответов';
+
+  @override
+  String statisticsAllTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Все $count темы',
+      many: 'Все $count тем',
+      few: 'Все $count темы',
+      one: 'Все темы ($count)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get statisticsWrong => 'Неверно';
+
+  @override
+  String get statisticsUnanswered => 'Без ответа';
+
+  @override
   String get passedQuestions => 'пройдено вопросов';
 
   @override

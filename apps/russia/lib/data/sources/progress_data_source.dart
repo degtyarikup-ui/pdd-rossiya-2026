@@ -11,6 +11,7 @@ import 'package:pdd_app/data/models/question_answer_source.dart';
 import 'package:pdd_app/data/models/app_settings.dart';
 import 'package:pdd_app/data/models/streak.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/progress_sync_service.dart';
 import 'package:pdd_app/data/services/game_garage_service.dart';
 import 'package:pdd_app/data/models/traffic_controller_progress.dart';
@@ -19,6 +20,8 @@ import 'package:pdd_app/data/models/crossroads_priority_progress.dart';
 import 'package:pdd_app/data/models/road_signs_model.dart';
 import 'package:pdd_app/data/models/violator_progress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+typedef _AnswerDay = ({int count, int firstAt});
 
 /// Локальный кэш прогресса в [SharedPreferences].
 class ProgressDataSource {
@@ -249,6 +252,119 @@ class ProgressDataSource {
     return _loadMap(_progressKey(category));
   }
 
+  // This device's counts stay out of the shared progress snapshot. A guest
+  // and signed-in accounts have separate histories, including after logout.
+  String get answerHistoryOwner => AuthService.instance.currentUser?.id ?? '';
+
+  String _dailyAnswersKey(TicketCategory category, String owner) =>
+      'daily_answers_v1:${category.name}:${Uri.encodeComponent(owner)}';
+
+  static const _historyDays = 30;
+
+  /// Local calendar days in chronological order. Missing dates before the
+  /// first recorded answer are unknown, gaps since then are zero.
+  Map<DateTime, int> dailyAnswerCounts(TicketCategory category) {
+    final key = _dailyAnswersKey(category, answerHistoryOwner);
+    final days = _readDailyAnswers(key, Streak.day(DateTime.now()));
+    return Map.unmodifiable(
+      days.map((day, value) => MapEntry(day, value.count)),
+    );
+  }
+
+  Map<DateTime, _AnswerDay> _readDailyAnswers(String key, DateTime today) {
+    if (_prefs.get(key) is! String) return {};
+    final oldest = Streak.shiftDay(today, 1 - _historyDays);
+    final counts = <DateTime, _AnswerDay>{};
+    DateTime? first;
+    for (final entry in _loadMap(key).entries) {
+      final day = DateTime.tryParse(entry.key);
+      if (entry.value case {'count': int count, 'firstAt': int firstAt}) {
+        if (day == null ||
+            _isoDate(day) != entry.key ||
+            day.isAfter(today) ||
+            firstAt <= 0 ||
+            count < 0) {
+          continue;
+        }
+        if (first == null || day.isBefore(first)) first = day;
+        counts[day] = (count: count, firstAt: firstAt);
+      }
+    }
+    if (first == null) return {};
+    return {
+      for (
+        var day = first.isBefore(oldest) ? oldest : first;
+        !day.isAfter(today);
+        day = Streak.shiftDay(day, 1)
+      )
+        day: counts[day] ?? (count: 0, firstAt: day.millisecondsSinceEpoch),
+    };
+  }
+
+  Future<bool> _writeDailyAnswers(String key, Map<DateTime, _AnswerDay> days) =>
+      _prefs.setString(
+        key,
+        jsonEncode({
+          for (final entry in days.entries)
+            _isoDate(entry.key): {
+              'count': entry.value.count,
+              'firstAt': entry.value.firstAt,
+            },
+        }),
+      );
+
+  Future<void> _recordDailyAnswer(
+    TicketCategory category,
+    String owner,
+    DateTime answeredAt,
+    int stamp,
+  ) async {
+    try {
+      final today = Streak.day(DateTime.now());
+      final day = Streak.day(answeredAt.toLocal());
+      final age = Streak.dayDistance(day, today);
+      if (age < 0 || age >= _historyDays) return;
+      final key = _dailyAnswersKey(category, owner);
+      // SharedPreferences updates its cache synchronously. Keep the whole
+      // read/increment/set before the first await, even for rapid submissions.
+      final counts = _readDailyAnswers(key, today);
+      final previous = counts[day];
+      counts[day] = (
+        count: (previous?.count ?? 0) + 1,
+        firstAt:
+            previous == null || previous.count == 0 || stamp < previous.firstAt
+            ? stamp
+            : previous.firstAt,
+      );
+      await _writeDailyAnswers(key, counts);
+    } catch (error) {
+      // Failure of this local chart must never prevent saving an answer.
+      debugPrint('Daily answer count unavailable: ${error.runtimeType}');
+    }
+  }
+
+  Future<void> _clearDailyAnswers({int? through}) async {
+    final owner = answerHistoryOwner;
+    final today = Streak.day(DateTime.now());
+    try {
+      await Future.wait(
+        TicketCategory.values.map((category) {
+          final key = _dailyAnswersKey(category, owner);
+          if (through == null) return _prefs.remove(key);
+          // A delayed cloud reset may predate newer local work. Keep only days
+          // wholly after it: a daily total cannot be divided across a reset.
+          final days = _readDailyAnswers(key, today)
+            ..removeWhere((_, day) => day.firstAt <= through);
+          return days.isEmpty
+              ? _prefs.remove(key)
+              : _writeDailyAnswers(key, days);
+        }),
+      );
+    } catch (error) {
+      debugPrint('Daily answer reset unavailable: ${error.runtimeType}');
+    }
+  }
+
   Future<void> saveAnswer({
     required String questionId,
     required bool isCorrect,
@@ -256,6 +372,7 @@ class ProgressDataSource {
     required TicketCategory category,
     QuestionAnswerSource source = QuestionAnswerSource.training,
     DateTime? answeredAt,
+    String? historyOwner,
   }) async {
     final key = _progressKey(category);
     final progress = _loadMap(key);
@@ -283,12 +400,14 @@ class ProgressDataSource {
     final correctAttempts = previous['correctAttempts'] as int? ?? 0;
     final wrongAttempts = previous['wrongAttempts'] as int? ?? 0;
 
+    final answerDate = answeredAt ?? DateTime.now();
+    final stamp = answerTime ?? _nextMutationTime();
     progress[questionId] = {
       'isCorrect': isCorrect,
       'selectedAnswerIndex': selectedAnswerIndex,
       'source': source.name,
       'answeredAt': DateTime.fromMillisecondsSinceEpoch(
-        answerTime ?? _nextMutationTime(),
+        stamp,
       ).toIso8601String(),
       'attemptsCount': attemptsCount + 1,
       'correctAttempts': correctAttempts + (isCorrect ? 1 : 0),
@@ -297,6 +416,12 @@ class ProgressDataSource {
     _saveMap(key, progress);
     _markStreakActivityToday();
     ProgressSyncService.instance.scheduleSync();
+    await _recordDailyAnswer(
+      category,
+      historyOwner ?? answerHistoryOwner,
+      answerDate,
+      stamp,
+    );
   }
 
   Future<void> saveTicketProgress({
@@ -397,7 +522,10 @@ class ProgressDataSource {
   }
 
   Future<void> resetAllProgress() async {
-    await _prefs.setInt(_keyResetAt, _nextMutationTime());
+    await Future.wait([
+      _prefs.setInt(_keyResetAt, _nextMutationTime()),
+      _clearDailyAnswers(),
+    ]);
     await _prefs.remove(_keyFavoriteStatesAb);
     await _prefs.remove(_keyFavoriteStatesCd);
     await _prefs.remove(_keyProgressAb);
@@ -1231,6 +1359,8 @@ class ProgressDataSource {
 
     if (reset > previousReset) {
       _prefs.setInt(_keyResetAt, reset);
+      await _clearDailyAnswers(through: reset);
+      if (!current()) return;
       _prefs.remove(_keyUnfinishedSession);
       for (final category in TicketCategory.values) {
         await _prefs.remove(_marathonKey(category));

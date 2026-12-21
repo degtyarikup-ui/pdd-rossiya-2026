@@ -239,8 +239,8 @@ extension on AppNoticeDialog {
   }
 }
 
-/// Home slot: text notices retain the statistics height; image notices size
-/// themselves from their source aspect ratio, independently of text scaling.
+/// Text notices keep room for their title, body and action independently of
+/// the compact statistics card. Images always use their source aspect ratio.
 class AppNoticeBannerSlot extends StatelessWidget {
   const AppNoticeBannerSlot({
     super.key,
@@ -256,6 +256,9 @@ class AppNoticeBannerSlot extends StatelessWidget {
   final VoidCallback onTap, onDismiss;
   final VoidCallback? onViewed;
 
+  // Preserve the previous text banner height (156 dp at standard text size).
+  static double textHeightFor(TextScaler scaler) => 128 + scaler.scale(28);
+
   @override
   Widget build(BuildContext context) {
     final banner = AppNoticeBanner(
@@ -267,17 +270,10 @@ class AppNoticeBannerSlot extends StatelessWidget {
       onViewed: onViewed,
     );
     if (notice.isImageBanner) return banner;
-    return Stack(
-      children: [
-        Visibility(
-          visible: false,
-          maintainSize: true,
-          maintainAnimation: true,
-          maintainState: true,
-          child: statistics,
-        ),
-        Positioned.fill(child: banner),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      height: textHeightFor(MediaQuery.textScalerOf(context)),
+      child: banner,
     );
   }
 }

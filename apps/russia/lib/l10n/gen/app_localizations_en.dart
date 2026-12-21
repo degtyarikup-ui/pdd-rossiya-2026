@@ -35,6 +35,61 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tickets => 'Tickets';
 
   @override
+  String get studyStatistics => 'Statistics';
+
+  @override
+  String statisticsCorrectOf(int count, int total) {
+    return 'Correct $count of $total';
+  }
+
+  @override
+  String get statisticsByDay => 'Daily answers';
+
+  @override
+  String statisticsPeriod(int days) {
+    return '${days}d';
+  }
+
+  @override
+  String statisticsPeriodTotal(int days) {
+    return 'Last $days days';
+  }
+
+  @override
+  String get statisticsToday => 'today';
+
+  @override
+  String get statisticsYesterday => 'yesterday';
+
+  @override
+  String get statisticsPassed => 'Passed';
+
+  @override
+  String statisticsTicket(int number) {
+    return 'Ticket #$number';
+  }
+
+  @override
+  String get statisticsAnswers => 'Answered';
+
+  @override
+  String statisticsAllTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'All $count topics',
+      one: 'All $count topic',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get statisticsWrong => 'Incorrect';
+
+  @override
+  String get statisticsUnanswered => 'Not answered';
+
+  @override
   String get passedQuestions => 'questions passed';
 
   @override

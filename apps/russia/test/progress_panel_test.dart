@@ -1,108 +1,104 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdd_app/core/constants/app_colors.dart';
+import 'package:pdd_app/core/theme/app_theme.dart';
+import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/progress_panel_card.dart';
 
-/// Панель прогресса на главном экране.
-///
-/// Смысл правки был в иерархии: ответ на главный вопрос («я готов?») должен
-/// быть самым крупным на экране, а не самым мелким. Тесты стерегут именно это
-/// и арифметику остатка.
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  const stats = {
-    'correctAnswers': 357,
-    'answeredQuestions': 409,
-    'wrongQuestions': 52,
-    'passedTickets': 16,
-    'totalQuestions': 800,
-    'totalTickets': 40,
-  };
-
-  Future<void> pump(WidgetTester tester, {Map<String, int> s = stats}) {
+  Future<void> pump(
+    WidgetTester tester, {
+    int correct = 576,
+    int total = 800,
+    bool dark = false,
+    VoidCallback? onTap,
+  }) {
     return tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: ProgressPanelCard(stats: s)),
+        theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+        home: Scaffold(
+          body: SizedBox(
+            width: 350,
+            child: ProgressPanelCard(
+              stats: {
+                'correctAnswers': correct,
+                'totalQuestions': total,
+                'answeredQuestions': 588,
+                'wrongQuestions': 12,
+                'passedTickets': 19,
+                'totalTickets': 40,
+              },
+              onTap: onTap ?? () {},
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  /// Число готовности собрано из спанов («45» + «%»), поэтому обычный
-  /// find.text его не видит — достаём из TextSpan.
-  ({String text, double size}) gaugeValue(WidgetTester tester) {
-    final rich = tester.widget<Text>(
-      find.byWidgetPredicate((w) => w is Text && w.textSpan != null),
-    );
-    final span = (rich.textSpan! as TextSpan).children!.first as TextSpan;
-    return (text: span.text!, size: span.style!.fontSize!);
-  }
+  final card = find.byType(ProgressPanelCard);
+  final rail = find.byType(LinearProgressIndicator);
 
-  testWidgets('готовность считается по верным ответам от всех вопросов', (
+  testWidgets('compact panel contains only the correct count and percentage', (
     tester,
   ) async {
     await pump(tester);
-    // 357 из 800 — 44.6%, округляется до 45.
-    expect(gaugeValue(tester).text, '45');
-  });
-
-  testWidgets('остаток — сколько верных ответов не хватает', (tester) async {
-    await pump(tester);
-    // 800 − 357. Именно это число двигает к действию, в отличие от процента.
-    expect(find.textContaining('443'), findsOneWidget);
-  });
-
-  testWidgets('главное число крупнее всех прочих на панели', (tester) async {
-    await pump(tester);
-
-    final microSize = tester.widget<Text>(find.text('409')).style!.fontSize!;
-
+    expect(tester.getSize(card), const Size(350, 60));
+    expect(tester.getSize(rail), const Size(318, 6));
+    expect(find.text(appL10n.statisticsCorrectOf(576, 800)), findsOneWidget);
+    expect(find.text('72%'), findsOneWidget);
     expect(
-      gaugeValue(tester).size,
-      greaterThan(microSize),
-      reason:
-          'ради этого всё и затевалось: ответ на главный вопрос '
-          'должен доминировать, а не теряться среди прочих чисел',
+      find.descendant(of: card, matching: find.byType(Text)),
+      findsNWidgets(2),
     );
+    expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.local_fire_department_rounded), findsNothing);
   });
 
-  testWidgets('нулевой прогресс не ломает шкалу', (tester) async {
-    await pump(
+  for (final (correct, percent) in [(0, 0), (357, 45), (799, 99), (800, 100)]) {
+    testWidgets('progress $correct/800 is $percent% in both themes', (
       tester,
-      s: const {
-        'correctAnswers': 0,
-        'answeredQuestions': 0,
-        'wrongQuestions': 0,
-        'passedTickets': 0,
-        'totalQuestions': 0,
-        'totalTickets': 0,
-      },
-    );
-    // Деления на ноль нет, процент нулевой, а не NaN.
-    expect(gaugeValue(tester).text, '0');
+    ) async {
+      for (final dark in [false, true]) {
+        await pump(tester, correct: correct, dark: dark);
+        await tester.pumpAndSettle();
+        final colors = AppColors.of(tester.element(card));
+        final bar = tester.widget<LinearProgressIndicator>(rail);
+        expect(find.text('$percent%'), findsOneWidget);
+        expect(bar.value, percent / 100);
+        expect(bar.color, correct == 800 ? colors.green : colors.accent);
+      }
+    });
+  }
+
+  testWidgets('no bank does not claim completion or show a zero denominator', (
+    tester,
+  ) async {
+    await pump(tester, correct: 0, total: 0);
+    expect(find.text(appL10n.studyStatistics), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(rail).value, 0);
+    expect(find.textContaining('%'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('всё пройдено — вместо остатка похвала, а не «осталось 0»', (
+  testWidgets('the entire card is one accessible statistics button', (
     tester,
   ) async {
-    await pump(
-      tester,
-      s: const {
-        'correctAnswers': 800,
-        'answeredQuestions': 800,
-        'wrongQuestions': 0,
-        'passedTickets': 40,
-        'totalQuestions': 800,
-        'totalTickets': 40,
-      },
+    var taps = 0;
+    await pump(tester, onTap: () => taps++);
+    expect(
+      tester.getSemantics(card),
+      matchesSemantics(
+        label: appL10n.studyStatistics,
+        value: '${appL10n.statisticsCorrectOf(576, 800)}, 72%',
+        isButton: true,
+        hasTapAction: true,
+      ),
     );
-    expect(gaugeValue(tester).text, '100');
-    expect(find.textContaining('осталось 0'), findsNothing);
-  });
-
-  testWidgets('серии на главной нет — она в профиле', (tester) async {
-    await pump(tester);
-    expect(find.textContaining('Рекорд'), findsNothing);
-    expect(find.byIcon(Icons.local_fire_department_rounded), findsNothing);
+    await tester.tap(find.text(appL10n.statisticsCorrectOf(576, 800)));
+    await tester.tap(rail);
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.pumpAndSettle();
+    expect(taps, 3);
   });
 }

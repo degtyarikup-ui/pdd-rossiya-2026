@@ -7,10 +7,13 @@ import 'package:pdd_app/data/sources/questions_data_source.dart';
 /// Imports actual city-card answers, including runs completed before a replay.
 /// Scene references resolve to the canonical A/B bank, never to synthetic IDs.
 class CityQuestionProgressService {
-  CityQuestionProgressService(this.progress, this.questions);
+  CityQuestionProgressService(this.progress, this.questions)
+    : _historyOwner = progress.answerHistoryOwner;
 
   final ProgressDataSource progress;
   final QuestionsDataSource questions;
+  // The account can change while the engine runs or its log is loading.
+  final String _historyOwner;
 
   Future<void> importSummary(Map summary) async {
     if (summary['run_started'] != true || summary['game'] != null) return;
@@ -51,6 +54,7 @@ class CityQuestionProgressService {
         category: TicketCategory.ab,
         source: QuestionAnswerSource.city,
         answeredAt: DateTime.fromMillisecondsSinceEpoch(stamp),
+        historyOwner: _historyOwner,
       );
     }
   }

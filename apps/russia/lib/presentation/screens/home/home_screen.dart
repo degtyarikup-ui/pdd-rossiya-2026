@@ -35,7 +35,6 @@ import 'package:pdd_app/presentation/screens/rating/rating_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_app/presentation/widgets/app_tab_header.dart';
 import 'package:pdd_app/presentation/widgets/app_update_dialog.dart';
-import 'package:pdd_app/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_app/data/services/remote_notifications_service.dart';
 import 'package:pdd_app/presentation/screens/support/support_chat_screen.dart';
 import 'package:pdd_app/data/services/notification_service.dart';
@@ -47,6 +46,7 @@ import 'package:pdd_app/presentation/screens/mistakes/mistakes_screen.dart';
 import 'package:pdd_app/presentation/screens/feed/feed_screen.dart';
 import 'package:pdd_app/presentation/screens/games/games_hub_screen.dart';
 import 'package:pdd_app/presentation/screens/profile/profile_screen.dart';
+import 'package:pdd_app/presentation/screens/statistics/statistics_screen.dart';
 import 'package:pdd_app/presentation/screens/tickets/tickets_screen.dart';
 import 'package:pdd_app/presentation/screens/topics/topics_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_notice_widgets.dart';
@@ -587,8 +587,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
     super.dispose();
   }
 
-  /// Возврат обновляет карточку серии, в том числе после прерванного занятия.
-  /// Поздравления открываются только перед итогами завершённого занятия.
+  /// В том числе после занятия из статистики обновляем прогресс, счётчики
+  /// и карточку «Продолжить» по возвращении на главную.
   @override
   void didPopNext() {
     ref.read(appDataRefreshProvider.notifier).state++;
@@ -597,8 +597,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final statsAsync = ref.watch(statsProvider);
-    final mistakeCount = statsAsync.asData?.value['wrongQuestions'] ?? 0;
+    final stats = ref.watch(statsProvider).valueOrNull ?? const <String, int>{};
+    final mistakeCount = stats['wrongQuestions'] ?? 0;
     final favoriteIds =
         ref.watch(favoriteQuestionsProvider).asData?.value.toSet() ??
         const <String>{};
@@ -617,11 +617,15 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
     final size = MediaQuery.sizeOf(context);
     final desktop = kIsWeb && size.width >= 1100 && size.height >= 500;
 
-    return AppContentFrame(
-      maxWidth: desktop
-          ? AppContentFrame.desktopContentWidth
-          : AppContentFrame.catalogueWidth,
-      child: LayoutBuilder(
+    final ratingOverview = ref.watch(ratingOverviewProvider);
+    final ratingUser = ref.watch(currentUserProvider);
+    final category = ref.watch(
+      appSettingsProvider.select((s) => s.ticketCategory),
+    );
+    final categoryLabel = category == TicketCategory.cd ? 'C/D' : 'A/B';
+
+    Widget layout(List<AppNotice> banners) {
+      return LayoutBuilder(
         builder: (context, constraints) {
           final totalH = constraints.maxHeight;
           final double topInset = MediaQuery.paddingOf(context).top;
@@ -631,17 +635,10 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           const double bottomPadding = AppDimensions.spacingL;
           const double gap = 12.0;
 
-          // Gauge, padding, divider and the two scaled statistic labels.
           final textScaler = MediaQuery.textScalerOf(context);
-          final double topPanelHeight =
-              64 +
-              32 +
-              16 +
-              1 +
-              12 +
-              textScaler.scale(15) * 1.1 +
-              3 +
-              textScaler.scale(10) * 1.1;
+          final topPanelHeight = banners.isEmpty
+              ? ProgressPanelCard.heightFor(textScaler)
+              : AppNoticeBannerSlot.textHeightFor(textScaler);
           final double continueCardH = hasContinueCard ? 56.0 : 0.0;
           final double totalGaps = gap * (4 + (hasContinueCard ? 1 : 0));
 
@@ -684,66 +681,13 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
             buttonHeight = minButtonHeight;
           }
 
-          Widget progressFor(Map<String, int> stats) => desktop
-              ? DesktopProgressCard(stats: stats)
-              : ProgressPanelCard(stats: stats);
-          final progressSection = ValueListenableBuilder<List<AppNotice>>(
-            valueListenable: RemoteNotificationsService.instance.banners,
-            builder: (context, banners, _) {
-              const emptyStats = {
-                'correctAnswers': 0,
-                'answeredQuestions': 0,
-                'passedTickets': 0,
-                'wrongQuestions': 0,
-                'totalQuestions': 0,
-                'totalTickets': 0,
-              };
-              final progressCard = statsAsync.when(
-                data: (stats) => progressFor(stats),
-                loading: () => banners.isNotEmpty
-                    ? progressFor(emptyStats)
-                    : const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 48),
-                          child: AppLoadingIndicator(size: 100),
-                        ),
-                      ),
-                error: (error, _) => progressFor(emptyStats),
-              );
-              if (banners.isEmpty) return progressCard;
-              final banner = banners.first;
-              return AppNoticeBannerSlot(
-                notice: banner,
-                onViewed: () {
-                  unawaited(
-                    RemoteNotificationsService.instance.recordNoticeEvent(
-                      banner.id,
-                      'view',
-                    ),
-                  );
-                  // Seen on the home screen: no dot for it in the inbox.
-                  unawaited(_inbox.markNoticeRead(banner.id));
-                },
-                statistics: progressCard,
-                onDismiss: () => RemoteNotificationsService.instance
-                    .dismissBanner(banner.id),
-                onTap: () {
-                  final tap = banner.tap;
-                  if (tap != null) {
-                    unawaited(
-                      RemoteNotificationsService.instance.recordNoticeEvent(
-                        banner.id,
-                        'click',
-                      ),
-                    );
-                    widget.onNoticeTap(tap);
-                  }
-                },
-              );
-            },
+          final progressCard = ProgressPanelCard(
+            stats: stats,
+            onTap: () => _openSection(const StatisticsScreen()),
           );
-          final ratingOverview = ref.watch(ratingOverviewProvider);
-          final ratingUser = ref.watch(currentUserProvider);
+          final progressSection = banners.isEmpty
+              ? progressCard
+              : _noticeSlot(banners.first, progressCard);
           final rank = ratingOverview?.cohort.me?.rank;
           final ratingLabel = ratingUser != null && rank != null && rank > 0
               ? '${appL10n.ratingTitle}, #$rank'
@@ -767,8 +711,13 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               ),
             ],
           );
+          final resume = sessionData == null
+              ? null
+              : ContinueSessionCard(
+                  key: ValueKey(sessionData['questions'].hashCode),
+                  session: sessionData,
+                );
           if (desktop) {
-            final settings = ref.watch(appSettingsProvider);
             return DesktopStudyDashboard(
               header: AppTabHeader(
                 title: appL10n.training,
@@ -782,12 +731,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                 ],
               ),
               progress: progressSection,
-              category: settings.ticketCategory == TicketCategory.cd
-                  ? 'C/D'
-                  : 'A/B',
-              resume: sessionData == null
-                  ? null
-                  : ContinueSessionCard(session: sessionData),
+              category: categoryLabel,
+              resume: resume,
               onExam: _openExam,
               onTopics: () => _openSection(const TopicsScreen()),
               onTickets: () => _openSection(const TicketsScreen()),
@@ -804,16 +749,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           final primarySections = <Widget>[
             progressSection,
             const SizedBox(height: gap),
-            unfinishedSession.maybeWhen(
-              data: (session) => session == null
-                  ? const SizedBox.shrink()
-                  : ContinueSessionCard(
-                      key: ValueKey(session['questions'].hashCode),
-                      session: session,
-                    ),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            _buildExamHero(context, ref, height: examHeight),
+            ?resume,
+            _buildExamHero(categoryLabel, height: examHeight),
           ];
           final modeSections = <Widget>[
             Row(
@@ -964,22 +901,43 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
             ),
           );
         },
+      );
+    }
+
+    return AppContentFrame(
+      maxWidth: desktop
+          ? AppContentFrame.desktopContentWidth
+          : AppContentFrame.catalogueWidth,
+      child: ValueListenableBuilder<List<AppNotice>>(
+        valueListenable: RemoteNotificationsService.instance.banners,
+        builder: (context, banners, _) => layout(banners),
       ),
+    );
+  }
+
+  Widget _noticeSlot(AppNotice banner, Widget statistics) {
+    final notifications = RemoteNotificationsService.instance;
+    return AppNoticeBannerSlot(
+      notice: banner,
+      onViewed: () {
+        unawaited(notifications.recordNoticeEvent(banner.id, 'view'));
+        unawaited(_inbox.markNoticeRead(banner.id));
+      },
+      statistics: statistics,
+      onDismiss: () => notifications.dismissBanner(banner.id),
+      onTap: () {
+        final tap = banner.tap;
+        if (tap != null) {
+          unawaited(notifications.recordNoticeEvent(banner.id, 'click'));
+          widget.onNoticeTap(tap);
+        }
+      },
     );
   }
 
   static const double _homeNavLabelFontSize = 18;
 
-  Widget _buildExamHero(
-    BuildContext context,
-    WidgetRef ref, {
-    required double height,
-  }) {
-    final settings = ref.watch(appSettingsProvider);
-    final categoryLabel = settings.ticketCategory == TicketCategory.cd
-        ? 'C/D'
-        : 'A/B';
-
+  Widget _buildExamHero(String categoryLabel, {required double height}) {
     return ExamHeroCard(
       height: height,
       questionsBadge: appL10n.examQuestionsBadge(

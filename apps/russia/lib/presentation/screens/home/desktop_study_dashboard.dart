@@ -1,12 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/exam_hero_card.dart';
 import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
-import 'package:pdd_app/presentation/widgets/progress_panel_card.dart';
 
 /// Desktop presentation only. Sessions, progress and navigation belong to Home.
 class DesktopStudyDashboard extends StatelessWidget {
@@ -68,7 +65,28 @@ class DesktopStudyDashboard extends StatelessWidget {
             count: favoriteCount,
           ),
         ];
-        final exam = _DesktopExamCard(category: category, onStart: onExam);
+        final primary = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            progress,
+            const SizedBox(height: 20),
+            ?resume,
+            _DesktopExamCard(category: category, onStart: onExam),
+          ],
+        );
+        final modeCards = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            for (final mode in modes)
+              _StudyModeCard(
+                title: mode.title,
+                asset: mode.asset,
+                onTap: mode.onTap,
+                questionCount: mode.count,
+              ),
+          ],
+        );
         return SingleChildScrollView(
           key: const PageStorageKey('desktop-study-scroll'),
           padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
@@ -76,44 +94,20 @@ class DesktopStudyDashboard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (header != null) ...[header!, const SizedBox(height: 20)],
-              if (resume != null) ...[resume!, const SizedBox(height: 20)],
               if (twoColumns)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 7, child: exam),
+                    Expanded(flex: 6, child: primary),
                     const SizedBox(width: 20),
-                    Expanded(flex: 4, child: progress),
+                    Expanded(flex: 5, child: modeCards),
                   ],
                 )
               else ...[
-                exam,
+                primary,
                 const SizedBox(height: 20),
-                progress,
+                modeCards,
               ],
-              const SizedBox(height: 28),
-              LayoutBuilder(
-                builder: (context, box) {
-                  final columns = twoColumns ? 2 : 1;
-                  final width = (box.maxWidth - (columns - 1) * 16) / columns;
-                  return Wrap(
-                    spacing: 16,
-                    runSpacing: 16,
-                    children: [
-                      for (final mode in modes)
-                        SizedBox(
-                          width: width,
-                          child: _StudyModeCard(
-                            title: mode.title,
-                            asset: mode.asset,
-                            onTap: mode.onTap,
-                            questionCount: mode.count,
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
               const SizedBox(height: 16),
               Material(
                 color: colors.accentSurface10,
@@ -330,102 +324,6 @@ class _StudyModeCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class DesktopProgressCard extends StatelessWidget {
-  const DesktopProgressCard({super.key, required this.stats});
-  final Map<String, int> stats;
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final total = stats['totalQuestions'] ?? 0;
-    final correct = stats['correctAnswers'] ?? 0;
-    final remaining = math.max(0, total - correct);
-    final percent = total > 0 ? (correct / total * 100).round() : 0;
-    Widget metric(String value, String label, {Color? color}) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 22,
-              height: 1.2,
-              fontWeight: FontWeight.w700,
-              color: color ?? colors.primaryText,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: colors.primaryText.withValues(alpha: .62),
-            ),
-          ),
-        ],
-      ),
-    );
-    return Container(
-      constraints: const BoxConstraints(minHeight: 320),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Row(
-            children: [
-              ReadinessGauge(percent: percent),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  remaining > 0
-                      ? appL10n.progressRemaining(remaining)
-                      : appL10n.progressAllDone,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: colors.primaryText.withValues(alpha: .62),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          Divider(height: 1, color: colors.divider),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              metric(
-                '${stats['answeredQuestions'] ?? 0}',
-                appL10n.progressDone,
-              ),
-              metric(
-                '${stats['passedTickets'] ?? 0}/${stats['totalTickets'] ?? 0}',
-                appL10n.progressTickets,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              metric('$correct', appL10n.progressCorrect, color: colors.green),
-              metric(
-                '${stats['wrongQuestions'] ?? 0}',
-                appL10n.progressWrong,
-                color: colors.red,
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

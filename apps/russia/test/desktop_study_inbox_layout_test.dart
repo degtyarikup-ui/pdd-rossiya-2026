@@ -16,6 +16,7 @@ import 'package:pdd_app/presentation/widgets/app_navigation_shell.dart';
 import 'package:pdd_app/presentation/widgets/home_card_badge.dart';
 import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_benefits_screen.dart';
+import 'package:pdd_app/presentation/widgets/progress_panel_card.dart';
 
 const _stats = {
   'correctAnswers': 130,
@@ -141,7 +142,7 @@ void main() {
             viewport(tester, size);
             final service = await inbox(tester);
             final key = GlobalKey();
-            var exams = 0, tickets = 0, marathon = 0;
+            var statistics = 0, exams = 0, tickets = 0, marathon = 0;
             await tester.pumpWidget(
               app(
                 RepaintBoundary(
@@ -164,7 +165,10 @@ void main() {
                     child: AppContentFrame(
                       maxWidth: AppContentFrame.desktopContentWidth,
                       child: DesktopStudyDashboard(
-                        progress: const DesktopProgressCard(stats: _stats),
+                        progress: ProgressPanelCard(
+                          stats: _stats,
+                          onTap: () => statistics++,
+                        ),
                         category: 'A/B',
                         onExam: () => exams++,
                         onTopics: () {},
@@ -211,6 +215,18 @@ void main() {
               await capture(tester, key, 'dashboard-dark');
             }
             final exam = find.byKey(const ValueKey('desktop-start-exam'));
+            final card = find.byType(ProgressPanelCard);
+            expect(
+              find.text(appL10n.statisticsCorrectOf(130, 800)),
+              findsOneWidget,
+            );
+            expect(find.text('114'), findsOneWidget);
+            expect(
+              tester.getBottomLeft(card).dy,
+              lessThan(tester.getTopLeft(exam).dy),
+            );
+            await tester.tap(card);
+            expect(statistics, 1);
             await tester.ensureVisible(exam);
             await tester.pumpAndSettle();
             await tester.tap(exam);

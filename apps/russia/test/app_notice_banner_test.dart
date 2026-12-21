@@ -43,7 +43,8 @@ void main() {
               child: AppNoticeBannerSlot(
                 notice: notice,
                 statistics:
-                    imageFallback ?? const ProgressPanelCard(stats: emptyStats),
+                    imageFallback ??
+                    ProgressPanelCard(stats: emptyStats, onTap: () {}),
                 onTap: onTap,
                 onDismiss: onDismiss,
               ),
@@ -81,6 +82,36 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('text banner keeps room for its action in the home slot', (
+    tester,
+  ) async {
+    var opened = 0;
+    final notice = AppNotice(
+      id: 'study-banner',
+      title: 'Обновление',
+      body: 'Открыть новые вопросы',
+      buttonText: 'Перейти',
+      action: NoticeAction.tickets,
+      kind: 'banner',
+      expiresAt: DateTime.now().add(const Duration(days: 1)),
+    );
+    await tester.pumpWidget(
+      buildBannerBox(
+        width: 350,
+        notice: notice,
+        onTap: () => opened++,
+        onDismiss: () {},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(AppNoticeBanner)).height, 156);
+    expect(find.text(notice.title), findsOneWidget);
+    expect(find.text(notice.buttonText), findsOneWidget);
+    await tester.tapAt(tester.getCenter(find.text(notice.buttonText)));
+    expect(opened, 1);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'image keeps its proportions across platforms, widths and fonts',
@@ -406,12 +437,7 @@ void main() {
       emoji: '🎉',
     );
     await tester.pumpWidget(
-      buildBannerBox(
-        width: 360,
-        notice: notice,
-        onTap: () {},
-        onDismiss: () {},
-      ),
+      buildBannerBox(width: 360, notice: notice, onTap: () {}, onDismiss: () {}),
     );
     expect(find.textContaining('🎉'), findsNothing);
     expect(find.textContaining('🔔'), findsNothing);

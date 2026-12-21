@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdd_app/data/models/question.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
+import 'package:pdd_app/data/models/user_profile.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/city_question_progress_service.dart';
 import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:pdd_app/data/sources/questions_data_source.dart';
@@ -123,5 +125,26 @@ void main() {
     await data.resetAllProgress();
     await service.importSummary(old);
     expect(await data.getAllQuestionProgress(TicketCategory.ab), isEmpty);
+  });
+
+  test('a delayed ride belongs to the account that launched it', () async {
+    final auth = AuthService.instance;
+    addTearDown(() => auth.setSessionForTesting());
+    final user = UserProfile(
+      id: 'google_ride',
+      name: 'Rider',
+      email: '',
+      provider: AuthProviderType.google,
+      createdAt: DateTime.now(),
+    );
+    auth.setSessionForTesting(user: user);
+    final ride = CityQuestionProgressService(data, _Bank());
+    auth.setSessionForTesting();
+    final summary = run([entry('ticket_1_1', false, start)]);
+    await ride.importSummary(summary);
+    await ride.importSummary(summary);
+    expect(data.dailyAnswerCounts(TicketCategory.ab), isEmpty);
+    auth.setSessionForTesting(user: user);
+    expect(data.dailyAnswerCounts(TicketCategory.ab).values.first, 1);
   });
 }

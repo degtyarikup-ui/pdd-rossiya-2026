@@ -142,6 +142,84 @@ abstract class AppLocalizations {
   /// **'Билеты'**
   String get tickets;
 
+  /// No description provided for @studyStatistics.
+  ///
+  /// In ru, this message translates to:
+  /// **'Статистика'**
+  String get studyStatistics;
+
+  /// No description provided for @statisticsCorrectOf.
+  ///
+  /// In ru, this message translates to:
+  /// **'Верно {count} из {total}'**
+  String statisticsCorrectOf(int count, int total);
+
+  /// No description provided for @statisticsByDay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответы по дням'**
+  String get statisticsByDay;
+
+  /// No description provided for @statisticsPeriod.
+  ///
+  /// In ru, this message translates to:
+  /// **'{days} дн.'**
+  String statisticsPeriod(int days);
+
+  /// No description provided for @statisticsPeriodTotal.
+  ///
+  /// In ru, this message translates to:
+  /// **'За {days} дней'**
+  String statisticsPeriodTotal(int days);
+
+  /// No description provided for @statisticsToday.
+  ///
+  /// In ru, this message translates to:
+  /// **'сегодня'**
+  String get statisticsToday;
+
+  /// No description provided for @statisticsYesterday.
+  ///
+  /// In ru, this message translates to:
+  /// **'вчера'**
+  String get statisticsYesterday;
+
+  /// No description provided for @statisticsPassed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сдано'**
+  String get statisticsPassed;
+
+  /// No description provided for @statisticsTicket.
+  ///
+  /// In ru, this message translates to:
+  /// **'Билет №{number}'**
+  String statisticsTicket(int number);
+
+  /// No description provided for @statisticsAnswers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответов'**
+  String get statisticsAnswers;
+
+  /// No description provided for @statisticsAllTopics.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, one{Все темы ({count})} few{Все {count} темы} many{Все {count} тем} other{Все {count} темы}}'**
+  String statisticsAllTopics(int count);
+
+  /// No description provided for @statisticsWrong.
+  ///
+  /// In ru, this message translates to:
+  /// **'Неверно'**
+  String get statisticsWrong;
+
+  /// No description provided for @statisticsUnanswered.
+  ///
+  /// In ru, this message translates to:
+  /// **'Без ответа'**
+  String get statisticsUnanswered;
+
   /// No description provided for @passedQuestions.
   ///
   /// In ru, this message translates to:

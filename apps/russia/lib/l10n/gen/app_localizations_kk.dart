@@ -35,6 +35,55 @@ class AppLocalizationsKk extends AppLocalizations {
   String get tickets => 'Билеттер';
 
   @override
+  String get studyStatistics => 'Статистика';
+
+  @override
+  String statisticsCorrectOf(int count, int total) {
+    return 'Дұрыс $count / $total';
+  }
+
+  @override
+  String get statisticsByDay => 'Күндік жауаптар';
+
+  @override
+  String statisticsPeriod(int days) {
+    return '$days күн';
+  }
+
+  @override
+  String statisticsPeriodTotal(int days) {
+    return '$days күнде';
+  }
+
+  @override
+  String get statisticsToday => 'бүгін';
+
+  @override
+  String get statisticsYesterday => 'кеше';
+
+  @override
+  String get statisticsPassed => 'Тапсырылды';
+
+  @override
+  String statisticsTicket(int number) {
+    return '№$number билет';
+  }
+
+  @override
+  String get statisticsAnswers => 'Жауаптар';
+
+  @override
+  String statisticsAllTopics(int count) {
+    return 'Барлық тақырыптар ($count)';
+  }
+
+  @override
+  String get statisticsWrong => 'Қате';
+
+  @override
+  String get statisticsUnanswered => 'Жауап жоқ';
+
+  @override
   String get passedQuestions => 'сұрақтар өтті';
 
   @override

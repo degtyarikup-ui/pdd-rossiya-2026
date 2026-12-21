@@ -348,6 +348,18 @@ final trackedQuestionProgressProvider = FutureProvider<Map<String, dynamic>>((
   };
 });
 
+final dailyAnswerCountsProvider = Provider.autoDispose<Map<DateTime, int>>((
+  ref,
+) {
+  ref.watch(appDataRefreshProvider);
+  ref.watch(progressImportsProvider);
+  ref.watch(currentUserProvider.select((user) => user?.id));
+  final category = ref.watch(
+    appSettingsProvider.select((settings) => settings.ticketCategory),
+  );
+  return ref.watch(progressDataSourceProvider).dailyAnswerCounts(category);
+});
+
 final statsProvider = FutureProvider<Map<String, int>>((ref) async {
   final progress = await ref.watch(trackedQuestionProgressProvider.future);
   final tickets = await ref.watch(ticketsProvider.future);
