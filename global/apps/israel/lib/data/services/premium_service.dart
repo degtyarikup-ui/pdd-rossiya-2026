@@ -72,12 +72,20 @@ class PremiumService extends ChangeNotifier {
   /// Лимит бесплатных карточек в ленте в день: 5 для гостей, 10 для зарегистрированных
   int get dailyFreeLimit => _currentUserId != null ? 10 : 5;
 
-  /// Server quota: authenticated free accounts receive 10 requests per UTC day.
-  int get aiFreeLimit => 10;
+  // Fallback until the Israeli server supplies the current quota.
+  int get aiFreeLimit => 3;
+  static const _aiPremiumLimit = 50;
 
   bool _isPremium = false;
   DateTime? _expiresAt;
   String? _purchaseStore;
+  static const _sandboxKey = 'il_apple_sandbox_pass';
+  String? _sandboxPass;
+  Map<String, String> get entitlementHeaders => {
+    ...AuthService.instance.serverHeaders,
+    if (_sandboxPass != null && AuthService.instance.hasServerSession)
+      'x-il-apple-sandbox': _sandboxPass!,
+  };
   String? get purchaseStore => _purchaseStore;
   int _dailyCardsCount = 0;
   String? _dailyCardsDate;
@@ -96,7 +104,7 @@ class PremiumService extends ChangeNotifier {
   bool get hasServerAiQuota => _aiQuotaFresh;
   int get aiDailyLimit => _aiQuotaFresh
       ? _serverAiLimit ?? aiFreeLimit
-      : (isPremium ? 200 : aiFreeLimit);
+      : (isPremium ? _aiPremiumLimit : aiFreeLimit);
   void applyAiQuota(Map<String, dynamic> data) {
     if (data['remaining'] is! num) return;
     _quotaWasPremium = isPremium;
@@ -160,7 +168,7 @@ class PremiumService extends ChangeNotifier {
   int get remainingAiMessages => _aiQuotaFresh
       ? _serverAiRemaining!
       : isPremium
-      ? 200
+      ? _aiPremiumLimit
       : math.max(0, aiFreeLimit - _aiMessagesCount);
   bool get canSendAiMessage => remainingAiMessages > 0;
 
@@ -203,6 +211,7 @@ class PremiumService extends ChangeNotifier {
 
       _currentUserId = prefs.getString(_prefKeyOwner);
       _purchaseStore = prefs.getString('premium_purchase_store');
+      _sandboxPass = prefs.getString(_sandboxKey);
 
       // Check daily reset for current user / guest
       final todayStr = _getTodayString();
@@ -248,6 +257,7 @@ class PremiumService extends ChangeNotifier {
         _serverAiLimit = null;
         _serverAiResetsAt = null;
         _purchaseStore = null;
+        _sandboxPass = null;
         _isPremium = false;
         _expiresAt = null;
         _pendingGrantNotificationExpiresAt = null;
@@ -284,6 +294,7 @@ class PremiumService extends ChangeNotifier {
       } else {
         // При выходе из аккаунта — сбрасываем премиум-состояние.
         // Гостевой режим не наследует подписку предыдущего пользователя.
+        _sandboxPass = null;
         _isPremium = false;
         _expiresAt = null;
         await _saveState();
@@ -335,7 +346,7 @@ class PremiumService extends ChangeNotifier {
       final resp = await NotifierApi.post(
         '/api/user/sync',
         idempotent: true,
-        headers: AuthService.instance.serverHeaders,
+        headers: entitlementHeaders,
         body: jsonEncode(payload),
       );
 
@@ -361,6 +372,7 @@ class PremiumService extends ChangeNotifier {
         }
 
         // Сервер — единый источник правды для состояния подписки аккаунта
+        _sandboxPass = data['sandboxPass'] as String?;
         _purchaseStore = data['premiumSource'] as String?;
         _isPremium = serverIsPremium;
         _expiresAt = serverIsPremium ? serverExpiresAt : null;
@@ -466,7 +478,7 @@ class PremiumService extends ChangeNotifier {
     try {
       final resp = await NotifierApi.get(
         '/api/user/status',
-        headers: AuthService.instance.serverHeaders,
+        headers: entitlementHeaders,
       );
       if (resp.statusCode != 200 ||
           revision != AuthService.instance.accountRevision ||
@@ -487,8 +499,10 @@ class PremiumService extends ChangeNotifier {
       // Ignore background reads started before this confirmed payment.
       if (afterPayment) _entitlementRevision++;
       if (serverIsPremium != _isPremium ||
+          data['sandboxPass'] != _sandboxPass ||
           serverExpiresAt != _expiresAt ||
           data['premiumSource'] != _purchaseStore) {
+        _sandboxPass = data['sandboxPass'] as String?;
         _purchaseStore = data['premiumSource'] as String?;
         _isPremium = serverIsPremium;
         _expiresAt = serverIsPremium ? serverExpiresAt : null;
@@ -644,6 +658,7 @@ class PremiumService extends ChangeNotifier {
         return false;
       }
       _isPremium = true;
+      _sandboxPass = data['sandboxPass'] as String?;
       _purchaseStore = data['premiumSource'] as String? ?? store;
       _expiresAt = expiry;
       _entitlementRevision++;
@@ -972,6 +987,11 @@ class PremiumService extends ChangeNotifier {
         await prefs.remove('premium_purchase_store');
       }
       await prefs.setBool(_prefKeyIsPremium, _isPremium);
+      if (_sandboxPass != null) {
+        await prefs.setString(_sandboxKey, _sandboxPass!);
+      } else if (prefs.containsKey(_sandboxKey)) {
+        await prefs.remove(_sandboxKey);
+      }
       if (_expiresAt != null) {
         await prefs.setInt(
           _prefKeyExpiresAt,

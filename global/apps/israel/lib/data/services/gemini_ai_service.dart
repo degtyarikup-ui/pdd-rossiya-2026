@@ -153,7 +153,7 @@ class GeminiAiService {
     final response = await http
         .post(
           Uri.parse('$host/api/ai/chat'),
-          headers: AuthService.instance.serverHeaders,
+          headers: PremiumService.instance.entitlementHeaders,
           body: jsonEncode(payload),
         )
         .timeout(const Duration(seconds: 30));
@@ -206,7 +206,7 @@ class GeminiAiService {
           Uri.parse(
             '$host/api/ai/status',
           ).replace(queryParameters: {'installationId': installation}),
-          headers: AuthService.instance.serverHeaders,
+          headers: PremiumService.instance.entitlementHeaders,
         ),
         hosts: BackendConfig.notifierHosts,
       );

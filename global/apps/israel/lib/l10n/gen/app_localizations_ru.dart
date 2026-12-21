@@ -1410,7 +1410,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get profileDeleteConfirmBody =>
-      'Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту.';
+      'Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту. Удаление аккаунта не отменяет подписку в App Store. Её можно отменить в настройках аккаунта Apple.';
 
   @override
   String get profileDeleteConfirmAction => 'Удалить';
@@ -1532,7 +1532,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get aiGoPremium => 'Premium — до 200 вопросов ИИ в сутки';
+  String get aiGoPremium => 'С Premium можно задать ИИ больше вопросов в день';
 
   @override
   String get supportChatTitle => 'Поддержка';
@@ -1678,7 +1678,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get premiumBannerSubtitle =>
-      'Сдайте экзамен с первого раза с нашим приложением';
+      'Лента без лимита, озвучка и больше вопросов ИИ';
 
   @override
   String get premiumPlansTitle => 'Выберите свой Премиум';
@@ -1699,7 +1699,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get premiumBenefitAiTitle => 'ИИ-инструктор';
 
   @override
-  String get premiumBenefitAiDetail => 'для разбора вопросов';
+  String get premiumBenefitAiDetail => 'больше вопросов в день';
 
   @override
   String get premiumBenefitVoiceTitle => 'Качественная';

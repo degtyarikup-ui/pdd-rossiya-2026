@@ -1391,7 +1391,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileDeleteConfirmBody =>
-      'This will permanently delete your profile and the premium access linked to your account.';
+      'This will permanently delete your profile and the premium access linked to your account. Deleting the app account does not cancel an App Store subscription. Manage it in your Apple Account settings.';
 
   @override
   String get profileDeleteConfirmAction => 'Delete';
@@ -1513,7 +1513,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aiGoPremium => 'Premium — up to 200 AI questions a day';
+  String get aiGoPremium => 'Premium gives you more AI questions each day';
 
   @override
   String get supportChatTitle => 'Support';
@@ -1659,7 +1659,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get premiumBannerSubtitle =>
-      'Pass your exam the first time with our app';
+      'Unlimited question feed, narration and more AI help';
 
   @override
   String get premiumPlansTitle => 'Choose your Premium plan';
@@ -1680,7 +1680,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumBenefitAiTitle => 'AI instructor';
 
   @override
-  String get premiumBenefitAiDetail => 'for question explanations';
+  String get premiumBenefitAiDetail => 'Higher daily limit';
 
   @override
   String get premiumBenefitVoiceTitle => 'High-quality';

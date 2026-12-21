@@ -1332,7 +1332,7 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get profileDeleteConfirmBody =>
-      'הפרופיל שלך וגישת הפרימיום המשויכת לחשבון יימחקו לצמיתות.';
+      'הפרופיל שלך וגישת הפרימיום המשויכת לחשבון יימחקו לצמיתות. מחיקת החשבון אינה מבטלת מינוי ב־App Store. אפשר לבטל אותו בהגדרות חשבון Apple.';
 
   @override
   String get profileDeleteConfirmAction => 'מחיקה';
@@ -1453,8 +1453,7 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
-  String get aiGoPremium =>
-      'בפרימיום אפשר לשאול את המורה החכם עד 200 שאלות ביום';
+  String get aiGoPremium => 'פרימיום מגדיל את מכסת השאלות היומית למורה החכם';
 
   @override
   String get supportChatTitle => 'תמיכה';
@@ -1598,7 +1597,8 @@ class AppLocalizationsHe extends AppLocalizations {
   String get notificationPromptLater => 'מאוחר יותר';
 
   @override
-  String get premiumBannerSubtitle => 'הכנה למבחן התיאוריה';
+  String get premiumBannerSubtitle =>
+      'שאלות ללא הגבלה, הקראה ועזרה מהמורה החכם';
 
   @override
   String get premiumPlansTitle => 'בחירת מסלול פרימיום';
@@ -1619,7 +1619,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get premiumBenefitAiTitle => 'מורה חכם';
 
   @override
-  String get premiumBenefitAiDetail => 'להסברים על שאלות';
+  String get premiumBenefitAiDetail => 'יותר שאלות ביום';
 
   @override
   String get premiumBenefitVoiceTitle => 'הקראה איכותית';

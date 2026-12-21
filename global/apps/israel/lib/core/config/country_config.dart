@@ -3,6 +3,8 @@
 /// регламента и контента, живёт здесь, а не в экранах.
 library;
 
+import 'package:flutter/foundation.dart';
+
 /// Правила теоретического экзамена.
 class ExamRules {
   /// Вопросов в основном блоке билета.
@@ -189,8 +191,16 @@ class CountryConfig {
     ])
       'assets/content/media/$n.jpg',
   ];
-  // Only opt in once both stores and server receipt verification are live.
-  static const storeSales = bool.fromEnvironment('IL_STORE_SALES');
+  static bool get storeSales =>
+      !kIsWeb &&
+      switch (defaultTargetPlatform) {
+        TargetPlatform.iOS => const bool.fromEnvironment(
+          'IL_APPSTORE_SALES',
+          defaultValue: true,
+        ),
+        TargetPlatform.android => const bool.fromEnvironment('IL_STORE_SALES'),
+        _ => false,
+      };
   static const host = 'pdd-israel-api.sergei-pdd.workers.dev';
   static const site = 'https://$host';
   String get sourceUrl => '$site/sources';

@@ -98,7 +98,7 @@ class IapService extends ChangeNotifier {
   final Future<String?> Function()? _checkPlayProductFailure;
   final void Function(String, Map<String, dynamic>)? _onProductDiagnostic;
 
-  // Gate startup, paywall and restore in the first free release.
+  // Keep startup, paywall and restore on the same platform switch.
   bool get supportsStoreBilling =>
       CountryConfig.storeSales &&
       !kIsWeb &&

@@ -2431,7 +2431,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileDeleteConfirmBody.
   ///
   /// In ru, this message translates to:
-  /// **'Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту.'**
+  /// **'Это действие навсегда удалит ваш профиль и привязку премиум-доступа к аккаунту. Удаление аккаунта не отменяет подписку в App Store. Её можно отменить в настройках аккаунта Apple.'**
   String get profileDeleteConfirmBody;
 
   /// No description provided for @profileDeleteConfirmAction.
@@ -2653,7 +2653,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiGoPremium.
   ///
   /// In ru, this message translates to:
-  /// **'Premium — до 200 вопросов ИИ в сутки'**
+  /// **'С Premium можно задать ИИ больше вопросов в день'**
   String get aiGoPremium;
 
   /// No description provided for @supportChatTitle.
@@ -2899,7 +2899,7 @@ abstract class AppLocalizations {
   /// No description provided for @premiumBannerSubtitle.
   ///
   /// In ru, this message translates to:
-  /// **'Сдайте экзамен с первого раза с нашим приложением'**
+  /// **'Лента без лимита, озвучка и больше вопросов ИИ'**
   String get premiumBannerSubtitle;
 
   /// No description provided for @premiumPlansTitle.
@@ -2941,7 +2941,7 @@ abstract class AppLocalizations {
   /// No description provided for @premiumBenefitAiDetail.
   ///
   /// In ru, this message translates to:
-  /// **'для разбора вопросов'**
+  /// **'больше вопросов в день'**
   String get premiumBenefitAiDetail;
 
   /// No description provided for @premiumBenefitVoiceTitle.
