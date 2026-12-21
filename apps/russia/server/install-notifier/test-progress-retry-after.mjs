@@ -80,3 +80,31 @@ test('payment creation retains its one-attempt contract without a POST Retry-Aft
   assert.equal(response.headers.get('Retry-After'), null);
   assert.equal(writes, 1);
 });
+
+test('account sync restores the chart on a fresh phone without double-counting a retry', async t => {
+  const {env} = fixture();
+  const userId = 'google_123';
+  await env.INSTALLS.put('user:' + userId, JSON.stringify(identity()));
+  const token = await session(env);
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('no external side effects'));
+  const sync = async progress => {
+    const tasks = [];
+    const response = await worker.fetch(request('/api/user/progress/sync', {userId, progress}, token),
+      env, {waitUntil: task => tasks.push(task)});
+    await Promise.all(tasks);
+    assert.equal(response.status, 200);
+    return (await response.json()).progress;
+  };
+  const date = new Date().toISOString().slice(0, 10);
+  const first = {dailyAnswers: {ab: {[date]: {aaaaaaaaaaaaaaaaaaaaaaaa: {count: 3, firstAt: 5000}}}}};
+  await sync(first);
+  await sync(first);
+  await sync({questionProgressAb: {}});
+  const restored = await sync({dailyAnswers: {ab: {}, cd: {}, resetAt: 0}});
+  assert.deepEqual(restored.dailyAnswers.ab, first.dailyAnswers.ab);
+  await sync({dailyAnswers: {ab: {[date]: {bbbbbbbbbbbbbbbbbbbbbbbb: {count: 2, firstAt: 7000}}}}});
+  const updated = await sync(first);
+  assert.equal(Object.values(updated.dailyAnswers.ab[date]).reduce((n,row)=>n+row.count,0), 5);
+  await sync({resetAt: 8000});
+  assert.deepEqual((await sync(first)).dailyAnswers.ab, {});
+});
