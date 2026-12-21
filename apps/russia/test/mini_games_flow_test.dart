@@ -670,27 +670,28 @@ void main() {
     );
     // Records stay in the games and the rating; the covers show only names.
     expect(find.textContaining(appL10n.gamesRecordScore('')), findsNothing);
-    for (final title in [
-      appL10n.gameTrafficControllerTitle,
-      appL10n.gamesSignsTitle,
+    for (final (id, title) in [
+      ('regulator', appL10n.gameTrafficControllerTitle),
+      ('signs', appL10n.gamesSignsTitle),
     ]) {
       await tester.scrollUntilVisible(find.text(title), 200);
       await tester.pumpAndSettle();
-      final cardStack = find
-          .ancestor(of: find.text(title), matching: find.byType(Stack))
-          .first;
-      final photo = find.descendant(
-        of: cardStack,
+      final card = find.byKey(ValueKey('games-card-$id'));
+      final illustration = find.descendant(
+        of: card,
         matching: find.byType(Image),
       );
-      expect(photo, findsOneWidget);
-      final photoRect = tester.getRect(photo.first);
-      expect(photoRect.height, greaterThanOrEqualTo(190));
+      expect(illustration, findsOneWidget);
+      final cardRect = tester.getRect(card);
+      final artRect = tester.getRect(illustration);
       final labelRect = tester.getRect(find.text(title));
-      expect(labelRect.left, greaterThanOrEqualTo(photoRect.left));
-      expect(labelRect.right, lessThanOrEqualTo(photoRect.right));
-      expect(labelRect.top, greaterThanOrEqualTo(photoRect.top));
-      expect(labelRect.bottom, lessThanOrEqualTo(photoRect.bottom));
+      expect(cardRect.height, greaterThanOrEqualTo(190));
+      expect(artRect.height, greaterThan(cardRect.height / 2));
+      expect(artRect.bottom, lessThanOrEqualTo(labelRect.top));
+      for (final rect in [artRect, labelRect]) {
+        expect(cardRect.contains(rect.topLeft), isTrue);
+        expect(cardRect.contains(rect.bottomRight), isTrue);
+      }
     }
     await tester.scrollUntilVisible(
       find.text(appL10n.gamesCrossroadsTitle),

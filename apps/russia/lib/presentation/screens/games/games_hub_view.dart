@@ -510,50 +510,18 @@ class _HubCard extends StatelessWidget {
     final launch = onTap;
     final enabled = launch != null;
     final premiumOnly = locked;
-    const foreground = AppColors.white;
-    final status = caption;
     final animation = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 260);
-    final radius = BorderRadius.circular(AppDimensions.cardRadius);
-    final horizontalPadding = featured
-        ? AppDimensions.spacingL
-        : titleSize < 18
-        ? AppDimensions.spacingS
-        : AppDimensions.spacingM;
-    final verticalPadding = compact
-        ? AppDimensions.spacingS
-        : featured
-        ? AppDimensions.spacingL
-        : AppDimensions.spacingM;
-    final largeCityText =
-        featured && MediaQuery.textScalerOf(context).scale(24) > 32;
-    final labels = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: featured ? (compact ? 20 : 24) : titleSize,
-            height: 1.15,
-            fontWeight: FontWeight.w700,
-            color: foreground,
-          ),
-        ),
-        if (status != null) ...[
-          const SizedBox(height: AppDimensions.spacingXS),
-          Text(
-            status,
-            style: const TextStyle(
-              fontSize: 13,
-              height: 1.25,
-              fontWeight: FontWeight.w600,
-              color: foreground,
-            ),
-          ),
-        ],
-      ],
+    final heading = Text(
+      title,
+      textAlign: featured ? TextAlign.start : TextAlign.center,
+      style: TextStyle(
+        fontSize: featured ? (compact ? 20 : 24) : titleSize,
+        height: 1.15,
+        fontWeight: FontWeight.w700,
+        color: featured ? AppColors.white : AppColors.of(context).primaryText,
+      ),
     );
     final cardBody = Semantics(
       key: ValueKey('games-card-$id'),
@@ -562,48 +530,38 @@ class _HubCard extends StatelessWidget {
       label: [
         title,
         if (premiumOnly) appL10n.gamesPremiumBadge,
-        ?status,
+        ?caption,
         if (semanticDetails.isNotEmpty) semanticDetails,
       ].join(', '),
       hint: premiumOnly ? appL10n.gamesPremiumHint : null,
       excludeSemantics: true,
       onTap: launch,
       child: ClipRRect(
-        borderRadius: radius,
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
         child: Stack(
           alignment: Alignment.bottomLeft,
-          fit: featured ? StackFit.loose : StackFit.expand,
+          fit: featured ? StackFit.passthrough : StackFit.expand,
           children: [
-            Positioned.fill(
-              // Closed games are black and white; colour returns with Premium
-              // (or refilled runs) in the same fade as the badge.
-              child: _Desaturated(
-                amount: premiumOnly ? 1 : 0,
-                duration: animation,
-                child: _HubCover(id: id),
-              ),
-            ),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, .4, 1],
-                    colors: [
-                      largeCityText
-                          ? const Color(0x80000A15)
-                          : Colors.transparent,
-                      largeCityText
-                          ? const Color(0x99000A15)
-                          : featured
-                          ? const Color(0x4D000A15)
-                          : const Color(0x10000A15),
-                      const Color(0xCC000A15),
-                    ],
-                  ),
-                ),
-              ),
+            _Desaturated(
+              amount: premiumOnly ? 1 : 0,
+              duration: animation,
+              child: featured
+                  ? _CityCover(
+                      compact: compact,
+                      trailingReserveWidth: trailingReserveWidth,
+                      title: heading,
+                      caption: caption,
+                      footer: footer,
+                    )
+                  : _MiniCover(
+                      id: id,
+                      horizontalPadding: titleSize < 18
+                          ? AppDimensions.spacingS
+                          : AppDimensions.spacingM,
+                      title: heading,
+                      locked: premiumOnly,
+                      duration: animation,
+                    ),
             ),
             Positioned(
               top: AppDimensions.spacingS,
@@ -638,35 +596,6 @@ class _HubCard extends StatelessWidget {
                   ),
                 ),
               ),
-            IgnorePointer(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  // In short landscape the garage and PRO share the top row.
-                  compact
-                      ? verticalPadding +
-                            AppChromeIconButton.size +
-                            AppDimensions.spacingXS
-                      : verticalPadding,
-                  horizontalPadding + trailingReserveWidth,
-                  verticalPadding,
-                ),
-                child: compact
-                    ? FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.bottomLeft,
-                        child: labels,
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: featured
-                            ? MainAxisSize.min
-                            : MainAxisSize.max,
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [labels, ?footer],
-                      ),
-              ),
-            ),
           ],
         ),
       ),
@@ -730,38 +659,211 @@ class _Desaturated extends StatelessWidget {
   }
 }
 
-class _HubCover extends StatelessWidget {
-  const _HubCover({required this.id});
+/// The art has alpha. Its surface and title adapt to the app theme.
+class _MiniCover extends StatelessWidget {
+  const _MiniCover({
+    required this.id,
+    required this.horizontalPadding,
+    required this.locked,
+    required this.duration,
+    required this.title,
+  });
+
+  final String id;
+  final double horizontalPadding;
+  final bool locked;
+  final Duration duration;
+  final Widget title;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final tint = switch (id) {
+      'signs' => const Color(0xFFFF7858),
+      'road_signs' => const Color(0xFF509FFF),
+      'regulator' => const Color(0xFF978AEB),
+      'crossroads' => const Color(0xFF3CC6A2),
+      'violator' => const Color(0xFFFFB333),
+      'parking' => const Color(0xFF51AEE8),
+      _ => colors.accent,
+    };
+    final surface = locked && !colors.isDark
+        ? colors.gray
+        : colors.cardBackground;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(0, -.45),
+          radius: 1.05,
+          colors: [
+            Color.alphaBlend(
+              tint.withValues(alpha: colors.isDark ? .28 : .24),
+              surface,
+            ),
+            Color.alphaBlend(
+              tint.withValues(alpha: colors.isDark ? .035 : .10),
+              surface,
+            ),
+          ],
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          8,
+          horizontalPadding,
+          12,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: AnimatedPadding(
+                duration: duration,
+                padding: EdgeInsets.only(top: locked ? 22 : 4),
+                child: FractionallySizedBox(
+                  heightFactor: .9,
+                  widthFactor: .85,
+                  child: _CoverImage(id),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            FittedBox(fit: BoxFit.scaleDown, child: title),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The title and live status take their natural height first. The vehicle
+/// fills the remaining space, including when the countdown wraps.
+class _CityCover extends StatelessWidget {
+  const _CityCover({
+    required this.compact,
+    required this.trailingReserveWidth,
+    required this.title,
+    this.caption,
+    this.footer,
+  });
+
+  final bool compact;
+  final double trailingReserveWidth;
+  final Widget title;
+  final String? caption;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = AppColors.of(context).isDark;
+    final labels = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        title,
+        if (caption case final text?) ...[
+          const SizedBox(height: AppDimensions.spacingXS),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.25,
+              fontWeight: FontWeight.w600,
+              color: AppColors.white,
+            ),
+          ),
+        ],
+        if (!compact) ?footer,
+      ],
+    );
+    final details = Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppDimensions.spacingL,
+        0,
+        AppDimensions.spacingL + trailingReserveWidth,
+        compact ? AppDimensions.spacingS : AppDimensions.spacingL,
+      ),
+      child: compact
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomLeft,
+              child: labels,
+            )
+          : labels,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: dark
+              ? const [Color(0xFF425872), Color(0xFF202A38), Color(0xFF1E2632)]
+              : const [Color(0xFF91C5FF), Color(0xFF3366AA), Color(0xFF214683)],
+          stops: [
+            0,
+            MediaQuery.textScalerOf(context).scale(24) > 32 ? .26 : .55,
+            1,
+          ],
+        ),
+      ),
+      child: IntrinsicHeight(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: compact ? AppChromeIconButton.size + 16 : 64,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Center(
+                    child: AspectRatio(aspectRatio: 1.5, child: _CityCar()),
+                  ),
+                ),
+              ),
+            ),
+            if (compact) Flexible(child: details) else details,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CityCar extends StatelessWidget {
+  const _CityCar();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Transform.scale(
+        scaleX: 1.45,
+        scaleY: .26,
+        alignment: const Alignment(0, .83),
+        child: const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              colors: [Color(0x95000E21), Color(0x00000E21)],
+            ),
+          ),
+        ),
+      ),
+      const _CoverImage('city'),
+    ],
+  );
+}
+
+class _CoverImage extends StatelessWidget {
+  const _CoverImage(this.id);
   final String id;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final wide = id == 'city';
-      final nativeWidth = wide ? 1280 : 960;
-      final aspect = wide ? 16 / 9 : 4 / 3;
-      // Decode enough pixels for a proportional crop that fills the card.
-      final imageWidth = math.max(box.maxWidth, box.maxHeight * aspect);
-      final pixels = imageWidth * MediaQuery.devicePixelRatioOf(context);
-      final decodeWidth = math.min(
-        nativeWidth,
-        pixels <= 320
-            ? 320
-            : pixels <= 640
-            ? 640
-            : pixels <= 960
-            ? 960
-            : 1280,
-      );
-      return Image.asset(
-        'assets/images/games/hub_$id.webp',
-        fit: BoxFit.cover,
-        alignment: Alignment.center,
-        cacheWidth: decodeWidth,
-        filterQuality: FilterQuality.medium,
-        gaplessPlayback: true,
-      );
-    },
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/games/hub_$id.webp',
+    fit: BoxFit.contain,
+    filterQuality: FilterQuality.medium,
+    gaplessPlayback: true,
   );
 }
 

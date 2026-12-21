@@ -607,6 +607,53 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Artwork fits above the titles in both themes', (tester) async {
+    for (final dark in [false, true]) {
+      for (final size in [
+        const Size(320, 568),
+        const Size(390, 844),
+        const Size(844, 390),
+      ]) {
+        await open(
+          tester,
+          size: size,
+          dark: dark,
+          navigation: true,
+          runs: 1,
+          refillAt: DateTime.now().add(const Duration(minutes: 38)),
+        );
+        await tester.pumpAndSettle();
+        for (final (id, title) in [
+          ('signs', appL10n.gamesSignsTitle),
+          ('road_signs', appL10n.gamesRoadSignsTitle),
+          ('regulator', appL10n.gameTrafficControllerTitle),
+          ('crossroads', appL10n.gamesCrossroadsTitle),
+          ('violator', appL10n.gamesViolatorTitle),
+          ('parking', appL10n.gamesParkingTitle),
+          ('city', appL10n.gameCityTitle),
+        ]) {
+          final card = find.byKey(ValueKey('games-card-$id'));
+          final art = find.descendant(of: card, matching: find.byType(Image));
+          expect(tester.widget<Image>(art).fit, BoxFit.contain);
+          final heading = find.descendant(of: card, matching: find.text(title));
+          expect(tester.getSize(art).height, greaterThan(0));
+          expect(
+            tester.getBottomLeft(art).dy,
+            lessThanOrEqualTo(tester.getTopLeft(heading).dy),
+            reason: '$size / $id',
+          );
+          final colors = dark ? AppThemeColors.dark : AppThemeColors.light;
+          expect(
+            tester.widget<Text>(heading).style?.color,
+            id == 'city' ? AppColors.white : colors.primaryText,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('locked covers share a lime PRO badge in both themes', (
     tester,
   ) async {

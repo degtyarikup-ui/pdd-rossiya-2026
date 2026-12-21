@@ -285,11 +285,10 @@ class _TopicProgressPreviewCard extends StatelessWidget {
                   width: thumbSize,
                   height: thumbSize,
                   color: colors.gray,
+                  padding: const EdgeInsets.all(5),
                   child: Image.asset(
                     imageAsset,
-                    width: thumbSize,
-                    height: thumbSize,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     errorBuilder: (_, _, _) => Icon(
                       Icons.traffic_rounded,
                       color: colors.accent,
