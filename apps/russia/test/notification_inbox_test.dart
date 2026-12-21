@@ -44,6 +44,22 @@ const _id2 = 'd169e042-5b7b-40a0-b15e-b80c4444ce1d';
 void main() {
   setUpAll(initAppDateFormatting);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('a read notification is still unread on a second account', () async {
+    final s = _State();
+    final inbox = _inbox(s);
+    await inbox.init();
+    inbox.setNews([_news(_id1)], {});
+    await inbox.markAllRead();
+    s.user = 'google_2';
+    await inbox.refresh();
+    expect(inbox.items, isEmpty);
+    inbox.setNews([_news(_id1)], {});
+    expect(inbox.hasUnread, isTrue);
+    s.user = 'google_1';
+    await inbox.refresh();
+    inbox.setNews([_news(_id1)], {});
+    expect(inbox.hasUnread, isFalse);
+  });
   test(
     'expired news leave the list and badges; permanent news remain read',
     () async {

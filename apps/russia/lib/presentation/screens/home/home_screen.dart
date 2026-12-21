@@ -337,7 +337,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _premiumGrantSub = PremiumService.instance.onPremiumGrantedStream.listen((
       expiresAt,
     ) {
-      if (!mounted) return;
+      if (!mounted || !PremiumService.instance.hasPendingGrant) return;
       _showPremiumGrantedDialog(expiresAt);
     });
 

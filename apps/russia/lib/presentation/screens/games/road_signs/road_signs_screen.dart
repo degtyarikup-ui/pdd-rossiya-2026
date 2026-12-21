@@ -6,7 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 import 'package:pdd_app/core/config/game_economy.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
@@ -98,7 +98,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
         }
         return;
       }
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await ProfilePreferences.current();
       if (mounted) {
         setState(() {
           _previousBest = prefs.getInt('roadSignsBest') ?? best;
@@ -106,7 +106,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
       }
     } catch (_) {
       try {
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = await ProfilePreferences.current();
         if (mounted) {
           setState(() {
             _previousBest = prefs.getInt('roadSignsBest') ?? 0;
@@ -267,10 +267,6 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
               totalAnswered: _totalAnswered,
               totalCorrect: _correctAnswers,
             );
-        final prefs = await SharedPreferences.getInstance();
-        if (isRecord) {
-          await prefs.setInt('roadSignsBest', _score);
-        }
         await ProgressSyncService.instance.syncWithServer();
       } catch (_) {}
     }());

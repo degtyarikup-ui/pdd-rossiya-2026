@@ -86,13 +86,18 @@ class _WebPaymentDialogState extends State<_WebPaymentDialog> {
       _sending = true;
       _failed = false;
     });
+    final auth = AuthService.instance;
+    final owner = auth.currentUser?.id;
+    final revision = auth.accountRevision;
+    bool current() =>
+        auth.currentUser?.id == owner && revision == auth.accountRevision;
     final start = await PremiumService.instance.startWebPayment(
       tier: widget.tier,
       email: email,
       fromOnboarding: widget.fromOnboarding,
       expectedPriceRub: widget.expectedPriceRub,
     );
-    if (!mounted) return;
+    if (!mounted || !current()) return;
     if (start?.errorCode == 'price_changed') {
       Navigator.of(
         context,
@@ -103,7 +108,7 @@ class _WebPaymentDialogState extends State<_WebPaymentDialog> {
       final details = await PremiumService.instance.checkWebPaymentDetails(
         order: start!.order,
       );
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       if (details != null &&
           details.order == start.order &&
           details.status == 'pending' &&
@@ -135,9 +140,7 @@ class _WebPaymentDialogState extends State<_WebPaymentDialog> {
       // при возврате (см. PremiumService.checkPendingPayment).
       if (await _openPayment(Uri.parse(url), email)) return;
       if (!kIsWeb) {
-        await PendingPayment.clear(
-          ownerId: AuthService.instance.currentUser?.id,
-        );
+        await PendingPayment.clear(ownerId: owner, order: start?.order);
         if (!mounted) return;
       }
     }

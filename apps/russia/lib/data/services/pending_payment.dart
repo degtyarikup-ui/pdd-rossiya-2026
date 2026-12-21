@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Незавершённая оплата СБП в Android: человек ушёл в браузер и вернулся в
@@ -13,6 +15,10 @@ class PendingPayment {
   static const String _keepKey = 'pending_sbp_keep_until_resolved';
   static const Duration _maxAge = Duration(hours: 2);
 
+  // A single write keeps the order, owner and expiration policy together.
+  static String _key(String? id) =>
+      'pending_sbp_v2:${id == null ? 'guest' : 'user:${Uri.encodeComponent(id)}'}';
+
   static Future<void> remember(
     String order, {
     DateTime? now,
@@ -20,41 +26,61 @@ class PendingPayment {
     bool keepUntilResolved = false,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_orderKey, order);
-    await prefs.setInt(_atKey, (now ?? DateTime.now()).millisecondsSinceEpoch);
-    if (ownerId != null) {
-      await prefs.setString(_ownerKey, ownerId);
-    } else {
-      await prefs.remove(_ownerKey);
+    await prefs.setString(
+      _key(ownerId),
+      jsonEncode({
+        'order': order,
+        'at': (now ?? DateTime.now()).millisecondsSinceEpoch,
+        'keep': keepUntilResolved,
+      }),
+    );
+  }
+
+  static Map<String, dynamic>? _read(SharedPreferences prefs, String? ownerId) {
+    final raw = prefs.getString(_key(ownerId));
+    if (raw != null) {
+      try {
+        return jsonDecode(raw) as Map<String, dynamic>;
+      } catch (_) {
+        return null;
+      }
     }
-    await prefs.setBool(_keepKey, keepUntilResolved);
+    // Old builds kept one order. Never present it to a different owner.
+    if (prefs.getString(_ownerKey) != ownerId) return null;
+    return {
+      'order': prefs.getString(_orderKey),
+      'at': prefs.getInt(_atKey),
+      'keep': prefs.getBool(_keepKey),
+    };
   }
 
   /// Номер заказа, если он ещё актуален; иначе запись удаляется.
   static Future<String?> current({DateTime? now, String? ownerId}) async {
     final prefs = await SharedPreferences.getInstance();
-    final order = prefs.getString(_orderKey);
-    if (order == null) return null;
-    final owner = prefs.getString(_ownerKey);
-    if (owner != null && owner != ownerId) return null;
-    final at = prefs.getInt(_atKey) ?? 0;
+    final saved = _read(prefs, ownerId);
+    final order = saved?['order'];
+    if (order is! String) return null;
+    final at = saved?['at'];
     final age = (now ?? DateTime.now()).difference(
-      DateTime.fromMillisecondsSinceEpoch(at),
+      DateTime.fromMillisecondsSinceEpoch(at is int ? at : 0),
     );
-    if (age > _maxAge && prefs.getBool(_keepKey) != true) {
-      await clear(ownerId: ownerId);
+    if (age > _maxAge && saved?['keep'] != true) {
+      await clear(ownerId: ownerId, order: order);
       return null;
     }
     return order;
   }
 
-  static Future<void> clear({String? ownerId}) async {
+  static Future<void> clear({String? ownerId, String? order}) async {
     final prefs = await SharedPreferences.getInstance();
-    final owner = prefs.getString(_ownerKey);
-    if (owner != null && owner != ownerId) return;
-    await prefs.remove(_orderKey);
-    await prefs.remove(_atKey);
-    await prefs.remove(_ownerKey);
-    await prefs.remove(_keepKey);
+    if (order != null && _read(prefs, ownerId)?['order'] != order) return;
+    // Remove the legacy order before its owner, so it cannot reappear as
+    // someone else's order after a restart.
+    await Future.wait([
+      if (prefs.getString(_ownerKey) == ownerId && prefs.containsKey(_orderKey))
+        for (final key in [_orderKey, _atKey, _keepKey, _ownerKey])
+          prefs.remove(key),
+      prefs.remove(_key(ownerId)),
+    ]);
   }
 }

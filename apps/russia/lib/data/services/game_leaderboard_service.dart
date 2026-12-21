@@ -121,6 +121,8 @@ class GameLeaderboardService {
   static final GameLeaderboardService instance = GameLeaderboardService._();
 
   static const _cacheKey = 'game_board_cache_v1';
+  static String _boardKey(String? id) =>
+      '$_cacheKey:${id == null ? 'guest' : 'user:${Uri.encodeComponent(id)}'}';
   static const _earnedKey = 'game_board_earned_v1';
 
   final _scoreChanges = ValueNotifier<int>(0);
@@ -218,6 +220,7 @@ class GameLeaderboardService {
     final auth = AuthService.instance;
     final user = auth.currentUser;
     if (user == null || score <= 0) return null;
+    final revision = auth.accountRevision;
     final headers = auth.serverHeaders;
     final canSubmit = _canNetwork(auth);
     unawaited(_markEarned(user.id));
@@ -238,6 +241,9 @@ class GameLeaderboardService {
           if (mode != null && mode.isNotEmpty) 'mode': mode,
         }),
       );
+      if (auth.accountRevision != revision || auth.currentUser?.id != user.id) {
+        return null;
+      }
       if (resp.statusCode != 200) return null;
       final data = jsonDecode(resp.body);
       if (data is! Map || data['ranked'] == false) return null;
@@ -265,6 +271,7 @@ class GameLeaderboardService {
     final auth = AuthService.instance;
     final user = auth.currentUser;
     if (user == null || (delta == 0 && !newRun)) return false;
+    final revision = auth.accountRevision;
     final headers = auth.serverHeaders;
     if (runScore > 0) unawaited(_markEarned(user.id));
     if (!_canNetwork(auth)) return false;
@@ -286,6 +293,9 @@ class GameLeaderboardService {
           if (mode.isNotEmpty) 'mode': mode,
         }),
       );
+      if (auth.accountRevision != revision || auth.currentUser?.id != user.id) {
+        return false;
+      }
       if (resp.statusCode != 200) return false;
       final data = jsonDecode(resp.body);
       if (data is! Map || data['ranked'] == false) return false;
@@ -367,7 +377,7 @@ class GameLeaderboardService {
           }
           if (auth.currentUser?.id != userId) return null;
           await _remember(userId, response.body, now);
-          return board;
+          return auth.currentUser?.id == userId ? board : null;
         }
       }
     } catch (e) {
@@ -381,6 +391,7 @@ class GameLeaderboardService {
     final userId = AuthService.instance.currentUser?.id;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (AuthService.instance.currentUser?.id != userId) return null;
       final board = _readCached(prefs, userId);
       return board?.isCurrentAt(DateTime.now()) == true ? board : null;
     } catch (_) {
@@ -389,7 +400,8 @@ class GameLeaderboardService {
   }
 
   GameLeaderboard? _readCached(SharedPreferences prefs, String? userId) {
-    final raw = prefs.getString(_cacheKey);
+    final raw =
+        prefs.getString(_boardKey(userId)) ?? prefs.getString(_cacheKey);
     if (raw == null) return null;
     final saved = jsonDecode(raw) as Map<String, dynamic>;
     if (saved['userId'] != userId) return null;
@@ -404,7 +416,7 @@ class GameLeaderboardService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-        _cacheKey,
+        _boardKey(userId),
         jsonEncode({
           'userId': userId,
           'savedAt': now.millisecondsSinceEpoch,

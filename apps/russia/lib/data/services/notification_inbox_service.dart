@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/data/services/app_update_service.dart';
@@ -82,7 +83,20 @@ class NotificationInboxService extends ChangeNotifier {
   final Future<AppUpdateOffer?> Function() _checkUpdate;
   final DateTime Function() _now;
 
-  String get _prefix => 'inbox_${CountryConfig.current.code}_';
+  String get _legacyPrefix => 'inbox_${CountryConfig.current.code}_';
+  String get _prefix =>
+      ProfilePreferences.forOwner(_prefs!, _userId() ?? '').key(_legacyPrefix);
+  String? _loadedPrefix;
+
+  void _selectAccount() {
+    if (_prefs == null || _loadedPrefix == _prefix) return;
+    _loadedPrefix = _prefix;
+    _read = (_prefs!.getStringList('${_prefix}read') ?? const []).toSet();
+    _news = const [];
+    _seenNews = const {};
+    _items = const [];
+  }
+
   static const _maxRead = 400;
   static const _maxEvents = 30;
 
@@ -122,7 +136,7 @@ class NotificationInboxService extends ChangeNotifier {
 
   Future<void> _init() async {
     _prefs ??= await SharedPreferences.getInstance();
-    _read = (_prefs!.getStringList('${_prefix}read') ?? const []).toSet();
+    _selectAccount();
     if (!_listening && identical(this, instance)) {
       _listening = true;
       final remote = RemoteNotificationsService.instance;
@@ -140,7 +154,9 @@ class NotificationInboxService extends ChangeNotifier {
 
   void _onAccountOrPremium() {
     if (_prefs == null) return;
-    unawaited(_observePremium().then((_) => _rebuild()));
+    _selectAccount();
+    _rebuild();
+    unawaited(_observePremium());
   }
 
   /// Re-checks the store release (cached upstream).
@@ -149,6 +165,7 @@ class NotificationInboxService extends ChangeNotifier {
       await init();
       return;
     }
+    _selectAccount();
     await _observePremium();
     try {
       _update = await _checkUpdate();
@@ -160,6 +177,7 @@ class NotificationInboxService extends ChangeNotifier {
 
   @visibleForTesting
   void setNews(List<AppNotice> news, Set<String> seen) {
+    _selectAccount();
     _news = news;
     _seenNews = seen;
     _rebuild();
@@ -172,17 +190,20 @@ class NotificationInboxService extends ChangeNotifier {
     final prefs = _prefs;
     final user = _userId();
     if (prefs == null || user == null || user.isEmpty) return;
-    final stateKey = '${_prefix}premium_state';
+    final prefix = _prefix;
+    final stateKey = '${prefix}premium_state';
     Map<String, dynamic>? state;
     try {
-      final raw = prefs.getString(stateKey);
+      final raw =
+          prefs.getString(stateKey) ??
+          prefs.getString('${_legacyPrefix}premium_state');
       if (raw != null) state = (jsonDecode(raw) as Map).cast<String, dynamic>();
     } catch (_) {
       state = null;
     }
     final now = _now();
     final events = _loadEvents();
-    final before = events.length;
+    final before = events.lastOrNull?['id'];
     if (_premium()) {
       final until = _premiumUntil()?.millisecondsSinceEpoch ?? 0;
       final sameUser = state?['user'] == user;
@@ -216,23 +237,29 @@ class NotificationInboxService extends ChangeNotifier {
           'at': until,
           'until': until,
         });
-        await prefs.remove(stateKey);
+        await prefs.setString(stateKey, '{}');
       }
     }
-    if (events.length != before) {
-      await prefs.setString('${_prefix}premium_events', jsonEncode(events));
-      _rebuild();
+    if (events.lastOrNull?['id'] != before) {
+      await prefs.setString('${prefix}premium_events', jsonEncode(events));
+      if (prefix == _prefix) _rebuild();
     }
   }
 
   List<Map<String, dynamic>> _loadEvents() {
     try {
-      final raw = _prefs?.getString('${_prefix}premium_events');
+      final user = _userId();
+      if (user == null) return [];
+      final raw =
+          _prefs?.getString('${_prefix}premium_events') ??
+          _prefs?.getString('${_legacyPrefix}premium_events');
       if (raw == null) return [];
       return (jsonDecode(raw) as List)
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
-          .where((e) => e['id'] is String && e['at'] is num)
+          .where(
+            (e) => e['user'] == user && e['id'] is String && e['at'] is num,
+          )
           .toList();
     } catch (_) {
       return [];

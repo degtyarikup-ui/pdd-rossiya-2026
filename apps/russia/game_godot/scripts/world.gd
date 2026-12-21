@@ -321,6 +321,9 @@ func _ready() -> void:
 		_start_ride()
 	var history_seed: Variant = ride_options.get("question_history", {})
 	var history_path := "" if _is_test_run() or only_id != "" or "--script" in OS.get_cmdline_args() else QuestionHistory.SAVE_PATH
+	var history_slot := str(ride_options.get("history_slot", ""))
+	if history_path != "" and history_slot.length() == 64 and history_slot.is_valid_hex_number(false):
+		history_path = "user://city-question-history-%s.json" % history_slot
 	question_history = QuestionHistory.new(history_seed if history_seed is Dictionary else {}, history_path)
 	# Desktop checks: `godot --path game_godot -- --shot=out.png [--season=winter]
 	# [--situation=<id>] [--auto] [--overview] [--start=<z>] [--wait=<s>]`.

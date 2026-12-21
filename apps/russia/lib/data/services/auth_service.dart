@@ -1188,14 +1188,15 @@ class AuthService extends ChangeNotifier {
       sessionIsTemporary = false;
       AnalyticsService.instance.trackSignOut();
       ProgressSyncService.instance.cancel();
+      // Drop account-bound UI, caches and access before any slow provider or
+      // platform sign-out. The signed-out state is already authoritative.
+      notifyListeners();
+      final premiumLogout = PremiumService.instance.onAuthChanged(null);
       await SupportChatService.clearAccountCache(oldUserId);
       if (hadSession && !wasDevSession) {
         unawaited(
           http
-              .post(
-                NotifierApi.uri('/api/auth/logout'),
-                headers: oldHeaders,
-              )
+              .post(NotifierApi.uri('/api/auth/logout'), headers: oldHeaders)
               .timeout(const Duration(seconds: 8))
               .catchError((_) => http.Response('', 503)),
         );
@@ -1229,8 +1230,7 @@ class AuthService extends ChangeNotifier {
         _currentUser = null;
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(_prefKeyUser);
-        notifyListeners();
-        await PremiumService.instance.onAuthChanged(null);
+        await premiumLogout;
       } catch (e) {
         debugPrint('AuthService: sign out error: $e');
       }
@@ -1286,6 +1286,7 @@ class AuthService extends ChangeNotifier {
       if (user != null) {
         try {
           final prefs = await SharedPreferences.getInstance();
+          await PremiumService.instance.forgetDeletedAccount(prefs, user.id);
           await prefs.remove('rating_overview_cache_v1:${user.id}');
           await prefs.remove('rating_overview_v1:${user.id}');
         } catch (_) {}

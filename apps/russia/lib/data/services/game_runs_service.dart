@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:pdd_app/data/services/notification_service.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Runs of the driving game for free players: up to [maxRuns] in stock, one
@@ -23,7 +24,19 @@ class GameRunsService {
        _scheduleReminder = scheduleReminder ?? ((_) async {}),
        _cancelReminder = cancelReminder ?? (() async {});
 
-  static final GameRunsService instance = GameRunsService._();
+  static GameRunsService? _active;
+  final String _owner = ProfilePreferences.owner;
+  final int _generation = ProfilePreferences.generation;
+
+  static GameRunsService get instance {
+    final current = _active;
+    if (current != null &&
+        current._owner == ProfilePreferences.owner &&
+        current._generation == ProfilePreferences.generation) {
+      return current;
+    }
+    return _active = GameRunsService._();
+  }
 
   static const int maxRuns = 3;
 
@@ -61,7 +74,10 @@ class GameRunsService {
     _fuelBoostUntil = until;
     if (hasFuelBoost()) await _cancelReminder();
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = ProfilePreferences.forOwner(
+        await SharedPreferences.getInstance(),
+        _owner,
+      );
       if (until == null) {
         await prefs.remove(_fuelBoostKey);
       } else {
@@ -81,7 +97,10 @@ class GameRunsService {
     _runs = maxRuns;
     _since = _now();
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = ProfilePreferences.forOwner(
+        await SharedPreferences.getInstance(),
+        _owner,
+      );
       _runs = prefs.getInt(_runsKey) ?? maxRuns;
       // DateTime supports at most 100,000,000 days from the Unix epoch.
       // An invalid saved value must not prevent reading the remaining runs.
@@ -137,7 +156,7 @@ class GameRunsService {
     await _persist();
     // The last run is gone: a local notification says when the next is back.
     final at = nextRefillAt;
-    if (_runs <= 0 && at != null) {
+    if (_runs <= 0 && at != null && _owner == ProfilePreferences.owner) {
       await _scheduleReminder(at);
     }
     return true;
@@ -149,7 +168,10 @@ class GameRunsService {
   Future<void> _persist() async {
     if (!_loaded) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = ProfilePreferences.forOwner(
+        await SharedPreferences.getInstance(),
+        _owner,
+      );
       await prefs.setInt(_runsKey, _runs);
       await prefs.setInt(_sinceKey, _since.millisecondsSinceEpoch);
     } catch (_) {

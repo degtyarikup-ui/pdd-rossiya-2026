@@ -73,6 +73,7 @@ class ProgressSyncService with WidgetsBindingObserver {
     }
     _observedAccount = _auth.currentUser?.id;
     _observedAuthRevision = _auth.accountRevision;
+    dataSource.profileChanged();
     unawaited(_resume());
   }
 
@@ -147,6 +148,7 @@ class ProgressSyncService with WidgetsBindingObserver {
     cancel();
     _observedAccount = _auth.currentUser?.id;
     _observedAuthRevision = _auth.accountRevision;
+    _dataSource?.profileChanged();
     final context = _context();
     if (context != null) {
       unawaited(() async {
@@ -536,6 +538,27 @@ class ProgressSyncService with WidgetsBindingObserver {
       }
     } catch (error) {
       _deferred(error);
+    }
+  }
+
+  /// Only an exact copy of one account's saved snapshot can disambiguate
+  /// legacy shared progress. No request or change to the outbox is needed.
+  static bool matchesSavedProgress(
+    SharedPreferences prefs,
+    String id,
+    ProgressDataSource source,
+  ) {
+    try {
+      final raw = prefs.getString(_prefix + Uri.encodeComponent(id));
+      if (raw == null) return false;
+      final outbox = _ProgressOutbox.decode(raw);
+      final snapshot = _snapshot(source);
+      return outbox.pending
+          ? snapshot == outbox.snapshot
+          : outbox.acknowledged > 0 &&
+                outbox.acknowledgedHash == _hash(snapshot);
+    } catch (_) {
+      return false;
     }
   }
 

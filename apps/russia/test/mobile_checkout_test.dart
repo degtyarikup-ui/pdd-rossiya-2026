@@ -126,8 +126,18 @@ void main() {
       await icons.load();
     }
   });
-  setUp(() {
+  setUp(() async {
     _login();
+    // Use the same owner transition as a completed sign-in. Merely placing
+    // a token in the authentication fixture must not unlock another account.
+    await http.runWithClient(
+      () => PremiumService.instance.onAuthChanged(
+        AuthService.instance.currentUser,
+      ),
+      () => MockClient(
+        (_) async => http.Response('{"ok":true,"isPremium":false}', 200),
+      ),
+    );
     addTearDown(() => AuthService.instance.setSessionForTesting());
   });
   test(

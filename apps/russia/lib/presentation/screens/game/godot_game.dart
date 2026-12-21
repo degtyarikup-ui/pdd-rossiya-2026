@@ -10,7 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
+import 'package:crypto/crypto.dart' as crypto;
 
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/core/config/game_economy.dart';
@@ -154,7 +155,11 @@ class GodotGame {
       context,
       () => _rideOptions(ref, lang: lang),
     );
-    if (!context.mounted || options == null) return;
+    if (!context.mounted ||
+        options == null ||
+        account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     if (options['can_start'] != true) {
       _releaseRun(token);
       await PremiumPaywallSheet.show(context, source: 'game_fuel_limit');
@@ -188,6 +193,7 @@ class GodotGame {
         : null;
     try {
       if (historyLoading != null) await WidgetsBinding.instance.endOfFrame;
+      if (account != AuthService.instance.currentUser?.id) return;
       await GameQuestionHistoryService.instance.recordSnapshot(
         decoded['question_history'],
       );
@@ -206,14 +212,19 @@ class GodotGame {
     } finally {
       historyLoading?.close();
     }
-    if (!context.mounted) return;
+    if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     ref.read(appDataRefreshProvider.notifier).state++;
     final summary = decoded.cast<String, dynamic>();
     final previous = summary['city_runs'];
     var freshRunIndex = 0;
     if (previous is List) {
       for (final run in previous.whereType<Map>()) {
-        if (!context.mounted) return;
+        if (!context.mounted ||
+            account != AuthService.instance.currentUser?.id) {
+          return;
+        }
         final map = run.cast<String, dynamic>();
         final isFresh = map['run_started'] == true && map['resumed'] != true;
         await _afterGame(
@@ -226,7 +237,9 @@ class GodotGame {
         );
       }
     }
-    if (!context.mounted) return;
+    if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     final summaryFresh =
         summary['run_started'] == true && summary['resumed'] != true;
     await _afterGame(
@@ -237,7 +250,9 @@ class GodotGame {
       sessionRunId: sessionRunId,
       freshRunIndex: summaryFresh ? freshRunIndex : 0,
     );
-    if (!context.mounted) return;
+    if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     if (summary['result_action'] == 'ranking') {
       await RatingScreen.show(context);
     } else if (summary['result_action'] == 'mistakes') {
@@ -267,7 +282,11 @@ class GodotGame {
       context,
       () => GameGarageService.instance.selection(premium: premium),
     );
-    if (!context.mounted || car == null) return;
+    if (!context.mounted ||
+        car == null ||
+        account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     final paintHex = _hex(gamePaintColors[car.paint]!);
     final safe = _safeArea(context);
     String? json;
@@ -295,7 +314,9 @@ class GodotGame {
     if (decoded is! Map) return;
     final map = decoded.cast<String, dynamic>();
     await _recordMiniGameMileage(account, map);
-    if (!context.mounted) return;
+    if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     // A single native screen can contain several restarted rounds. Book each
     // round separately, including an unfinished round left with system Back.
     final loading = AppLoadingOverlay.show(
@@ -304,7 +325,9 @@ class GodotGame {
     );
     try {
       await WidgetsBinding.instance.endOfFrame;
-      if (!context.mounted) return;
+      if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+        return;
+      }
       final progress = ref.read(trafficControllerProgressProvider.notifier);
       final runs = map['runs'] is List ? map['runs'] as List : [map];
       final seen = <String>{};
@@ -421,7 +444,11 @@ class GodotGame {
       context,
       () => GameGarageService.instance.selection(premium: premium),
     );
-    if (!context.mounted || car == null) return;
+    if (!context.mounted ||
+        car == null ||
+        account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     final paintHex = _hex(gamePaintColors[car.paint]!);
     final safe = _safeArea(context);
     String? json;
@@ -451,14 +478,18 @@ class GodotGame {
     final map = decoded.cast<String, dynamic>();
     await _recordMiniGameMileage(account, map);
     await onSummary?.call(map);
-    if (!context.mounted) return;
+    if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     final loading = AppLoadingOverlay.show(
       context,
       label: appL10n.gameReturning,
     );
     try {
       await WidgetsBinding.instance.endOfFrame;
-      if (!context.mounted) return;
+      if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+        return;
+      }
       final progress = ref.read(progressProvider.notifier);
       final runs = map['runs'] is List ? map['runs'] as List : [map];
       final seen = <String>{};
@@ -526,12 +557,17 @@ class GodotGame {
   static Future<void> _playViolator(BuildContext context, WidgetRef ref) async {
     HapticFeedbackHelper.tap();
     final lang = Localizations.localeOf(context).languageCode;
+    final account = AuthService.instance.currentUser?.id;
     final premium = ref.read(isPremiumProvider);
     final car = await _prepare(
       context,
       () => GameGarageService.instance.selection(premium: premium),
     );
-    if (!context.mounted || car == null) return;
+    if (!context.mounted ||
+        car == null ||
+        account != AuthService.instance.currentUser?.id) {
+      return;
+    }
     final paintHex = _hex(gamePaintColors[car.paint]!);
     final safe = _safeArea(context);
     String? json;
@@ -564,7 +600,9 @@ class GodotGame {
     );
     try {
       await WidgetsBinding.instance.endOfFrame;
-      if (!context.mounted) return;
+      if (!context.mounted || account != AuthService.instance.currentUser?.id) {
+        return;
+      }
       final progress = ref.read(violatorProgressProvider.notifier);
       // The first usage-capable Godot packs did not track Violator yet.
       // Their generic usage_tracking flag cannot describe this mode.
@@ -656,12 +694,17 @@ class GodotGame {
     List<String> args,
   ) async {
     final overlay = AppLoadingOverlay.show(context, label: appL10n.gameLoading);
+    final auth = AuthService.instance;
+    final account = auth.currentUser?.id;
+    final revision = auth.accountRevision;
+    bool current() =>
+        auth.currentUser?.id == account && auth.accountRevision == revision;
     final started = DateTime.now();
     final voice = GameVoiceService();
     try {
       final awards = ref.read(achievementAwardServiceProvider);
       await awards.prepare();
-      if (!context.mounted) {
+      if (!context.mounted || !current()) {
         overlay.close();
         return null;
       }
@@ -671,7 +714,7 @@ class GodotGame {
         snapshots = await awards.load();
         receipts = await awards.receipts();
       } catch (_) {}
-      if (!context.mounted) {
+      if (!context.mounted || !current()) {
         overlay.close();
         return null;
       }
@@ -686,7 +729,7 @@ class GodotGame {
       try {
         art = await prepareArt(nativeAwardArt(snapshots, receipts, awardGame));
       } catch (_) {}
-      if (!context.mounted) {
+      if (!context.mounted || !current()) {
         overlay.close();
         return null;
       }
@@ -713,7 +756,7 @@ class GodotGame {
             },
         ],
       };
-      if (!context.mounted) {
+      if (!context.mounted || !current()) {
         overlay.close();
         return null;
       }
@@ -730,6 +773,7 @@ class GodotGame {
       ];
       if (!kIsWeb) {
         _channel.setMethodCallHandler((call) async {
+          if (!current()) return null;
           if (call.method == 'gameVoiceActive' && call.arguments is bool) {
             await voice.setHostActive(call.arguments as bool);
             return null;
@@ -776,7 +820,7 @@ class GodotGame {
         });
       }
       await WidgetsBinding.instance.endOfFrame;
-      if (!context.mounted) return null;
+      if (!context.mounted || !current()) return null;
       final String? result;
       if (kIsWeb) {
         // The web route owns its own loading surface above the iframe.
@@ -794,6 +838,7 @@ class GodotGame {
         overlay.setVisible(true, label: appL10n.gameReturning);
         await WidgetsBinding.instance.endOfFrame;
       }
+      if (!current()) return null;
       if (result != null) {
         try {
           final summary = jsonDecode(result);
@@ -812,7 +857,7 @@ class GodotGame {
           }
         } catch (_) {}
       }
-      return result;
+      return current() ? result : null;
     } finally {
       await voice.dispose();
       if (!kIsWeb) {
@@ -1029,6 +1074,10 @@ class GodotGame {
       'unlimited': unlimited,
       'available_runs': runs,
       'can_start': GameRunsService.canRide(premium: unlimited, runs: runs),
+      if (prefs != null && prefs.prefix.isNotEmpty)
+        'history_slot': crypto.sha256
+            .convert(utf8.encode(prefs.prefix))
+            .toString(),
       'question_history': await GameQuestionHistoryService.instance.load(),
       if (pending != null) 'resume': pending.toJson(),
       'texts': {
@@ -1059,9 +1108,9 @@ class GodotGame {
     return '#${channel(c.r)}${channel(c.g)}${channel(c.b)}'.toUpperCase();
   }
 
-  static Future<SharedPreferences?> _prefs() async {
+  static Future<ProfilePreferences?> _prefs() async {
     try {
-      return await SharedPreferences.getInstance();
+      return await ProfilePreferences.current();
     } catch (_) {
       return null;
     }
@@ -1084,13 +1133,14 @@ class GodotGame {
     String? sessionRunId,
     int freshRunIndex = 0,
   }) async {
+    final owner = ProfilePreferences.owner;
     final loading = AppLoadingOverlay.show(
       context,
       label: appL10n.gameReturning,
     );
     try {
       await WidgetsBinding.instance.endOfFrame;
-      if (!context.mounted) return;
+      if (!context.mounted || owner != ProfilePreferences.owner) return;
       final premium = ref.read(isPremiumProvider);
       final debugPerf = summary['debug_perf'];
       if (const bool.fromEnvironment('GAME_DEBUG') && debugPerf is bool) {
@@ -1119,6 +1169,7 @@ class GodotGame {
                   entry.key as String: entry.value as String,
             }
           : null;
+      if (owner != ProfilePreferences.owner) return;
       if (summary['tips_seen'] == true) {
         await _rememberTips();
       }
@@ -1132,6 +1183,7 @@ class GodotGame {
       final resumed = summary['resumed'] == true;
       final finished = summary['finished'] == true;
       final pending = await _pendingRun();
+      if (owner != ProfilePreferences.owner) return;
       if (!resumed) {
         // The run is charged now: it began. Free players pay one run; premium or fuel boost is unlimited.
         if (!premium && !GameRunsService.instance.hasFuelBoost()) {
@@ -1141,6 +1193,7 @@ class GodotGame {
           UsageReporter.track(UsageFeature.game);
         }
       }
+      if (owner != ProfilePreferences.owner) return;
       if (car != null) await _markDriven(car.id);
 
       final correct = (summary['correct'] as num?)?.toInt() ?? 0;
@@ -1159,6 +1212,7 @@ class GodotGame {
         runId = GameLeaderboardService.newRunId();
       }
       final best = await _bestScore();
+      if (owner != ProfilePreferences.owner) return;
       final record = score > 0 && score > best;
       final booked = await _book(
         runId: runId,
@@ -1168,13 +1222,16 @@ class GodotGame {
         record: record,
       );
 
+      if (owner != ProfilePreferences.owner) return;
       final deltaCorrect = (correct - bookedCorrect).clamp(0, 10000);
       final unlocked = await GameGarageService.instance.recordCorrectAnswers(
         deltaCorrect,
       );
+      if (owner != ProfilePreferences.owner) return;
       if (car != null) {
         await _saveVehicle(car, premium: premium, paintChanges: paintChanges);
       }
+      if (owner != ProfilePreferences.owner) return;
       if (deltaCorrect > 0) {
         ProgressSyncService.instance.scheduleSync();
       }
@@ -1247,7 +1304,7 @@ class GodotGame {
 
   static Future<_PendingRun?> _pendingRun() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await ProfilePreferences.current();
       final raw = prefs.getString(_pendingRunKey);
       if (raw == null) return null;
       return _PendingRun.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -1264,7 +1321,7 @@ class GodotGame {
     required int correct,
   }) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await ProfilePreferences.current();
       final pending = _PendingRun(
         runId: runId,
         answered: (summary['answered'] as num?)?.toInt() ?? 0,
@@ -1290,7 +1347,7 @@ class GodotGame {
 
   static Future<void> _clearPendingRun() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await ProfilePreferences.current();
       await prefs.remove(_pendingRunKey);
     } catch (_) {
       /* Nothing to clear. */
@@ -1299,7 +1356,7 @@ class GodotGame {
 
   static Future<int> _bestScore() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await ProfilePreferences.current();
       return prefs.getInt(_bestScoreKey) ?? 0;
     } catch (_) {
       return 0;
@@ -1326,7 +1383,7 @@ class GodotGame {
 
   static Future<void> _rememberTips() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await ProfilePreferences.current();
       await prefs.setBool(_tipsSeenKey, true);
       await prefs.setBool(_firstRunSeenKey, true);
     } catch (_) {
@@ -1336,7 +1393,7 @@ class GodotGame {
 
   static Future<void> _markDriven(String id) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await ProfilePreferences.current();
       final list = prefs.getStringList(_seenModelsKey);
       if (list != null && !list.contains(id)) {
         await prefs.setStringList(_seenModelsKey, [...list, id]);
@@ -1353,6 +1410,7 @@ class GodotGame {
     required bool newRun,
     required bool record,
   }) async {
+    final owner = ProfilePreferences.owner;
     var booked = true;
     if (delta != 0 || newRun) {
       booked = await GameLeaderboardService.instance.reportProgress(
@@ -1363,9 +1421,10 @@ class GodotGame {
         mode: 'city',
       );
     }
+    if (owner != ProfilePreferences.owner) return false;
     if (record) {
       try {
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = await ProfilePreferences.current();
         await prefs.setInt(_bestScoreKey, score);
       } catch (_) {
         /* The rating has the score; the local best is a convenience. */

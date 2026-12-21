@@ -93,6 +93,11 @@ class PremiumService extends ChangeNotifier {
   static const String _prefKeyDailyDate = 'premium_daily_cards_date';
 
   String? _currentUserId;
+  int _accountChange = 0;
+  bool get _ownsSession =>
+      _currentUserId != null &&
+      AuthService.instance.currentUser?.id == _currentUserId &&
+      AuthService.instance.hasServerSession;
 
   /// Лимит бесплатных карточек в ленте в день: 5 для гостей, 10 для зарегистрированных
   int get dailyFreeLimit => _currentUserId != null ? 10 : 5;
@@ -103,7 +108,7 @@ class PremiumService extends ChangeNotifier {
   bool _isPremium = false;
   DateTime? _expiresAt;
   String? _purchaseStore;
-  String? get purchaseStore => _purchaseStore;
+  String? get purchaseStore => _ownsSession ? _purchaseStore : null;
   int _dailyCardsCount = 0;
   String? _dailyCardsDate;
   @visibleForTesting
@@ -146,15 +151,15 @@ class PremiumService extends ChangeNotifier {
   DateTime? _pendingGrantNotificationExpiresAt;
   bool _pendingGrant = false;
   DateTime? get pendingGrantNotificationExpiresAt =>
-      _pendingGrantNotificationExpiresAt;
+      _ownsSession ? _pendingGrantNotificationExpiresAt : null;
 
   /// A grant the user has not seen yet (also for lifetime Premium, which has
   /// no expiry date).
-  bool get hasPendingGrant => _pendingGrant;
+  bool get hasPendingGrant => _ownsSession && _pendingGrant;
 
   /// The admin's text for the last grant notice («за победу в конкурсе»).
   String? _grantMessage;
-  String? get grantMessage => _grantMessage;
+  String? get grantMessage => _ownsSession ? _grantMessage : null;
 
   void consumePendingGrantNotification() {
     _pendingGrantNotificationExpiresAt = null;
@@ -162,6 +167,7 @@ class PremiumService extends ChangeNotifier {
   }
 
   bool get isPremium {
+    if (!_ownsSession) return false;
     if (_isPremium) {
       if (_expiresAt != null && DateTime.now().isAfter(_expiresAt!)) {
         _isPremium = false;
@@ -172,7 +178,7 @@ class PremiumService extends ChangeNotifier {
     return _isPremium;
   }
 
-  DateTime? get expiresAt => _expiresAt;
+  DateTime? get expiresAt => _ownsSession ? _expiresAt : null;
   int get dailyCardsCount =>
       _dailyCardsDate == _getTodayString() ? _dailyCardsCount : 0;
   int get remainingFreeCards =>
@@ -214,19 +220,45 @@ class PremiumService extends ChangeNotifier {
     return 'premium_ai_messages_$uid';
   }
 
+  // Owner, expiry, store and access must survive a crash as one record.
+  // A legacy entry is usable only by its original verified owner.
+  String _entitlementKey(String id) =>
+      'premium_entitlement_v2:${Uri.encodeComponent(id)}';
+
+  void _readEntitlement(SharedPreferences prefs) {
+    final id = _currentUserId;
+    if (id == null || id.isEmpty) return;
+    final cached = prefs.getString(_entitlementKey(id));
+    if (cached == null) {
+      if (prefs.getString(_prefKeyOwner) != id) return;
+      final expMs = prefs.getInt(_prefKeyExpiresAt);
+      _expiresAt = expMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(expMs);
+      _purchaseStore = prefs.getString('premium_purchase_store');
+      _isPremium = prefs.getBool(_prefKeyIsPremium) ?? false;
+      return;
+    }
+    try {
+      final record = jsonDecode(cached) as Map<String, dynamic>;
+      if (!_hasValidPremiumState(record)) return;
+      _expiresAt = DateTime.tryParse(
+        record['premiumExpiresAt'] as String? ?? '',
+      );
+      _purchaseStore = record['premiumSource'] as String?;
+      _isPremium = record['isPremium'] == true;
+    } catch (_) {
+      // Ignore damaged entries and refresh from the server.
+    }
+  }
+
   Future<void> init() async {
     if (_isInitialized) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      _isPremium = prefs.getBool(_prefKeyIsPremium) ?? false;
-      final expMs = prefs.getInt(_prefKeyExpiresAt);
-      if (expMs != null) {
-        _expiresAt = DateTime.fromMillisecondsSinceEpoch(expMs);
-      }
-
+      if (_accountChange != 0) return;
       _currentUserId = prefs.getString(_prefKeyOwner);
-      _purchaseStore = prefs.getString('premium_purchase_store');
-
+      _readEntitlement(prefs);
       // Check daily reset for current user / guest
       final todayStr = _getTodayString();
       _dailyCardsDate = todayStr;
@@ -264,20 +296,30 @@ class PremiumService extends ChangeNotifier {
     bool waitForSync = true,
   }) async {
     try {
+      final change = ++_accountChange;
+      _isInitialized = true;
       final changedAccount = _currentUserId != user?.id;
       _currentUserId = user?.id;
       if (changedAccount) {
+        _entitlementRevision++;
+        _dailyCardsCount = 0;
+        _dailyCardsDate = null;
+        _aiMessagesCount = 0;
+        _purchaseVerificationFailure = null;
+        _grantMessage = null;
+        consumePendingGrantNotification();
         _serverAiRemaining = null;
         _serverAiLimit = null;
         _serverAiResetsAt = null;
         _purchaseStore = null;
         _isPremium = false;
         _expiresAt = null;
-        _pendingGrantNotificationExpiresAt = null;
-        await _saveState();
+        notifyListeners();
       }
 
       final prefs = await SharedPreferences.getInstance();
+      if (change != _accountChange) return;
+      if (changedAccount && _ownsSession) _readEntitlement(prefs);
       final todayStr = _getTodayString();
       _dailyCardsDate = todayStr;
       final uid = _currentUserId ?? 'guest';
@@ -287,8 +329,11 @@ class PremiumService extends ChangeNotifier {
       final lastDate = prefs.getString(dateKey);
       if (lastDate != todayStr) {
         _dailyCardsCount = 0;
-        await prefs.setString(dateKey, todayStr);
-        await prefs.setInt(cardsKey, 0);
+        await Future.wait([
+          prefs.setString(dateKey, todayStr),
+          prefs.setInt(cardsKey, 0),
+        ]);
+        if (change != _accountChange) return;
       } else {
         _dailyCardsCount = prefs.getInt(cardsKey) ?? 0;
       }
@@ -296,7 +341,7 @@ class PremiumService extends ChangeNotifier {
       // Load AI messages count for this account / guest
       _aiMessagesCount = prefs.getInt(_getAiMessagesKey(uid)) ?? 0;
 
-      if (user != null) {
+      if (user != null && _ownsSession) {
         // Синхронизируем статус подписки аккаунта с сервером
         if (waitForSync) {
           await syncWithServer();
@@ -309,9 +354,9 @@ class PremiumService extends ChangeNotifier {
         // Гостевой режим не наследует подписку предыдущего пользователя.
         _isPremium = false;
         _expiresAt = null;
-        await _saveState();
+        AnalyticsService.instance.syncPremiumStatus(false);
       }
-      notifyListeners();
+      if (change == _accountChange) notifyListeners();
     } catch (e) {
       debugPrint('PremiumService: onAuthChanged error: $e');
     }
@@ -319,7 +364,7 @@ class PremiumService extends ChangeNotifier {
 
   Future<void> syncWithServer() async {
     final user = AuthService.instance.currentUser;
-    if (user == null || !AuthService.instance.hasServerSession) return;
+    if (user == null || !_ownsSession) return;
     if (!BackendConfig.hasNotifier) return;
     final revision = AuthService.instance.accountRevision;
     final entitlementRevision = _entitlementRevision;
@@ -355,6 +400,12 @@ class PremiumService extends ChangeNotifier {
         if (appVersion.isNotEmpty) 'appVersion': appVersion,
       };
 
+      if (!_ownsSession ||
+          user.id != _currentUserId ||
+          revision != AuthService.instance.accountRevision ||
+          entitlementRevision != _entitlementRevision) {
+        return;
+      }
       final resp = await NotifierApi.post(
         '/api/user/sync',
         idempotent: true,
@@ -363,6 +414,8 @@ class PremiumService extends ChangeNotifier {
       );
 
       if (resp.statusCode == 200 &&
+          _ownsSession &&
+          user.id == _currentUserId &&
           revision == AuthService.instance.accountRevision &&
           entitlementRevision == _entitlementRevision) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
@@ -424,11 +477,18 @@ class PremiumService extends ChangeNotifier {
     if (!serverIsPremium || notice is! Map) return;
     final at = DateTime.tryParse(notice['at'] as String? ?? '');
     if (at == null) return;
+    final revision = _entitlementRevision;
+    bool valid() =>
+        _ownsSession &&
+        _currentUserId == userId &&
+        _entitlementRevision == revision;
     final prefs = await SharedPreferences.getInstance();
+    if (!valid()) return;
     final grantKey = 'premium_last_seen_grant_$userId';
     final lastSeen = DateTime.tryParse(prefs.getString(grantKey) ?? '');
     if (lastSeen != null && !at.isAfter(lastSeen)) return;
     await prefs.setString(grantKey, at.toIso8601String());
+    if (!valid()) return;
     final message = (notice['message'] as String? ?? '').trim();
     _grantMessage = message.isEmpty ? null : message;
     _pendingGrantNotificationExpiresAt = serverExpiresAt;
@@ -447,7 +507,8 @@ class PremiumService extends ChangeNotifier {
     required int entitlementRevision,
   }) async {
     final auth = AuthService.instance;
-    if (auth.currentUser?.id != accountId ||
+    if (!_ownsSession ||
+        auth.currentUser?.id != accountId ||
         !auth.hasServerSession ||
         auth.accountRevision != accountRevision ||
         _entitlementRevision != entitlementRevision ||
@@ -469,7 +530,8 @@ class PremiumService extends ChangeNotifier {
     _entitlementRevision++;
     notifyListeners();
     await _saveState();
-    return true;
+    return auth.accountRevision == accountRevision &&
+        auth.currentUser?.id == accountId;
   }
 
   /// Picks up administrative grants and store renewals while the app is open.
@@ -480,7 +542,7 @@ class PremiumService extends ChangeNotifier {
     required bool afterPayment,
   }) async {
     final user = AuthService.instance.currentUser;
-    if (user == null || !AuthService.instance.hasServerSession) return null;
+    if (user == null || !_ownsSession) return null;
     if (!BackendConfig.hasNotifier && !AuthService.instance.isDevSession) {
       return null;
     }
@@ -492,6 +554,8 @@ class PremiumService extends ChangeNotifier {
         headers: AuthService.instance.serverHeaders,
       );
       if (resp.statusCode != 200 ||
+          !_ownsSession ||
+          user.id != _currentUserId ||
           revision != AuthService.instance.accountRevision ||
           entitlementRevision != _entitlementRevision) {
         return null;
@@ -516,6 +580,10 @@ class PremiumService extends ChangeNotifier {
         _isPremium = serverIsPremium;
         _expiresAt = serverIsPremium ? serverExpiresAt : null;
         await _saveState();
+        if (revision != AuthService.instance.accountRevision ||
+            user.id != _currentUserId) {
+          return null;
+        }
         notifyListeners();
       }
       return data;
@@ -533,20 +601,26 @@ class PremiumService extends ChangeNotifier {
   Future<void> refreshDailyLimits() async {
     final today = _getTodayString();
     if (_dailyCardsDate == today) return;
+    final change = _accountChange;
     final prefs = await SharedPreferences.getInstance();
+    if (change != _accountChange) return;
     _dailyCardsDate = today;
     _dailyCardsCount = prefs.getString(_getDailyDateKey()) == today
         ? prefs.getInt(_getDailyCardsKey()) ?? 0
         : 0;
-    await prefs.setString(_getDailyDateKey(), today);
-    await prefs.setInt(_getDailyCardsKey(), _dailyCardsCount);
+    await Future.wait([
+      prefs.setString(_getDailyDateKey(), today),
+      prefs.setInt(_getDailyCardsKey(), _dailyCardsCount),
+    ]);
     notifyListeners();
   }
 
   Future<void> recordCardCompleted() async {
     if (isPremium) return;
+    final change = _accountChange;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (change != _accountChange) return;
       final todayStr = _getTodayString();
       _dailyCardsDate = todayStr;
       final cardsKey = _getDailyCardsKey();
@@ -556,6 +630,7 @@ class PremiumService extends ChangeNotifier {
       if (lastDate != todayStr) {
         _dailyCardsCount = 1;
         await prefs.setString(dateKey, todayStr);
+        if (change != _accountChange) return;
       } else {
         _dailyCardsCount++;
       }
@@ -568,8 +643,10 @@ class PremiumService extends ChangeNotifier {
 
   Future<void> recordAiMessageSent() async {
     if (isPremium) return;
+    final change = _accountChange;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (change != _accountChange) return;
       final key = _getAiMessagesKey();
       _aiMessagesCount++;
       await prefs.setInt(key, _aiMessagesCount);
@@ -618,6 +695,11 @@ class PremiumService extends ChangeNotifier {
           'country': CountryConfig.current.code,
         }),
       );
+      if (revision != auth.accountRevision ||
+          !_ownsSession ||
+          user.id != _currentUserId) {
+        return false;
+      }
       if (response.statusCode != 200) {
         _purchaseVerificationFailure = _verificationFailure(response);
         ErrorReporter.report(
@@ -671,6 +753,9 @@ class PremiumService extends ChangeNotifier {
       _entitlementRevision++;
       _purchaseVerificationFailure = null;
       await _saveState();
+      if (revision != auth.accountRevision || user.id != auth.currentUser?.id) {
+        return false;
+      }
       notifyListeners();
       return true;
     } catch (error) {
@@ -951,10 +1036,16 @@ class PremiumService extends ChangeNotifier {
   /// возврате в приложение; заказ закрывается, когда сервер получил
   /// окончательный статус (подтверждён, отменён, возврат).
   Future<String?> checkPendingPayment() async {
-    final owner = AuthService.instance.currentUser?.id;
+    final auth = AuthService.instance;
+    final owner = auth.currentUser?.id;
+    if (owner == null) return null;
+    final revision = auth.accountRevision;
+    bool current() =>
+        auth.currentUser?.id == owner && revision == auth.accountRevision;
     final order = await PendingPayment.current(ownerId: owner);
-    if (order == null) return null;
+    if (order == null || !current()) return null;
     final details = await checkWebPaymentDetails(order: order);
+    if (!current()) return null;
     final status = details?.status;
     // The order stays saved and is checked again on the next return; the
     // payment provider also confirms it to the server without the app.
@@ -967,7 +1058,8 @@ class PremiumService extends ChangeNotifier {
       'create_failed',
       'failed',
     ].contains(status)) {
-      await PendingPayment.clear(ownerId: owner);
+      await PendingPayment.clear(ownerId: owner, order: order);
+      if (!current()) return null;
       if (status == 'confirmed') {
         AnalyticsService.instance.trackPurchaseCompleted(
           tier: details?.tier?.name ?? 'unknown',
@@ -988,32 +1080,45 @@ class PremiumService extends ChangeNotifier {
         keepUntilResolved: true,
       );
     }
-    return status;
+    return current() ? status : null;
+  }
+
+  /// Called only after the server has confirmed deletion. A later signup
+  /// with the same provider ID must not restore a deleted entitlement.
+  Future<void> forgetDeletedAccount(SharedPreferences prefs, String id) async {
+    if (id == _currentUserId) {
+      _entitlementRevision++;
+      _isPremium = false;
+      _expiresAt = null;
+      _purchaseStore = null;
+      _grantMessage = null;
+      consumePendingGrantNotification();
+    }
+    await Future.wait([
+      if (prefs.getString(_prefKeyOwner) == id)
+        for (final key in [
+          _prefKeyOwner,
+          _prefKeyIsPremium,
+          _prefKeyExpiresAt,
+          'premium_purchase_store',
+        ])
+          prefs.remove(key),
+      prefs.remove(_entitlementKey(id)),
+    ]);
   }
 
   Future<void> _saveState() async {
+    final id = _currentUserId;
+    if (id == null || !_ownsSession) return;
+    final record = jsonEncode({
+      'isPremium': _isPremium,
+      'premiumExpiresAt': _expiresAt?.toIso8601String(),
+      'premiumSource': _purchaseStore,
+    });
     AnalyticsService.instance.syncPremiumStatus(_isPremium);
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (_currentUserId != null) {
-        await prefs.setString(_prefKeyOwner, _currentUserId!);
-      } else {
-        await prefs.remove(_prefKeyOwner);
-      }
-      if (_purchaseStore != null) {
-        await prefs.setString('premium_purchase_store', _purchaseStore!);
-      } else {
-        await prefs.remove('premium_purchase_store');
-      }
-      await prefs.setBool(_prefKeyIsPremium, _isPremium);
-      if (_expiresAt != null) {
-        await prefs.setInt(
-          _prefKeyExpiresAt,
-          _expiresAt!.millisecondsSinceEpoch,
-        );
-      } else {
-        await prefs.remove(_prefKeyExpiresAt);
-      }
+      await prefs.setString(_entitlementKey(id), record);
     } catch (e) {
       debugPrint('PremiumService: save error: $e');
     }

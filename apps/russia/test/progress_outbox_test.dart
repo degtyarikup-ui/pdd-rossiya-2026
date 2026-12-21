@@ -370,9 +370,14 @@ void main() {
         await source.claimGuestAnswers('google_b');
         expect(source.dailyAnswerCounts(ab).values.single, 2);
         expect(source.dailyAnswerCounts(cd), isEmpty);
+        expect(await source.isQuestionAnswered('guest', ab), false);
+        expect(await source.isQuestionAnswered('cd', cd), false);
         _login('google_a');
         await source.claimGuestAnswers('google_a');
         await source.claimGuestAnswers('google_a');
+        expect(await source.isQuestionAnswered('guest', ab), true);
+        expect(await source.isQuestionAnswered('cd', cd), true);
+        expect(await source.isQuestionAnswered('new-guest', ab), false);
         expect(source.dailyAnswerCounts(ab).values.single, 1);
         expect(source.dailyAnswerCounts(cd).values.single, 1);
       },

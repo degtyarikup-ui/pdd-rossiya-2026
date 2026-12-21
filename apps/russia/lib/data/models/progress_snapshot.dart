@@ -130,8 +130,8 @@ Map<String, dynamic> mergeProgressSnapshots(
   final localDaily = map(local['dailyAnswers']);
   final remoteDaily = map(remote['dailyAnswers']);
   final now = DateTime.now();
-  // The main progress is shared with guest mode, but chart resets belong
-  // to the signed-in account. Older clients only know the global reset.
+  // Daily history has its own per-owner reset. Older clients only sent
+  // the reset on the enclosing progress snapshot.
   int dailyReset(Map daily, Map snapshot) =>
       time(daily['resetAt'] ?? snapshot['resetAt']);
   final dailyCutoff = [

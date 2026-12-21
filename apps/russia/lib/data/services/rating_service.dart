@@ -40,8 +40,8 @@ class RatingService extends ChangeNotifier {
     RatingPostFn? postFn,
     DateTime Function()? now,
   }) : _auth = auth ?? AuthService.instance,
-       _garage = garage ?? GameGarageService.instance,
-       _runs = runs ?? GameRunsService.instance,
+       _fixedGarage = garage,
+       _fixedRuns = runs,
        _notifier = notifier ?? StreakNotifier.instance,
        _getFn = getFn ?? NotifierApi.get,
        _postFn = postFn ?? NotifierApi.post,
@@ -73,8 +73,10 @@ class RatingService extends ChangeNotifier {
   static const _minRefreshGap = Duration(seconds: 10);
 
   final AuthService _auth;
-  final GameGarageService _garage;
-  final GameRunsService _runs;
+  final GameGarageService? _fixedGarage;
+  GameGarageService get _garage => _fixedGarage ?? GameGarageService.instance;
+  final GameRunsService? _fixedRuns;
+  GameRunsService get _runs => _fixedRuns ?? GameRunsService.instance;
   final StreakNotifier _notifier;
   final RatingGetFn _getFn;
   final RatingPostFn _postFn;
@@ -130,8 +132,12 @@ class RatingService extends ChangeNotifier {
     _schoolBoard = null;
     _lastOverviewFetch = null;
     _inFlightOverview = null;
-    unawaited(_garage.syncRatingPaints(const []));
-    unawaited(_runs.setFuelBoostUntil(null));
+    recentAward.value = null;
+    // Each account reloads its own rewards, including when offline.
+    unawaited(_runs.cancelReminder());
+    // Explicitly supplied services are shared across sessions.
+    if (_fixedGarage != null) unawaited(_garage.syncRatingPaints(const []));
+    if (_fixedRuns != null) unawaited(_runs.setFuelBoostUntil(null));
     unawaited(_notifier.cancelRatingReminder());
     notifyListeners();
     if (nextUserId != null) {
@@ -176,7 +182,9 @@ class RatingService extends ChangeNotifier {
         return _overview;
       }
       await _applyOverview(uid, parsed, persist: false);
-      return parsed;
+      return _authGeneration == generation && _auth.currentUser?.id == uid
+          ? parsed
+          : null;
     } catch (_) {
       return null;
     }
@@ -215,6 +223,10 @@ class RatingService extends ChangeNotifier {
               fetchedAt: _now(),
             );
             await _applyOverview(userId, next);
+            if (_authGeneration != generation ||
+                _auth.currentUser?.id != userId) {
+              return null;
+            }
             return _overview;
           }
         }
@@ -224,6 +236,9 @@ class RatingService extends ChangeNotifier {
         if (identical(_inFlightOverview, future)) {
           _inFlightOverview = null;
         }
+      }
+      if (_authGeneration != generation || _auth.currentUser?.id != userId) {
+        return null;
       }
       return _overview ?? await loadCached(userId: userId);
     }();
@@ -235,6 +250,9 @@ class RatingService extends ChangeNotifier {
     final user = _auth.currentUser;
     if (user == null || !_canNetwork) return null;
     final userId = user.id;
+    final generation = _authGeneration;
+    bool current() =>
+        generation == _authGeneration && _auth.currentUser?.id == userId;
     final headers = _auth.serverHeaders;
     try {
       final resp = await _getFn(
@@ -242,7 +260,7 @@ class RatingService extends ChangeNotifier {
         headers: headers,
         query: month == null ? null : {'month': month},
       );
-      if (_auth.currentUser?.id != userId) return null;
+      if (!current()) return null;
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body);
         if (data is Map && data['ok'] == true) {
@@ -254,13 +272,13 @@ class RatingService extends ChangeNotifier {
             _seasonBoard = board;
             notifyListeners();
           }
-          return board;
+          return current() ? board : null;
         }
       }
     } catch (e) {
       debugPrint('RatingService.fetchSeason: $e');
     }
-    return month == null ? _seasonBoard : null;
+    return current() && month == null ? _seasonBoard : null;
   }
 
   Future<RatingSchoolBoard?> fetchSchool({String mode = 'week'}) async {
@@ -268,6 +286,9 @@ class RatingService extends ChangeNotifier {
     final user = _auth.currentUser;
     if (user == null || !_canNetwork) return null;
     final userId = user.id;
+    final generation = _authGeneration;
+    bool current() =>
+        generation == _authGeneration && _auth.currentUser?.id == userId;
     final headers = _auth.serverHeaders;
     try {
       final resp = await _getFn(
@@ -275,7 +296,7 @@ class RatingService extends ChangeNotifier {
         headers: headers,
         query: {'mode': mode},
       );
-      if (_auth.currentUser?.id != userId) return null;
+      if (!current()) return null;
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body);
         if (data is Map && data['ok'] == true) {
@@ -299,13 +320,13 @@ class RatingService extends ChangeNotifier {
           } else {
             notifyListeners();
           }
-          return board;
+          return current() ? board : null;
         }
       }
     } catch (e) {
       debugPrint('RatingService.fetchSchool: $e');
     }
-    return _schoolBoard;
+    return current() ? _schoolBoard : null;
   }
 
   void setSchoolGroupId(String? groupId) {
@@ -325,6 +346,9 @@ class RatingService extends ChangeNotifier {
     final user = _auth.currentUser;
     if (user == null || ids.isEmpty || !_canNetwork) return false;
     final userId = user.id;
+    final generation = _authGeneration;
+    bool current() =>
+        generation == _authGeneration && _auth.currentUser?.id == userId;
     final headers = _auth.serverHeaders;
     try {
       final resp = await _postFn(
@@ -333,7 +357,7 @@ class RatingService extends ChangeNotifier {
         headers: headers,
         body: jsonEncode({'ids': ids}),
       );
-      if (_auth.currentUser?.id != userId || resp.statusCode != 200) {
+      if (!current() || resp.statusCode != 200) {
         return false;
       }
       final data = jsonDecode(resp.body);
@@ -354,7 +378,7 @@ class RatingService extends ChangeNotifier {
           _overview!.copyWith(pendingResults: remaining),
         );
       }
-      return true;
+      return current();
     } catch (e) {
       debugPrint('RatingService.acknowledgeResults: $e');
       return false;
@@ -364,6 +388,7 @@ class RatingService extends ChangeNotifier {
   Future<void> applyProgressSyncResponse(Map<String, dynamic> data) async {
     final userId = _auth.currentUser?.id;
     if (userId == null) return;
+    final generation = _authGeneration;
     final rawPaints = data['unlockedPaints'];
     if (rawPaints is List) {
       final paints = [
@@ -371,12 +396,18 @@ class RatingService extends ChangeNotifier {
           if (p is String) p,
       ];
       await _garage.syncRatingPaints(paints);
+      if (generation != _authGeneration || _auth.currentUser?.id != userId) {
+        return;
+      }
       if (_overview != null && !listEquals(_overview!.unlockedPaints, paints)) {
         await _applyOverview(
           userId,
           _overview!.copyWith(unlockedPaints: paints),
         );
       }
+    }
+    if (generation != _authGeneration || _auth.currentUser?.id != userId) {
+      return;
     }
     final awarded = (data['ratingAwarded'] as num?)?.toInt() ?? 0;
     if (awarded > 0) {
@@ -431,12 +462,18 @@ class RatingService extends ChangeNotifier {
     bool persist = true,
   }) async {
     if (_auth.currentUser?.id != userId) return;
+    final generation = _authGeneration;
     _overview = next;
     _lastOverviewFetch = next.fetchedAt ?? _now();
     await Future.wait([
       _garage.syncRatingPaints(next.unlockedPaints),
       _runs.setFuelBoostUntil(next.fuelBoostUntil),
     ]);
+    if (generation != _authGeneration ||
+        _auth.currentUser?.id != userId ||
+        !identical(_overview, next)) {
+      return;
+    }
     unawaited(_notifier.refreshRatingReminder(next));
     if (persist) unawaited(_saveCache(userId, next));
     notifyListeners();

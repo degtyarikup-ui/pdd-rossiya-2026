@@ -1,3 +1,5 @@
+import 'package:pdd_app/data/models/user_profile.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'dart:convert';
 
@@ -15,6 +17,17 @@ void main() {
       'premium_owner_id': 'test-pro',
     });
     await PremiumService.instance.init();
+    AuthService.instance.setSessionForTesting(
+      user: UserProfile(
+        id: 'test-pro',
+        name: 'Test',
+        email: '',
+        provider: AuthProviderType.google,
+        createdAt: DateTime(2026),
+      ),
+      token: 'fixture',
+      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+    );
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

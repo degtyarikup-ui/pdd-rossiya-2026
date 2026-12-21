@@ -38,6 +38,7 @@ class GodotWebScreen extends StatefulWidget {
 }
 
 class _GodotWebScreenState extends State<GodotWebScreen> {
+  final _history = GameQuestionHistoryService.instance;
   late final GodotWebFrame _frame = GodotWebFrame(
     args: widget.args,
     onPremium: widget.onPremium,
@@ -45,7 +46,7 @@ class _GodotWebScreenState extends State<GodotWebScreen> {
     onSummary: (json) => _summary = json,
     onEvent: (event) {
       unawaited(UsageReporter.instance.recordGameEvent(event));
-      unawaited(GameQuestionHistoryService.instance.recordEvent(event));
+      unawaited(_history.recordEvent(event));
     },
   );
   bool _closing = false;

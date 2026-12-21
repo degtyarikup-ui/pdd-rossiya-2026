@@ -167,6 +167,7 @@ final ttsServiceProvider = Provider<TtsService>((ref) {
 final unfinishedSessionProvider = FutureProvider<Map<String, dynamic>?>((
   ref,
 ) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -329,6 +330,7 @@ final markupProvider = FutureProvider<Map<String, List<Map<String, String>>>>((
 final trackedQuestionProgressProvider = FutureProvider<Map<String, dynamic>>((
   ref,
 ) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -351,9 +353,9 @@ final trackedQuestionProgressProvider = FutureProvider<Map<String, dynamic>>((
 final dailyAnswerCountsProvider = Provider.autoDispose<Map<DateTime, int>>((
   ref,
 ) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
-  ref.watch(currentUserProvider.select((user) => user?.id));
   final category = ref.watch(
     appSettingsProvider.select((settings) => settings.ticketCategory),
   );
@@ -450,6 +452,7 @@ final favoriteQuestionProvider = FutureProvider.family<bool, String>((
   ref,
   questionId,
 ) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -460,6 +463,7 @@ final favoriteQuestionProvider = FutureProvider.family<bool, String>((
 });
 
 final favoriteQuestionsProvider = FutureProvider<List<String>>((ref) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -470,6 +474,7 @@ final favoriteQuestionsProvider = FutureProvider<List<String>>((ref) async {
 });
 
 final streakProvider = FutureProvider<Streak>((ref) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final dataSource = ref.watch(progressDataSourceProvider);
@@ -494,6 +499,7 @@ final bestWeeklyRankProvider = FutureProvider.autoDispose<int?>((ref) async {
 
 final achievementsProvider =
     FutureProvider.autoDispose<List<AchievementProgress>>((ref) async {
+      ref.watch(progressOwnerProvider);
       ref.watch(appDataRefreshProvider);
       ref.watch(progressImportsProvider);
       final category = ref.watch(
@@ -584,6 +590,7 @@ final premiumServiceProvider = Provider<PremiumService>((ref) {
 });
 
 final isPremiumProvider = Provider<bool>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final service = ref.watch(premiumServiceProvider);
@@ -605,24 +612,28 @@ final isPremiumProvider = Provider<bool>((ref) {
 });
 
 final dailyCardsRemainingProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).remainingFreeCards;
 });
 
 final dailyFreeLimitProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).dailyFreeLimit;
 });
 
 final aiMessagesRemainingProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).remainingAiMessages;
 });
 
 final aiMessagesLimitProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).aiDailyLimit;
@@ -630,6 +641,7 @@ final aiMessagesLimitProvider = Provider<int>((ref) {
 
 final feedRepositoryProvider = Provider<FeedRepository>((ref) {
   final dataSource = ref.watch(questionsDataSourceProvider);
+  ref.watch(progressOwnerProvider);
   final progressSource = ref.watch(progressDataSourceProvider);
   return FeedRepository(dataSource, progressSource);
 });
@@ -645,9 +657,17 @@ final feedItemsProvider = FutureProvider<List<FeedItem>>((ref) async {
   return repo.generateFeedItems(category: category, count: 60, lang: lang);
 });
 
-final authServiceProvider = ChangeNotifierProvider<AuthService>((ref) {
-  return AuthService.instance;
+// AuthService is a process singleton. Provider containers only subscribe to it.
+final authServiceProvider = Provider<AuthService>((ref) {
+  final service = AuthService.instance;
+  service.addListener(ref.notifyListeners);
+  ref.onDispose(() => service.removeListener(ref.notifyListeners));
+  return service;
 });
+
+final progressOwnerProvider = Provider<String?>(
+  (ref) => ref.watch(currentUserProvider.select((user) => user?.id)),
+);
 
 final currentUserProvider = Provider<UserProfile?>((ref) {
   final auth = ref.watch(authServiceProvider);
@@ -664,6 +684,7 @@ final trafficControllerProgressProvider =
       TrafficControllerProgressController,
       TrafficControllerProgress
     >((ref) {
+      ref.watch(progressOwnerProvider);
       final ds = ref.watch(progressDataSourceProvider);
       final controller = TrafficControllerProgressController(ds);
       ref.listen(progressImportsProvider, (_, next) {
@@ -707,6 +728,7 @@ final signSwiperProgressProvider =
     StateNotifierProvider<SignSwiperProgressController, SignSwiperProgress>((
       ref,
     ) {
+      ref.watch(progressOwnerProvider);
       final ds = ref.watch(progressDataSourceProvider);
       final controller = SignSwiperProgressController(ds);
       ref.listen(progressImportsProvider, (_, next) {
@@ -753,6 +775,7 @@ final crossroadsPriorityProgressProvider =
       CrossroadsPriorityProgressController,
       CrossroadsPriorityProgress
     >((ref) {
+      ref.watch(progressOwnerProvider);
       final ds = ref.watch(progressDataSourceProvider);
       final controller = CrossroadsPriorityProgressController(ds);
       ref.listen(progressImportsProvider, (_, next) {
@@ -766,6 +789,7 @@ final parkingProgressProvider =
       CrossroadsPriorityProgressController,
       CrossroadsPriorityProgress
     >((ref) {
+      ref.watch(progressOwnerProvider);
       final ds = ref.watch(progressDataSourceProvider);
       final controller = CrossroadsPriorityProgressController(
         ds,
@@ -821,6 +845,7 @@ final roadSignsProgressProvider =
     StateNotifierProvider<RoadSignsProgressController, RoadSignsProgress>((
       ref,
     ) {
+      ref.watch(progressOwnerProvider);
       final ds = ref.watch(progressDataSourceProvider);
       final controller = RoadSignsProgressController(ds);
       ref.listen(progressImportsProvider, (_, next) {
@@ -859,6 +884,7 @@ class RoadSignsProgressController extends StateNotifier<RoadSignsProgress> {
 
 final violatorProgressProvider =
     StateNotifierProvider<ViolatorProgressController, ViolatorProgress>((ref) {
+      ref.watch(progressOwnerProvider);
       final ds = ref.watch(progressDataSourceProvider);
       final controller = ViolatorProgressController(ds);
       ref.listen(progressImportsProvider, (_, next) {

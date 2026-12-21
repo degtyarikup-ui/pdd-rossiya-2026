@@ -37,4 +37,35 @@ void main() {
   test('без записи возвращается null', () async {
     expect(await PendingPayment.current(), isNull);
   });
+
+  test(
+    'independent SBP orders survive switching and a delayed clear',
+    () async {
+      await PendingPayment.remember('first', ownerId: 'a');
+      await PendingPayment.remember('second', ownerId: 'b');
+      expect(await PendingPayment.current(ownerId: 'a'), 'first');
+      expect(await PendingPayment.current(ownerId: 'b'), 'second');
+      expect(await PendingPayment.current(), isNull);
+      await PendingPayment.remember('later', ownerId: 'a');
+      await PendingPayment.clear(ownerId: 'a', order: 'first');
+      expect(await PendingPayment.current(ownerId: 'a'), 'later');
+      await PendingPayment.clear(ownerId: 'b');
+      expect(await PendingPayment.current(ownerId: 'b'), isNull);
+      expect(await PendingPayment.current(ownerId: 'a'), 'later');
+    },
+  );
+
+  test('another account cannot displace a pending legacy order', () async {
+    SharedPreferences.setMockInitialValues({
+      'pending_sbp_order': 'legacy',
+      'pending_sbp_owner': 'a',
+      'pending_sbp_at': 12345,
+      'pending_sbp_keep_until_resolved': true,
+    });
+    await PendingPayment.remember('new', ownerId: 'b');
+    expect(await PendingPayment.current(ownerId: 'a'), 'legacy');
+    await PendingPayment.clear(ownerId: 'a');
+    expect(await PendingPayment.current(ownerId: 'b'), 'new');
+    expect(await PendingPayment.current(ownerId: 'a'), isNull);
+  });
 }

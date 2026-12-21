@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 
 import 'package:pdd_app/core/config/store_config.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
@@ -296,8 +297,12 @@ class RemoteNotificationsService {
 
   /// Messages already shown as a window, dismissed as a banner or opened
   /// from a push.
+  String get _seenKey => ProfilePreferences.forOwner(
+    _prefs!,
+    _userProvider()?.id ?? '',
+  ).key('${_prefix}seen');
   Set<String> get seenIds =>
-      (_prefs?.getStringList('${_prefix}seen') ?? const []).toSet();
+      (_prefs?.getStringList(_seenKey) ?? const []).toSet();
 
   void _emitTap(NoticeTap? tap) {
     if (tap == null) return;
@@ -349,6 +354,10 @@ class RemoteNotificationsService {
         if (key != _lastAuthKey) {
           _lastAuthKey = key;
           _authorizedTopics = {};
+          _messages = [];
+          _claimedNotices.clear();
+          _pendingTap = null;
+          _publishBanners();
           unawaited(_syncPushSubscriptions().catchError((Object _) {}));
           unawaited(refresh().then((_) => refresh()));
         }
@@ -440,6 +449,10 @@ class RemoteNotificationsService {
       unawaited(flushMetrics());
       final user = _userProvider();
       final revision = AuthService.instance.accountRevision;
+      final headers = AuthService.instance.serverHeaders;
+      bool current() =>
+          revision == AuthService.instance.accountRevision &&
+          user?.id == _userProvider()?.id;
       final query = {
         'app': CountryConfig.current.code,
         'platform': platform,
@@ -454,14 +467,13 @@ class RemoteNotificationsService {
       final response = await sendWithRetry(
         (host) => _client.get(
           Uri.parse('$host/api/notifications').replace(queryParameters: query),
-          headers: AuthService.instance.serverHeaders,
+          headers: headers,
         ),
         hosts: BackendConfig.notifierHosts,
         attempts: const [Duration(seconds: 6), Duration(seconds: 6)],
         pause: Duration.zero,
       );
-      if (revision != AuthService.instance.accountRevision ||
-          user?.id != _userProvider()?.id) {
+      if (!current()) {
         _messages = [];
         return;
       }
@@ -487,6 +499,7 @@ class RemoteNotificationsService {
         streakEnabled: _config['streakEnabled']!,
         gameEnabled: _config['gameEnabled']!,
       );
+      if (!current()) return;
       _messages = (data['messages'] as List)
           .map(AppNotice.parse)
           .whereType<AppNotice>()
@@ -495,6 +508,7 @@ class RemoteNotificationsService {
       // cannot make an already-dismissed window reappear later.
       final seen = seenIds;
       for (final message in _messages) {
+        if (!current()) return;
         if (!seen.contains(message.id) && message.wasSeen(seen)) {
           await markSeen(message.id);
         }
@@ -626,8 +640,10 @@ class RemoteNotificationsService {
   Future<AppNotice?> takeNextNotice() async {
     final notice = nextNotice;
     if (notice == null) return null;
+    final owner = _userProvider()?.id;
     _claimedNotices.add(notice.id);
     await markSeen(notice.id);
+    if (owner != _userProvider()?.id) return null;
     return notice.isActiveAt(_now()) ? notice : null;
   }
 
@@ -639,11 +655,13 @@ class RemoteNotificationsService {
       _subscriptionState == true && _authorizedTopics.isNotEmpty;
 
   Future<void> markSeen(String id) async {
+    final owner = _userProvider()?.id;
     if (_prefs == null) await init();
-    final seen = _prefs!.getStringList('${_prefix}seen') ?? [];
+    if (owner != _userProvider()?.id) return;
+    final seen = _prefs!.getStringList(_seenKey) ?? [];
     if (!seen.contains(id)) seen.add(id);
     await _prefs!.setStringList(
-      '${_prefix}seen',
+      _seenKey,
       seen.length > 500 ? seen.sublist(seen.length - 500) : seen,
     );
     inbox.value = List.of(inbox.value);

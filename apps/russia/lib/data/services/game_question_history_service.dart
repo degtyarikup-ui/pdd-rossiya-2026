@@ -1,9 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Local exposure counts for city cards, independent of answers, accounts and fuel.
+/// Local exposure counts for city cards, independent of answers and fuel.
 /// The Godot process stores the same snapshot to survive an interrupted native ride.
 class GameQuestionHistory {
   static const version = 1;
@@ -93,7 +94,20 @@ class GameQuestionHistory {
 /// question events or exit summaries cannot replace newer local history.
 class GameQuestionHistoryService {
   GameQuestionHistoryService._();
-  static final instance = GameQuestionHistoryService._();
+  static GameQuestionHistoryService? _active;
+  final String _owner = ProfilePreferences.owner;
+  final int _generation = ProfilePreferences.generation;
+
+  static GameQuestionHistoryService get instance {
+    final current = _active;
+    if (current != null &&
+        current._owner == ProfilePreferences.owner &&
+        current._generation == ProfilePreferences.generation) {
+      return current;
+    }
+    return _active = GameQuestionHistoryService._();
+  }
+
   static const storageKey = 'godot_city_question_history_v1';
 
   GameQuestionHistory _memory = GameQuestionHistory.empty();
@@ -105,7 +119,7 @@ class GameQuestionHistoryService {
     _writes = null;
   }
 
-  void _read(SharedPreferences prefs) {
+  void _read(ProfilePreferences prefs) {
     final value = prefs.getString(storageKey);
     if (value != null) {
       _memory = _memory.merge(GameQuestionHistory.fromJson(jsonDecode(value)));
@@ -116,7 +130,12 @@ class GameQuestionHistoryService {
     final pending = _writes;
     if (pending != null) await pending;
     try {
-      _read(await SharedPreferences.getInstance());
+      _read(
+        ProfilePreferences.forOwner(
+          await SharedPreferences.getInstance(),
+          _owner,
+        ),
+      );
     } catch (_) {
       // Keep the in-memory snapshot when storage is absent or damaged.
     }
@@ -127,7 +146,10 @@ class GameQuestionHistoryService {
     final incoming = GameQuestionHistory.fromJson(data);
     Future<void> write() async {
       try {
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = ProfilePreferences.forOwner(
+          await SharedPreferences.getInstance(),
+          _owner,
+        );
         try {
           _read(prefs);
         } catch (_) {

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdd_app/core/config/game_economy.dart';
+import 'package:pdd_app/data/models/progress_snapshot.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/referral_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -545,6 +546,17 @@ class DevMockEndpoint {
     if (userId == null) return http.Response('{"error":"unauthorized"}', 401);
     final prefs = await SharedPreferences.getInstance();
 
+    if (path == '/api/user/progress') {
+      final progress = jsonDecode(
+        prefs.getString('dev_mock_progress_$userId') ?? '{}',
+      );
+      return http.Response(
+        jsonEncode({'ok': true, 'progress': progress}),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+
     if (path == '/api/game/leaderboard') return _gameRating(prefs, userId);
 
     if (path == '/api/user/rating/overview') {
@@ -635,6 +647,24 @@ class DevMockEndpoint {
     if (userId == null) return http.Response('{"error":"unauthorized"}', 401);
     final prefs = await SharedPreferences.getInstance();
 
+    if (path == '/api/user/progress/sync') {
+      final payload = jsonDecode(body ?? '{}');
+      if (payload is! Map ||
+          payload['userId'] != userId ||
+          payload['progress'] is! Map<String, dynamic>) {
+        return http.Response('{"error":"invalid_progress"}', 400);
+      }
+      final key = 'dev_mock_progress_$userId';
+      final previous =
+          jsonDecode(prefs.getString(key) ?? '{}') as Map<String, dynamic>;
+      final merged = mergeProgressSnapshots(previous, payload['progress']);
+      await prefs.setString(key, jsonEncode(merged));
+      return http.Response(
+        jsonEncode({'ok': true, 'progress': merged}),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
     if (path == '/api/game/run') {
       return http.Response('{"ok":true,"ranked":true}', 200);
     }
@@ -810,6 +840,7 @@ class DevMockEndpoint {
     if (path == '/api/user/delete') {
       await prefs.remove('dev_mock_referrals_$userId');
       await prefs.remove('dev_mock_premium_$userId');
+      await prefs.remove('dev_mock_progress_$userId');
       await prefs.remove('dev_mock_game_rating_$userId');
       await prefs.remove('dev_mock_rating_$userId');
       return http.Response(
@@ -855,6 +886,7 @@ class DevMockEndpoint {
           (k) =>
               k.startsWith('dev_mock_referrals_') ||
               k.startsWith('dev_mock_premium_') ||
+              k.startsWith('dev_mock_progress_') ||
               k.startsWith('dev_mock_game_rating_') ||
               k.startsWith('dev_mock_rating_') ||
               k == 'dev_mock_code_owners',

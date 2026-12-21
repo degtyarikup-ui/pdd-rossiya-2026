@@ -21,6 +21,7 @@ import 'package:pdd_app/data/models/crossroads_priority_progress.dart';
 import 'package:pdd_app/data/models/road_signs_model.dart';
 import 'package:pdd_app/data/models/violator_progress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 
 /// Локальный кэш прогресса в [SharedPreferences].
 class ProgressDataSource {
@@ -85,13 +86,39 @@ class ProgressDataSource {
     'progress_local_updated_ms',
   ];
 
-  late SharedPreferences _prefs;
+  late SharedPreferences _raw;
+  ProfilePreferences? _fixed;
+  String? _owner;
+
+  ProfilePreferences get _prefs =>
+      _fixed ?? ProfilePreferences.forOwner(_raw, answerHistoryOwner);
+
+  /// A delayed write stays on the profile where the operation started.
+  ProgressDataSource _view(ProfilePreferences prefs, String owner) =>
+      ProgressDataSource()
+        .._raw = prefs.raw
+        .._fixed = prefs
+        .._owner = owner;
+
+  ProgressDataSource get _captured =>
+      _fixed != null ? this : _view(_prefs, answerHistoryOwner);
+
+  void profileChanged() {
+    _imports.add(++_importRevision);
+    unawaited(refreshHomeWidget());
+  }
+
   final _imports = StreamController<int>.broadcast();
   Stream<int> get imports => _imports.stream;
   int _importRevision = 0;
 
   Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
+    _raw = await SharedPreferences.getInstance();
+    await ProfilePreferences.initialize(
+      _raw,
+      matches: (id, legacy) =>
+          ProgressSyncService.matchesSavedProgress(_raw, id, _view(legacy, id)),
+    );
     _migrateLegacyIfNeeded();
     _migrateQuestionIdentities();
     _purgeObsoleteCloudKeys();
@@ -139,8 +166,8 @@ class ProgressDataSource {
 
   void _purgeObsoleteCloudKeys() {
     for (final key in _obsoleteCloudKeys) {
-      if (_prefs.containsKey(key)) {
-        _prefs.remove(key);
+      if (_raw.containsKey(key)) {
+        _raw.remove(key);
       }
     }
   }
@@ -251,56 +278,125 @@ class ProgressDataSource {
     return _loadMap(_progressKey(category));
   }
 
-  String get answerHistoryOwner => AuthService.instance.currentUser?.id ?? '';
-
-  // The empty slot is the original device-only guest history.
-  static const _guestHistory = 'daily_answers_guest_v1';
-
-  // A literal colon cannot occur in an encoded account ID. Even a damaged
-  // guest index must never select an account key for cleanup.
-  String _guestKey(TicketCategory category, String slot) =>
-      'daily_answers_v1:${category.name}:${slot.isEmpty ? '' : 'guest:$slot'}';
+  String get answerHistoryOwner =>
+      _owner ?? AuthService.instance.currentUser?.id ?? '';
 
   String _dailyAnswersKey(TicketCategory category, String owner) =>
       owner.isEmpty
-      ? _guestKey(category, _loadMap(_guestHistory)['active'] as String? ?? '')
+      ? ProfilePreferences.guestDayKey(category, _prefs.dailySlot)
       : 'daily_answers_v1:${category.name}:${Uri.encodeComponent(owner)}';
 
-  /// Called with a verified account before restoring or uploading its outbox.
-  /// Rotate both categories together. If the app closes during the copy, only
-  /// this account can resume it, even if another person signs in next.
+  /// Reserve both guest stores synchronously, before an account switch or
+  /// any outgoing snapshot. Both transfers are idempotent across a restart.
   Future<void> claimGuestAnswers(String owner) async {
-    if (owner.isEmpty || owner != answerHistoryOwner) return;
-    final state = _loadMap(_guestHistory);
-    final pending = state['pending'] as Map? ?? <String, dynamic>{};
-    final slot = state['active'] as String? ?? '';
-    if (TicketCategory.values.any(
-      (c) => _prefs.containsKey(_guestKey(c, slot)),
-    )) {
-      pending[slot] = owner;
-      state['pending'] = pending;
-      state['active'] = newAnswerWriter();
+    if (owner.isEmpty ||
+        owner != answerHistoryOwner ||
+        !AuthService.instance.hasServerSession) {
+      return;
     }
-    final slots = pending.keys
-        .whereType<String>()
-        .where((id) => pending[id] == owner)
-        .toList();
-    if (slots.isEmpty) return;
+    _migrateLegacyIfNeeded();
+    _migrateQuestionIdentities();
+    final pendingActivity = _activityWrites;
+    await ProfilePreferences.claim(
+      _raw,
+      owner,
+      pendingActivity: _pendingGuestActivities > 0,
+      merge: (to, guests, dailySlots) async {
+        await pendingActivity;
+        final account = _view(to, owner);
+        account._copyGuestDays(owner, dailySlots);
+        for (final from in guests) {
+          final guest = _view(from, '');
+          final snapshot = guest.exportProgressSnapshot();
+          // A guest reset must never erase the account's previous learning.
+          final reset = to.getInt(_keyResetAt) ?? 0;
+          snapshot['resetAt'] = reset;
+          snapshot['dailyAnswers'] = account._dailySnapshot(owner);
+          for (final category in TicketCategory.values) {
+            final suffix = category == TicketCategory.ab ? 'Ab' : 'Cd';
+            account._includeEarlierAttempts(
+              category,
+              snapshot['questionProgress$suffix'] as Map,
+            );
+            (snapshot['favoriteStates$suffix'] as Map).removeWhere(
+              (_, value) => value is! Map || value['present'] != true,
+            );
+          }
+          await account._importSnapshot(snapshot, transfer: true);
+          await account._adoptLocalState(guest);
+        }
+        if (answerHistoryOwner == owner) profileChanged();
+      },
+    );
+  }
 
-    // SharedPreferences updates its cache synchronously, including on failed
-    // writes. Confirm the assignment on disk on every attempt before copying.
-    if (!await _prefs.setString(_guestHistory, jsonEncode(state))) {
-      throw StateError('Cannot persist guest history owner');
+  // A new guest result may replace an older account answer. Keep earlier
+  // attempts without adding them a second time if this copy is retried.
+  void _includeEarlierAttempts(TicketCategory category, Map incoming) {
+    final existing = _loadMap(_progressKey(category));
+    int stamp(Object? value) => value is int
+        ? value
+        : value is String
+        ? DateTime.tryParse(value)?.millisecondsSinceEpoch ?? 0
+        : 0;
+    for (final entry in incoming.entries) {
+      final before = existing[entry.key];
+      final after = entry.value;
+      if (before is! Map ||
+          after is! Map ||
+          stamp(after['answeredAt']) <= stamp(before['answeredAt'])) {
+        continue;
+      }
+      for (final key in ['attemptsCount', 'correctAttempts', 'wrongAttempts']) {
+        if (before[key] is int && after[key] is int) {
+          after[key] = (after[key] as int) + (before[key] as int);
+        }
+      }
     }
+  }
+
+  Future<void> _adoptLocalState(ProgressDataSource guest) async {
+    final source = guest._prefs;
+    final target = _prefs;
+    final reset = target.getInt(_keyResetAt) ?? 0;
+    final session = guest._loadMap(_keyUnfinishedSession);
+    final existing = _loadMap(_keyUnfinishedSession);
+    final saved = (session['savedAt'] as int?) ?? 0;
+    if (saved > reset && saved > ((existing['savedAt'] as int?) ?? 0)) {
+      await target.setString(_keyUnfinishedSession, jsonEncode(session));
+    }
+    for (final category in TicketCategory.values) {
+      final key = _marathonKey(category);
+      final marathon = guest.loadMarathon(category);
+      if (marathon != null &&
+          (loadMarathon(category)?.answers.length ?? -1) <
+              marathon.answers.length) {
+        await target.setString(key, jsonEncode(marathon.toJson()));
+      }
+      final awards = 'achievement_awards_v1/${category.name}';
+      final shown = _loadMap(awards);
+      for (final entry in guest._loadMap(awards).entries) {
+        if (entry.value is int && (shown[entry.key] ?? -1) < entry.value) {
+          shown[entry.key] = entry.value;
+        }
+      }
+      if (shown.isNotEmpty) await target.setString(awards, jsonEncode(shown));
+    }
+    if (source.getBool(_keyStreakCelebrationPending) == true &&
+        source.getString(_keyStreakLastActive) ==
+            target.getString(_keyStreakLastActive)) {
+      await target.setBool(_keyStreakCelebrationPending, true);
+    }
+  }
+
+  void _copyGuestDays(String owner, List<String> slots) {
+    if (slots.isEmpty) return;
     final now = DateTime.now();
-    final writes = <Future<bool>>[];
-    final claimed = <String>[];
     for (final category in TicketCategory.values) {
       var days = _readDailyAnswers(category, owner, now);
       for (final slot in slots) {
-        final key = _guestKey(category, slot);
+        final key = ProfilePreferences.guestDayKey(category, slot);
         if (_prefs.get(key) is! String) continue;
-        claimed.add(key);
         days = mergeAnswerDays(
           days,
           _loadMap(key),
@@ -310,25 +406,9 @@ class ProgressDataSource {
         );
       }
       if (days.isNotEmpty) {
-        writes.add(
-          _prefs.setString(_dailyAnswersKey(category, owner), jsonEncode(days)),
-        );
+        _prefs.setString(_dailyAnswersKey(category, owner), jsonEncode(days));
       }
     }
-    if ((await Future.wait(writes)).contains(false)) {
-      throw StateError('Cannot persist guest history');
-    }
-    _imports.add(++_importRevision);
-    if ((await Future.wait(claimed.map(_prefs.remove))).contains(false)) return;
-    // A second sign-in may have rotated the guest slot while we were writing.
-    final latest = _loadMap(_guestHistory);
-    final remaining = latest['pending'] as Map?;
-    if (remaining == null) return;
-    remaining.removeWhere(
-      (id, target) => target == owner && slots.contains(id),
-    );
-    if (remaining.isEmpty) latest.remove('pending');
-    await _prefs.setString(_guestHistory, jsonEncode(latest));
   }
 
   String _dailyResetKey(String owner) =>
@@ -439,6 +519,19 @@ class ProgressDataSource {
     DateTime? answeredAt,
     String? historyOwner,
   }) async {
+    if (historyOwner != null && historyOwner != answerHistoryOwner) {
+      return _view(
+        ProfilePreferences.forOwner(_raw, historyOwner),
+        historyOwner,
+      ).saveAnswer(
+        questionId: questionId,
+        isCorrect: isCorrect,
+        selectedAnswerIndex: selectedAnswerIndex,
+        category: category,
+        source: source,
+        answeredAt: answeredAt,
+      );
+    }
     final key = _progressKey(category);
     final progress = _loadMap(key);
     final previous = progress[questionId] is Map<String, dynamic>
@@ -576,18 +669,31 @@ class ProgressDataSource {
     ProgressSyncService.instance.scheduleSync();
   }
 
+  // A reset followed by a guest answer in the same millisecond must keep
+  // their real order even when the answer is later claimed by the account.
+  static const _deviceClock = 'progress_device_clock_v1';
   int _nextMutationTime() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final previous = [
+      _raw.getInt(_deviceClock) ?? 0,
       _prefs.getInt('progress_mutation_clock') ?? 0,
       _prefs.getInt(_keyResetAt) ?? 0,
     ].reduce((a, b) => a > b ? a : b);
     final next = now > previous ? now : previous + 1;
+    _raw.setInt(_deviceClock, next);
     _prefs.setInt('progress_mutation_clock', next);
     return next;
   }
 
   Future<void> resetAllProgress() async {
+    final captured = _captured;
+    await _activityWrites;
+    await captured._reset();
+    profileChanged();
+    ProgressSyncService.instance.scheduleSync();
+  }
+
+  Future<void> _reset() async {
     final reset = _nextMutationTime();
     await Future.wait([
       _prefs.setInt(_keyResetAt, reset),
@@ -621,9 +727,6 @@ class ProgressDataSource {
     await _prefs.remove(_keyStreakActiveDays);
     await _prefs.remove(_keyStreakCelebrationPending);
     await _prefs.remove(_keyAchievementStats);
-    ProgressSyncService.instance.scheduleSync();
-    _imports.add(++_importRevision);
-    unawaited(refreshHomeWidget());
   }
 
   // --- Стрик: служебные методы ---
@@ -650,22 +753,33 @@ class ProgressDataSource {
   void _markStreakActivityToday() => unawaited(recordActivity());
 
   Future<void> _activityWrites = Future<void>.value();
+  int _pendingGuestActivities = 0;
 
   /// Any successfully started learning/game activity counts, even before an
   /// answer. The receipt is consumed only by a completed activity's queue.
   Future<void> recordActivity({DateTime? date}) {
     // Capture the lesson's day before queuing, including across midnight.
     final now = date ?? DateTime.now();
-    final write = _activityWrites.then((_) => _recordActivity(now));
+    final target = _captured;
+    final guest = target.answerHistoryOwner.isEmpty;
+    if (guest) _pendingGuestActivities++;
+    final write = _activityWrites.then((_) async {
+      if (await target._recordActivity(now) &&
+          target.answerHistoryOwner == answerHistoryOwner) {
+        unawaited(refreshHomeWidget());
+        ProgressSyncService.instance.scheduleSync();
+      }
+    });
     // A failed write must not prevent the next lesson from being recorded.
-    _activityWrites = write.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
+    _activityWrites = write
+        .whenComplete(() {
+          if (guest) _pendingGuestActivities--;
+        })
+        .then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return write;
   }
 
-  Future<void> _recordActivity(DateTime now) async {
+  Future<bool> _recordActivity(DateTime now) async {
     final today = _dateOnly(now);
     final lastIso = _prefs.getString(_keyStreakLastActive);
     final last = lastIso != null ? DateTime.tryParse(lastIso) : null;
@@ -674,7 +788,7 @@ class ProgressDataSource {
 
     if (lastDay != null && !today.isAfter(lastDay)) {
       // День уже зачтён — стрик и так растёт корректно.
-      return;
+      return false;
     }
 
     final yesterday = Streak.shiftDay(today, -1);
@@ -709,8 +823,7 @@ class ProgressDataSource {
       _prefs.setStringList(_keyStreakActiveDays, activeSorted),
       _prefs.setBool(_keyStreakCelebrationPending, true),
     ]);
-    unawaited(refreshHomeWidget());
-    ProgressSyncService.instance.scheduleSync();
+    return true;
   }
 
   /// Счётчики ачивок «Ранняя пташка», «Ночной водитель» и «Возвращение».
@@ -765,6 +878,7 @@ class ProgressDataSource {
   /// Если счётчик разошёлся со списком дней (синхронизация с другим
   /// устройством), он исправляется по списку и сохраняется.
   Future<Streak> loadStreak({DateTime? now}) async {
+    if (_fixed == null) return _captured.loadStreak(now: now);
     final storedCurrent = _prefs.getInt(_keyStreakCurrent) ?? 0;
     final storedLongest = _prefs.getInt(_keyStreakLongest) ?? 0;
     final lastIso = _prefs.getString(_keyStreakLastActive);
@@ -813,7 +927,7 @@ class ProgressDataSource {
       final reachesWindowEdge =
           !d.isAfter(Streak.shiftDay(oldest, -1)) &&
           activeDays.length >= _minConsistencyWindowDays;
-      if (!reachesWindowEdge && run != actualCurrent) {
+      if (run > actualCurrent || (!reachesWindowEdge && run != actualCurrent)) {
         actualCurrent = run;
         effectiveStart = Streak.shiftDay(lastDay, 1 - run);
         await _prefs.setInt(_keyStreakCurrent, run);
@@ -821,6 +935,9 @@ class ProgressDataSource {
       }
     }
 
+    if (actualCurrent > storedLongest) {
+      await _prefs.setInt(_keyStreakLongest, actualCurrent);
+    }
     return Streak(
       current: actualCurrent,
       longest: storedLongest < actualCurrent ? actualCurrent : storedLongest,
@@ -933,6 +1050,7 @@ class ProgressDataSource {
     TicketCategory category,
     MarathonProgress progress,
   ) async {
+    if (_fixed == null) return _captured.saveMarathon(category, progress);
     final saved = await _prefs.setString(
       _marathonKey(category),
       jsonEncode(progress.toJson()),
@@ -1246,6 +1364,7 @@ class ProgressDataSource {
   }
 
   Future<void> saveRoadSignsProgress(RoadSignsProgress progress) async {
+    if (_fixed == null) return _captured.saveRoadSignsProgress(progress);
     await _prefs.setString(_keyRoadSigns, jsonEncode(progress.toJson()));
     await _prefs.setInt(_keyRoadSignsBest, progress.bestScore);
     await _prefs.setInt('road_signs_best', progress.bestScore);
@@ -1258,6 +1377,7 @@ class ProgressDataSource {
       getRoadSignsProgress().bestScore;
 
   Future<void> saveRoadSignsBest(int score) async {
+    if (_fixed == null) return _captured.saveRoadSignsBest(score);
     await _prefs.setInt(_keyRoadSignsBest, score);
     await _prefs.setInt('road_signs_best', score);
     final current = getRoadSignsProgress();
@@ -1300,6 +1420,7 @@ class ProgressDataSource {
   }
 
   Future<void> saveViolatorProgress(ViolatorProgress progress) async {
+    if (_fixed == null) return _captured.saveViolatorProgress(progress);
     await _prefs.setString(_keyViolator, jsonEncode(progress.toJson()));
     await _prefs.setInt(_keyViolatorBest, progress.bestScore);
     await _prefs.setInt('violator_best', progress.bestScore);
@@ -1312,6 +1433,7 @@ class ProgressDataSource {
       getViolatorProgress().bestScore;
 
   Future<void> saveViolatorBest(int score) async {
+    if (_fixed == null) return _captured.saveViolatorBest(score);
     await _prefs.setInt(_keyViolatorBest, score);
     await _prefs.setInt('violator_best', score);
     final current = getViolatorProgress();
@@ -1410,9 +1532,22 @@ class ProgressDataSource {
     Map<String, dynamic> data, {
     bool Function()? stillCurrent,
   }) async {
-    final owner = answerHistoryOwner;
+    final captured = _captured;
     bool current() =>
-        owner == answerHistoryOwner && (stillCurrent?.call() ?? true);
+        captured.answerHistoryOwner == answerHistoryOwner &&
+        (stillCurrent?.call() ?? true);
+    if (data.isEmpty || !current()) return;
+    await captured._importSnapshot(data, stillCurrent: current);
+    if (current()) profileChanged();
+  }
+
+  Future<void> _importSnapshot(
+    Map<String, dynamic> data, {
+    bool Function()? stillCurrent,
+    bool transfer = false,
+  }) async {
+    final owner = answerHistoryOwner;
+    bool current() => stillCurrent?.call() ?? true;
     if (data.isEmpty || !current()) return;
     final previousReset = _prefs.getInt(_keyResetAt) ?? 0;
     data = mergeProgressSnapshots(exportProgressSnapshot(), data);
@@ -1448,7 +1583,9 @@ class ProgressDataSource {
     }
     if (!current()) return;
     data = mergeProgressSnapshots(exportProgressSnapshot(), data);
-    _importDailyAnswers(owner, data['dailyAnswers'] as Map<String, dynamic>);
+    if (!transfer) {
+      _importDailyAnswers(owner, data['dailyAnswers'] as Map<String, dynamic>);
+    }
     final games = Map<String, dynamic>.from(data['miniGames'] as Map);
     _saveMap(
       _keyTrafficController,
@@ -1572,10 +1709,11 @@ class ProgressDataSource {
         }
         await _prefs.setStringList(_keyStreakActiveDays, union);
         if (!current()) return;
+        // Joined activity from adjacent days can create a new personal best.
+        await loadStreak();
+        if (!current()) return;
       }
     }
     _migrateQuestionIdentities();
-    _imports.add(++_importRevision);
-    unawaited(refreshHomeWidget());
   }
 }

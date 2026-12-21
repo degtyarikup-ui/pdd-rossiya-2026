@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class GameCar {
@@ -54,7 +55,19 @@ class GameGarageReward {
 /// with cloud union merging and older clients.
 class GameGarageService {
   GameGarageService._();
-  static final GameGarageService instance = GameGarageService._();
+  static GameGarageService? _active;
+  final String _owner = ProfilePreferences.owner;
+  final int _generation = ProfilePreferences.generation;
+
+  static GameGarageService get instance {
+    final current = _active;
+    if (current != null &&
+        current._owner == ProfilePreferences.owner &&
+        current._generation == ProfilePreferences.generation) {
+      return current;
+    }
+    return _active = GameGarageService._();
+  }
 
   static const models = ['hatch', 'sedan', 'coupe', 'wagon', 'suv', 'pickup'];
   static const cyber = 'cyber';
@@ -187,7 +200,10 @@ class GameGarageService {
     }
     _ratingPaints = valid;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = ProfilePreferences.forOwner(
+        await SharedPreferences.getInstance(),
+        _owner,
+      );
       await prefs.setStringList(_ratingPaintsKey, unlockedRatingPaints);
     } catch (_) {}
   });
@@ -201,7 +217,10 @@ class GameGarageService {
     bool repair = false,
   }) => _serial(() async {
     if (!_loaded) await _load();
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = ProfilePreferences.forOwner(
+      await SharedPreferences.getInstance(),
+      _owner,
+    );
     final saved = _readModelPaints(prefs);
     final id = prefs.getString(_vehicleKey);
     final available = availablePaints(premium: premium);
@@ -228,7 +247,10 @@ class GameGarageService {
     final models = availableModels(premium: premium);
     final paints = availablePaints(premium: premium);
     if (!models.contains(car.id) || !paints.contains(car.paint)) return false;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = ProfilePreferences.forOwner(
+      await SharedPreferences.getInstance(),
+      _owner,
+    );
     final saved = _readModelPaints(prefs);
     for (final entry in (paintChanges ?? {car.id: car.paint}).entries) {
       if (models.contains(entry.key) && paints.contains(entry.value)) {
@@ -244,7 +266,7 @@ class GameGarageService {
         await _writeSelection(prefs, selected);
   });
 
-  Map<String, String> _readModelPaints(SharedPreferences prefs) {
+  Map<String, String> _readModelPaints(ProfilePreferences prefs) {
     final raw = prefs.getString(_modelPaintsKey);
     if (raw != null) {
       try {
@@ -268,7 +290,7 @@ class GameGarageService {
   }
 
   Future<bool> _writeModelPaints(
-    SharedPreferences prefs,
+    ProfilePreferences prefs,
     Map<String, String> paints,
   ) async {
     final encoded = jsonEncode(paints);
@@ -276,7 +298,7 @@ class GameGarageService {
         await prefs.setString(_modelPaintsKey, encoded);
   }
 
-  Future<bool> _writeSelection(SharedPreferences prefs, GameCar car) async {
+  Future<bool> _writeSelection(ProfilePreferences prefs, GameCar car) async {
     if (prefs.getString(_paintKey) != car.paint &&
         !await prefs.setString(_paintKey, car.paint)) {
       return false;
@@ -292,7 +314,10 @@ class GameGarageService {
 
   Future<Map<String, int>> mileage(String? account) => _serial(() async {
     if (account == null) return const {};
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = ProfilePreferences.forOwner(
+      await SharedPreferences.getInstance(),
+      _owner,
+    );
     return _readMileage(prefs, account).totals;
   });
 
@@ -312,7 +337,10 @@ class GameGarageService {
     }
     try {
       await _serial(() async {
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = ProfilePreferences.forOwner(
+          await SharedPreferences.getInstance(),
+          _owner,
+        );
         final data = _readMileage(prefs, account);
         final previous = _distances(data.visits[visit]);
         var changed = false;
@@ -352,7 +380,7 @@ class GameGarageService {
   };
 
   static ({Map<String, int> totals, Map<String, dynamic> visits}) _readMileage(
-    SharedPreferences prefs,
+    ProfilePreferences prefs,
     String account,
   ) {
     try {
@@ -424,7 +452,10 @@ class GameGarageService {
     _ratingPaints = {};
     _correct = 0;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = ProfilePreferences.forOwner(
+        await SharedPreferences.getInstance(),
+        _owner,
+      );
       _correct = (prefs.getInt(_correctKey) ?? 0).clamp(0, 1 << 30);
       final savedRatingPaints = prefs.getStringList(_ratingPaintsKey);
       if (savedRatingPaints != null) {
@@ -491,7 +522,10 @@ class GameGarageService {
   Future<void> _persist() async {
     if (!_loaded) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = ProfilePreferences.forOwner(
+        await SharedPreferences.getInstance(),
+        _owner,
+      );
       // Old clients also see the global colours through the cross-product.
       await prefs.setString(
         _carsKey,

@@ -133,7 +133,15 @@ class GeminiAiService {
   ) => sha256
       .convert(
         utf8.encode(
-          jsonEncode([id, text, answers, correct, comment, appL10n.localeName]),
+          jsonEncode([
+            AuthService.instance.currentUser?.id,
+            id,
+            text,
+            answers,
+            correct,
+            comment,
+            appL10n.localeName,
+          ]),
         ),
       )
       .toString();
@@ -212,12 +220,14 @@ class GeminiAiService {
     if (!wasPremium) return;
     try {
       final installation = await InstallReporter.installationId();
+      if (revision != AuthService.instance.accountRevision) return;
+      final headers = AuthService.instance.serverHeaders;
       final response = await sendWithRetry(
         (host) => http.get(
           Uri.parse(
             '$host/api/ai/status',
           ).replace(queryParameters: {'installationId': installation}),
-          headers: AuthService.instance.serverHeaders,
+          headers: headers,
         ),
         hosts: BackendConfig.notifierHosts,
       );
@@ -257,6 +267,7 @@ class GeminiAiService {
       officialExplanation: officialExplanation,
     );
     if (!PremiumService.instance.isPremium) return comment();
+    final revision = AuthService.instance.accountRevision;
     final key = _cacheKey(
       questionId,
       questionText,
@@ -266,7 +277,10 @@ class GeminiAiService {
     );
     if (_memoryCache.containsKey(key)) return _memoryCache[key]!;
     final prefs = await SharedPreferences.getInstance();
-    if (!PremiumService.instance.isPremium) return comment();
+    if (revision != AuthService.instance.accountRevision ||
+        !PremiumService.instance.isPremium) {
+      return comment();
+    }
     final cached = prefs.getString('$_prefKeyPrefix$key');
     if (cached != null) return _memoryCache[key] = cached;
     try {
