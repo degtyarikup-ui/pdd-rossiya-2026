@@ -134,7 +134,7 @@ class ProfileScreen extends ConsumerWidget {
           statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
           statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
           systemStatusBarContrastEnforced: false,
-          systemNavigationBarColor: colors.cardBackground,
+          systemNavigationBarColor: Colors.transparent,
           systemNavigationBarIconBrightness: isDark
               ? Brightness.light
               : Brightness.dark,
@@ -177,11 +177,11 @@ class ProfileScreen extends ConsumerWidget {
             ],
           ),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
               AppScrollFade.headerInset,
               AppDimensions.screenPadding,
-              32,
+              MediaQuery.paddingOf(context).bottom + AppDimensions.spacingXXXL,
             ),
             children: [
               // Карточка аккаунта

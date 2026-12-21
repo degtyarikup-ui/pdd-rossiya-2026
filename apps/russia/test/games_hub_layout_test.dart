@@ -10,6 +10,7 @@ import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/games/games_hub_view.dart';
+import 'package:pdd_app/presentation/widgets/app_navigation_shell.dart';
 
 const _cardKeys = [
   'games-card-signs',
@@ -54,7 +55,6 @@ void main() {
     int? weekScore = 45210,
     bool premium = false,
     bool runsLoaded = true,
-    bool pending = false,
     int runs = 3,
     DateTime? refillAt,
     VoidCallback? onCity,
@@ -92,12 +92,15 @@ void main() {
         ),
         home: RepaintBoundary(
           key: key,
-          child: Scaffold(
-            body: GamesHubView(
+          child: AppNavigationShell(
+            selectedIndex: 1,
+            onSelected: (_) {},
+            items: mainNavigationItems,
+            fullscreen: !navigation,
+            child: GamesHubView(
               weekScore: weekScore,
               premium: premium,
               runsLoaded: runsLoaded,
-              hasPendingRun: pending,
               runs: runs,
               refillAt: refillAt,
               onCity: onCity ?? () {},
@@ -111,7 +114,6 @@ void main() {
               onGarage: () {},
               onRefilled: onRefilled,
             ),
-            bottomNavigationBar: navigation ? const _AppNavigation() : null,
           ),
         ),
       ),
@@ -144,7 +146,7 @@ void main() {
 
   void expectCityVisible(WidgetTester tester, Size size, {double top = 0}) {
     final city = tester.getRect(find.byKey(const ValueKey('games-card-city')));
-    final navigation = find.byType(_AppNavigation);
+    final navigation = find.byKey(const ValueKey('navigation-pill'));
     final bottom = navigation.evaluate().isEmpty
         ? size.height
         : tester.getTopLeft(navigation).dy;
@@ -193,7 +195,7 @@ void main() {
   testWidgets('Mini-games keep their catalogue order above the pinned city', (
     tester,
   ) async {
-    await open(tester, size: const Size(320, 480));
+    await open(tester, size: const Size(320, 480), navigation: true);
     expect(catalogueScroll(tester).position.maxScrollExtent, greaterThan(0));
     expectCityVisible(tester, const Size(320, 480));
     await open(tester, size: const Size(390, 760));
@@ -255,7 +257,11 @@ void main() {
             find.byKey(const ValueKey('games-card-city')),
           );
           final scroll = catalogueScroll(tester).position;
-          if (size.width == 320) expect(scroll.maxScrollExtent, greaterThan(0));
+          if (size.height == 480) {
+            expect(scroll.maxScrollExtent, greaterThan(0));
+          } else if (size.height >= 568) {
+            expect(scroll.maxScrollExtent, lessThanOrEqualTo(.5));
+          }
           scroll.jumpTo(scroll.maxScrollExtent);
           await tester.pump();
           expect(
@@ -301,18 +307,22 @@ void main() {
         padding: const EdgeInsets.only(top: 24, bottom: 24),
       ),
       (
+        size: const Size(360, 640),
+        padding: const EdgeInsets.only(top: 24, bottom: 24),
+      ),
+      (
         size: const Size(390, 844),
         padding: const EdgeInsets.only(top: 44, bottom: 34),
       ),
     ]) {
-      for (final runs in [3, 0]) {
+      for (final runs in [3, 1, 0]) {
         await open(
           tester,
           size: device.size,
           safePadding: device.padding,
           navigation: true,
           runs: runs,
-          refillAt: runs == 0
+          refillAt: runs < 3
               ? DateTime.now().add(const Duration(minutes: 38))
               : null,
         );
@@ -321,6 +331,21 @@ void main() {
           find.byKey(const ValueKey('games-card-city')),
         );
         final scroll = catalogueScroll(tester).position;
+        expect(
+          scroll.maxScrollExtent,
+          lessThanOrEqualTo(.5),
+          reason: '$device / $runs',
+        );
+        expect(
+          tester
+              .getBottomLeft(find.byKey(const ValueKey('games-card-parking')))
+              .dy,
+          lessThan(cityBefore.top),
+        );
+        expect(
+          find.byKey(const ValueKey('games-garage')).hitTestable(),
+          findsOneWidget,
+        );
         scroll.jumpTo(scroll.maxScrollExtent);
         await tester.pump();
         expect(
@@ -776,25 +801,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('A saved run does not offer to continue without runs', (
+  testWidgets('Only an empty city tank shows or announces the refill clock', (
     tester,
   ) async {
-    final handle = tester.ensureSemantics();
-    await open(
-      tester,
-      runs: 0,
-      pending: true,
-      refillAt: DateTime.now().add(const Duration(minutes: 59)),
-    );
-    final card = tester.widget<Semantics>(
-      find.byKey(const ValueKey('games-card-city')),
-    );
-    expect(card.properties.label, contains(appL10n.gameFuelEmptyTitle));
-    expect(card.properties.label, isNot(contains(appL10n.gamesResumeRide)));
-    expect(find.text(appL10n.gamesResumeRide), findsNothing);
-    await open(tester, runs: 1, pending: true);
-    expect(find.text(appL10n.gamesResumeRide), findsOneWidget);
-    handle.dispose();
+    final deadline = DateTime.now().add(const Duration(minutes: 38));
+    for (final runs in [0, 1, 2, 3]) {
+      await open(tester, runs: runs, refillAt: deadline);
+      final label = tester
+          .widget<Semantics>(find.byKey(const ValueKey('games-card-city')))
+          .properties
+          .label!;
+      final countdown = appL10n.gamesRefillIn('');
+      expect(
+        find.textContaining(countdown),
+        runs == 0 ? findsOneWidget : findsNothing,
+      );
+      expect(label.contains(countdown), runs == 0);
+      final count = appL10n.gamesRunsFraction(runs, 3);
+      expect(find.text(count), runs > 0 ? findsOneWidget : findsNothing);
+      expect(label.contains(count), runs > 0);
+      expect(label, isNot(contains(appL10n.gamesResumeRide)));
+      expect(find.text(appL10n.gamesResumeRide), findsNothing);
+    }
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -971,7 +999,7 @@ void main() {
       find.text(appL10n.gameCityTitle),
       status,
       find.text(appL10n.gamesRunsFraction(3, 3)),
-      find.textContaining(appL10n.gamesRefillIn('')),
+      inCity(find.byIcon(Icons.local_gas_station_rounded)),
     ]) {
       await tester.tapAt(tester.getCenter(area));
       await tester.pump();
@@ -984,23 +1012,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('An elapsed refill deadline refreshes the run supply once', (
-    tester,
-  ) async {
-    var refills = 0;
-    await open(
-      tester,
-      runs: 0,
-      refillAt: DateTime.now().subtract(const Duration(seconds: 1)),
-      onRefilled: () => refills++,
-    );
-    await tester.pump(const Duration(seconds: 1));
-    expect(refills, 1);
-    await tester.pump(const Duration(seconds: 5));
-    expect(refills, 1);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'Visible and hidden refill deadlines refresh the run supply once',
+    (tester) async {
+      for (final runs in [0, 1]) {
+        var refills = 0;
+        await open(
+          tester,
+          runs: runs,
+          refillAt: DateTime.now().subtract(const Duration(seconds: 1)),
+          onRefilled: () => refills++,
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(refills, 1);
+        await tester.pump(const Duration(seconds: 5));
+        expect(refills, 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   final exportScreenshots =
       Platform.environment['GAMES_HUB_SCREENSHOTS'] == '1' ||
@@ -1015,7 +1046,6 @@ void main() {
       String name, {
       int runs = 3,
       bool premium = false,
-      bool pending = false,
       bool zero = false,
       bool dark = false,
       bool runsLoaded = true,
@@ -1032,7 +1062,6 @@ void main() {
         locale: locale,
         runs: runs,
         premium: premium,
-        pending: pending,
         dark: dark,
         runsLoaded: runsLoaded,
         weekScore: zero ? 0 : 45210,
@@ -1063,7 +1092,7 @@ void main() {
     await capture('02-two-runs', runs: 2);
     await capture('03-last-run', runs: 1);
     await capture('04-no-runs', runs: 0);
-    await capture('05-saved-drive', runs: 0, pending: true);
+    await capture('05-single-run-compact', size: const Size(320, 568), runs: 1);
     await capture('06-premium', runs: 0, premium: true);
     await capture('07-new-player', zero: true);
     await capture('08-dark', dark: true, runs: 1);
@@ -1088,46 +1117,4 @@ void main() {
       bottom: true,
     );
   }, skip: !exportScreenshots);
-}
-
-/// Mirrors HomeScreen's actual navigation styles, icons and localized labels.
-class _AppNavigation extends StatelessWidget {
-  const _AppNavigation();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(height: 1, color: colors.divider),
-        NavigationBar(
-          selectedIndex: 1,
-          onDestinationSelected: (_) {},
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.menu_book_outlined),
-              selectedIcon: const Icon(Icons.menu_book),
-              label: appL10n.training,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.sports_esports_outlined),
-              selectedIcon: const Icon(Icons.sports_esports_rounded),
-              label: appL10n.navGames,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.style_outlined),
-              selectedIcon: const Icon(Icons.style_rounded),
-              label: appL10n.video,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.person_outline_rounded),
-              selectedIcon: const Icon(Icons.person_rounded),
-              label: appL10n.profile,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 }

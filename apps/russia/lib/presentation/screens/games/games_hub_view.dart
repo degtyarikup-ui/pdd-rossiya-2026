@@ -38,7 +38,6 @@ class GamesHubView extends StatelessWidget {
     this.fuelBoostUntil,
     required this.premium,
     required this.runsLoaded,
-    required this.hasPendingRun,
     required this.runs,
     this.refillAt,
     required this.onCity,
@@ -58,7 +57,7 @@ class GamesHubView extends StatelessWidget {
   final int? cohortRank;
   final DateTime? fuelBoostUntil;
   final int runs;
-  final bool premium, runsLoaded, hasPendingRun;
+  final bool premium, runsLoaded;
   final DateTime? refillAt;
   final VoidCallback onCity,
       onTrafficController,
@@ -82,7 +81,6 @@ class GamesHubView extends StatelessWidget {
     return Scaffold(
       backgroundColor: colors.background,
       body: SafeArea(
-        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1000),
@@ -116,7 +114,7 @@ class GamesHubView extends StatelessWidget {
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, box) {
-                        final gap = box.maxHeight < 400
+                        final gap = box.maxHeight < 546
                             ? AppDimensions.spacingS
                             : AppDimensions.spacingM;
                         final wide =
@@ -157,9 +155,6 @@ class GamesHubView extends StatelessWidget {
                         final city = _HubCard(
                           id: 'city',
                           title: appL10n.gameCityTitle,
-                          caption: hasPendingRun && !waiting
-                              ? appL10n.gamesResumeRide
-                              : null,
                           onTap: onCity,
                           featured: true,
                           compact: compactCity,
@@ -174,7 +169,7 @@ class GamesHubView extends StatelessWidget {
                                 runs,
                                 GameRunsService.maxRuns,
                               ),
-                            if (!unlimited && runsLoaded && refillAt != null)
+                            if (waiting && refillAt != null)
                               appL10n.gamesRefillIn(
                                 gameFuelCountdown(refillAt),
                               ),
@@ -242,7 +237,7 @@ class GamesHubView extends StatelessWidget {
                             ConstrainedBox(
                               constraints: BoxConstraints(
                                 minHeight: (box.maxHeight * .30).clamp(
-                                  156,
+                                  128,
                                   210,
                                 ),
                               ),
@@ -374,7 +369,7 @@ class _MiniGamesCatalogue extends StatelessWidget {
       final rowHeight = math.max(
         columns == 1
             ? math.max(110 + scaledTitle * 3, box.maxWidth * .9)
-            : 118.0,
+            : 60.0,
         (box.maxHeight - gap * (rows - 1)) / rows,
       );
       return _CatalogueScroll(
@@ -486,7 +481,6 @@ class _HubCard extends StatelessWidget {
   const _HubCard({
     required this.id,
     required this.title,
-    this.caption,
     this.onTap,
     this.featured = false,
     this.locked = false,
@@ -499,7 +493,6 @@ class _HubCard extends StatelessWidget {
   });
 
   final String id, title;
-  final String? caption;
   final VoidCallback? onTap;
   final bool featured, locked, compact;
   final String semanticDetails;
@@ -535,7 +528,6 @@ class _HubCard extends StatelessWidget {
       label: [
         title,
         if (locked) appL10n.gamesPremiumBadge,
-        ?caption,
         if (semanticDetails.isNotEmpty) semanticDetails,
       ].join(', '),
       hint: locked ? appL10n.gamesPremiumHint : null,
@@ -559,7 +551,6 @@ class _HubCard extends StatelessWidget {
                           compact: compact,
                           trailingReserveWidth: trailingReserveWidth,
                           title: heading,
-                          caption: caption,
                           footer: footer,
                         ),
                       )
@@ -689,26 +680,40 @@ class _MiniCover extends StatelessWidget {
   final Widget title;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: AnimatedPadding(
-            duration: duration,
-            padding: EdgeInsets.only(top: locked ? 22 : 4),
-            child: FractionallySizedBox(
-              heightFactor: .9,
-              widthFactor: .85,
-              child: _CoverImage(id),
-            ),
-          ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final compact = box.maxHeight < 105;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          compact ? 4 : 8,
+          horizontalPadding,
+          compact ? 6 : 12,
         ),
-        const SizedBox(height: 6),
-        FittedBox(fit: BoxFit.scaleDown, child: title),
-      ],
-    ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: AnimatedPadding(
+                duration: duration,
+                // On short rows put the artwork beside the PRO badge.
+                padding: EdgeInsets.only(
+                  top: locked && !compact ? 22 : 4,
+                  right: locked && compact ? 60 : 0,
+                ),
+                child: FractionallySizedBox(
+                  heightFactor: .9,
+                  widthFactor: .85,
+                  child: _CoverImage(id),
+                ),
+              ),
+            ),
+            SizedBox(height: compact ? 2 : 6),
+            FittedBox(fit: BoxFit.scaleDown, child: title),
+          ],
+        ),
+      );
+    },
   );
 }
 
@@ -719,14 +724,12 @@ class _CityCover extends StatelessWidget {
     required this.compact,
     required this.trailingReserveWidth,
     required this.title,
-    this.caption,
     this.footer,
   });
 
   final bool compact;
   final double trailingReserveWidth;
   final Widget title;
-  final String? caption;
   final Widget? footer;
 
   @override
@@ -734,22 +737,7 @@ class _CityCover extends StatelessWidget {
     final labels = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
-      children: [
-        title,
-        if (caption case final text?) ...[
-          const SizedBox(height: AppDimensions.spacingXS),
-          Text(
-            text,
-            style: const TextStyle(
-              fontSize: 13,
-              height: 1.25,
-              fontWeight: FontWeight.w600,
-              color: AppColors.white,
-            ),
-          ),
-        ],
-        if (!compact) ?footer,
-      ],
+      children: [title, if (!compact) ?footer],
     );
     final details = Padding(
       padding: EdgeInsets.fromLTRB(
@@ -825,7 +813,7 @@ class _CoverImage extends StatelessWidget {
   );
 }
 
-class _RunsFooter extends StatelessWidget {
+class _RunsFooter extends StatefulWidget {
   const _RunsFooter({
     required this.runs,
     required this.refillAt,
@@ -836,23 +824,77 @@ class _RunsFooter extends StatelessWidget {
   final VoidCallback? onRefilled;
 
   @override
+  State<_RunsFooter> createState() => _RunsFooterState();
+}
+
+class _RunsFooterState extends State<_RunsFooter> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RunsFooter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refillAt != widget.refillAt ||
+        oldWidget.runs != widget.runs) {
+      _schedule();
+    }
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    final at = widget.refillAt;
+    if (at == null) return;
+    if (widget.runs > 0) {
+      // Keep the stock accurate at refill time without ticking a hidden clock.
+      _timer = Timer(
+        at.difference(DateTime.now()),
+        () => widget.onRefilled?.call(),
+      );
+      return;
+    }
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!DateTime.now().isBefore(at)) {
+        timer.cancel();
+        widget.onRefilled?.call();
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Padding(
     key: const ValueKey('games-runs-status'),
     padding: const EdgeInsets.only(top: AppDimensions.spacingS),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (runs > 0)
-          _RunMetric(
-            text: appL10n.gamesRunsFraction(runs, GameRunsService.maxRuns),
+    child: widget.runs > 0
+        ? _RunMetric(
+            text: appL10n.gamesRunsFraction(
+              widget.runs,
+              GameRunsService.maxRuns,
+            ),
+          )
+        : widget.refillAt == null
+        ? const SizedBox.shrink()
+        : RepaintBoundary(
+            child: Text(
+              appL10n.gamesRefillIn(gameFuelCountdown(widget.refillAt)),
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.2,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
-        if (refillAt != null) ...[
-          if (runs > 0) const SizedBox(height: AppDimensions.spacingXS),
-          _RefillCountdown(at: refillAt!, onRefilled: onRefilled),
-        ],
-      ],
-    ),
   );
 }
 
@@ -882,55 +924,5 @@ class _RunMetric extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-/// Only the small countdown repaints each second, not the cover images.
-class _RefillCountdown extends StatefulWidget {
-  const _RefillCountdown({required this.at, this.onRefilled});
-  final DateTime at;
-  final VoidCallback? onRefilled;
-  @override
-  State<_RefillCountdown> createState() => _RefillCountdownState();
-}
-
-class _RefillCountdownState extends State<_RefillCountdown> {
-  Timer? _timer;
-  bool _notified = false;
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (!DateTime.now().isBefore(widget.at) && !_notified) {
-        _notified = true;
-        widget.onRefilled?.call();
-      }
-      setState(() {});
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _RefillCountdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.at != widget.at) _notified = false;
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: Text(
-      appL10n.gamesRefillIn(gameFuelCountdown(widget.at)),
-      style: const TextStyle(
-        fontSize: 12,
-        height: 1.2,
-        fontFeatures: [FontFeature.tabularFigures()],
-      ),
-    ),
   );
 }

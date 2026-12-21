@@ -50,7 +50,6 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
     with WidgetsBindingObserver {
   int _runs = 0;
   bool _runsLoaded = false;
-  bool _hasPendingRun = false;
   bool _openingCity = false;
   bool _openingPaywall = false;
   final _rating = GameLeaderboardService.instance;
@@ -78,12 +77,10 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
   Future<void> _refreshRuns() async {
     await (_loadedRuns ??= GameRunsService.instance.load());
     final runs = GameRunsService.instance.refresh();
-    final pending = await GodotGame.hasPendingRun();
     if (mounted) {
       setState(() {
         _runs = runs;
         _runsLoaded = true;
-        _hasPendingRun = pending;
       });
     }
   }
@@ -356,7 +353,6 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
           overview?.fuelBoostUntil ?? GameRunsService.instance.fuelBoostUntil,
       premium: ref.watch(isPremiumProvider),
       runsLoaded: _runsLoaded,
-      hasPendingRun: _hasPendingRun,
       runs: _runs,
       refillAt: _runsLoaded ? GameRunsService.instance.nextRefillAt : null,
       onCity: _openCity,

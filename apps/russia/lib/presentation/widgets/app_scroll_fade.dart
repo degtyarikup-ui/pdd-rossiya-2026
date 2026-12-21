@@ -237,7 +237,17 @@ class _RenderHeaderOverlap extends RenderShiftedBox {
 /// For controls that already overlap their scrollable, e.g. question pages.
 /// Only the backdrop extends beyond the controls.
 class AppFrostedBar extends StatelessWidget {
-  const AppFrostedBar({super.key, required this.child, this.bottom = false});
+  const AppFrostedBar({
+    super.key,
+    required this.child,
+    this.bottom = false,
+    this.overhang,
+    this.backgroundColor,
+  });
+
+  /// Zero keeps both the blur and the tint strictly within the bar.
+  final double? overhang;
+  final Color? backgroundColor;
 
   final Widget child;
   final bool bottom;
@@ -248,10 +258,10 @@ class AppFrostedBar extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
-          top: bottom ? -AppDimensions.spacingXXL : 0,
-          bottom: bottom ? 0 : -28,
+          top: bottom ? -(overhang ?? AppDimensions.spacingXXL) : 0,
+          bottom: bottom ? 0 : -(overhang ?? 28),
           child: _FadeLayer(
-            background: AppColors.of(context).background,
+            background: backgroundColor ?? AppColors.of(context).background,
             bottom: bottom,
           ),
         ),

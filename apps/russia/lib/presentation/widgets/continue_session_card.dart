@@ -17,10 +17,19 @@ class ContinueSessionCard extends ConsumerStatefulWidget {
     super.key,
     required this.session,
     this.onDismissStart,
+    this.compact = false,
   });
 
   final Map<String, dynamic> session;
   final VoidCallback? onDismissStart;
+  final bool compact;
+
+  static double _gap(bool compact) =>
+      compact ? AppDimensions.spacingS : AppDimensions.spacingM;
+  static double _padding(bool compact) => compact ? 0 : 10;
+
+  static double heightFor({required bool compact}) =>
+      kMinInteractiveDimension + 2 * _padding(compact) + _gap(compact);
 
   @override
   ConsumerState<ContinueSessionCard> createState() =>
@@ -87,7 +96,9 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
         child: Padding(
           // Отступ снизу внутри анимируемой части: иначе при схлопывании
           // карточки он остался бы висеть пустой полосой.
-          padding: const EdgeInsets.only(bottom: 12.0),
+          padding: EdgeInsets.only(
+            bottom: ContinueSessionCard._gap(widget.compact),
+          ),
           child: Container(
             decoration: BoxDecoration(
               // Тот же синий, что у карточки экзамена: белая карточка терялась
@@ -136,9 +147,9 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
                   ref.read(appDataRefreshProvider.notifier).state++;
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: AppDimensions.spacingM,
-                    vertical: 10,
+                    vertical: ContinueSessionCard._padding(widget.compact),
                   ),
                   child: Row(
                     children: [

@@ -417,6 +417,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   // Keep the games catalogue and its fuel timer across tab switches.
   // Other tabs rebuild on demand so their audio and autoplay stop when hidden.
   static const _gameTab = 1;
+  static const _profileTab = 3;
   bool _gameVisited = false;
 
   List<Widget> get _screens => [
@@ -426,7 +427,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ),
     const GamesHubScreen(),
     if (ref.watch(isAuthenticatedProvider))
-      const FeedScreen()
+      const SafeArea(top: false, child: FeedScreen())
     else
       SignInRequiredView(
         icon: Icons.style_rounded,
@@ -455,7 +456,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemStatusBarContrastEnforced: false,
-        systemNavigationBarColor: colors.cardBackground,
+        systemNavigationBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: isDark
             ? Brightness.light
             : Brightness.dark,
@@ -463,33 +464,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         systemNavigationBarContrastEnforced: false,
       ),
       child: AppNavigationShell(
+        backgroundColor:
+            _currentIndex == _gameTab || _currentIndex == _profileTab
+            ? colors.background
+            : colors.homeScreenBackground,
         selectedIndex: _currentIndex,
         onSelected: _selectTab,
         fullscreen: ref.watch(fullscreenProvider),
         desktopFooterBuilder: (extended) =>
             NotificationsBellButton(showLabel: extended),
-        items: [
-          (
-            icon: Icons.menu_book_outlined,
-            selectedIcon: Icons.menu_book,
-            label: appL10n.training,
-          ),
-          (
-            icon: Icons.sports_esports_outlined,
-            selectedIcon: Icons.sports_esports_rounded,
-            label: appL10n.navGames,
-          ),
-          (
-            icon: Icons.style_outlined,
-            selectedIcon: Icons.style_rounded,
-            label: appL10n.video,
-          ),
-          (
-            icon: Icons.person_outline_rounded,
-            selectedIcon: Icons.person_rounded,
-            label: appL10n.profile,
-          ),
-        ],
+        items: mainNavigationItems,
         child: Builder(
           builder: (context) {
             if (_currentIndex == _gameTab) _gameVisited = true;
@@ -627,43 +611,49 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
     Widget layout(List<AppNotice> banners) {
       return LayoutBuilder(
         builder: (context, constraints) {
-          final totalH = constraints.maxHeight;
-          final double topInset = MediaQuery.paddingOf(context).top;
-          const double topPadding = AppDimensions.spacingL;
-          const double headerHeight =
-              AppChromeIconButton.size + AppDimensions.spacingL;
-          const double bottomPadding = AppDimensions.spacingL;
-          const double gap = 12.0;
-
+          final insets = MediaQuery.paddingOf(context);
+          final totalH = constraints.maxHeight - insets.vertical;
           final textScaler = MediaQuery.textScalerOf(context);
           final topPanelHeight = banners.isEmpty
               ? ProgressPanelCard.heightFor(textScaler)
               : AppNoticeBannerSlot.textHeightFor(textScaler);
-          final double continueCardH = hasContinueCard ? 56.0 : 0.0;
-          final double totalGaps = gap * (4 + (hasContinueCard ? 1 : 0));
+          final room = totalH - AppChromeIconButton.size - topPanelHeight;
+          final largeText = textScaler.scale(_homeNavLabelFontSize) > 24;
+          final compactResume =
+              !desktop &&
+              hasContinueCard &&
+              room - ContinueSessionCard.heightFor(compact: false) <
+                  3 * 64 + 90 + 7 * AppDimensions.spacingS;
+          final remaining =
+              room -
+              (hasContinueCard
+                  ? ContinueSessionCard.heightFor(compact: compactResume)
+                  : 0);
+          // Keep the usual proportions until the three rows and the exam no
+          // longer fit. Prefer tighter gaps over hiding the last row.
+          const regularSpace =
+              AppDimensions.spacingL * 3 +
+              AppDimensions.spacingM * 4 +
+              AppDimensions.topicButtonHeight * 3 +
+              124;
+          final compact = remaining < regularSpace;
+          final edge = compact
+              ? AppDimensions.spacingS
+              : AppDimensions.spacingL;
+          final gap = compact ? AppDimensions.spacingS : AppDimensions.spacingM;
+          final availableH = remaining - 3 * edge - 4 * gap;
 
-          final double availableH =
-              totalH -
-              topInset -
-              topPadding -
-              headerHeight -
-              bottomPadding -
-              topPanelHeight -
-              continueCardH -
-              totalGaps;
-
-          final double topRowHeight = math.max(
+          final topRowHeight = math.max(
             AppDimensions.iconSize,
             textScaler.scale(HomeCardBadge.textStyle.fontSize!) * 1.45 +
                 HomeCardBadge.padding.vertical,
           );
-          final minButtonHeight = math.max(
-            AppDimensions.topicButtonHeight,
-            AppDimensions.spacingL * 2 +
-                topRowHeight +
-                12 +
-                textScaler.scale(_homeNavLabelFontSize) * 1.1,
-          );
+          final minButtonHeight = compact && !largeText
+              ? kMinInteractiveDimension
+              : topRowHeight +
+                    2 * AppDimensions.spacingL +
+                    AppDimensions.spacingM +
+                    textScaler.scale(_homeNavLabelFontSize) * 1.1;
           final double examHeight;
           final double buttonHeight;
           final wide =
@@ -672,13 +662,15 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           if (wide && totalH >= 550) {
             examHeight = 220;
             buttonHeight = math.max(minButtonHeight, 128);
-          } else if (availableH >= 390) {
-            examHeight = (availableH * 0.31).clamp(124.0, 220.0);
-            final double remainingForButtons = availableH - examHeight;
-            buttonHeight = math.max(minButtonHeight, remainingForButtons / 3);
           } else {
-            examHeight = 140.0;
-            buttonHeight = minButtonHeight;
+            final minExam = largeText ? 140.0 : 90.0;
+            examHeight = math
+                .min(availableH * .31, availableH - 3 * minButtonHeight)
+                .clamp(minExam, 220.0);
+            buttonHeight = math.max(
+              minButtonHeight,
+              (availableH - examHeight) / 3,
+            );
           }
 
           final progressCard = ProgressPanelCard(
@@ -716,6 +708,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               : ContinueSessionCard(
                   key: ValueKey(sessionData['questions'].hashCode),
                   session: sessionData,
+                  compact: compactResume,
                 );
           if (desktop) {
             return DesktopStudyDashboard(
@@ -738,7 +731,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
 
           final primarySections = <Widget>[
             progressSection,
-            const SizedBox(height: gap),
+            SizedBox(height: gap),
             ?resume,
             _buildExamHero(categoryLabel, height: examHeight),
           ];
@@ -760,7 +753,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                     },
                   ),
                 ),
-                const SizedBox(width: gap),
+                SizedBox(width: gap),
                 Expanded(
                   child: _buildModeCard(
                     context: context,
@@ -780,7 +773,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                 ),
               ],
             ),
-            const SizedBox(height: gap),
+            SizedBox(height: gap),
             Row(
               children: [
                 Expanded(
@@ -801,7 +794,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                     },
                   ),
                 ),
-                const SizedBox(width: gap),
+                SizedBox(width: gap),
                 Expanded(
                   child: _buildModeCard(
                     context: context,
@@ -822,7 +815,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                 ),
               ],
             ),
-            const SizedBox(height: gap),
+            SizedBox(height: gap),
             Row(
               children: [
                 Expanded(
@@ -836,7 +829,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                     onTap: _rateApp,
                   ),
                 ),
-                const SizedBox(width: gap),
+                SizedBox(width: gap),
                 Expanded(
                   child: _buildModeCard(
                     context: context,
@@ -852,12 +845,11 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           ];
           final content = SingleChildScrollView(
             clipBehavior: Clip.none,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
               0,
               AppDimensions.screenPadding,
-              bottomPadding,
+              edge + insets.bottom,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -883,7 +875,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
                   )
                 else ...[
                   ...primarySections,
-                  const SizedBox(height: gap),
+                  SizedBox(height: gap),
                   ...modeSections,
                 ],
               ],
@@ -891,6 +883,12 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
           );
           return AppTabBody(
             header: header,
+            headerPadding: EdgeInsets.fromLTRB(
+              AppDimensions.screenPadding,
+              insets.top + edge,
+              AppDimensions.screenPadding,
+              edge,
+            ),
             backgroundColor: colors.homeScreenBackground,
             child: content,
           );
@@ -994,6 +992,63 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
   }) {
     final colors = AppColors.of(context);
     final foreground = foregroundColor ?? colors.accent;
+    final scaler = MediaQuery.textScalerOf(context);
+    final inline =
+        height <
+        math.max(
+          64,
+          scaler.scale(_homeNavLabelFontSize) * 1.1 +
+              scaler.scale(HomeCardBadge.textStyle.fontSize!) * 1.45 +
+              HomeCardBadge.padding.vertical +
+              16,
+        );
+    final iconSize = inline
+        ? AppDimensions.smallIconSize
+        : AppDimensions.iconSize;
+    final icon = loading
+        ? SizedBox(
+            width: iconSize,
+            height: iconSize,
+            child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
+          )
+        : iconAsset.endsWith('.svg')
+        ? SvgPicture.asset(
+            iconAsset,
+            colorFilter: foregroundColor == null
+                ? null
+                : ColorFilter.mode(foregroundColor, BlendMode.srcIn),
+            width: iconSize,
+            height: iconSize,
+          )
+        : Image.asset(
+            iconAsset,
+            width: iconSize,
+            height: iconSize,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            gaplessPlayback: true,
+          );
+    final badge = questionCount == 0
+        ? null
+        : HomeCardBadge.count(
+            count: questionCount,
+            backgroundColor: colors.accent,
+            textColor: colors.white,
+          );
+    final title = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        label,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: inline ? 12 : _homeNavLabelFontSize,
+          fontWeight: FontWeight.w600,
+          height: 1.1,
+          color: foreground,
+        ),
+      ),
+    );
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1001,80 +1056,52 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
         onTap: onTap,
         child: Container(
           height: height,
-          padding: const EdgeInsets.all(AppDimensions.spacingL),
+          padding: EdgeInsets.symmetric(
+            horizontal: inline
+                ? AppDimensions.spacingS
+                : AppDimensions.spacingL,
+            vertical: height < AppDimensions.topicButtonHeight
+                ? 6
+                : AppDimensions.spacingL,
+          ),
           decoration: BoxDecoration(
             color: surfaceColor ?? colors.accentSurface10,
             borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (loading)
-                    SizedBox(
-                      width: AppDimensions.iconSize,
-                      height: AppDimensions.iconSize,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: foreground,
-                      ),
-                    )
-                  else if (iconAsset.endsWith('.svg'))
-                    SvgPicture.asset(
-                      iconAsset,
-                      colorFilter: foregroundColor == null
-                          ? null
-                          : ColorFilter.mode(foregroundColor, BlendMode.srcIn),
-                      width: AppDimensions.iconSize,
-                      height: AppDimensions.iconSize,
-                    )
-                  else
-                    Image.asset(
-                      iconAsset,
-                      width: AppDimensions.iconSize,
-                      height: AppDimensions.iconSize,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      gaplessPlayback: true,
-                    ),
-                  if (questionCount > 0) ...[
-                    const SizedBox(width: AppDimensions.spacingS),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: HomeCardBadge.count(
-                            count: questionCount,
-                            backgroundColor: colors.accent,
-                            textColor: colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const Spacer(),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: _homeNavLabelFontSize,
-                    fontWeight: FontWeight.w600,
-                    height: 1.1,
-                    color: foreground,
+          child: inline
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppDimensions.spacingXS,
+                    children: [icon, title, ?badge],
                   ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        icon,
+                        if (badge != null) ...[
+                          const SizedBox(width: AppDimensions.spacingS),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: badge,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    title,
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

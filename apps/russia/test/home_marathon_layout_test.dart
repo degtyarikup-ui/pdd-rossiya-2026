@@ -60,6 +60,13 @@ void main() {
       dark: false,
     ),
     (
+      name: 'compact-resume',
+      size: const Size(320, 568),
+      scale: 1.0,
+      lang: 'ru',
+      dark: false,
+    ),
+    (
       name: 'compact-large-text',
       size: const Size(320, 568),
       scale: 2.0,
@@ -99,6 +106,8 @@ void main() {
       await source.init();
       final key = GlobalKey();
       final navigator = GlobalKey<NavigatorState>();
+      final resume = config.name == 'compact-resume';
+      final insets = EdgeInsets.only(top: resume ? 24 : 44, bottom: 24);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -125,7 +134,10 @@ void main() {
                 },
               ],
             ),
-            unfinishedSessionProvider.overrideWith((_) async => null),
+            unfinishedSessionProvider.overrideWith(
+              (_) async =>
+                  resume ? {'title': 'Билет 1', 'index': 4, 'total': 20} : null,
+            ),
           ],
           child: MaterialApp(
             navigatorKey: navigator,
@@ -137,7 +149,8 @@ void main() {
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 textScaler: TextScaler.linear(config.scale),
-                padding: const EdgeInsets.only(top: 44, bottom: 24),
+                padding: insets,
+                viewPadding: insets,
               ),
               child: RepaintBoundary(key: key, child: child!),
             ),
@@ -198,6 +211,17 @@ void main() {
       final marathonPosition = tester.getBottomLeft(find.text(l10n.marathon));
       expect(ratePosition.dy, closeTo(marathonPosition.dy, 0.1));
       expect(ratePosition.dx, lessThan(marathonPosition.dx));
+      if (config.scale == 1 && config.size.height > config.size.width) {
+        if (resume) expect(find.text(l10n.continueSession), findsOneWidget);
+        final scroll = Scrollable.of(tester.element(find.text(l10n.marathon)));
+        expect(scroll.position.maxScrollExtent, lessThanOrEqualTo(.5));
+        final pill = tester.getRect(
+          find.byKey(const ValueKey('navigation-pill')),
+        );
+        expect(marathonPosition.dy, lessThan(pill.top));
+        expect(find.text(l10n.marathon).hitTestable(), findsOneWidget);
+        expect(find.text(l10n.rateUs).hitTestable(), findsOneWidget);
+      }
       await screenshot(tester, key, 'home-${config.name}');
       await tester.ensureVisible(find.text(l10n.marathon));
       await tester.pumpAndSettle();
@@ -214,9 +238,9 @@ void main() {
       await tester.ensureVisible(primary);
       await tester.pumpAndSettle();
       expect(primary.hitTestable(), findsOneWidget);
-      final style = Theme.of(tester.element(primary))
-          .elevatedButtonTheme
-          .style!;
+      final style = Theme.of(
+        tester.element(primary),
+      ).elevatedButtonTheme.style!;
       expect(style.backgroundColor!.resolve({}), AppColors.of(context).accent);
       await screenshot(tester, key, 'resume-${config.name}');
       await tester.ensureVisible(find.text(l10n.marathonRestart));

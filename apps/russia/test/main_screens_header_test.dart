@@ -108,28 +108,85 @@ void main() {
     });
   }
 
-  List<AppNavigationItem> navItems() => [
-    (
-      icon: Icons.menu_book_outlined,
-      selectedIcon: Icons.menu_book,
-      label: appL10n.training,
-    ),
-    (
-      icon: Icons.sports_esports_outlined,
-      selectedIcon: Icons.sports_esports_rounded,
-      label: appL10n.navGames,
-    ),
-    (
-      icon: Icons.style_outlined,
-      selectedIcon: Icons.style_rounded,
-      label: appL10n.video,
-    ),
-    (
-      icon: Icons.person_outline_rounded,
-      selectedIcon: Icons.person_rounded,
-      label: appL10n.profile,
-    ),
-  ];
+  testWidgets('The pill has no shadow and the backdrop starts at its top edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final key = GlobalKey();
+    var selected = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: MediaQuery(
+          data: const MediaQueryData(padding: EdgeInsets.only(bottom: 34)),
+          child: RepaintBoundary(
+            key: key,
+            child: StatefulBuilder(
+              builder: (context, setState) => AppNavigationShell(
+                selectedIndex: selected,
+                onSelected: (index) => setState(() => selected = index),
+                items: mainNavigationItems,
+                child: const ColoredBox(
+                  color: Colors.white,
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 10),
+                    child: ColoredBox(
+                      color: Colors.black,
+                      child: SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = find.byKey(const ValueKey('navigation-pill'));
+    final pill = tester.getRect(bar);
+    expect(pill, const Rect.fromLTWH(20, 742, 350, 68));
+    final decoration =
+        tester.widget<DecoratedBox>(bar).decoration as ShapeDecoration;
+    expect(decoration.shape, isA<StadiumBorder>());
+    expect(decoration.shadows, isNull);
+    final filter = tester.getRect(find.byType(BackdropFilter));
+    expect(filter.top, pill.top);
+    expect(filter.bottom, 844);
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(key),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final bytes = (await image.toByteData())!;
+      int red(int x, int y) => bytes.getUint8((image.width * y + x) * 4);
+      final top = pill.top.toInt();
+      // The black/white boundary is sharp above the bar. Both the tint and
+      // the blur become visible in its left margin, then give way to the page.
+      expect(red(9, top - 1), 255);
+      expect(red(10, top - 1), 0);
+      expect(red(9, top + 18), lessThan(252));
+      expect(red(11, top + 18), greaterThan(red(16, top + 18)));
+      expect(red(16, top + 18), lessThan(red(16, top + 38)));
+      expect(red(16, 843), 248);
+      image.dispose();
+    });
+    for (final index in [1, 2, 3, 0]) {
+      final tab = find.byType(NavigationDestination).at(index);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(selected, index);
+      expect(tester.getRect(bar), pill);
+      final indicator = tester.getRect(
+        find.byKey(const ValueKey('navigation-selection')),
+      );
+      expect(indicator.center.dx, closeTo(tester.getCenter(tab).dx, .01));
+      expect(indicator.height, 56);
+    }
+  });
 
   testWidgets(
     'Training, Games, and Profile headers align pixel-for-pixel across tabs',
@@ -183,7 +240,7 @@ void main() {
                       selectedIndex: selectedIndex,
                       onSelected: (_) {},
                       desktopEnabled: false,
-                      items: navItems(),
+                      items: mainNavigationItems,
                       child: child,
                     ),
             ),
@@ -218,7 +275,6 @@ void main() {
           cohortRank: 6,
           premium: false,
           runsLoaded: true,
-          hasPendingRun: true,
           runs: 3,
           onCity: () {},
           onTrafficController: () {},
@@ -478,7 +534,7 @@ void main() {
                         selectedIndex: tabIndex,
                         onSelected: (_) {},
                         desktopEnabled: false,
-                        items: navItems(),
+                        items: mainNavigationItems,
                         child: child,
                       ),
               ),
@@ -516,7 +572,6 @@ void main() {
           cohortRank: 6,
           premium: false,
           runsLoaded: true,
-          hasPendingRun: true,
           runs: 3,
           onCity: () {},
           onTrafficController: () {},

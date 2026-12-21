@@ -912,7 +912,6 @@ void main() {
             ),
             premium: false,
             runsLoaded: true,
-            hasPendingRun: false,
             runs: 0,
             onCity: () {},
             onTrafficController: () {},

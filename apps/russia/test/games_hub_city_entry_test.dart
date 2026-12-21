@@ -508,6 +508,38 @@ void main() {
     await close(tester);
   });
 
+  testWidgets(
+    'A saved ride resumes from the city card without an extra caption',
+    (tester) async {
+      await open(tester, runs: 1, pending: true);
+      expect(find.text(appL10n.gamesResumeRide), findsNothing);
+      expect(find.textContaining(appL10n.gamesRefillIn('')), findsNothing);
+      expect(find.text(appL10n.gamesRunsFraction(1, 3)), findsOneWidget);
+      List<String>? arguments;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(gameChannel, (call) async {
+            if (call.method == 'available') return true;
+            if (call.method == 'start') {
+              arguments = (call.arguments['args'] as List).cast<String>();
+            }
+            return null;
+          });
+      await tester.tapAt(tester.getCenter(getCity()));
+      await settleCityLaunch(tester);
+      const prefix = '--ride-options=';
+      final options =
+          jsonDecode(
+                arguments!
+                    .singleWhere((arg) => arg.startsWith(prefix))
+                    .substring(prefix.length),
+              )
+              as Map;
+      expect(options['resume']['run_id'], 'saved-city-run');
+      expect(options['resume']['answered'], 3);
+      await close(tester);
+    },
+  );
+
   testWidgets('Rapid city taps open one paywall and dismissal permits retry', (
     tester,
   ) async {
