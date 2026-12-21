@@ -1,7 +1,7 @@
 import {json, readBody, requireThat} from './http.js';
 import {diagnostic, enqueueDaily, errorExport, stamp, summary, version} from './telegram_reports.js';
 
-const admin = 'https://pdd-israel-api.sergei-pdd.workers.dev/admin#';
+const admin = 'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#';
 const topics = ['errors','purchases','subscriptions','reports','content','expenses','reviews','registrations'];
 const integer = n => Number.isSafeInteger(n) && n > 1;
 function settings(env) {
@@ -14,10 +14,25 @@ function settings(env) {
   return c;
 }
 
-export async function telegramStatus(env) {
+export async function telegramStatus(env, checkWebhook = false) {
   const state = await env.IL_DB.prepare(`SELECT count(*) pending, count(*) FILTER (WHERE attempts>0) deferred
     FROM il_tg_queue WHERE delivered IS NULL`).first();
-  return {configured:!!settings(env), ...state};
+  const c = settings(env);
+  const result = {configured:!!c, ...state};
+  if (c && checkWebhook) {
+    try {
+      const info = await telegram(c,'getWebhookInfo',{});
+      result.webhook = info.url === 'https://pdd-israel-api.sergei-pdd.workers.dev/api/telegram' &&
+        (!info.allowed_updates?.length || info.allowed_updates.includes('message'));
+      result.waiting = info.pending_update_count;
+      result.lastErrorAt = info.last_error_date || null;
+      const bot = await telegram(c,'getChatMember',{user_id:Number(c.token.split(':')[0])});
+      result.topicAdmin = bot.status === 'administrator' && bot.can_manage_topics === true;
+      const owner = await telegram(c,'getChatMember',{user_id:c.owner});
+      result.ownerPresent = ['creator','administrator','member'].includes(owner.status);
+    } catch { result.checkFailed = true; }
+  }
+  return result;
 }
 
 class DeliveryError extends Error {
@@ -29,7 +44,7 @@ class DeliveryError extends Error {
 }
 
 async function telegram(c, method, params, file) {
-  const payload = {...params,chat_id:c.chat};
+  const payload = method==='getWebhookInfo' ? params : {...params,chat_id:c.chat};
   let body, headers;
   if (file) {
     body = new FormData();
@@ -93,7 +108,7 @@ async function supportLog(db, c, event) {
   }
   const lang = ['ru','he','en'].includes(language) ? ' · '+language.toUpperCase() : '';
   const text = sender==='user' ? '💬 Новое сообщение'+lang+(mime?' · с фото':'')+
-    '\nОткройте переписку в админке. Для ответа из темы используйте /reply текст, для закрытия /close.'
+    '\nПереписка по кнопке ниже. Напишите ответ прямо в этой теме. Закрыть обращение — /close.'
     : '✅ Ответ поддержки сохранён';
   await send(c,thread,text+'\n'+stamp(event.created),'support/'+thread);
 }
@@ -203,7 +218,8 @@ export async function webhook(request, env) {
   const {message:m} = await readBody(request,128000);
   const ok = () => json({ok:true});
   if (m?.chat?.id!==c.chat || m.chat.type!=='supergroup' || m.from?.id!==c.owner || m.from.is_bot ||
-      m.sender_chat || m.forward_origin || !integer(m.message_id) || !integer(m.message_thread_id) ||
+      m.sender_chat || m.forward_origin || m.via_bot || m.is_automatic_forward ||
+      !integer(m.message_id) || !integer(m.message_thread_id) ||
       typeof m.text!=='string') return ok();
   const db = env.IL_DB, thread = m.message_thread_id;
   const command = m.text.trim().replace(/^(\/\w+)@PddDriveIsraelLogsBot\b/i,'$1');
@@ -213,13 +229,18 @@ export async function webhook(request, env) {
       .bind(command==='/export_all'?'all':'day',Date.now(),key).run();
     return ok();
   }
-  const close = command==='/close';
-  if (!close && !/^\/reply\s+\S/.test(command)) return ok();
-  const value = close?'':command.slice(6).trim();
-  requireThat(value.length<=4096);
+  // Only the configured owner in an active, mapped support topic can reply.
+  // Keep /reply for old pinned instructions. Never forward other bot commands.
+  if (Object.values(c.topics).includes(thread)) return ok();
+  const close = /^\/close$/i.test(command);
+  const reply = /^\/reply\s+(\S[\s\S]*)$/i.exec(command);
+  if (!command || (!close && !reply && command.startsWith('/'))) return ok();
+  const value = close ? '' : reply?.[1] ?? command;
+  if ([...value].length>4096) return ok();
   await db.prepare(`INSERT OR IGNORE INTO il_messages(id,client,text,ts,sender,kind)
     SELECT ?,client,?,?,'support',? FROM il_tg_threads WHERE chat=? AND topic=? AND closed=0
-      AND EXISTS(SELECT 1 FROM il_messages WHERE client=il_tg_threads.client)`)
+      AND (SELECT coalesce(kind,'') FROM il_messages WHERE client=il_tg_threads.client
+        ORDER BY ts DESC,rowid DESC LIMIT 1) != 'closed'`)
     .bind(key,value,Date.now(),close?'closed':null,c.chat,thread).run();
   return ok();
 }

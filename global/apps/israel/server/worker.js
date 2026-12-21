@@ -26,11 +26,11 @@ async function handle(request, env) {
   if (route==='POST /admin/from-ru') return acceptSwitch(request,env);
   if (path === '/admin' && request.method === 'GET') {
     const section = query.get('section');
+    // Legacy Telegram buttons use /admin#support/<topic>. The fragment never
+    // reaches this server. Leave it off Location so the browser carries it over.
     return Response.redirect(
-      'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#' +
-        (/^[a-z]+$/.test(section || '') ? section : 'analytics'),
-      302,
-    );
+      'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il' +
+        (/^[a-z]+$/.test(section || '') ? '#' + section : ''), 302);
   }
   if(path.startsWith('/api/admin/'))return admin(request,env,new URL(request.url));
   if(request.method==='GET' && /^\/r\/[a-f0-9-]{36}$/.test(path)){

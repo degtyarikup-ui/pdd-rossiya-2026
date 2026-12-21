@@ -111,9 +111,19 @@ async function read(env, path, q) {
   if (path === 'support') {
     const threads = await rows(
       db,
-      `SELECT client,text,sender,ts,language,kind FROM il_messages WHERE id IN
-      (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY client ORDER BY ts DESC) n FROM il_messages) WHERE n=1)
-      ORDER BY ts DESC LIMIT 200`,
+      `WITH tickets AS MATERIALIZED (SELECT ref,id FROM il_tg_queue WHERE kind='support'),
+      latest AS (
+        SELECT m.client,m.id,m.ts FROM il_messages m
+        WHERE m.rowid=(SELECT rowid FROM il_messages WHERE client=m.client ORDER BY ts DESC,rowid DESC LIMIT 1)
+        ORDER BY m.ts DESC LIMIT 200
+      )
+      SELECT m.client,substr(m.text,1,140) text,m.sender,m.ts,m.mime,m.kind,t.topic,
+        (SELECT language FROM il_messages WHERE client=m.client AND sender='user' ORDER BY ts DESC,rowid DESC LIMIT 1) language,
+        q.id ticket
+      FROM latest l JOIN il_messages m ON m.id=l.id
+      LEFT JOIN il_tg_threads t ON t.client=m.client
+      LEFT JOIN tickets q ON q.ref=(SELECT id FROM il_messages WHERE client=m.client ORDER BY ts,rowid LIMIT 1)
+      ORDER BY m.ts DESC`,
     );
     const topic = q.get('topic');
     requireThat(!topic || /^\d{1,14}$/.test(topic));
@@ -122,7 +132,7 @@ async function read(env, path, q) {
     const messages = client
       ? await rows(
           db,
-          'SELECT id,sender,text,mime,ts,kind FROM il_messages WHERE client=? ORDER BY ts DESC LIMIT 200',
+          'SELECT id,sender,text,mime,ts,kind FROM il_messages WHERE client=? ORDER BY ts DESC,rowid DESC LIMIT 200',
           client,
         )
       : [];
@@ -175,7 +185,7 @@ async function read(env, path, q) {
     };
   if (path === 'diagnostics')
     return {
-      telegram: await telegramStatus(env),
+      telegram: await telegramStatus(env, q.get('webhook') === '1'),
       google: !!env.IL_GOOGLE_AUDIENCE,
       fcm: !!env.IL_FCM,
       ai: !!env.IL_AI,
@@ -247,7 +257,8 @@ async function mutate(env, path, b) {
     const closed = b.close === true;
     const result = await run(
       `INSERT INTO il_messages(id,client,text,ts,sender,kind)
-      SELECT ?,?,?,?,'support',? WHERE EXISTS(SELECT 1 FROM il_messages WHERE client=?)`,
+      SELECT ?,?,?,?,'support',? WHERE
+        (SELECT coalesce(kind,'') FROM il_messages WHERE client=? ORDER BY ts DESC,rowid DESC LIMIT 1) != 'closed'`,
       id,
       field(b.client, 250),
       closed ? '' : field(b.text, 5000),

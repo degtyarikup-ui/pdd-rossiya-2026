@@ -181,7 +181,10 @@ test('admin sections require their own login, origin and CSRF token; logout revo
   const path='/api/admin/';
   const panel=await call('/admin');
   assert.equal(panel.status,302);
-  assert.equal(panel.headers.get('location'),'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#analytics');
+  // A redirect without its own fragment preserves legacy #support/<topic>.
+  const shared='https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il';
+  assert.equal(panel.headers.get('location'),shared);
+  assert.equal((await call('/admin?section=support')).headers.get('location'),shared+'#support');
   for(const section of ['analytics','tasks','links','publications','users','ai','offers','paywall','promocodes','economy','notifications','support','reports','diagnostics']){
     assert.equal((await call(path+section)).status,401);
     assert.equal((await call(path+section,undefined,headers)).status,200,section);
@@ -371,31 +374,74 @@ test('owner-only webhook, bound support links, idempotent reply, close and reope
   assert.equal(sent[0].method,'createForumTopic');
   assert.equal(sent[1].message_thread_id,67);
   assert.doesNotMatch(JSON.stringify(sent),/private/);
-  assert.match(JSON.stringify(sent),/admin#support\/67/);
+  assert.equal(sent[1].reply_markup.inline_keyboard[0][0].url,
+    'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#support/67');
+  assert.match(sent[1].text,/прямо в этой теме/);
   const link='/api/admin/support?topic=67';
   assert.equal((await call(link)).status,401);
-  assert.equal((await (await call(link,undefined,admin)).json()).client,clientId);
+  const conversation=await (await call(link,undefined,admin)).json();
+  assert.equal(conversation.client,clientId);
+  assert.equal(conversation.threads[0].topic,67);
+  assert.equal(conversation.threads[0].ticket,1);
+  assert.equal(conversation.messages[0].text,'private text');
+  assert.equal((await (await call('/api/admin/support?topic=99',undefined,admin)).json()).client,'');
   const text='/reply שלום';
   assert.equal((await hook({text},'wrong')).status,403);
   for(const wrong of [{from:{id:1}},{chat:{id:43,type:'supergroup'}},{message_thread_id:c.topics.errors},
-      {forward_origin:{}},{sender_chat:{}},{text:'private note'}])await hook({text,...wrong});
+      {forward_origin:{}},{sender_chat:{}},{via_bot:{}},{from:{id:c.owner,is_bot:true}},
+      {text:'/help'},{text:'/reply'},{text:'/close@another_bot'},{text:'   '},
+      {text:'note',message_thread_id:68},{text:'note',from:{id:58}}])await hook({text,...wrong});
   const answers=()=>sql.prepare("SELECT text FROM il_messages WHERE sender='support'").all();
   assert.equal(answers().length,0);
-  for(let i=0;i<2;i++)await hook({text});
+  for(let i=0;i<2;i++)await hook({text:' Здравствуйте '});
   assert.equal(answers().length,1);
-  assert.equal(answers()[0].text,'שלום');
+  const inbox=await (await call('/api/support/messages?clientId='+clientId,undefined,user)).json();
+  assert.equal(inbox.messages.at(-1).sender,'support');
+  assert.equal(inbox.messages.at(-1).text,'Здравствуйте');
   await drain(env);
-  await hook({message_id:89,text:'/close'});
+  for(let i=0;i<2;i++)await hook({message_id:89,text:'/reply@PddDriveIsraelLogsBot שלום'});
+  assert.equal(answers().length,2);
+  assert.equal(answers()[1].text,'שלום');
+  await drain(env);
+  await hook({message_id:90,text:'/close'});
+  await hook({message_id:91,text:'do not deliver during close'});
   await drain(env);
   assert.equal(sent.at(-1).method,'closeForumTopic');
+  await hook({message_id:92,text:'do not deliver after close'});
+  assert.equal(answers().length,3);
   await chat();
   await drain(env);
   assert.equal(sent.at(-2).method,'reopenForumTopic');
   assert.equal(sent.at(-1).message_thread_id,67);
   await call('/api/user/delete',{userId:clientId},user);
-  await hook({message_id:90,text});
+  await hook({message_id:93,text});
   assert.equal(answers().length,0);
   assert.equal(sql.prepare('SELECT count(*) n FROM il_tg_threads').get().n,0);
+});
+
+test('Telegram status checks only routing and membership, without exposing bot configuration',async t=>{
+  const {call,env,c,api}=telegramFixture(t);
+  const admin=await operator(call,env);
+  const url='/api/admin/diagnostics?webhook=1';
+  assert.equal((await call(url)).status,401);
+  await call('/api/admin/diagnostics',undefined,admin);
+  assert.equal(api.mock.callCount(),0);
+  api.mock.mockImplementation(async(endpoint,options)=>{
+    const body=JSON.parse(options.body);
+    if(endpoint.endsWith('/getWebhookInfo')){
+      assert.deepEqual(body,{});
+      return Response.json({ok:true,result:{url:'https://pdd-israel-api.sergei-pdd.workers.dev/api/telegram',
+        pending_update_count:0,allowed_updates:['message'],last_error_message:'private'}});
+    }
+    assert.ok(endpoint.endsWith('/getChatMember'));
+    assert.equal(body.chat_id,c.chat);
+    return Response.json({ok:true,result:{status:body.user_id===c.owner?'creator':'administrator',
+      can_manage_topics:true,user:{username:'private'}}});
+  });
+  const data=await (await call(url,undefined,admin)).json();
+  assert.deepEqual(data.telegram,{configured:true,pending:0,deferred:0,webhook:true,
+    waiting:0,lastErrorAt:null,topicAdmin:true,ownerPresent:true});
+  assert.equal(api.mock.callCount(),3);
 });
 
 test('exports restricted to owner in the error thread',async t=>{

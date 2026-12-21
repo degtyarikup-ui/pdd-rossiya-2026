@@ -115,7 +115,7 @@ async function browserFixture() {
       await context.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin === app.url) return route.continue();
-        if (url.hostname === 'pdd-drive.ru' && ['/assets/icon-192.png', '/assets/favicon.png'].includes(url.pathname)) {
+        if (['pdd-drive.app','pdd-drive.ru'].includes(url.hostname) && ['/assets/icon-192.png', '/assets/favicon.png'].includes(url.pathname)) {
           return route.fulfill({ contentType: 'image/png', body: await readFile(new URL('../../web_landing/ru' + url.pathname, import.meta.url)) });
         }
         return route.abort();
@@ -378,4 +378,76 @@ test('session gates every read, logout hides private content and clears the page
     assert.equal(await page.locator('#app').isVisible(), false);
     assert.deepEqual(errors, []);
   } finally { await context.close(); await fixture.close(); }
+});
+
+test('Israel support opens a Telegram topic after login, replies via the binding and stays isolated', { timeout: 45000 }, async () => {
+  const fixture = await browserFixture(), { app } = fixture;
+  const ts = Date.now(), calls = [];
+  const threads = [
+    { client:'guest_second', topic:33, ticket:12, text:'Второй вопрос', ts, sender:'user' },
+    { client:'guest_first', topic:28, ticket:9, text:'שלום <b>test</b>', language:'he', ts, sender:'user' },
+  ];
+  const messages = [{...threads[1], id:'photo-id', mime:'image/png'}];
+  app.env.ISRAEL_ADMIN = { async adminRpc(path, method, body, query) {
+    calls.push({path,method,query});
+    const json = data => ({ status:200, headers:[['content-type','application/json']], body:new TextEncoder().encode(JSON.stringify(data)) });
+    if (path==='photo') return { status:200,headers:[['content-type','image/png']],
+      body:await readFile(new URL('../../web_landing/ru/assets/icon-192.png',import.meta.url)) };
+    if (path!=='support') return json({totals:{}, timeline:[], users:{}, sources:[],targets:[]});
+    if (method==='POST') {
+      const reply = JSON.parse(new TextDecoder().decode(body));
+      calls.at(-1).reply=reply;
+      messages.push({id:String(messages.length),sender:'support',text:reply.text,kind:reply.close?'closed':null,ts});
+      return json({ok:true});
+    }
+    const topic=new URLSearchParams(query).get('topic');
+    const selected=topic ? threads.find(t=>String(t.topic)===topic) : threads[0];
+    return json({ ok:true,threads,client:selected?.client || '',
+      messages:!selected?[]:selected.topic===28?messages:[{...selected,id:'second'}] });
+  }};
+  try {
+    const {page, errors}=await fixture.page(false);
+    await page.route('**/old-admin',route=>route.fulfill({status:302,headers:{location:app.url+'/admin?country=il'}}));
+    await page.goto(app.url+'/old-admin#support/28');
+    await page.locator('#login-pwd').waitFor();
+    assert.equal(calls.length,0);
+    await page.locator('#login-pwd').fill(app.env.ADMIN_PASSWORD);
+    await page.locator('#login-submit-btn').click();
+    await page.locator('#sp-log article').waitFor();
+    assert.match(page.url(),/country=il#support\/28$/);
+    assert.match(await page.locator('#sp-title').innerText(),/№9 · HE/);
+    assert.equal(await page.locator('#sp-log p').textContent(),threads[1].text);
+    assert.equal(await page.locator('#sp-log b').count(),0);
+    assert.match(await page.locator('#sp-log a').getAttribute('href'),/country=il&id=photo-id/);
+    await page.waitForFunction(()=>document.querySelector('#sp-log img').naturalWidth>0);
+    await capture(page,'support-il');
+    const input=page.locator('#sp-form textarea');
+    await input.fill('Здравствуйте');
+    await page.locator('#sp-list button').first().click();
+    await page.locator('#sp-log').getByText('Второй вопрос').waitFor();
+    assert.equal(await input.inputValue(),'');
+    await page.goBack();
+    await page.locator('#sp-log').getByText('שלום',{exact:false}).waitFor();
+    assert.equal(await input.inputValue(),'Здравствуйте');
+    await page.locator('#sp-form button').click();
+    await page.locator('#sp-log .mine').waitFor();
+    assert.deepEqual(calls.find(c=>c.method==='POST').reply,{client:'guest_first',text:'Здравствуйте',close:false});
+    await page.setViewportSize({width:390,height:844});
+    await capture(page,'support-il-mobile');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    page.once('dialog',d=>d.accept());
+    await page.locator('#sp-close').click();
+    await page.locator('#sp-log').getByText('Обращение закрыто').waitFor();
+    assert.equal(await input.isVisible(),false);
+    assert.equal(calls.filter(c=>c.method==='POST').length,2);
+    await page.goto(app.url+'/admin?country=il#support/999');
+    await page.getByText('Обращение не найдено.').waitFor();
+    assert.equal(await input.isVisible(),false);
+    assert.ok(app.requests.filter(r=>r.path==='/api/admin/support').every(r=>r.query.includes('country=il')));
+    assert.ok(calls.some(c=>c.path==='photo' && c.query==='id=photo-id'));
+    await page.locator('#russia-admin').click();
+    await page.waitForURL('**/admin?country=ru#analytics');
+    assert.equal(await page.locator('#support-view').count(),0);
+    assert.deepEqual(errors,[]);
+  } finally { await fixture.close(); }
 });
