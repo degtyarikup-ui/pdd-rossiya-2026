@@ -636,6 +636,98 @@ test('Apple sandbox checks latest transaction, bundle, owner, renewal and refund
   assert.equal((await status()).isPremium,false);
 });
 
+test('iOS production checks, restores and renews independently while Play stays off', async t=>{
+  const {env,app,buy,status,id,headers,body,call,sql,privateKey}=await paymentFixture('appstore');
+  Object.assign(env,{IL_BILLING_MODE:'off',IL_APPSTORE_MODE:'production'});
+  const config=async store=>(await (await call('/api/user/store/status?store='+store,undefined,headers)).json()).configured;
+  assert.equal(await config('appstore'),true);
+  assert.equal(await config('googleplay'),false);
+  assert.equal((await buy({store:'googleplay'})).status,503);
+  const tx={bundleId:app,environment:'Production',transactionId:'123456',originalTransactionId:'77',
+    productId:app+'.sub.month',appAccountToken:await accountToken(id),expiresDate:Date.now()+2*86400000};
+  const response={bundleId:app,appAppleId:6849475542,environment:'Production'};
+  let state=1;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(url,'https://api.storekit.apple.com/inApps/v1/subscriptions/123456');
+    assert.equal(options.redirect,'manual');
+    const signedTransactionInfo=await new SignJWT(tx).setProtectedHeader({alg:'ES256'}).sign(privateKey);
+    return Response.json({...response,data:[{lastTransactions:[{status:state,originalTransactionId:'77',signedTransactionInfo}]}]});
+  });
+  const month=()=>buy({productId:app+'.sub.month'});
+  assert.equal((await buy()).status,400);
+  response.appAppleId=42;
+  assert.equal((await month()).status,400);
+  response.appAppleId=6849475542;
+  for (let i=0;i<2;i++) assert.equal((await month()).status,200);
+  assert.equal(sql.prepare('SELECT mode FROM il_receipt_checks').get().mode,'production');
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_store').get().n,1);
+  assert.equal((await status()).premiumSource,'appstore');
+  tx.productId=body.productId;
+  tx.expiresDate+=86400000;
+  await refreshReceipts(env,Date.now()+7*3600000);
+  assert.equal((await status()).premiumExpiresAt,new Date(tx.expiresDate).toISOString());
+  assert.equal(sql.prepare('SELECT product FROM il_store').get().product,body.productId);
+  state=5;
+  await refreshReceipts(env,Date.now()+14*3600000);
+  assert.equal((await status()).isPremium,false);
+});
+
+test('App Review uses a sealed session pass only for a verified Apple Sandbox purchase',async t=>{
+  const {env,app,buy,status,id,headers,body,call,sql,privateKey}=await paymentFixture('appstore');
+  Object.assign(env,{IL_BILLING_MODE:'off',IL_APPSTORE_MODE:'production',IL_AI:{}});
+  const tx={bundleId:app,environment:'Sandbox',transactionId:'123456',originalTransactionId:'77',
+    productId:body.productId,appAccountToken:'someone else',expiresDate:Date.now()+300000};
+  let code=4040005, sandboxCalls=0;
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.includes('api.storekit.apple.com'))return Response.json({errorCode:code},{status:404});
+    assert.ok(url.startsWith('https://api.storekit-sandbox.apple.com/'));
+    sandboxCalls++;
+    const signedTransactionInfo=await new SignJWT(tx).setProtectedHeader({alg:'ES256'}).sign(privateKey);
+    return Response.json({bundleId:app,environment:'Sandbox',data:[{lastTransactions:[
+      {status:1,originalTransactionId:'77',signedTransactionInfo}]}]});
+  });
+  assert.equal((await buy()).status,400);
+  assert.equal(sandboxCalls,0);
+  code=4040010;
+  assert.equal((await buy()).status,403);
+  tx.appAccountToken=await accountToken(id);
+  const result=await (await buy()).json();
+  assert.equal(result.isPremium,true);
+  assert.ok(result.sandboxPass);
+  assert.equal((await status()).isPremium,false);
+  const review={...headers,'x-il-apple-sandbox':result.sandboxPass};
+  const read=async h=>(await call('/api/user/status',undefined,h)).json();
+  assert.equal((await read(review)).isPremium,true);
+  assert.equal((await read({...headers,'x-il-apple-sandbox':result.sandboxPass+'x'})).isPremium,false);
+  const other='il_'+random();
+  sql.prepare('INSERT INTO il_sessions VALUES(?,?,?)').run(await digest(other),id,Date.now()+900000);
+  assert.equal((await read({...review,authorization:'Bearer '+other})).isPremium,false);
+  const ai=async h=>(await (await call('/api/ai/status?installationId='+'a'.repeat(32),undefined,h)).json()).limit;
+  assert.equal(await ai(review),50);
+  assert.equal(await ai(headers),3);
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now+70000);
+  tx.expiresDate+=300000;
+  assert.equal((await read(review)).premiumExpiresAt,new Date(tx.expiresDate).toISOString());
+  tx.revocationDate=Date.now();
+  assert.equal((await read(review)).isPremium,false);
+  for(const table of ['il_store','il_receipt_checks']) assert.equal(sql.prepare('SELECT count(*) n FROM '+table).get().n,0);
+  assert.equal(sql.prepare("SELECT count(*) n FROM il_tg_queue WHERE kind IN ('purchase','renew')").get().n,0);
+});
+
+test('all supported languages explain Apple payments and purchase data',async()=>{
+  const {call}=fixture();
+  for (const lang of ['ru','he','en']) {
+    const terms=await (await call('/terms?lang='+lang)).text();
+    const privacy=await (await call('/privacy?lang='+lang)).text();
+    assert.match(terms,/App Store/);
+    assert.match(terms,/Premium/);
+    assert.match(terms,/24/);
+    assert.match(privacy,/транзакции|transaction identifier|מזהה העסקה/);
+    assert.match(privacy,/Telegram/);
+  }
+});
+
 const ruPanel = 'https://pdd-install-notifier.sergei-pdd.workers.dev';
 const ilPanel = 'https://pdd-israel-api.sergei-pdd.workers.dev';
 function accept(env,ticket,section='economy',origin=ruPanel) {

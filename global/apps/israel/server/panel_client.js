@@ -538,14 +538,16 @@ export function mount() {
           ),
         ),
       );
-    if (section === 'offers')
+    if (section === 'offers') {
+      const mode = value => value === 'production' ? 'проверка боевых чеков' : value === 'test' ? 'тестовые чеки' : 'продажи выключены';
       return card(
         'Premium · 1 месяц и 6 месяцев',
         '<p>Без пробного периода. Стоимость и доступность задаются в магазинах в валюте покупателя.</p>' +
-        '<p>' + (d.mode==='production' ? 'Проверка боевых чеков' : d.mode==='test' ? 'Только тестовые чеки' : 'Продажи выключены') + '</p>' +
+        '<p>App Store — ' + mode(d.appleMode) + '<br>Google Play — ' + mode(d.googleMode) + '</p>' +
         '<div class="row">Ключ App Store ' + moneyStatus(d.apple) + '</div>' +
         '<div class="row">Ключ Google Play ' + moneyStatus(d.google) + '</div>',
       );
+    }
     if (section === 'paywall')
       return card(
         'Экран Premium',

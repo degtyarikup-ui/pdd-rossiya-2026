@@ -1,4 +1,4 @@
-import {ready,purchase,accountToken} from './billing.js';
+import {ready,purchase,accountToken,subscriptionStatus} from './billing.js';
 import {promotion} from './config.js';
 import { awardLearningProgress } from './scoring.js';
 import { periods } from './periods.js';
@@ -54,7 +54,7 @@ export async function accountRequest(request, env, route, body, query) {
   switch (route) {
     case 'GET /api/user/store/account-token':return json({accountToken:await accountToken(user.id)});
     case 'GET /api/user/store/status':return json({configured:ready(env,query.get('store'))});
-    case 'POST /api/user/purchase':return purchase(env,user.id,body);
+    case 'POST /api/user/purchase':return purchase(env,user,body);
     case 'GET /api/user/rating/overview':
     case 'GET /api/user/rating/season':
     case 'POST /api/user/rating/ack':
@@ -84,8 +84,7 @@ export async function accountRequest(request, env, route, body, query) {
         await db.prepare("UPDATE il_accounts SET profile=json_set(profile,'$.useDefaultAvatar',json(?)) WHERE id=?")
           .bind(JSON.stringify(body.useDefaultAvatar),user.id).run();
       }
-      const expiry = user.premium_until;
-      return json({ok:true,isPremium:expiry > Date.now(),premiumExpiresAt:expiry ? new Date(expiry).toISOString() : null});
+      return subscriptionStatus(request, env, user);
     }
     default: throw new ApiError(501,'service_not_configured');
   }

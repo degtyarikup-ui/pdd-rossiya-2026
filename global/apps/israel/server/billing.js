@@ -2,13 +2,20 @@ import { SignJWT, importPKCS8, decodeJwt, CompactEncrypt, compactDecrypt } from 
 import { requireThat, json, digest, hex } from './http.js';
 import { googleToken } from './services.js';
 import { defaults } from './config.js';
+import { openReviewPass, sealReviewPass } from './review_pass.js';
 
 const pkg = 'online.pdddrive.israel';
 const products = new Set(defaults.offers.plans.map((plan) => plan.productId));
 const hour = 3600000;
+const missingAppleTransaction = Symbol('missingAppleTransaction');
+
+export function billingMode(env, store) {
+  const mode = store === 'appstore' ? env.IL_APPSTORE_MODE ?? env.IL_BILLING_MODE : env.IL_BILLING_MODE;
+  return ['test', 'production'].includes(mode) ? mode : 'off';
+}
 
 export function ready(env, store) {
-  return ['test', 'production'].includes(env.IL_BILLING_MODE) && configured(env, store);
+  return billingMode(env, store) !== 'off' && configured(env, store);
 }
 
 export function configured(env, store) {
@@ -34,11 +41,13 @@ function key(env) {
   return Uint8Array.from(env.IL_RECEIPT_KEY.match(/../g), (v) => parseInt(v, 16));
 }
 
-async function storeGet(url, jwt) {
+async function storeGet(url, jwt, trySandbox = false) {
   const response = await fetch(url, {
     headers: { Authorization: 'Bearer ' + jwt },
-    redirect: 'error', signal: AbortSignal.timeout(15000),
+    redirect: 'manual', signal: AbortSignal.timeout(15000),
   });
+  if (trySandbox && response.status === 404 &&
+      (await response.json().catch(() => null))?.errorCode === 4040010) return missingAppleTransaction;
   requireThat(response.ok, response.status === 404 ? 400 : 503, 'verification_failed');
   return response.json();
 }
@@ -69,10 +78,18 @@ async function apple(env, id, product, proof, renewal) {
     .setProtectedHeader({ alg: 'ES256', kid: credentials.keyId, typ: 'JWT' })
     .setIssuer(credentials.issuer).setAudience('appstoreconnect-v1')
     .setIssuedAt().setExpirationTime('5m').sign(await importPKCS8(credentials.privateKey, 'ES256'));
-  const test = env.IL_BILLING_MODE === 'test';
-  const base = test ? 'https://api.storekit-sandbox.apple.com' : 'https://api.storekit.apple.com';
-  const data = await storeGet(base + '/inApps/v1/subscriptions/' + proof, jwt);
-  requireThat(data.environment === (test ? 'Sandbox' : 'Production') && data.bundleId === pkg);
+  const path = '/inApps/v1/subscriptions/' + proof;
+  let test = billingMode(env, 'appstore') === 'test';
+  let data;
+  if (!test) {
+    data = await storeGet('https://api.storekit.apple.com' + path, jwt, !renewal);
+    // A production build may run in TestFlight or App Review. Never retry
+    // production renewals, authentication failures or outages in Sandbox.
+    test = data === missingAppleTransaction;
+  }
+  if (test) data = await storeGet('https://api.storekit-sandbox.apple.com' + path, jwt);
+  requireThat(data?.environment === (test ? 'Sandbox' : 'Production') && data.bundleId === pkg &&
+    (data.appAppleId == null || String(data.appAppleId) === '6849475542'));
   const owner = await accountToken(id);
   // Read signed payloads exclusively from the authenticated Apple API response.
   // A client cannot submit a JWS. Status includes the most recent renewal.
@@ -90,7 +107,7 @@ async function apple(env, id, product, proof, renewal) {
       expires = info.gracePeriodExpiresDate;
     }
     if (![1, 4].includes(row.status) || tx.revocationDate || tx.isUpgraded) expires = 0;
-    return {receipt: await digest('appstore:' + tx.originalTransactionId), expires, product: tx.productId};
+    return {receipt: await digest('appstore:' + tx.originalTransactionId), expires, product: tx.productId, sandbox: test};
   }
   requireThat(false, 400, 'invalid_product');
 }
@@ -108,12 +125,19 @@ function nextCheck(now, expires) {
   return Math.min(now + 6 * hour, Math.max(now + 5 * 60000, expires - 10 * 60000));
 }
 
-export async function purchase(env, id, body) {
+export async function purchase(env, user, body) {
+  const { id } = user;
   const { store, productId } = body;
   const proof = store === 'appstore' ? body.transactionId : body.purchaseToken;
   const checked = Date.now();
-  const { receipt, expires, product } = await verify(env, id, store, productId, proof);
+  const { receipt, expires, product, sandbox } = await verify(env, id, store, productId, proof);
   requireThat(expires > Date.now(), 400, 'inactive');
+  const mode = billingMode(env, store);
+  if (sandbox && mode === 'production') {
+    const sandboxPass = await sealReviewPass(env, user, { proof, product, expires, checked });
+    return json({ok:true, isPremium:true, premiumSource:store, sandboxPass,
+      premiumExpiresAt:new Date(Math.max(expires,user.premium_until)).toISOString()});
+  }
   const subject = await digest('store:' + id);
   const db = env.IL_DB;
   // A store token permits future status queries. Keep only an authenticated,
@@ -130,7 +154,7 @@ export async function purchase(env, id, body) {
       SELECT receipt,?,?,?,?,? FROM il_store WHERE receipt=? AND subject=?
       ON CONFLICT(receipt) DO UPDATE SET proof=excluded.proof,checked=excluded.checked,due=excluded.due,mode=excluded.mode
       WHERE account=excluded.account AND checked<=excluded.checked`)
-      .bind(id, encrypted, env.IL_BILLING_MODE, checked, nextCheck(checked, expires), receipt, subject),
+      .bind(id, encrypted, mode, checked, nextCheck(checked, expires), receipt, subject),
     db.prepare(`SELECT premium_until FROM il_entitlements JOIN il_receipt_checks ON account=id
       JOIN il_store USING(receipt) WHERE receipt=? AND subject=? AND id=? AND expires>?`)
       .bind(receipt, subject, id, checked),
@@ -140,12 +164,47 @@ export async function purchase(env, id, body) {
     premiumExpiresAt: new Date(status.results[0].premium_until).toISOString() });
 }
 
+export async function subscriptionStatus(request, env, user) {
+  const now = Date.now();
+  let expiry = user.premium_until;
+  const paid = expiry > now && await env.IL_DB.prepare(
+    'SELECT store FROM il_receipt_checks JOIN il_store USING(receipt) WHERE account=? AND expires>? ORDER BY expires DESC LIMIT 1'
+  ).bind(user.id, now).first();
+  let premiumSource = paid?.store ?? null;
+  let sandboxPass;
+  const pass = await openReviewPass(request, env, user);
+  if (pass) {
+    let expires = pass.expires;
+    sandboxPass = request.headers.get('x-il-apple-sandbox');
+    if (expires <= now || pass.checked + 60000 <= now) {
+      try {
+        const check = await verify({...env, IL_APPSTORE_MODE:'test'}, user.id, 'appstore', pass.product, pass.proof, true);
+        expires = check.expires;
+        if (expires > now) sandboxPass = await sealReviewPass(env, user, {
+          proof:pass.proof, product:check.product, expires, checked:now,
+        });
+      } catch (error) {
+        if (error.status < 500) expires = 0;
+        else if (expires <= now) throw error;
+      }
+    }
+    if (expires > now) {
+      expiry = Math.max(expiry, expires);
+      premiumSource ??= 'appstore';
+    } else sandboxPass = undefined;
+  }
+  return json({ok:true,isPremium:expiry > now,premiumSource,sandboxPass,
+    premiumExpiresAt:expiry ? new Date(expiry).toISOString() : null});
+}
+
 export async function refreshReceipts(env, now) {
   if (!ready(env, 'googleplay') && !ready(env, 'appstore')) return;
   const db = env.IL_DB;
   const { results } = await db.prepare(`SELECT receipt,account,proof,checked,store,product,expires
     FROM il_receipt_checks JOIN il_store USING(receipt)
-    WHERE mode=? AND due<=? ORDER BY due LIMIT 12`).bind(env.IL_BILLING_MODE, now).all();
+    WHERE ((store='appstore' AND mode=?) OR (store='googleplay' AND mode=?))
+      AND due<=? ORDER BY due LIMIT 12`)
+    .bind(billingMode(env,'appstore'), billingMode(env,'googleplay'), now).all();
   for (const row of results) {
     if (!ready(env, row.store)) continue;
     const { receipt, account, checked } = row;

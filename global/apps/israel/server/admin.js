@@ -1,7 +1,7 @@
 import { authenticate } from './admin_auth.js';
 import { defaults, setting, save } from './config.js';
 import { requireThat, readBody, json, text, ApiError } from './http.js';
-import { configured } from './billing.js';
+import { billingMode, configured } from './billing.js';
 import { sendPush } from './services.js';
 import { periods, analyticsRange } from './periods.js';
 import { telegramStatus } from './telegram.js';
@@ -171,6 +171,8 @@ async function read(env, path, q) {
     return {
       config: path === 'offers' ? defaults.offers : await setting(db, path),
       mode: env.IL_BILLING_MODE || 'off',
+      appleMode: billingMode(env,'appstore'),
+      googleMode: billingMode(env,'googleplay'),
       apple: configured(env, 'appstore'),
       google: configured(env, 'googleplay'),
     };

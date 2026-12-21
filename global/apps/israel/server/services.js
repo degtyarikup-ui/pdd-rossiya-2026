@@ -3,6 +3,7 @@ import { ApiError, requireThat, json, digest, text } from './http.js';
 import { periods } from './periods.js';
 import { setting } from './config.js';
 import { session } from './auth.js';
+import { openReviewPass } from './review_pass.js';
 
 export async function googleToken(raw, scope) {
   const key = JSON.parse(raw);
@@ -54,6 +55,8 @@ export async function ai(request, env, body, query) {
   const db = env.IL_DB,
     config = await setting(db, 'ai');
   const user = request.headers.has('authorization') ? await session(request, db) : null;
+  const pass = await openReviewPass(request, env, user);
+  if (pass && pass.expires > Date.now()) user.premium_until = Math.max(user.premium_until, pass.expires);
   const subject = await digest(user ? 'user:' + user.id : 'install:' + id);
   const day = periods(Date.now()).day;
   const limit =
