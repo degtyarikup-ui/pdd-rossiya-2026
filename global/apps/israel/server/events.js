@@ -1,4 +1,5 @@
 import { digest, json, requireThat, text, isObject } from './http.js';
+import { productContext } from './diagnostics.js';
 
 async function deviceId(id) {
   requireThat(typeof id === 'string' && /^[0-9a-f]{32}$/.test(id));
@@ -39,6 +40,8 @@ export async function events(db, route, body) {
       data.campaignId = event.campaignId;
     } else {
       for (const key of ['category','operation','code','provider','appVersion','os']) data[key] = text(event[key],100);
+      if (data.category === 'purchase' && data.operation === 'iap.products')
+        data.context = productContext(event.context);
     }
     requireThat(id);
     return db.prepare('INSERT OR IGNORE INTO il_events(device,type,event_id,data,created) VALUES(?,?,?,?,?)')

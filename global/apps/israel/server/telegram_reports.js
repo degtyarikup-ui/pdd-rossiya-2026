@@ -1,4 +1,5 @@
 import { reportRange } from './periods.js';
+import { diagnosticStatus } from './diagnostics.js';
 
 const local = new Intl.DateTimeFormat('ru-RU', {
   timeZone:'Asia/Jerusalem', day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
@@ -52,15 +53,20 @@ const technical = value => typeof value==='string' && /^[a-z][a-z0-9_.-]{0,53}$/
 export const version = value => /^\d{1,3}(?:\.\d{1,3}){1,3}(?:\+\d{1,5})?$/.test(value) ? value : '';
 export function diagnostic(ref) {
   const [category,operation,code,provider,app,platform] = JSON.parse(ref);
-  const title = {auth:'Ошибка входа',purchase:'Ошибка покупки',app:'Сбой приложения',server:'Сбой сервера'};
-  return [Object.hasOwn(title,category)?title[category]:'Диагностика',technical(operation),technical(code),
+  const status = diagnosticStatus({category,operation,code});
+  const text = [status.title,technical(operation),technical(code),
     technical(provider),technical(platform),version(app)].filter(Boolean).join(' · ');
+  return {...status,text};
 }
 
 export async function errorExport(db, all) {
   const since = Date.now() - (all ? 90 : 1)*86400000;
   const {results} = await db.prepare(`SELECT created,ref,repeats FROM il_tg_queue
     WHERE created>=? AND kind='error' ORDER BY created DESC LIMIT 5000`).bind(since).all();
-  return ['Время (Иерусалим)\tГруппа ошибок\tСобытия', ...results.map(r=>
-    [stamp(r.created),diagnostic(r.ref),r.repeats].join('\t'))].join('\n');
+  const lines = ['Время (Иерусалим)\tГруппа ошибок\tСобытия'];
+  for (const row of results) {
+    const info = diagnostic(row.ref);
+    if (info.level !== 'recovered') lines.push([stamp(row.created),info.text,row.repeats].join('\t'));
+  }
+  return lines.join('\n');
 }

@@ -679,12 +679,21 @@ export function mount() {
             fmt(d.telegram.deferred) + '</div>',
         ),
         card(
-          'Ошибки приложения',
+          'Диагностика приложения',
           table(
-            ['Время', 'Операция', 'Код', 'Версия'],
+            ['Время', 'Событие', 'Код', 'Устройство', 'Версия'],
             rows.map((r) => {
               const m = JSON.parse(r.data);
-              return [stamp(r.created), esc(m.operation), esc(m.code), esc(m.appVersion)];
+              const c = m.context || {};
+              const phase = {background:'Фоновая загрузка',paywall:'Экран Premium',purchase:'При покупке'}[c.phase];
+              const stage = {availability:'Доступность магазина',query:'Запрос тарифов'}[c.stage];
+              const detail = [phase, stage, c.attempt && 'Попытка ' + c.attempt,
+                c.returnedCount != null && 'Получено ' + c.returnedCount + ' из ' + (c.requestedCount ?? '—')]
+                .filter(Boolean).join(' · ');
+              const icon = {recovered:'🟢',warning:'🟡',error:'🔴'}[r.level];
+              return [stamp(r.created), esc(icon + ' ' + r.title) + (detail ? '<br>' + esc(detail) : ''),
+                esc([m.operation,m.code,m.provider].filter(Boolean).join(' · ')),
+                esc([m.platform,m.os].filter(Boolean).join(' · ')), esc(m.appVersion)];
             }),
           ),
         ),

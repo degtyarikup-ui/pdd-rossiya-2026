@@ -299,7 +299,7 @@ test('Play review credentials authenticate only an isolated ordinary account', a
 });
 
 import {drain} from '../telegram.js';
-import {enqueueDaily,summary} from '../telegram_reports.js';
+import {enqueueDaily,summary,errorExport} from '../telegram_reports.js';
 import {reportRange} from '../periods.js';
 
 function telegramFixture(t) {
@@ -324,6 +324,64 @@ function telegramFixture(t) {
   }},{'x-telegram-bot-api-secret-token':secret});
   return {...f,api,sent,c,hook};
 }
+
+test('IL keeps recovered logins in admin only and distinguishes catalog requests from payments',async t=>{
+  const {call,env,sql,sent}=telegramFixture(t);
+  const admin=await operator(call,env);
+  const installId=random().slice(0,32);
+  async function record(id,category,operation,provider,code,context,platform='android') {
+    const event={ts:1,id,category,operation,provider,code,context,appVersion:'1.0.1+11'};
+    assert.equal((await call('/api/diagnostics',{installId,platform,events:[event]})).status,200);
+    await drain(env);
+  }
+  await record('a','auth','auth.recovered','google','retry_ok:2x',{attempt:2});
+  assert.equal(sent.length,0);
+  const context={phase:'paywall',stage:'query',attempt:3,requestedCount:2,returnedCount:0,missingCount:2};
+  await record('b','purchase','iap.products','googleplay','products_not_found',
+    {...context,token:'PRIVATE',frames:['PRIVATE'],missingIds:['PRIVATE']});
+  await record('c','purchase','iap.products','appstore','storekit_no_response',
+    {phase:'PRIVATE',stage:'PRIVATE',returnedCount:-1,requestedCount:101,attempt:'3'},'iOS');
+  await record('d','purchase','iap.buy','googleplay','item_unavailable');
+  assert.equal(sent.length,3);
+  assert.match(sent[0].text,/🟡 Не удалось загрузить тарифы.*products_not_found/);
+  assert.match(sent[1].text,/🟡 Не удалось загрузить тарифы.*storekit_no_response/);
+  assert.match(sent[2].text,/🔴 Ошибка покупки.*iap.buy/);
+  assert.doesNotMatch(JSON.stringify(sent),/PRIVATE|paywall/);
+  const {rows}=await (await call('/api/admin/diagnostics',undefined,admin)).json();
+  assert.equal(rows.length,4);
+  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE/);
+  const getRow=code=>rows.find(row=>JSON.parse(row.data).code===code);
+  assert.equal(getRow('retry_ok:2x').level,'recovered');
+  assert.equal(getRow('products_not_found').level,'warning');
+  assert.deepEqual(JSON.parse(getRow('products_not_found').data).context,context);
+  assert.equal(JSON.parse(getRow('storekit_no_response').data).context,undefined);
+  const report=await errorExport(env.IL_DB,false);
+  assert.doesNotMatch(report,/auth.recovered|PRIVATE/);
+  assert.match(report,/Не удалось загрузить тарифы.*googleplay/);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_tg_queue WHERE delivered IS NULL').get().n,0);
+});
+
+test('Apple failures stay visible, with a one-hour cooldown per build after delivery',async t=>{
+  const {call,env,sql,sent}=telegramFixture(t);
+  const installId=random().slice(0,32);
+  async function record(id,appVersion='1.0.1+11') {
+    const event={ts:1,id,category:'auth',operation:'auth.provider',provider:'apple',code:'apple_unknown',appVersion};
+    // Simulate the next 10-minute trigger bucket.
+    sql.exec("UPDATE il_tg_queue SET bucket=NULL WHERE kind='error'");
+    await call('/api/diagnostics',{installId,platform:'iOS',events:[event]});
+    await drain(env);
+  }
+  await record('first');
+  assert.match(sent[0].text,/🔴 Не удалось войти через Apple.*apple_unknown/);
+  await record('repeat');
+  assert.equal(sent.length,1);
+  await record('new','1.0.2+12');
+  assert.equal(sent.length,2);
+  sql.exec('UPDATE il_tg_queue SET delivered=delivered-3600001 WHERE delivered>0');
+  await record('later');
+  assert.equal(sent.length,3);
+  assert.equal(sql.prepare("SELECT count(*) n FROM il_events WHERE type='diagnostics'").get().n,4);
+});
 
 test('IL diagnostics only, no untrusted descriptions or identity, retries and dedup',async t=>{
   const {call,env,sql,c,api,sent}=telegramFixture(t);

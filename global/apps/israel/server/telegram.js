@@ -193,10 +193,16 @@ async function dispatch(db, c, event) {
     case 'daily': case 'premium':
       return send(c,kind==='daily'?null:c.topics.purchases,await summary(db,created,kind==='premium'),'analytics');
     case 'error': {
+      const info = diagnostic(ref);
+      if (info.level === 'recovered') return false;
+      if (info.limitRepeats && await db.prepare(`SELECT 1 FROM il_tg_queue
+        WHERE kind='error' AND ref=? AND delivered>? LIMIT 1`).bind(ref,Date.now()-3600000).first())
+        return false;
       const {n} = await db.prepare(`SELECT count(*) n FROM il_tg_queue
         WHERE kind='error' AND delivered>? AND delivered>0`).bind(Date.now()-600000).first();
       if (n>=20) return false; // Still counted in the digest and available in the export.
-      return post('errors','🔴 '+diagnostic(ref)+(repeats>1?' × '+repeats:''),'diagnostics');
+      const icon = info.level === 'warning' ? '🟡 ' : '🔴 ';
+      return post('errors',icon+info.text+(repeats>1?' × '+repeats:''),'diagnostics');
     }
     case 'export':
       return telegram(c,'sendDocument',{message_thread_id:c.topics.errors,protect_content:true},

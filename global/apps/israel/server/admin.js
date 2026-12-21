@@ -7,6 +7,7 @@ import { periods, analyticsRange } from './periods.js';
 import { telegramStatus } from './telegram.js';
 import { setTelegramAvatar } from './telegram_avatar.js';
 import { panel } from './panel.js';
+import { diagnosticStatus } from './diagnostics.js';
 
 const dayMs = 86400000;
 const work = ['tasks', 'links', 'publications'];
@@ -191,10 +192,10 @@ async function read(env, path, q) {
       google: !!env.IL_GOOGLE_AUDIENCE,
       fcm: !!env.IL_FCM,
       ai: !!env.IL_AI,
-      rows: await rows(
+      rows: (await rows(
         db,
         "SELECT created,data FROM il_events WHERE type='diagnostics' ORDER BY created DESC LIMIT 100",
-      ),
+      )).map(row => ({...row, ...diagnosticStatus(JSON.parse(row.data))})),
     };
   throw new ApiError(404, 'not_found');
 }
