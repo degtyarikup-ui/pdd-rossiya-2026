@@ -82,6 +82,13 @@ class ErrorReporter {
 
   static String sdkCode(String? code) {
     const known = {
+      'apple_unknown',
+      'apple_failed',
+      'apple_invalidResponse',
+      'apple_notHandled',
+      'apple_notInteractive',
+      'apple_busy',
+      'apple_no_window',
       'sign_in_failed',
       'network_error',
       'sign_in_required',
@@ -101,6 +108,10 @@ class ErrorReporter {
       'error',
     };
     if (known.contains(code)) return code!;
+    if (code != null &&
+        RegExp(r'^apple_(?:ak|as)_-?[0-9]{1,5}$').hasMatch(code)) {
+      return code;
+    }
     // Коды плагинов покупок (storekit_…, storekit2_…, play_…): технические метки без
     // текста ошибки, строго по шаблону — по ним видно, что именно не прошло.
     if (code != null &&

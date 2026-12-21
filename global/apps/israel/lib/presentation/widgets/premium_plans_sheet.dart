@@ -147,7 +147,8 @@ class PremiumPlansSheet extends StatefulWidget {
   State<PremiumPlansSheet> createState() => _PremiumPlansSheetState();
 }
 
-class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
+class _PremiumPlansSheetState extends State<PremiumPlansSheet>
+    with WidgetsBindingObserver {
   PremiumTier _selectedTier = PremiumTier.monthly;
   bool _isLoading = false;
   int? _awaitingPurchaseRevision;
@@ -164,6 +165,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     IapService.instance.addListener(_onIapChanged);
     PremiumService.instance.addListener(_finishPendingPurchase);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
@@ -262,7 +264,21 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
       _androidMode == null;
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _storeShown &&
+        _pricesIncomplete &&
+        !_isLoading &&
+        !_pricesLoading &&
+        !IapService.instance.loadingProducts) {
+      _priceRetryDelay = const Duration(seconds: 20);
+      _loadStorePrices();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _priceRetry?.cancel();
     IapService.instance.removeListener(_onIapChanged);
     PremiumService.instance.removeListener(_finishPendingPurchase);

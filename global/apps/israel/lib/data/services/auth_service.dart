@@ -365,7 +365,9 @@ class AuthService extends ChangeNotifier {
     final errorCode = ErrorReporter.codeFor(error);
     final providerNetwork =
         errorCode == 'network_error' || errorCode == 'sign_in_failed:7';
-    lastFailure = error is SignInWithAppleAuthorizationException
+    lastFailure =
+        error is SignInWithAppleAuthorizationException ||
+            (attempt.provider == 'apple' && errorCode.startsWith('apple_'))
         ? AuthFailure.appleProvider
         : error is TimeoutException
         ? AuthFailure.timeout
@@ -759,6 +761,25 @@ class AuthService extends ChangeNotifier {
     return null;
   }
 
+  static Future<AuthorizationCredentialAppleID> _iosAppleCredential() async {
+    const channel = MethodChannel('il/apple_sign_in');
+    final fields = await channel.invokeMapMethod<String, String>('signIn');
+    if (fields == null ||
+        (fields['userIdentifier'] ?? '').isEmpty ||
+        (fields['identityToken'] ?? '').isEmpty) {
+      throw PlatformException(code: 'apple_invalidResponse');
+    }
+    return AuthorizationCredentialAppleID(
+      userIdentifier: fields['userIdentifier'],
+      identityToken: fields['identityToken'],
+      authorizationCode: fields['authorizationCode'] ?? '',
+      givenName: fields['givenName'],
+      familyName: fields['familyName'],
+      email: fields['email'],
+      state: null,
+    );
+  }
+
   Future<bool> signInWithApple() => _runSignIn('apple', (attempt) async {
     if (kIsWeb) {
       final state = webOAuthReturnState(newWebOAuthState());
@@ -779,12 +800,7 @@ class AuthService extends ChangeNotifier {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       credential = await _providerRequest(
         attempt,
-        () => SignInWithApple.getAppleIDCredential(
-          scopes: [
-            AppleIDAuthorizationScopes.email,
-            AppleIDAuthorizationScopes.fullName,
-          ],
-        ),
+        _iosAppleCredential,
         timeout: interactiveWindowLimit,
         interactive: true,
       );

@@ -63,9 +63,10 @@ enum PurchaseFailure {
 typedef _PendingVerification = (PurchaseDetails, String?, String?);
 
 class _StoreProductQuery {
-  _StoreProductQuery(this.ids);
+  _StoreProductQuery(this.ids, {required this.split});
 
   final Set<String> ids;
+  final bool split;
   final Map<String, dynamic> context = {};
   late final Future<String?> result;
 }
@@ -366,6 +367,45 @@ class IapService extends ChangeNotifier {
 
   Future<ProductDetailsResponse> _queryStoreProducts(Set<String> ids) =>
       _queryPlayProducts?.call(ids) ?? _iap.queryProductDetails(ids);
+
+  // A failed batch can conceal a valid subscription. Isolate the two SKUs
+  // on retry and keep a usable answer even if its sibling throws.
+  Future<ProductDetailsResponse> _readCatalog(_StoreProductQuery query) async {
+    if (!query.split) return _queryStoreProducts(query.ids);
+    final responses = await Future.wait(
+      query.ids.map((id) async {
+        try {
+          return await _queryStoreProducts({id}).timeout(productQueryTimeout);
+        } catch (error) {
+          return ProductDetailsResponse(
+            productDetails: [],
+            notFoundIDs: [id],
+            error: IAPError(
+              source: _store,
+              code: ErrorReporter.codeFor(error),
+              message: '',
+            ),
+          );
+        }
+      }),
+    );
+    final products = <ProductDetails>[];
+    IAPError? failure;
+    for (final (index, id) in query.ids.indexed) {
+      final response = responses[index];
+      if (response.error != null) {
+        failure ??= response.error;
+      } else {
+        products.addAll(response.productDetails.where((item) => item.id == id));
+      }
+    }
+    final returned = products.map((item) => item.id).toSet();
+    return ProductDetailsResponse(
+      productDetails: products,
+      notFoundIDs: query.ids.difference(returned).toList(),
+      error: products.isEmpty ? failure : null,
+    );
+  }
 
   static String? playPlatformErrorCode(PlatformException error) {
     const knownTokens = {
@@ -731,12 +771,21 @@ class IapService extends ChangeNotifier {
       ..._productContext,
       'phase': _loadPhase.name,
     });
-    _onProductDiagnostic?.call(code, context);
+    if (_onProductDiagnostic != null) {
+      _onProductDiagnostic(code, context);
+      return;
+    }
     _report('iap.products', code: code, stack: stack, context: context);
   }
 
   Future<void> _loadProducts() async {
     if (_disposed || !supportsStoreBilling) return;
+    // Discard old Play offer tokens even if the availability check fails.
+    // Preserve freshly validated plans across retries within this load only.
+    if (_products.isNotEmpty) {
+      _products.clear();
+      notifyListeners();
+    }
     for (var attempt = 1; !_isAvailable; attempt++) {
       _productContext = {'stage': 'availability', 'attempt': attempt};
       String? failure;
@@ -757,10 +806,11 @@ class IapService extends ChangeNotifier {
       await Future<void>.delayed(productRetryUnit * attempt);
     }
     var queryAttempt = 0;
+    var split = false;
     for (var wait = 1; ; wait++) {
       if (_disposed) return;
       if (_storeProductQuery == null) queryAttempt++;
-      final query = _storeProductQuery ?? _startProductQuery();
+      final query = _storeProductQuery ?? _startProductQuery(split: split);
       _productContext = {
         'stage': 'query',
         'attempt': queryAttempt,
@@ -772,6 +822,8 @@ class IapService extends ChangeNotifier {
         _reportProducts(failure);
         return;
       }
+      split =
+          failure == 'products_not_found' || failure == 'storekit_no_response';
       await Future<void>.delayed(productRetryUnit * wait);
     }
   }
@@ -800,21 +852,20 @@ class IapService extends ChangeNotifier {
     }
   }
 
-  _StoreProductQuery _startProductQuery() {
-    final query = _StoreProductQuery(Set.unmodifiable(_productIds));
+  _StoreProductQuery _startProductQuery({required bool split}) {
+    final missing = _productIds.difference(_products.keys.toSet());
+    final query = _StoreProductQuery(
+      Set.unmodifiable(missing),
+      split: split && missing.length > 1,
+    );
     _storeProductQuery = query;
-    // A previously loaded ProductDetails may contain an expired Google Play
-    // offer token. Keep display prices separately, never buy from old details.
-    final hadProducts = _products.isNotEmpty;
-    _products.clear();
     query.result = _fetchProducts(query);
-    if (hadProducts) notifyListeners();
     return query;
   }
 
   Future<String?> _fetchProducts(_StoreProductQuery query) async {
     try {
-      final response = await _queryStoreProducts(query.ids);
+      final response = await _readCatalog(query);
       if (_disposed || !identical(_storeProductQuery, query)) return null;
       final products = response.productDetails
           .where((product) => query.ids.contains(product.id))
@@ -850,7 +901,7 @@ class IapService extends ChangeNotifier {
       }
       _products.addAll(regular);
       _lastErrorMessage = '';
-      if (_products.isNotEmpty) {
+      if (regular.isNotEmpty) {
         notifyListeners();
         unawaited(_savePriceCache());
       }
@@ -858,6 +909,7 @@ class IapService extends ChangeNotifier {
           _products.containsKey(_purchaseProductId)) {
         return null;
       }
+      if (regular.isEmpty && products.isNotEmpty) return 'products_ineligible';
       if (_products.isEmpty) {
         return await _diagnoseEmptyPlayProducts(query) ?? 'products_not_found';
       }
