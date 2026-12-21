@@ -315,7 +315,9 @@ function telegramFixture(t) {
     const body=options.body instanceof FormData? Object.fromEntries(options.body): JSON.parse(options.body);
     assert.equal(+body.chat_id,c.chat);
     sent.push({method,...body});
-    return Response.json({ok:true,result:method==='createForumTopic'?{message_thread_id:67}:true});
+    const result = method==='createForumTopic'?{message_thread_id:67}
+      :method==='getChat'?{id:c.chat,type:'supergroup',is_forum:true}:true;
+    return Response.json({ok:true,result});
   });
   const hook=(message,secret=c.secret)=>f.call('/api/telegram',{message:{
     message_id:88,chat:{id:c.chat,type:'supergroup'},from:{id:c.owner},message_thread_id:67,...message
@@ -433,6 +435,7 @@ test('Telegram status checks only routing and membership, without exposing bot c
       return Response.json({ok:true,result:{url:'https://pdd-israel-api.sergei-pdd.workers.dev/api/telegram',
         pending_update_count:0,allowed_updates:['message'],last_error_message:'private'}});
     }
+    if(endpoint.endsWith('/getChat'))return Response.json({ok:true,result:{id:c.chat,type:'supergroup',is_forum:true}});
     assert.ok(endpoint.endsWith('/getChatMember'));
     assert.equal(body.chat_id,c.chat);
     return Response.json({ok:true,result:{status:body.user_id===c.owner?'creator':'administrator',
@@ -440,8 +443,8 @@ test('Telegram status checks only routing and membership, without exposing bot c
   });
   const data=await (await call(url,undefined,admin)).json();
   assert.deepEqual(data.telegram,{configured:true,pending:0,deferred:0,webhook:true,
-    waiting:0,lastErrorAt:null,topicAdmin:true,ownerPresent:true});
-  assert.equal(api.mock.callCount(),3);
+    waiting:0,lastErrorAt:null,topicAdmin:true,ownerPresent:true,privateForum:true});
+  assert.equal(api.mock.callCount(),4);
 });
 
 test('exports restricted to owner in the error thread',async t=>{
@@ -683,4 +686,84 @@ test('switch rejects stale grants, password rotation and arbitrary destinations'
   assert.equal((await accept(env,random())).headers.has('set-cookie'),false);
   await assert.rejects(issueSwitch(env,random(),Date.now()-1));
   await assert.rejects(issueSwitch(env,random(),Date.now()+9*86400000));
+});
+
+test('support forwards only explicitly submitted messages to the private Israeli topic',async t=>{
+  const {call,env,sql,sent,c,api}=telegramFixture(t);
+  const key=random(), clientId='guest_v2_'+await digest(key), headers={'x-support-secret':key};
+  const chat=async fields=>{
+    const r=await call('/api/support/send',{clientId,language:'ru',userName:'private identity',...fields},headers);
+    assert.equal(r.status,200);
+    await drain(env);
+  };
+  const telegramNotice='support-v1';
+  await chat({text:'old private text',telegramNotice:true,kind:'telegram_support_v1'});
+  assert.doesNotMatch(JSON.stringify(sent),/old private text/);
+  const text='Здравствуйте! <b>Вопрос<\/b> & שלום 😊';
+  await chat({text,telegramNotice});
+  const msg=sent.at(-1);
+  assert.equal(msg.method,'sendMessage');
+  assert.equal(msg.message_thread_id,67);
+  assert.equal(msg.chat_id,c.chat);
+  assert.equal(msg.protect_content,true);
+  assert.equal(msg.link_preview_options.is_disabled,true);
+  assert.equal(msg.parse_mode,undefined);
+  assert.ok(msg.text.endsWith(text));
+  assert.doesNotMatch(JSON.stringify(sent),/private identity|guest_v2_|old private text/);
+  const raw='\xff\xd8\xff'+'a'.repeat(760000);
+  await chat({text:'скриншот',imageBase64:btoa(raw),telegramNotice});
+  const photo=sent.at(-1);
+  assert.equal(photo.method,'sendPhoto');
+  assert.equal(+photo.message_thread_id,67);
+  assert.equal(photo.protect_content,'true');
+  assert.equal(photo.photo.size,raw.length);
+  assert.equal(photo.photo.type,'image/jpeg');
+  assert.match(photo.caption,/скриншот/);
+  assert.match(JSON.parse(photo.reply_markup).inline_keyboard[0][0].url,/country=il#support\/67$/);
+  await chat({text:'no notice again',imageBase64:btoa(raw)});
+  assert.equal(sent.at(-1).method,'sendMessage');
+  assert.doesNotMatch(JSON.stringify(sent),/no notice again/);
+  api.mock.mockImplementationOnce(async()=>Response.json({ok:true,result:{
+    id:c.chat,type:'supergroup',is_forum:true,username:'public_group'}}));
+  await chat({text:'never in a public group',telegramNotice});
+  assert.doesNotMatch(JSON.stringify(sent),/never in a public group/);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_tg_queue WHERE delivered IS NULL').get().n,0);
+  const inbox=await (await call('/api/support/messages?clientId='+clientId,undefined,headers)).json();
+  assert.equal(inbox.messages.length,5);
+  assert.ok(inbox.messages.every(m=>!m.kind));
+});
+
+test('long Telegram captions preserve the photo and every Unicode code point',async t=>{
+  const {call,env,sent}=telegramFixture(t);
+  const key=random(),clientId='guest_v2_'+await digest(key);
+  const text='ש'+'😊'.repeat(4500);
+  await call('/api/support/send',{clientId,text,telegramNotice:'support-v1',imageBase64:btoa('\xff\xd8\xff')},
+    {'x-support-secret':key});
+  await drain(env);
+  const photos=sent.filter(m=>m.method==='sendPhoto');
+  assert.equal(photos.length,1);
+  assert.ok(photos[0].caption.length<=1024);
+  const messages=sent.filter(m=>m.method==='sendMessage');
+  assert.equal(messages.map(m=>m.text).join(''),text);
+  assert.ok(messages.every(m=>m.text.length<=4096 && m.text.isWellFormed()));
+});
+
+test('retry after rate limit resumes after a successful photo without sending it twice',async t=>{
+  const {call,env,sql,api,sent}=telegramFixture(t);
+  const key=random(),clientId='guest_v2_'+await digest(key);
+  const text='A'.repeat(1200);
+  await call('/api/support/send',{clientId,text,telegramNotice:'support-v1',imageBase64:btoa('\xff\xd8\xff')},
+    {'x-support-secret':key});
+  api.mock.mockImplementationOnce(async()=>Response.json({ok:false,parameters:{retry_after:60}},{status:429}),3);
+  await drain(env);
+  assert.equal(sent.filter(s=>s.method==='sendPhoto').length,1);
+  const state=sql.prepare('SELECT attempts,delivered,bucket FROM il_tg_queue').get();
+  assert.equal(state.attempts,1);
+  assert.equal(state.delivered,null);
+  assert.match(state.bucket,/^support\/\d+\/sent\/0$/);
+  sql.exec('UPDATE il_tg_queue SET due=0; UPDATE il_tg_lock SET until_ms=0');
+  await drain(env);
+  assert.equal(sent.filter(s=>s.method==='sendPhoto').length,1);
+  assert.equal(sent.at(-1).text,text);
+  assert.ok(sql.prepare('SELECT delivered FROM il_tg_queue').get().delivered);
 });

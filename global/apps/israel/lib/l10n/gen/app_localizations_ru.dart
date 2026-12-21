@@ -1541,6 +1541,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get supportChatSubtitle => 'Поддержка ПДД Израиль';
 
   @override
+  String get supportChatTelegramNotice =>
+      'Отправляя сообщение, вы разрешаете передать текст и фото в закрытую группу поддержки в Telegram для ответа.';
+
+  @override
+  String get supportChatTelegramSend => 'Отправить в поддержку через Telegram';
+
+  @override
   String get supportChatPlaceholder => 'Напишите сообщение...';
 
   @override

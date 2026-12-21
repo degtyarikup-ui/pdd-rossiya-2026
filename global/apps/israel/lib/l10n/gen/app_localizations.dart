@@ -2668,6 +2668,18 @@ abstract class AppLocalizations {
   /// **'Поддержка ПДД Израиль'**
   String get supportChatSubtitle;
 
+  /// No description provided for @supportChatTelegramNotice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправляя сообщение, вы разрешаете передать текст и фото в закрытую группу поддержки в Telegram для ответа.'**
+  String get supportChatTelegramNotice;
+
+  /// No description provided for @supportChatTelegramSend.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить в поддержку через Telegram'**
+  String get supportChatTelegramSend;
+
   /// No description provided for @supportChatPlaceholder.
   ///
   /// In ru, this message translates to:

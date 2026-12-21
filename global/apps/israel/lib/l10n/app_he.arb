@@ -506,6 +506,8 @@
   "aiGoPremium": "בפרימיום אפשר לשאול את המורה החכם עד 200 שאלות ביום",
   "supportChatTitle": "תמיכה",
   "supportChatSubtitle": "תמיכה בתיאוריה ישראל",
+  "supportChatTelegramNotice": "בשליחת ההודעה אתם מאשרים להעביר את הטקסט והתמונות לקבוצת התמיכה הפרטית שלנו ב־Telegram כדי שנוכל להשיב.",
+  "supportChatTelegramSend": "שליחה לתמיכה דרך Telegram",
   "supportChatPlaceholder": "כתיבת הודעה…",
   "supportChatEmptyTitle": "צ׳אט תמיכה",
   "supportChatEmptySubtitle": "יש לך שאלה על מבחנים, חוקים או האפליקציה? אנחנו כאן כדי לעזור.",

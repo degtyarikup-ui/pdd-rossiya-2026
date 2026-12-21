@@ -206,6 +206,7 @@ class SupportChatService {
   /// Отправить сообщение в поддержку (с опциональным изображением)
   Future<SupportChatMessage?> sendMessage(
     String text, {
+    required bool telegramNoticeAccepted,
     List<int>? imageBytes,
     String? imageMimeType,
     String? localImagePath,
@@ -229,6 +230,7 @@ class SupportChatService {
       'isPremium': isPremium,
       'text': trimmed,
       'language': appL10n.localeName,
+      if (telegramNoticeAccepted) 'telegramNotice': 'support-v1',
       // Ответ оператора можно прислать пушем: сервер проверит по сессии, что
       // переписка принадлежит этому аккаунту.
       'replyPush': SupportInbox.instance.pushActive(),

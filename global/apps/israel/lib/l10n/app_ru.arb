@@ -816,6 +816,8 @@
   "aiGoPremium": "Premium — до 200 вопросов ИИ в сутки",
   "supportChatTitle": "Поддержка",
   "supportChatSubtitle": "Поддержка ПДД Израиль",
+  "supportChatTelegramNotice": "Отправляя сообщение, вы разрешаете передать текст и фото в закрытую группу поддержки в Telegram для ответа.",
+  "supportChatTelegramSend": "Отправить в поддержку через Telegram",
   "supportChatPlaceholder": "Напишите сообщение...",
   "supportChatEmptyTitle": "Чат с поддержкой",
   "supportChatEmptySubtitle": "Напишите любой вопрос о билетах, правилах или приложении — мы поможем разобраться.",

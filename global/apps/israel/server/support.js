@@ -1,6 +1,10 @@
 import { session } from './auth.js';
 import { ApiError, digest, json, requireThat, text } from './http.js';
 
+// This marker belongs to a single send from the composer displaying the
+// Telegram notice. It is never inherited from another message in the thread.
+export const telegramKind = 'telegram_support_v1';
+
 function attachment(value) {
   if (!value) return {};
   requireThat(typeof value === 'string');
@@ -19,6 +23,7 @@ function attachment(value) {
 
 function message(row) {
   const {mime,...rest} = row;
+  if (rest.kind===telegramKind) rest.kind=null;
   return mime ? {...rest,imageUrl:'/api/support/file?id='+row.id} : rest;
 }
 
@@ -53,8 +58,9 @@ export async function support(request, db, route, body, query) {
   requireThat((value || image) && (body.text?.length || 0) <= 10000);
   const row = {id:crypto.randomUUID(),text:value,sender:'user',ts:Date.now(),mime};
   const queries = [db.prepare(
-    'INSERT INTO il_messages(id,client,sender,text,language,mime,ts) VALUES(?,?,?,?,?,?,?)'
-  ).bind(row.id,id,row.sender,value,text(body.language,8),mime || null,row.ts)];
+    'INSERT INTO il_messages(id,client,sender,text,language,mime,ts,kind) VALUES(?,?,?,?,?,?,?,?)'
+  ).bind(row.id,id,row.sender,value,text(body.language,8),mime || null,row.ts,
+    body.telegramNotice==='support-v1' ? telegramKind : null)];
   // Keep each blob below D1's row limit. Commit the message and parts together.
   const chunk = 750000;
   for (let i=0; image && i<image.length; i+=chunk) {

@@ -375,6 +375,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
     final result = await _service.sendMessage(
       text,
+      telegramNoticeAccepted: true,
       imageBytes: imageBytes,
       imageMimeType: image?.mimeType ?? 'image/jpeg',
       localImagePath: image?.path,
@@ -427,6 +428,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
     final result = await _service.sendMessage(
       failedMsg.text,
+      telegramNoticeAccepted: true,
       imageBytes: retryBytes,
       localImagePath: failedMsg.localImagePath,
     );
@@ -938,6 +940,17 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppDimensions.spacingS),
+            child: Text(
+              appL10n.supportChatTelegramNotice,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.3,
+                color: colors.secondaryText,
+              ),
+            ),
+          ),
           if (_selectedImageBytes != null) ...[
             Container(
               margin: const EdgeInsets.only(bottom: AppDimensions.spacingS),
@@ -1082,32 +1095,37 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       (value.text.trim().isNotEmpty ||
                           _selectedImageBytes != null) &&
                       !_isSending;
-                  return GestureDetector(
-                    onTap: canSend ? _handleSend : null,
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: canSend
-                            ? colors.accent
-                            : colors.divider.withValues(alpha: 0.4),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: _isSending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                  return Semantics(
+                    button: true,
+                    enabled: canSend,
+                    label: appL10n.supportChatTelegramSend,
+                    child: GestureDetector(
+                      onTap: canSend ? _handleSend : null,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: canSend
+                              ? colors.accent
+                              : colors.divider.withValues(alpha: 0.4),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: _isSending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.send_rounded,
                                   color: Colors.white,
+                                  size: 19,
                                 ),
-                              )
-                            : const Icon(
-                                Icons.send_rounded,
-                                color: Colors.white,
-                                size: 19,
-                              ),
+                        ),
                       ),
                     ),
                   );

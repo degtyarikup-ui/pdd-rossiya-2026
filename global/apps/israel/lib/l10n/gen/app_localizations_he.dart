@@ -1463,6 +1463,13 @@ class AppLocalizationsHe extends AppLocalizations {
   String get supportChatSubtitle => 'תמיכה בתיאוריה ישראל';
 
   @override
+  String get supportChatTelegramNotice =>
+      'בשליחת ההודעה אתם מאשרים להעביר את הטקסט והתמונות לקבוצת התמיכה הפרטית שלנו ב־Telegram כדי שנוכל להשיב.';
+
+  @override
+  String get supportChatTelegramSend => 'שליחה לתמיכה דרך Telegram';
+
+  @override
   String get supportChatPlaceholder => 'כתיבת הודעה…';
 
   @override

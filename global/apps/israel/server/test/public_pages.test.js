@@ -16,3 +16,13 @@ test('public store links stay localised, default to Hebrew and never echo query 
  }
  assert.equal(publicPage('/admin','en'),null);
 });
+
+test('each privacy notice explains Telegram delivery and the email alternative',async()=>{
+  for (const [lang,consent] of [['ru','нажатием на отправку'],['en','tapping send'],['he','לחיצה על שליחה']]) {
+    const page=await publicPage('/privacy',lang).text();
+    assert.ok(page.includes(consent));
+    assert.match(page,/Telegram/);
+    assert.match(page,/mailto:/);
+    assert.match(await publicPage('/delete-account',lang).text(),/Telegram/);
+  }
+});

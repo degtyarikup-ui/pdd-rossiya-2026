@@ -506,6 +506,8 @@
   "aiGoPremium": "Premium — up to 200 AI questions a day",
   "supportChatTitle": "Support",
   "supportChatSubtitle": "Israel Theory support",
+  "supportChatTelegramNotice": "By sending, you agree to share your text and photos with our private Telegram support group so we can reply.",
+  "supportChatTelegramSend": "Send to support via Telegram",
   "supportChatPlaceholder": "Type a message...",
   "supportChatEmptyTitle": "Support chat",
   "supportChatEmptySubtitle": "Ask us about practice sets, traffic rules or the app. We’re here to help.",

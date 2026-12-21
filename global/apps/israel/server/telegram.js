@@ -1,4 +1,5 @@
 import {json, readBody, requireThat} from './http.js';
+import {telegramKind} from './support.js';
 import {diagnostic, enqueueDaily, errorExport, stamp, summary, version} from './telegram_reports.js';
 
 const admin = 'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#';
@@ -30,6 +31,7 @@ export async function telegramStatus(env, checkWebhook = false) {
       result.topicAdmin = bot.status === 'administrator' && bot.can_manage_topics === true;
       const owner = await telegram(c,'getChatMember',{user_id:c.owner});
       result.ownerPresent = ['creator','administrator','member'].includes(owner.status);
+      result.privateForum = await privateForum(c);
     } catch { result.checkFailed = true; }
   }
   return result;
@@ -48,8 +50,10 @@ async function telegram(c, method, params, file) {
   let body, headers;
   if (file) {
     body = new FormData();
-    for (const [key,value] of Object.entries(payload)) body.append(key,String(value));
-    body.append('document',new Blob([file],{type:'text/tab-separated-values'}),'israel-errors.tsv');
+    for (const [key,value] of Object.entries(payload))
+      body.append(key,typeof value==='object' ? JSON.stringify(value) : String(value));
+    if (method==='sendPhoto') body.append('photo',file,'support.'+file.type.split('/')[1]);
+    else body.append('document',new Blob([file],{type:'text/tab-separated-values'}),'israel-errors.tsv');
   } else {
     body = JSON.stringify(payload);
     headers = {'content-type':'application/json'};
@@ -71,13 +75,77 @@ async function telegram(c, method, params, file) {
   return data.result;
 }
 
+function adminButton(section) {
+  return {inline_keyboard:[[{text:'Открыть в админке ↗',url:admin+section}]]};
+}
+
 function send(c, thread, text, section) {
   if (thread!==null && !integer(thread)) throw new DeliveryError(400);
   return telegram(c,'sendMessage',{
     ...(thread===null?{}:{message_thread_id:thread}),text,
     link_preview_options:{is_disabled:true},protect_content:true,
-    ...(section?{reply_markup:{inline_keyboard:[[{text:'Открыть в админке ↗',url:admin+section}]]}}:{})
+    ...(section?{reply_markup:adminButton(section)}:{})
   });
+}
+
+async function privateForum(c) {
+  const chat = await telegram(c,'getChat',{});
+  return chat?.id===c.chat && chat.type==='supergroup' && chat.is_forum===true &&
+    !chat.username && !chat.active_usernames?.length;
+}
+
+// Only fetch the authorised message, never history, names or account details.
+// Telegram's caption and text limits differ. Keep text plain, avoid previews
+// and split on Unicode code points so an emoji cannot be cut in half.
+async function relayMessage(db,c,event,thread,heading) {
+  const message = await db.prepare(`SELECT text,mime FROM il_messages
+    WHERE id=? AND sender='user' AND kind=?`).bind(event.ref,telegramKind).first();
+  if (!message) return;
+  const section = 'support/'+thread;
+  const full = heading+(message.text?'\n\n'+message.text:'');
+  const caption = full.length<=1024 ? full : heading;
+  // Support rows have no aggregation key. Save only a cursor in that unique
+  // field so retry_after on a later part doesn't resend an accepted photo.
+  const prefix='support/'+event.id+'/';
+  const [mode='text',count='0'] = event.bucket?.startsWith(prefix)
+    ? event.bucket.slice(prefix.length).split('/') : [];
+  let photo=mode;
+  async function checkpoint(n) {
+    await db.prepare('UPDATE il_tg_queue SET bucket=? WHERE id=?')
+      .bind(prefix+photo+'/'+n,event.id).run();
+    await new Promise(resolve=>setTimeout(resolve,1050));
+  }
+  if (message.mime && photo==='text') {
+    const {results} = await db.prepare('SELECT bytes FROM il_images WHERE message=? ORDER BY part')
+      .bind(event.ref).all();
+    if (!results.length) return;
+    const file = new Blob(results.map(r=>new Uint8Array(r.bytes)),{type:message.mime});
+    try {
+      await telegram(c,'sendPhoto',{message_thread_id:thread,protect_content:true,
+        caption,reply_markup:adminButton(section)},file);
+      if (caption===full) return;
+      photo='sent';
+    } catch (error) {
+      if (error.code!==400) throw error;
+      // Unsupported dimensions or image format. Keep the original in the panel.
+      photo='failed';
+    }
+    if (photo==='sent') await checkpoint(0);
+  }
+  const body = photo==='sent' ? message.text :
+    photo==='failed' ? heading+' · фото в админке\n\n'+message.text : full;
+  const parts=[];
+  let part='';
+  for (const char of body) {
+    if (part.length+char.length>4096) { parts.push(part); part=''; }
+    part+=char;
+  }
+  parts.push(part);
+  for (let i=Number(count);i<parts.length;i++) {
+    if (!parts[i].trim()) continue;
+    await send(c,thread,parts[i],section);
+    if (i+1<parts.length) await checkpoint(i+1);
+  }
 }
 
 async function supportLog(db, c, event) {
@@ -98,6 +166,7 @@ async function supportLog(db, c, event) {
     if (!row) return;
   }
   const thread = row.topic;
+  if (!integer(thread) || Object.values(c.topics).includes(thread)) throw new DeliveryError(400);
   if (close || row.closed) {
     if (Boolean(row.closed)!==close) {
       await telegram(c,close?'closeForumTopic':'reopenForumTopic',{message_thread_id:thread});
@@ -107,6 +176,9 @@ async function supportLog(db, c, event) {
     if (close) return;
   }
   const lang = ['ru','he','en'].includes(language) ? ' · '+language.toUpperCase() : '';
+  if (sender==='user' && kind===telegramKind && await privateForum(c)) {
+    return relayMessage(db,c,event,thread,'💬 Пользователь'+lang+' · '+stamp(event.created));
+  }
   const text = sender==='user' ? '💬 Новое сообщение'+lang+(mime?' · с фото':'')+
     '\nПереписка по кнопке ниже. Напишите ответ прямо в этой теме. Закрыть обращение — /close.'
     : '✅ Ответ поддержки сохранён';

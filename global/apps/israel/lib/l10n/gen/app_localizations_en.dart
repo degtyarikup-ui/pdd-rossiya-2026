@@ -1522,6 +1522,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supportChatSubtitle => 'Israel Theory support';
 
   @override
+  String get supportChatTelegramNotice =>
+      'By sending, you agree to share your text and photos with our private Telegram support group so we can reply.';
+
+  @override
+  String get supportChatTelegramSend => 'Send to support via Telegram';
+
+  @override
   String get supportChatPlaceholder => 'Type a message...';
 
   @override
