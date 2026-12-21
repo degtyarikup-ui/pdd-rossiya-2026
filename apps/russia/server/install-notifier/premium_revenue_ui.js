@@ -23,7 +23,7 @@ export const PREMIUM_REVENUE_HTML = String.raw`
 
 export const PREMIUM_REVENUE_CLIENT_JS = String.raw`
 var AN_PREMIUM_ORANGE='#FF7A00';
-var AN_PREMIUM_METHODS={web:{label:'СБП',icon:'sbp'},appstore:{label:'App Store',icon:'appstore'},googleplay:{label:'Google Play',icon:'gplay'},rustore:{label:'RuStore',icon:'rustore'},unknown:{label:'Неизвестно',icon:'other'}};
+var AN_PREMIUM_METHODS={web:{label:'СБП',icon:'sbp'},lava:{label:'Lava.top',icon:'lava'},appstore:{label:'App Store',icon:'appstore'},googleplay:{label:'Google Play',icon:'gplay'},rustore:{label:'RuStore',icon:'rustore'},unknown:{label:'Неизвестно',icon:'other'}};
 function anPremiumMoney(value){
  if(value>0&&value<1)return '< 0,01 $';
  return new Intl.NumberFormat('ru-RU',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(value/100);

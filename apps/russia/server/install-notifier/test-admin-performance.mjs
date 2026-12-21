@@ -84,7 +84,7 @@ test('economy reads 24 orders and 16 store profiles in bounded rounds with stabl
   const result = await kv.finish(computeEconomyStats(envFor(kv), 'month', { now: NOW, fx: {rubPerUsd:95,effectiveDate:'2026-11-04'}, listUserSummaries: async () => summaries }));
   assert.equal(kv.maxActive, 8);
   assert.equal(kv.waves.length, 7, '1 metadata + 3 orders + 2 profiles + 1 AI round');
-  assert.equal(kv.reads.length, 48);
+  assert.equal(kv.reads.length, 49);
   assert.equal(kv.count('user:free'), 0);
   for (const key of kv.reads) assert.equal(kv.count(key), 1, key);
   assert.deepEqual(result.receipts.filter(row => row.storeKey === 'web').map(row => row.id), Array.from({ length: 24 }, (_, i) => String(i)));
@@ -157,11 +157,11 @@ test('analytics batches independent counters, recent events and store reports; c
     assert.deepEqual(stats.storeReports.googleplay.rows, [['search', 3]]);
     assert.equal(kv.reads.filter(key => key.startsWith('day:')).length, 42, 'accounting rereads the selected fourteen days without the immutable activity cache');
     assert.equal(kv.waves.length, 6, 'four activity rounds and two bounded fresh accounting rounds');
-    assert.equal(kv.waves.slice(4).flat().filter(key => !key.startsWith('day:')).length, 8, 'history and purchase directory join independent metadata reads');
+    assert.equal(kv.waves.slice(4).flat().filter(key => !key.startsWith('day:')).length, 9, 'history and purchase directories join independent metadata reads');
     assert.ok(kv.waves.every(wave => wave.filter(key => key.startsWith('day:')).length <= 8));
     const before = kv.reads.length;
     await kv.finish(request(env, '/api/admin/stats?days=14&app=ru'));
-    assert.equal(kv.reads.length - before, 24, 'two activity days, fourteen accounting days and eight metadata reads repeat');
+    assert.equal(kv.reads.length - before, 25, 'two activity days, fourteen accounting days and nine metadata reads repeat');
     assert.equal(kv.count('list:pay_order:'), 2, 'financial orders are reread on every analytics refresh');
     assert.equal(kv.count('premium:revenue_history:v1'), 2, 'restored transaction history stays fresh');
     assert.equal(kv.count('list:user:'), 1, 'existing analytics summary TTL is retained');

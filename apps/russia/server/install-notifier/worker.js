@@ -102,6 +102,7 @@ import { handleStoreNotification, appleNotificationToken } from './store_notific
 import { handleTelegramAuthRequest, handleTelegramAuthCheck } from './telegram_auth.js';
 import { handleClientIncident, deferIncident, errorCode, isIncidentReported, incidentReportedHeader } from './diagnostics.js';
 import { APPLE_WEB_CALLBACK_PATH, handleAppleWebCallback } from './apple_web_callback.js';
+import { readLavaSales, lavaReportSlot } from './lava_revenue.js';
 import { premiumEventSource, isPaidPremiumEvent, premiumPurchaseEvent, recordPremiumPurchase, buildPremiumDailyMessage,
   premiumChartPoint, premiumChartSlots, premiumHistoryMissing, premiumNeedsFx, validPremiumMoney } from './premium_analytics.js';
 import { recordPremiumDailyPurchase, recordPremiumTransaction, premiumRevenueSnapshot, premiumTransactionId, sanitizePremiumTransaction } from './premium_revenue_analytics.js';
@@ -466,13 +467,14 @@ export function dailyReportEnd(now = new Date()) {
   return end;
 }
 // Суточный отчёт: ночной слот (22:00 вчера – 10:00) + дневной (10:00 – 22:00).
-async function buildDailyReport(env, now = new Date()) {
+async function buildDailyReport(env, now = new Date(), lavaSales) {
   const end = dailyReportEnd(now);
   const date = mskDayKey(end);
   const data = mergeSlotData(
     await getSlotData(env, date, 'night'),
     await getSlotData(env, date, 'day'),
   );
+  data.purchases += lavaReportSlot(lavaSales ?? await readLavaSales(env), end.getTime()).purchases;
   let grandTotal = 0;
   let registeredTotal = 0;
   try {
@@ -491,8 +493,8 @@ export async function dailyChartPoints(env, now = new Date()) {
     return { date, available: nightRaw != null || dayRaw != null, installs: data.installs, registrations: data.registrations };
   }));
 }
-export async function sendDailyReport(env, now = new Date(), dedupKey = null) {
-  const text = await buildDailyReport(env, now);
+export async function sendDailyReport(env, now = new Date(), dedupKey = null, lavaSales) {
+  const text = await buildDailyReport(env, now, lavaSales);
   if (!env.TELEGRAM) return sendTelegram(env, text, dedupKey);
   let photoBase64;
   try { photoBase64 = pngBase64(await renderDailyChart(await dailyChartPoints(env, now))); }
@@ -511,7 +513,7 @@ async function readPremiumSlots(env, date) {
   }));
 }
 
-async function sendPremiumDailyReport(env, end) {
+async function sendPremiumDailyReport(env, end, lavaSales) {
   const date = mskDayKey(end);
   const dates = Array.from({ length: 7 }, (_, i) => mskDayKey(new Date(end.getTime() - (6 - i) * 86400000)));
   const week = await Promise.all(dates.map(day => day === date ? readPremiumSlots(env, day) : readPremiumSlots(env, day).catch(() => [])));
@@ -522,11 +524,18 @@ async function sendPremiumDailyReport(env, end) {
       chartWeek = week.map((slots, i) => premiumChartSlots(slots, history?.[dates[i]]));
     } catch (_) { /* Missing historical prices are rendered as unavailable. */ }
   }
-  const rate = chartWeek.some(premiumNeedsFx) || premiumNeedsFx(week.at(-1))
+  // Restore old slot prices before appending the independent Lava ledger.
+  const withLava = (slots, i) => {
+    const extra = lavaReportSlot(lavaSales, end.getTime() - (6 - i) * 86400000);
+    return extra.purchases ? [...slots, extra] : slots;
+  };
+  chartWeek = chartWeek.map(withLava);
+  const today = withLava(week.at(-1), 6);
+  const rate = chartWeek.some(premiumNeedsFx) || premiumNeedsFx(today)
     ? await getUsdRate(env, { now: end.getTime(), allCurrencies: true }).catch(() => null)
     : null;
   const fx = rate?.requestedDay === date ? rate : null;
-  const text = buildPremiumDailyMessage(week.at(-1), dailyReportPeriod(end), fx);
+  const text = buildPremiumDailyMessage(today, dailyReportPeriod(end), fx);
   const dedupKey = 'premium-daily:' + date;
   if (!env.TELEGRAM) return sendTelegram(env, text, dedupKey);
 
@@ -548,9 +557,10 @@ export async function finishPendingDailyReport(env) {
   const { scheduledTime } = JSON.parse(raw);
   if (!await flushStatsBuffer(env)) return; // Backlog is durable; five-minute cron retries.
   const now = new Date(scheduledTime);
-  const response = await sendDailyReport(env, now, 'daily:' + mskDayKey(now));
+  const lavaSales = await readLavaSales(env);
+  const response = await sendDailyReport(env, now, 'daily:' + mskDayKey(now), lavaSales);
   if (!response.ok) throw new Error('daily report queue unavailable');
-  const premiumResponse = await sendPremiumDailyReport(env, dailyReportEnd(now));
+  const premiumResponse = await sendPremiumDailyReport(env, dailyReportEnd(now), lavaSales);
   if (!premiumResponse.ok) throw new Error('premium daily report queue unavailable');
   await env.INSTALLS.delete('tg:daily_pending');
 }

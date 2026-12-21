@@ -1,11 +1,12 @@
 import { readPremiumHistory, mergePremiumTransaction, mergePremiumDay, sanitizePremiumTransaction } from './premium_transactions.js';
 export { PREMIUM_HISTORY_KEY, premiumTransactionId, sanitizePremiumTransaction } from './premium_transactions.js';
 import { mapAdminReads } from './admin_reads.js';
-import { isTestOrder } from './economy_admin.js';
+import { isTestOrder } from './payment_tests.js';
+import { readLavaSales } from './lava_revenue.js';
 import { isPaidPremiumEvent, premiumEventSource, validPremiumMoney } from './premium_analytics.js';
 import { premiumUsdSnapshot } from './premium_revenue_usd.js';
 
-const METHOD_LABELS = { web: 'СБП', appstore: 'App Store', googleplay: 'Google Play', rustore: 'RuStore', unknown: 'Способ не записан' };
+const METHOD_LABELS = { web: 'СБП', lava: 'Lava.top', appstore: 'App Store', googleplay: 'Google Play', rustore: 'RuStore', unknown: 'Способ не записан' };
 const moscowDay = timestamp => new Date(timestamp + 3 * 3600000).toISOString().slice(0, 10);
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const metrics = () => ({ purchases: 0, missingAmounts: 0, amounts: {}, pricedPurchases: {} });
@@ -79,8 +80,9 @@ async function paymentOrders(env) {
 }
 
 export async function premiumRevenueSnapshot(env, days, app = 'all', now = Date.now()) {
-  const [orders, history, accountingDays] = await Promise.all([
+  const [orders, history, lavaSales, accountingDays] = await Promise.all([
     paymentOrders(env), readPremiumHistory(env),
+    app === 'all' || app === 'ru' ? readLavaSales(env) : [],
     mapAdminReads(days, async ({ date }) => {
       const raw = await env.INSTALLS.get('day:' + date);
       const data = raw == null ? null : JSON.parse(raw);
@@ -107,6 +109,13 @@ export async function premiumRevenueSnapshot(env, days, app = 'all', now = Date.
     add(method, sale); row.methods.set(key, method); add(row, sale);
   };
 
+  for (const { time, money } of lavaSales) {
+    const row = rows.get(moscowDay(time));
+    if (!row || time > now) continue;
+    const sale = metrics();
+    record(sale, money);
+    addSale(row, 'lava', sale);
+  }
   for (const order of orders) {
     if (app !== 'all' && appKey(order.app) !== app) continue;
     const timestamp = Date.parse(order.confirmedAt || '');
@@ -146,6 +155,7 @@ export async function premiumRevenueSnapshot(env, days, app = 'all', now = Date.
       coverage.unverifiedPurchases += count(aggregate.unverified);
       for (const [source, sale] of Object.entries(aggregate.methods || {})) {
         recorded += count(sale.purchases);
+        if (source === 'lava') continue; // Counted from the ledger only.
         if (source === 'web') { web += count(sale.purchases); continue; }
         // Imported exact transactions replace the old anonymous aggregates at
         // the explicit migration boundary; otherwise those overlap invisibly.

@@ -15,6 +15,7 @@ import { DEFAULT_ECONOMY_CONFIG } from './economy_admin.js';
 class MemoryKV {
   constructor() { this.store = new Map(); this.metadata = new Map(); }
   async get(key, options) {
+    if (Array.isArray(key)) return new Map(key.map(k => [k, JSON.parse(this.store.get(k) ?? null)]));
     const value = this.store.get(key) ?? null;
     return options === 'json' || options?.type === 'json' ? value === null ? null : JSON.parse(value) : value;
   }
@@ -178,11 +179,15 @@ if (process.argv.includes('--serve')) {
       await page.goto(`${preview.url}/admin#economy`);
       await page.locator('#economy-view').waitFor({ state: 'visible' });
       await settled();
+      await preview.env.INSTALLS.put('payment_ledger:lava:fixture', JSON.stringify({ provider: 'lava',
+        awarded: true, period: 'MONTHLY', amount: 145, currency: 'RUB', at: new Date().toISOString() }));
+      await page.reload();
+      await settled();
       let initial = await stats();
-      assert.equal(initial.revenue.grossRub, 669.05);
+      assert.equal(initial.revenue.grossRub, 814.05);
       assert.equal(initial.expenses.paymentFeesRub, 23.2);
       assert.equal(initial.currency,'USD');
-      assert.match(await page.locator('#ec-gross-val').innerText(),/^\$7,04$/);
+      assert.match(await page.locator('#ec-gross-val').innerText(),/^\$8,57$/);
       const currentDate = new Date(day().slice(0,7)+'-01T00:00:00Z');
       const previousMonth = new Date(Date.UTC(currentDate.getUTCFullYear(),currentDate.getUTCMonth()-1,1)).toISOString().slice(0,7);
       assert.equal(await page.locator('#ec-month-next').isDisabled(),true);
@@ -232,9 +237,9 @@ if (process.argv.includes('--serve')) {
       await page.locator('#ec-dialog').waitFor({state:'visible'}); await page.keyboard.press('Escape');
       await page.locator('#ec-breakdown > summary').click();
       const incomeSources = page.locator('#ec-gross-sub > li');
-      assert.deepEqual(await incomeSources.locator('.ec-breakdown-title').allTextContents(), ['Platega', 'App Store', 'Google Play']);
-      assert.deepEqual(await incomeSources.locator('.ec-breakdown-amount').allTextContents(), ['$3,05', '$3,99', '$0,00']);
-      assert.equal(await incomeSources.locator('.ec-source-logo :is(img,svg)').count(), 3);
+      assert.deepEqual(await incomeSources.locator('.ec-breakdown-title').allTextContents(), ['Platega', 'Lava.top', 'App Store', 'Google Play']);
+      assert.deepEqual(await incomeSources.locator('.ec-breakdown-amount').allTextContents(), ['$3,05', '$1,53', '$3,99', '$0,00']);
+      assert.equal(await incomeSources.locator('.ec-source-logo :is(img,svg)').count(), 4);
       assert.match(await page.locator('#ec-fx-status').innerText(),/ЦБ.*95/);
       assert.match(await page.locator('#ec-costs-sub > li').first().innerText(), /Cloudflare\s+Бюджет за период/);
       await open('#ec-costs-sub [data-id="fixture-once"]');
@@ -248,6 +253,12 @@ if (process.argv.includes('--serve')) {
       assert.equal(initial.receipts.some(row=>row.isTest),false);
       await page.locator('[data-open-view="ledger"]').click();
       assert.match(await page.locator('#ec-receipts-body').innerText(), /Анна/);
+      await page.locator('#ec-store-filter').selectOption('lava');
+      assert.match(await page.locator('#ec-receipts-body').innerText(), /Покупка Lava.top/);
+      await open('#ec-receipts-body .ec-edit[data-detail-key="receipt:lava:fixture"]');
+      assert.match(await page.locator('#ec-fields').innerText(), /Подтверждено Lava.top, до комиссии/);
+      await page.locator('#ec-cancel').click();
+      await page.locator('#ec-store-filter').selectOption('all');
       await open('#ec-receipts-body .ec-edit[data-detail-key="receipt:fixture-ios"]');
       assert.match(await page.locator('#ec-fields').innerText(), /По чеку магазина, до комиссии/);
       assert.match(await page.locator('#ec-fields').innerText(), /Проверка чека/);
@@ -289,7 +300,7 @@ if (process.argv.includes('--serve')) {
 
       // Filters change the journal only, including test visibility and source search.
       assert.equal(await page.locator('#ec-show-tests').count(),0);
-      assert.equal((await stats()).revenue.grossRub, 669.05);
+      assert.equal((await stats()).revenue.grossRub, 814.05);
 
       await mode('withdrawal');
       await page.locator('#ec-store-filter').selectOption('rustore');
@@ -428,7 +439,7 @@ if (process.argv.includes('--serve')) {
       await select('currency', 'USD'); await select('store', 'other'); await save();
       const revenue = (await config()).manualRevenues.find(item => item.title === 'Партнёрское поступление');
       assert.equal(revenue.amountRub, 950);
-      assert.equal((await stats()).revenue.grossRub, 1619.05);
+      assert.equal((await stats()).revenue.grossRub, 1764.05);
       await view('overview');
       if (await page.locator('#ec-breakdown').getAttribute('open') === null) await page.locator('#ec-breakdown > summary').click();
       assert.match(await page.locator('#ec-gross-sub').innerText(), /Другое\s+\$10,00/);
@@ -436,9 +447,9 @@ if (process.argv.includes('--serve')) {
       // Later settings edits do not revalue already recorded FX transactions.
       await open('#ec-settings'); await field('paymentFeePercent', 8); await save();
       assert.equal((await stats()).withdrawalSummary.feeRub, 142.5);
-      assert.equal((await stats()).revenue.grossRub, 1619.05);
+      assert.equal((await stats()).revenue.grossRub, 1764.05);
       await view('ledger'); await open(edit('revenue', revenue.id)); await remove();
-      assert.equal((await stats()).revenue.grossRub, 669.05);
+      assert.equal((await stats()).revenue.grossRub, 814.05);
       await open(edit('withdrawal', withdrawal.id)); await remove();
       assert.equal((await config()).withdrawals.length, 0);
       assert.equal((await stats()).expenses.withdrawalFeesRub, 0);

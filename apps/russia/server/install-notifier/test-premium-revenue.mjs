@@ -7,7 +7,7 @@ import { generateKeyPair, exportPKCS8 } from 'jose';
 const NOW = Date.parse('2026-11-17T15:00:00Z');
 class MemoryKV {
   constructor() { this.data = new Map(); this.reads = 0; this.writes = 0; }
-  async get(key) { this.reads++; return this.data.get(key) ?? null; }
+  async get(key) { this.reads++; if (Array.isArray(key)) return new Map(key.map(k => [k, JSON.parse(this.data.get(k) ?? null)])); return this.data.get(key) ?? null; }
   async put(key, value) { this.writes++; this.data.set(key, value); }
   async list({ prefix = '', cursor = '0' }) {
     const keys = [...this.data.keys()].filter(key => key.startsWith(prefix));
@@ -346,4 +346,21 @@ test('purchase days distinguish a sub-cent charge, a missing amount and no sales
   assert.equal(usd.methods[0].amountCents, 0.4);
   assert.equal(usd.totals.averageCheckCents, 0.4);
   assert.ok(usd.totals.averageDailyCents > 0);
+});
+
+test('Lava history paginates, uses Moscow calendar days and keeps only real settled RU payments', async () => {
+  const e = env();
+  for (const [id, data] of Object.entries({
+    month: {}, renewal: { at: '2026-11-16T21:00Z', currency: 'USD', amount: 1.74, renewal: true },
+    pending: { awarded: false }, refunded: { refunded: true }, reversed: { reversed: true },
+    test: { isTest: true }, sandbox: { environment: 'Sandbox' }, future: { at: '2026-11-17T17:00Z' },
+  })) await e.INSTALLS.put('payment_ledger:lava:' + id, JSON.stringify({ provider: 'lava', awarded: true,
+    amount: 145, currency: 'RUB', at: '2026-11-16T20:59:59Z', period: 'MONTHLY', ...data }));
+  await order(e, 'real');
+  const result = await snapshot(e);
+  assert.deepEqual(result.timeline.map(row => row.purchases), [0, 1, 2]);
+  assert.equal(result.usd.methods.find(m => m.key === 'lava').amountCents, 355);
+  assert.equal(result.usd.totals.amountCents, 479);
+  assert.equal((await snapshot(e, days(), 'ru')).totals.purchases, 3);
+  assert.equal((await snapshot(e, days(), 'by')).totals.purchases, 0);
 });

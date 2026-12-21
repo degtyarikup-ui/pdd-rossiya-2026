@@ -149,6 +149,9 @@ test('alarm credits without return, renewal is atomic and idempotent, cancellati
   mock.bill.status = 'COMPLETED';
   await alarm();
   assert.equal((await stored()).premiumSource, 'lava');
+  const firstSale = await stored('payment_ledger:lava:' + mock.contract);
+  assert.match(firstSale.premiumBuyer, /^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(firstSale).includes(email));
   const first = mock.sub.expiredAt;
   assert.equal((await stored()).premiumExpiresAt, first);
   assert.equal(await env.INSTALLS.get('lava:' + id), null);

@@ -2,11 +2,7 @@ import { metadataFields } from './attribution.js';
 import { premiumBanner, premiumContextLines, premiumDate } from './premium_message.js';
 import { accountLookupCode, tokenHash } from './user_auth.js';
 
-const plans = {
-  MONTHLY: ['monthly', '1 месяц'],
-  PERIOD_90_DAYS: ['threeMonths', '3 месяца'],
-  PERIOD_180_DAYS: ['sixMonths', '6 месяцев'],
-};
+import { LAVA_PLANS as plans } from './lava_revenue.js';
 
 // Only retain fields used in the purchase notice. A later login may change
 // the platform, and a recurring charge has no new checkout device.
