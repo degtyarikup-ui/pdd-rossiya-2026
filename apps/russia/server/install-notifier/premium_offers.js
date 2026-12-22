@@ -37,6 +37,7 @@ export const paywallLabels = { standard: 'Оформить подписку', la
 // Resolve it identically for the editor and every mobile client, without a write on GET.
 function withButtonLabels(saved) {
   const result = { revision: saved?.revision ?? 0 };
+  if (saved?.health) result.health = saved.health;
   for (const key of slots) {
     const item = saved?.[key] ?? { enabled: true };
     result[key] = { ...item, label: item.label?.trim() || paywallLabels[key] };
@@ -73,6 +74,8 @@ function supportsStore(action, store) {
   return action !== 'plans' || store !== 'rustore';
 }
 
+// Only replace a visible Lava destination after store filtering. A dedicated
+// Platega slot takes precedence over a duplicate fallback in either position.
 function buttonsForStore(settings, store) {
   const result = { revision: settings.revision };
   for (const key of slots) {
@@ -80,15 +83,61 @@ function buttonsForStore(settings, store) {
     const action = item.action ?? (key === 'standard' ? 'plans' : 'lava');
     const enabled = item.enabled && supportsStore(action, store) &&
       (!item.stores || item.stores.includes(store));
-    result[key] = { ...item, action, enabled };
+    const { fallback, ...primary } = item;
+    result[key] = { ...primary, action, enabled };
+  }
+  if (settings.health?.active) {
+    let hasSbp = slots.some(k => result[k].enabled && result[k].action === 'platega');
+    for (const key of slots) {
+      const current = result[key], fallback = settings[key].fallback;
+      if (!current.enabled || current.action !== 'lava' || !fallback) continue;
+      result[key] = { ...current, ...fallback, enabled: !hasSbp };
+      hasSbp = true;
+    }
   }
   return result;
 }
 
-async function buttonsState(storage, change) {
+const hasReserve = settings => slots.some(key => settings[key]?.enabled && settings[key].fallback?.action === 'platega');
+const sbpReady = env => Boolean(env.PLATEGA_MERCHANT_ID && env.PLATEGA_SECRET);
+
+// Only the internal scheduled job can submit observations. AccountState
+// serializes these with edits. Keep the editor revision independent from
+// automatic switches so a recovery cannot invalidate a draft or be undone by it.
+async function observeCatalog(storage, { at, ok, platega, confirmed }) {
+  if (!Number.isSafeInteger(at) || at <= 0 || typeof ok !== 'boolean' || typeof platega !== 'boolean')
+    return json({ error: 'invalid_sample' }, 400);
+  const saved = await storage.get(buttonKey) ?? {};
+  const previous = saved.health;
+  if (previous && at - previous.at < 240000) return json({ ignored: true });
+  const interval = hasReserve(saved) ? 5 : 15;
+  const consecutive = previous && previous.ok === ok && at - previous.at <= (interval + 1) * 60000;
+  const down = consecutive ? !ok : previous?.down ?? (!ok && confirmed === true);
+  const active = down && platega;
+  const changes = (previous?.changes ?? 0) + Number(active !== (previous?.active ?? false));
+  const health = { at, ok, down, active, changes, platega };
+  await storage.put(buttonKey, { ...saved, health });
+  return json({ ok: true });
+}
+
+export async function paywallMonitorEnabled(env) {
+  const response = await readButtonSettings(env);
+  if (!response.ok) throw new Error('buttons_unavailable');
+  return hasReserve(await response.json());
+}
+
+export async function recordPaywallProbe(env, at, ok, confirmed) {
+  const response = await accountRpc(env, buttonKey, '/_offers/catalog', {
+    operation: 'catalog_probe', at, ok, platega: sbpReady(env), confirmed,
+  });
+  if (!response?.ok) throw new Error('catalog_probe_unavailable');
+}
+
+async function buttonsState(storage, change, platega) {
   const current = withButtonLabels(await storage.get(buttonKey));
   if (change === undefined) return json(current);
   const next = { revision: current.revision + 1 };
+  if (current.health) next.health = current.health;
   if (change?.revision !== current.revision) return json({ error: 'buttons_changed' }, 409);
   for (const key of slots) {
     const input = change[key];
@@ -98,6 +147,16 @@ async function buttonsState(storage, change) {
     const icon = input.icon === undefined ? current[key].icon : input.icon;
     if (icon !== undefined && !buttonIcons.has(icon)) return json({ error: 'invalid_icon' }, 400);
     if (icon !== undefined || key === 'lava') item.icon = icon ?? 'card';
+
+    const isLava = (item.action ?? (key === 'lava' ? 'lava' : 'plans')) === 'lava';
+    const fallback = input.fallback === undefined && isLava ? current[key].fallback : input.fallback;
+    if (fallback != null) {
+      const caption = button({ enabled: true, label: fallback.label });
+      if (!isLava || fallback.action !== 'platega' || !caption || fallback.url !== undefined)
+        return json({ error: 'invalid_fallback' }, 400);
+      if (!platega) return json({ error: 'platega_unavailable' }, 400);
+      item.fallback = { action: 'platega', label: caption.label, icon: 'wallet' };
+    }
 
     // An older admin tab may edit a caption without sending store visibility.
     const stores = input.stores === undefined ? current[key].stores : input.stores;
@@ -130,10 +189,11 @@ async function readButtonSettings(env) {
 // Keep the second slot's presentation independent of the chosen payment provider.
 function legacyButtons(settings) {
   const source = settings.lava.enabled ? settings.lava : settings.standard;
+  const reserve = settings.health?.active && source.fallback;
   return {
     revision: settings.revision + 1,
     standard: { enabled: false, action: 'plans', label: settings.standard.label },
-    lava: { enabled: true, action: 'lava', label: source.label, icon: source.icon ?? (settings.lava.enabled ? 'card' : 'none') },
+    lava: reserve ? { enabled: true, ...reserve } : { enabled: true, action: 'lava', label: source.label, icon: source.icon ?? (settings.lava.enabled ? 'card' : 'none') },
   };
 }
 
@@ -144,7 +204,7 @@ export async function readPaywallButtons(env, store) {
   const settings = await response.json();
   // Both client generations ignore equal revisions. Invalidate cached empty
   // labels once, keeping the admin revision unchanged for concurrent edits.
-  settings.revision += 1;
+  settings.revision += 1 + (settings.health?.changes ?? 0);
   return json(store === null ? legacyButtons(settings) : buttonsForStore(settings, store));
 }
 
@@ -155,7 +215,7 @@ export async function paywallButtons(request, env) {
       ? readPaywallButtons(env, url.searchParams.get('store'))
       : readButtonSettings(env);
   }
-  const body = { operation: 'buttons' };
+  const body = { operation: 'buttons', platega: sbpReady(env) };
   if (request.method === 'POST') {
     try { body.change = await request.json(); }
     catch { return json({ error: 'invalid_buttons' }, 400); }
@@ -166,7 +226,8 @@ export async function paywallButtons(request, env) {
 // A single, separately addressed instance of the existing AccountState class serializes
 // both price reads and writes. No KV propagation delay and no rollout migration.
 export async function offersState(storage, body) {
-  if (body?.operation === 'buttons') return buttonsState(storage, body.change);
+  if (body?.operation === 'catalog_probe') return observeCatalog(storage, body);
+  if (body?.operation === 'buttons') return buttonsState(storage, body.change, body.platega);
   const current = await storage.get('premium-offers') || defaults;
   if (body?.operation === 'read') return json({ settings: current, catalog: catalog(current) });
   if (body?.revision !== current.revision) return json({ error: 'offers_changed' }, 409);

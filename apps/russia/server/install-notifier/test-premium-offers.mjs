@@ -318,3 +318,34 @@ test('legacy iOS/Android use the admin caption even when the second action is Pl
   assert.equal((await worker.fetch(request(editor, onlyFirst, 'fixture-admin'), env)).status, 200);
   assert.deepEqual((await get(path)).lava, { enabled:true, action:'lava', label:'Первый способ', icon:'bolt' });
 });
+
+test('backup is opt-in, validated, preserved by older editors and removable during an outage', async () => {
+  const { env } = fixture();
+  const adminPath = '/api/admin/paywall-buttons';
+  const save = change => worker.fetch(request(adminPath, change, 'fixture-admin'), env);
+  const view = async () => (await worker.fetch(request('/api/paywall-buttons?store=rustore'), env)).json();
+  const item = { action: 'lava', enabled: true, label: 'Картой' };
+  const disabled = { ...item, enabled:false };
+  const fallback = { action:'platega', label:'СБП' };
+  const change = { revision:0, standard:{...item, fallback}, lava:disabled };
+  for (const bad of [{ action:'link', label:'СБП' }, {...fallback, url:'https://example.org'},
+    {...fallback,label:' '}, {...fallback,label:'a'.repeat(37)}, 'platega', true]) {
+    assert.equal((await save({...change, standard:{...item,fallback:bad}})).status,400);
+  }
+  assert.equal((await save({...change, standard:{...item,action:'platega',fallback}})).status,400);
+  const { recordPaywallProbe } = await import('./premium_offers.js');
+  const now = Date.now();
+  await recordPaywallProbe(env,now,false,false);
+  await recordPaywallProbe(env,now+300000,false,false);
+  assert.equal((await view()).lava.action,'lava');
+  const secret = env.PLATEGA_SECRET;
+  delete env.PLATEGA_SECRET;
+  assert.equal((await save(change)).status,400);
+  env.PLATEGA_SECRET = secret;
+  assert.equal((await save(change)).status,200);
+  assert.equal((await view()).standard.action,'platega');
+  assert.equal((await save({revision:1,standard:item,lava:disabled})).status,200);
+  assert.equal((await view()).standard.action,'platega');
+  assert.equal((await save({revision:2,standard:{...item,fallback:null},lava:disabled})).status,200);
+  assert.equal((await view()).standard.action,'lava');
+});

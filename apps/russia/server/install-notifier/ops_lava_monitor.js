@@ -1,3 +1,5 @@
+import { paywallMonitorEnabled, recordPaywallProbe } from './premium_offers.js';
+
 // Only read the merchant catalog. A successful check is not evidence that
 // a payment, renewal or Premium grant succeeded.
 const STATE_KEY = 'pdd:lava:monitor:v1';
@@ -22,11 +24,24 @@ async function catalogFailure(env) {
 }
 
 export async function monitorLavaCatalog(env, notify, now) {
-  if (!env.INSTALLS || !env.BOT_TOKEN || !env.CHAT_ID || !env.TELEGRAM ||
-      !(env.LAVA_API_KEY || env.LAVA_MOBILE_DIGEST) || now % INTERVAL >= 60000) return;
-  const previous = await env.INSTALLS.get(STATE_KEY, 'json');
-  if (previous && now - previous.since < INTERVAL - 60000) return;
+  // Reuse the existing cron and authenticated catalog GET. The five-minute
+  // route decision must survive unavailable Telegram or failed alert delivery.
+  if (!env.LAVA_API_KEY && !env.LAVA_MOBILE_DIGEST) return;
+  const quarter = now % INTERVAL < 60000;
+  const monitored = env.ACCOUNTS && await paywallMonitorEnabled(env);
+  if (!monitored && !quarter) return;
+  const alerts = quarter && env.INSTALLS && env.BOT_TOKEN && env.CHAT_ID && env.TELEGRAM;
+  let previous, alertError;
+  if (alerts) {
+    try { previous = await env.INSTALLS.get(STATE_KEY, 'json'); }
+    catch (error) { alertError = error; }
+  }
+  const duplicate = previous && now - previous.since < INTERVAL - 60000;
+  if (!monitored && duplicate) return;
   const failure = await catalogFailure(env);
+  if (env.ACCOUNTS) await recordPaywallProbe(env, now, !failure, previous?.alerted === true);
+  if (alertError) throw alertError; // Never overwrite an unread alert state.
+  if (!alerts || duplicate) return;
   if (!failure && !previous) return;
   if (failure && previous?.alerted) return;
   if (failure && (!previous || now - previous.since > INTERVAL + 60000)) {
