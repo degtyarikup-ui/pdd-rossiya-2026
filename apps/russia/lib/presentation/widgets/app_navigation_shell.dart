@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/layout/app_content_frame.dart';
+import 'package:pdd_app/presentation/widgets/app_press_feedback.dart';
 import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 
 typedef AppNavigationItem = ({
@@ -216,9 +217,10 @@ class _NavigationPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final theme = Theme.of(context);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 240);
+        : const Duration(milliseconds: 280);
     return LayoutBuilder(
       builder: (context, bounds) {
         final inset = bounds.maxWidth < 360
@@ -236,50 +238,49 @@ class _NavigationPill extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.all(gap),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      duration: duration,
-                      curve: Curves.easeOutCubic,
-                      alignment: AlignmentDirectional(
-                        2 * selectedIndex / (items.length - 1) - 1,
-                        0,
-                      ),
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / items.length,
-                        heightFactor: 1,
-                        child: const DecoratedBox(
-                          key: ValueKey('navigation-selection'),
-                          decoration: ShapeDecoration(
-                            color: AppColors.accent,
-                            shape: StadiumBorder(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Long-press tooltips and tab semantics stay native. Keep the
-                  // longest label inside the rounded ends on narrow phones.
-                  MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: ((slotWidth - 14) / 60).clamp(.9, 1.3),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: selectedIndex.toDouble()),
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                builder: (context, position, bar) => _SlidingSelection(
+                  position: position,
+                  count: items.length,
+                  moving: position != selectedIndex,
+                  child: bar!,
+                ),
+                // Keep native tab semantics, tooltips and hit areas. Only the
+                // content scales on press, with no second Material ink pill.
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: ((slotWidth - 14) / 60).clamp(.9, 1.3),
+                  child: Theme(
+                    data: theme.copyWith(splashFactory: NoSplash.splashFactory),
                     child: NavigationBar(
                       height: 56,
-                      animationDuration: duration,
+                      animationDuration: Duration.zero,
                       selectedIndex: selectedIndex,
                       onDestinationSelected: onSelected,
                       labelPadding: EdgeInsets.zero,
+                      indicatorColor: Colors.transparent,
+                      overlayColor: WidgetStateProperty.resolveWith(
+                        (states) => states.contains(WidgetState.focused)
+                            ? theme.focusColor
+                            : Colors.transparent,
+                      ),
                       destinations: [
                         for (final item in items)
-                          NavigationDestination(
-                            icon: Icon(item.icon),
-                            selectedIcon: Icon(item.selectedIcon),
-                            label: item.label,
+                          AppPressFeedback(
+                            pressedScale: .89,
+                            releaseDuration: const Duration(milliseconds: 280),
+                            child: NavigationDestination(
+                              icon: Icon(item.icon),
+                              selectedIcon: Icon(item.selectedIcon),
+                              label: item.label,
+                            ),
                           ),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -287,4 +288,98 @@ class _NavigationPill extends StatelessWidget {
       },
     );
   }
+}
+
+/// Tint the icons and labels where the moving pill actually is. Switching the
+/// text color on tap would leave white text on white until the pill arrives.
+class _SlidingSelection extends StatelessWidget {
+  const _SlidingSelection({
+    required this.position,
+    required this.count,
+    required this.moving,
+    required this.child,
+  });
+
+  final double position;
+  final int count;
+  final bool moving;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final alignment = AlignmentDirectional(
+      2 * position / (count - 1) - 1,
+      0,
+    ).resolve(Directionality.of(context));
+    final icons = NavigationBarTheme.of(context).iconTheme;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Align(
+            alignment: alignment,
+            child: FractionallySizedBox(
+              widthFactor: 1 / count,
+              heightFactor: 1,
+              child: const DecoratedBox(
+                key: ValueKey('navigation-selection'),
+                decoration: ShapeDecoration(
+                  color: AppColors.accent,
+                  shape: StadiumBorder(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Isolate only the foreground while moving, so srcIn recolors the
+        // glyphs without touching the background. No extra layer at rest.
+        ClipRect(
+          clipBehavior: moving ? Clip.antiAliasWithSaveLayer : Clip.none,
+          child: CustomPaint(
+            foregroundPainter: moving
+                ? _SelectionTint(
+                    alignment,
+                    count,
+                    icons?.resolve({})?.color ??
+                        AppColors.of(context).secondaryText,
+                    icons?.resolve({WidgetState.selected})?.color ??
+                        Colors.white,
+                  )
+                : null,
+            child: child,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SelectionTint extends CustomPainter {
+  const _SelectionTint(this.alignment, this.count, this.idle, this.active);
+
+  final Alignment alignment;
+  final int count;
+  final Color idle;
+  final Color active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final slot = alignment.inscribe(
+      Size(size.width / count, size.height),
+      bounds,
+    );
+    final paint = Paint()..blendMode = BlendMode.srcIn;
+    canvas.drawRect(bounds, paint..color = idle);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(slot, Radius.circular(size.height / 2)),
+      paint..color = active,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SelectionTint old) =>
+      old.alignment != alignment ||
+      old.count != count ||
+      old.idle != idle ||
+      old.active != active;
 }

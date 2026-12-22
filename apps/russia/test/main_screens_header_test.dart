@@ -108,6 +108,88 @@ void main() {
     });
   }
 
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'Single pill on hold, cancel and rapid taps (reduced: $reduced)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final key = GlobalKey();
+        final selections = <int>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: RepaintBoundary(
+                key: key,
+                child: StatefulBuilder(
+                  builder: (context, setState) => AppNavigationShell(
+                    selectedIndex: selections.lastOrNull ?? 0,
+                    onSelected: (index) =>
+                        setState(() => selections.add(index)),
+                    items: mainNavigationItems,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final tabs = find.byType(NavigationDestination);
+        final indicator = find.byKey(const ValueKey('navigation-selection'));
+        final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+        expect(
+          bar.overlayColor?.resolve({WidgetState.pressed}),
+          Colors.transparent,
+        );
+        expect(
+          Theme.of(tester.element(tabs.first)).splashFactory,
+          NoSplash.splashFactory,
+        );
+        final games = tabs.at(1);
+        final restingWidth = tester.getRect(games).width;
+        final initial = tester.getRect(indicator);
+        final touch = await tester.startGesture(tester.getCenter(games));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(
+          tester.getRect(games).width,
+          reduced ? restingWidth : lessThan(restingWidth),
+        );
+        expect(tester.getRect(indicator), initial);
+        await snap(tester, key, 'nav_hold_$reduced');
+        await touch.cancel();
+        await tester.pumpAndSettle();
+        expect(selections, isEmpty);
+        expect(tester.getRect(games).width, restingWidth);
+
+        final profileX = tester.getCenter(tabs.last).dx;
+        await tester.tap(tabs.last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 65));
+        final x = tester.getCenter(indicator).dx;
+        expect(
+          x,
+          reduced ? profileX : inExclusiveRange(initial.center.dx, profileX),
+        );
+        await snap(tester, key, 'nav_slide_$reduced');
+        await tester.tap(games);
+        await tester.pumpAndSettle();
+        expect(selections, [3, 1]);
+        expect(
+          tester.getCenter(indicator).dx,
+          closeTo(tester.getCenter(games).dx, .01),
+        );
+        expect(tester.getRect(games).width, restingWidth);
+        await snap(tester, key, 'nav_rest_$reduced');
+      },
+    );
+  }
+
   testWidgets('The pill has no shadow and the backdrop starts at its top edge', (
     tester,
   ) async {

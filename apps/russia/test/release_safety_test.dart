@@ -77,11 +77,14 @@ void main() {
         ),
       );
       await tester.pump();
-      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      final tabs = find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.byType(NavigationDestination),
+      );
       expect(
-        bar.destinations.cast<NavigationDestination>().map(
-          (item) => item.label,
-        ),
+        tester
+            .widgetList<NavigationDestination>(tabs)
+            .map((item) => item.label),
         [appL10n.training, appL10n.navGames, appL10n.video, appL10n.profile],
       );
       expect(find.text(appL10n.navGames), findsOneWidget);
