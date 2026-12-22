@@ -53,7 +53,11 @@ export async function preview({buttons = false} = {}) {
     FCM_SERVICE_ACCOUNT: JSON.stringify({ project_id: 'preview', client_email: 'preview@test.invalid', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }) };
   const { data, namespace } = notificationsNamespace(env);
   env.NOTIFICATIONS = namespace;
-  if (buttons) env.ACCOUNTS = fixture().env.ACCOUNTS;
+  if (buttons) {
+    env.ACCOUNTS = fixture().env.ACCOUNTS;
+    env.PLATEGA_SECRET = crypto.randomUUID();
+    env.PLATEGA_MERCHANT_ID = crypto.randomUUID();
+  }
   await data.set('config', { ...DEFAULT_NOTIFICATION_CONFIG, pushEnabled: true });
   const now = Date.now(), day = 86400000;
   const seed = [
@@ -632,6 +636,59 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
       if (width >= 1440) await assertWide();
       else assert.equal(await phones.count(), 1);
     }
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); await app.close(); }
+});
+
+if (!process.argv.includes('--serve')) test('reserve preview keeps admin choices and removes duplicate SBP per store', {timeout:60000}, async t => {
+  let chromium;
+  try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { t.skip('Playwright не найден (NODE_PATH)'); return; }
+  const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+  const app = await preview({buttons:true});
+  try {
+    const page = await browser.newPage({viewport:{width:1800,height:990}, reducedMotion:'reduce'});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(6000);
+    await page.goto(app.url + '/admin#paywall',{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#pb-standard:enabled');
+    assert.equal(await page.isVisible('#pb-standard-reserve'),false);
+    await page.selectOption('#pb-standard-action','platega');
+    await page.fill('#pb-standard','Оформить через Platega');
+    await page.fill('#pb-lava','Оформить с картой РФ');
+    await page.selectOption('#pb-lava-fallback','platega');
+    await page.fill('#pb-lava-caption','  ');
+    assert.ok(await page.isDisabled('#pb-save'));
+    await page.fill('#pb-lava-caption','Оплатить через СБП');
+    await page.click('#pb-save');
+    await page.waitForSelector('#pb-status:has-text("Сохранено")');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#pb-lava-caption:enabled');
+    assert.equal(await page.inputValue('#pb-lava-fallback'),'platega');
+    assert.equal(await page.inputValue('#pb-lava-caption'),'Оплатить через СБП');
+    const captions = store => page.locator('.pb-device[data-store="'+store+'"] .pb-action:visible span').allTextContents();
+    assert.deepEqual(await captions('rustore'),['Оформить с картой РФ']);
+    await page.selectOption('#pb-mode','down');
+    assert.equal(await page.isDisabled('#pb-save'),true);
+    for (const store of ['googleplay','appstore']) assert.deepEqual(await captions(store),['Оформить через Platega']);
+    assert.deepEqual(await captions('rustore'),['Оплатить через СБП']);
+    assert.equal(await page.textContent('#pb-legacy-provider'),'Platega · СБП');
+    for (const width of [1800, 1280, 820, 390, 320]) {
+      await page.setViewportSize({width,height:990});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'fits at '+width);
+      if (process.env.PAYWALL_REVIEW && [1800,390].includes(width))
+        await page.screenshot({path:process.env.PAYWALL_REVIEW+'/reserve-'+width+'.png', fullPage:true});
+    }
+    await page.setViewportSize({width:1800,height:990});
+    await page.selectOption('#pb-mode','up');
+    assert.deepEqual(await captions('googleplay'),['Оформить через Platega','Оформить с картой РФ']);
+    await page.selectOption('#pb-lava-fallback','');
+    assert.equal(await page.isVisible('#pb-mode'),false);
+    await page.click('#pb-save');
+    await page.waitForSelector('#pb-status:has-text("Сохранено")');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#pb-lava:enabled');
+    assert.equal(await page.inputValue('#pb-lava-fallback'),'');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); await app.close(); }
 });

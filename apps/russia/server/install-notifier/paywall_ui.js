@@ -65,6 +65,21 @@ const row = (id, name, symbol, label) => `
       ${stores.map(([key, title]) => `<label><input type="checkbox" name="${id}Stores" value="${key}" checked><span>${storeLogo(key)}${title}</span></label>`).join('')}
     </div>
   </div>
+  <div class="pb-reserve" id="pb-${id}-reserve" hidden>
+    <div class="pb-route">
+      <label for="pb-${id}-fallback">При сбое Lava.top</label>
+      <div class="pb-destination">
+        <select id="pb-${id}-fallback" aria-label="Резерв кнопки ${id === 'standard' ? 1 : 2}">
+          <option value="">Без резерва</option>
+          <option value="platega">Platega · СБП</option>
+        </select>${icon('m7 10 5 5 5-5')}
+      </div>
+    </div>
+    <div class="pb-secondary" id="pb-${id}-secondary" hidden>
+      <label for="pb-${id}-caption">Подпись для СБП</label>
+      <input type="text" id="pb-${id}-caption" maxlength="36" autocomplete="off" value="Оплатить через СБП" disabled>
+    </div>
+  </div>
 </div>`;
 
 export const PAYWALL_VIEW = `
@@ -98,6 +113,21 @@ export const PAYWALL_VIEW = `
 .pb-input button{position:absolute;right:4px;top:4px;width:40px;height:40px;justify-content:center;background:transparent;color:var(--text-muted);cursor:pointer;border:0;border-radius:10px}
 .pb-input button:hover{color:var(--primary);background:var(--primary-subtle)}
 .pb-input svg{width:17px}
+.pb-reserve{margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--surface-gray)}
+.pb-route,.pb-health{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#paywall-view .pb-reserve label{font-size:14px;font-weight:550;color:var(--text);margin:0}
+#paywall-view .pb-reserve select{font-size:14px;padding-left:12px;padding-right:30px}
+.pb-reserve .pb-destination>svg{right:6px}
+.pb-secondary{display:grid;gap:6px;margin-top:10px}
+#paywall-view .pb-secondary input[type=text]{background:var(--card-bg);padding-right:12px;min-height:42px}
+.pb-health{grid-column:1/-1;width:100%;box-sizing:border-box;border-radius:14px;background:var(--card-bg);padding:12px 16px;font-size:13px;color:var(--text-muted)}
+.pb-health strong{display:block;color:var(--text);font-size:14px;margin-bottom:4px}
+.pb-health strong:before{content:'';display:inline-block;width:8px;height:8px;background:var(--text-muted);border-radius:50%;margin-right:7px}
+.pb-health[data-state=down] strong:before{background:#f29919}
+.pb-health[data-state=up] strong:before{background:#21b571}
+#paywall-view .pb-health select{font-size:13px;padding:9px 30px 9px 12px;background:var(--surface-gray)}
+.pb-health .pb-destination>svg{right:6px}
+.pb-help{margin:14px 0 0;font-size:13px;line-height:1.45;color:var(--text-muted)}
 .pb-footer{font-size:13px;color:var(--text-muted)}
 #pb-save,#pb-retry{font:inherit;font-weight:600;padding:0 20px;min-height:44px;border:0;border-radius:12px;background:var(--primary);color:white;cursor:pointer}
 #pb-save:disabled{cursor:default;background:var(--surface-gray);color:var(--text-muted)}
@@ -175,15 +205,26 @@ export const PAYWALL_VIEW = `
     <fieldset disabled>
       ${row('standard','Оплата в магазине',sheet,paywallLabels.standard)}
       ${row('lava','Lava.top',card,paywallLabels.lava)}
+      <p class="pb-help" id="pb-help" hidden>Проверяем Lava.top каждые 5 минут. После двух сбоев включаем СБП, после двух успешных проверок возвращаем Lava.top. Если кнопка СБП уже есть, показываем её один раз.</p>
     </fieldset>
     <div class="pb-footer"><span id="pb-status" role="status"></span><button id="pb-retry" type="button" hidden>Обновить</button><button type="submit" id="pb-save" disabled>Сохранить</button></div>
   </form>
   <div class="pb-preview">
+    <div class="pb-health" id="pb-health" hidden>
+      <div aria-live="polite"><strong id="pb-route-name"></strong><span id="pb-probe"></span></div>
+      <div class="pb-destination">
+        <select id="pb-mode" aria-label="Предпросмотр оплаты">
+          <option value="live">Сейчас</option>
+          <option value="down">При сбое Lava.top</option>
+          <option value="up">Когда Lava.top работает</option>
+        </select>${icon('m7 10 5 5 5-5')}
+      </div>
+    </div>
     <div class="pb-store-tabs" role="radiogroup" aria-label="Магазин для предпросмотра">
       ${stores.map(([key, title]) => `<label><input type="radio" name="pb-preview-store" value="${key}" ${key === 'googleplay' ? 'checked' : ''}><span>${storeLogo(key)}${title}</span></label>`).join('')}
     </div>
     ${stores.map(device).join('')}
-    <div class="pb-legacy">Старые версии · Lava.top<span id="pb-legacy-label"></span></div>
+    <div class="pb-legacy">Старые версии · <span id="pb-legacy-provider">Lava.top</span><span id="pb-legacy-label"></span></div>
   </div>
 </div></section>`;
 
@@ -203,6 +244,7 @@ export const PAYWALL_JS = String.raw`
   const initial = {standard:'plans',lava:'lava'};
   function destination(key) {
     const action = el(key+'-action').value, input = el(key), url = el(key+'-url');
+    el(key+'-reserve').hidden = action !== 'lava';
     url.disabled = url.hidden = action !== 'link';
     url.required = !url.hidden;
     el(key+'-glyph').replaceChildren(el('symbols').content.querySelector('[data-key="'+action+'"] svg').cloneNode(true));
@@ -237,39 +279,69 @@ export const PAYWALL_JS = String.raw`
         icon: form.elements[key+'Icon'].value,
         stores: [...storeOptions(key)].filter(opt => opt.checked && !opt.disabled).map(opt => opt.value),
       };
+      next[key].fallback = action === 'lava' && el(key+'-fallback').value === 'platega'
+        ? { action:'platega', label:el(key+'-caption').value.trim() } : null;
       if (action === 'link') next[key].url = el(key+'-url').value.trim();
     }
     return next;
   }
   function render() {
     const value = draft();
+    const configured = keys.some(k => value[k].enabled && value[k].fallback);
+    const health = saved?.health;
+    const outage = configured && (el('mode').value === 'down' || (el('mode').value === 'live' && health?.active));
+    el('health').hidden = el('help').hidden = !configured;
+    el('health').dataset.state = !health ? '' : health.down || !health.ok ? 'down' : 'up';
+    el('route-name').textContent = !health ? 'Ожидаем проверку Lava.top'
+      : health.down ? (health.active ? 'Включён резерв · Platega' : 'Резерв недоступен')
+      : health.ok ? 'Lava.top доступна' : 'Первый сбой Lava.top';
+    el('probe').textContent = !health ? 'Резерв включится после подтверждения сбоя'
+      : (health.down && health.ok ? 'Проверяем восстановление · ' : 'Проверка · ') +
+        new Date(health.at).toLocaleString('ru-RU', {timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) + ' МСК';
+    if (el('mode').value !== 'live') {
+      el('health').dataset.state = outage ? 'down' : 'up';
+      el('route-name').textContent = outage ? 'Предпросмотр резерва' : 'Предпросмотр основных кнопок';
+      el('probe').textContent = 'Этот режим виден только в админке';
+    }
+    const visible = (k, store) => value[k].enabled && value[k].stores.includes(store);
     dirty = !!saved && JSON.stringify(value) !== baseline;
     for (const key of keys) {
       const { enabled, label } = value[key], input = el(key);
       const { action, url } = value[key];
       el(key+'-url').setCustomValidity(action === 'link' && !validLink(url) ? 'Введите HTTPS-ссылку без логина и пароля' : '');
-      const selected = form.querySelector('[name='+key+'Icon]:checked + span svg');
+      const caption = el(key+'-caption');
+      caption.disabled = el(key+'-secondary').hidden = !value[key].fallback;
+      caption.required = !caption.disabled;
+      const reserve = outage && value[key].fallback;
+      const selected = form.querySelector('[name='+key+'Icon]'+(reserve ? '[value=wallet]' : ':checked')+' + span svg');
       for (const device of devices) {
+        const store = device.dataset.store;
         const view = device.querySelector('[data-slot="'+key+'"]');
-        view.hidden = !enabled || !value[key].stores.includes(device.dataset.store);
+        const duplicate = reserve && keys.some(k => visible(k, store) &&
+          (value[k].action === 'platega' || (k === 'standard' && key === 'lava' && value[k].fallback)));
+        view.hidden = !visible(key, store) || !!duplicate;
         view.querySelector('svg')?.remove();
         if (selected) view.prepend(selected.cloneNode(true));
-        view.querySelector('span').textContent = label;
+        view.querySelector('span').textContent = reserve ? reserve.label : label;
       }
       el(key+'-reset').hidden = input.value === input.defaultValue;
     }
-    const legacy = value.lava.enabled ? value.lava : value.standard;
+    const source = value.lava.enabled ? value.lava : value.standard;
+    const legacy = outage && source.fallback || source;
+    el('legacy-provider').textContent = legacy === source ? 'Lava.top' : 'Platega · СБП';
     el('legacy-label').textContent = legacy.label ? ' · «' + legacy.label + '»' : '';
     const invalid = keys.find(key => !/[\p{L}\p{N}]/u.test(value[key].label));
+    const invalidReserve = keys.find(k => value[k].fallback && !/[\p{L}\p{N}]/u.test(value[k].fallback.label));
     const empty = keys.find(key => !value[key].stores.length);
     const missing = Object.keys(stores).filter(id => !keys.some(key =>
       value[key].enabled && value[key].stores.includes(id)));
     if (dirty && retry.hidden && !busy) {
       if (invalid) message('Укажите подпись кнопки ' + (keys.indexOf(invalid) + 1), true);
+      else if (invalidReserve) message('Укажите подпись для СБП', true);
       else if (empty) message('Выберите магазин для кнопки ' + (keys.indexOf(empty) + 1), true);
       else if (missing.length) message('Добавьте способ оплаты для ' + missing.map(id => stores[id]).join(', '), true);
     }
-    save.disabled = busy || !dirty || !retry.hidden || !!invalid || !!empty || !!missing.length;
+    save.disabled = busy || !dirty || !retry.hidden || !!invalid || !!invalidReserve || !!empty || !!missing.length;
   }
   for (const key of keys) {
     const toggle = el(key+'-on'), input = el(key);
@@ -279,6 +351,8 @@ export const PAYWALL_JS = String.raw`
       render();
       if (!el(key+'-url').hidden) el(key+'-url').focus();
     };
+    el(key+'-fallback').onchange = () => { message(''); render(); };
+    el(key+'-caption').oninput = () => { message(''); render(); };
     el(key+'-url').oninput = () => { message(''); render(); };
     toggle.onchange = () => {
       if (keys.every(k => !el(k+'-on').checked)) {
@@ -294,6 +368,7 @@ export const PAYWALL_JS = String.raw`
   for (const option of form.querySelectorAll('.pb-options input')) {
     option.onchange = () => { message(''); render(); };
   }
+  el('mode').onchange = render;
   for (const tab of tabs) tab.onchange = showSelectedStore;
   showSelectedStore();
   async function sync(change) {
@@ -312,16 +387,20 @@ export const PAYWALL_JS = String.raw`
         }
         el(key+'-action').value = saved[key].action || initial[key];
         el(key+'-url').value = saved[key].url || '';
+        el(key+'-fallback').value = saved[key].fallback?.action || '';
+        el(key+'-caption').value = saved[key].fallback?.label || el(key+'-caption').defaultValue;
         destination(key);
         el(key).value = saved[key].label;
         el(key+'-on').checked = saved[key].enabled;
       }
+      el('mode').value = 'live';
       baseline = JSON.stringify(draft());
       message(change ? 'Сохранено' : '');
     } catch (error) {
       const conflict = error.message === 'buttons_changed';
       retry.hidden = !!change && !conflict;
-      message(conflict ? 'Изменено в другой вкладке' : error.message === 'invalid_destination' ? 'Проверьте HTTPS-ссылку' : error.message === 'invalid_buttons'
+      message(conflict ? 'Изменено в другой вкладке' : error.message === 'platega_unavailable'
+        ? 'Проверьте подключение Platega' : error.message === 'invalid_fallback' ? 'Проверьте настройки резерва' : error.message === 'invalid_destination' ? 'Проверьте HTTPS-ссылку' : error.message === 'invalid_buttons'
         ? 'Укажите текст с буквами или цифрами' : change ? 'Не удалось сохранить' : 'Не удалось загрузить', true);
     } finally {
       busy = false;

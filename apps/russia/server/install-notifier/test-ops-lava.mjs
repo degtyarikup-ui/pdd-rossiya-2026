@@ -168,3 +168,67 @@ test('checkout and notification failures keep only the server stage in diagnosti
   assert.equal(logs[1].context.stage, 'notice_feed');
   assert.ok(!JSON.stringify(logs).includes('PRIVATE'));
 });
+
+test('Lava reserve switches per store, ignores duplicate probes and recovers without changing the draft', async t => {
+  const { env, restart } = fixture();
+  env.LAVA_API_KEY = crypto.randomUUID();
+  // No Telegram credentials. Routing still works when alert delivery is down.
+  const edit = async change => (await worker.fetch(request('/api/admin/paywall-buttons', change, 'fixture-admin'), env)).json();
+  const view = async store => (await worker.fetch(request('/api/paywall-buttons' + (store ? '?store=' + store : '')), env)).json();
+  const fallback = { action: 'platega', label: 'Через СБП' };
+  const config = { revision: 0,
+    standard: { action: 'platega', label: 'Платега', enabled: true, stores: ['googleplay','appstore'] },
+    lava: { action: 'lava', label: 'Картой', enabled: true, icon: 'star', fallback },
+  };
+  const draft = await edit(config);
+  const first = await view('rustore'), old = await view();
+  assert.equal(first.lava.action, 'lava');
+  assert.equal(first.lava.fallback, undefined);
+  let ok = false;
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    calls.push([url.split('?')[0],opts.method]);
+    return ok ? catalog(['RUB']) : new Response(null, { status: 500 });
+  });
+  const check = minutes => monitorLavaCatalog(env, () => assert.fail('no Telegram'), start + minutes * 60000);
+  await check(0); await check(0);
+  assert.deepEqual(await view('rustore'), first);
+  await check(5);
+  restart('paywall-buttons');
+  const down = await view('rustore');
+  assert.ok(down.revision > first.revision);
+  assert.equal(down.lava.action,'platega');
+  assert.equal(down.lava.label, fallback.label);
+  assert.equal(down.lava.icon, 'wallet');
+  assert.equal(down.health, undefined);
+  for (const store of ['googleplay', 'appstore']) {
+    const current = await view(store);
+    assert.equal(current.standard.enabled, true);
+    assert.equal(current.standard.label, 'Платега');
+    assert.equal(current.lava.enabled, false);
+  }
+  const legacy = await view();
+  assert.ok(legacy.revision > old.revision);
+  assert.equal(legacy.lava.action, 'platega');
+  assert.equal(legacy.standard.enabled, false);
+  assert.equal((await edit()).revision, draft.revision);
+  assert.equal((await edit()).lava.action, 'lava');
+  const saved = await edit({ ...draft, health: { active:false }, lava: { ...draft.lava, label: 'С карты' } });
+  assert.equal(saved.health.active, true);
+  const updated = await view('rustore');
+  assert.ok(updated.revision > down.revision);
+  ok = true;
+  await check(10);
+  assert.deepEqual(await view('rustore'), updated);
+  await check(5); // delayed old invocation
+  await check(15);
+  const back = await view('rustore');
+  assert.equal(back.lava.action,'lava');
+  assert.equal(back.lava.label,'С карты');
+  assert.equal(back.lava.icon,'star');
+  assert.ok(back.revision > updated.revision);
+  assert.ok((await view()).revision > legacy.revision);
+  assert.equal((await view()).lava.action,'lava');
+  assert.equal((await edit()).revision, saved.revision);
+  assert.ok(calls.length && calls.every(([url,method]) => url === 'https://gate.lava.top/api/v2/products' && method === 'GET'));
+});
