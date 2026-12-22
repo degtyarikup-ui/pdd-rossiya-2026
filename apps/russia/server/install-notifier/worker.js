@@ -1,7 +1,7 @@
 export { EconomyPayouts } from './economy_payouts.js';
 import { pollStoreReviews, storeReviewsAdmin } from './store_reviews.js';
 export { StoreReviews } from './store_reviews.js';
-import { paywallButtons, adminOffers, checkSbpTrial, readCatalog } from './premium_offers.js';
+import { paywallButtons, adminOffers, checkSbpTrial, readCatalog, WEB_TARIFFS } from './premium_offers.js';
 import { PAYWALL_NAV, PAYWALL_VIEW, PAYWALL_JS } from './paywall_ui.js';
 import { OFFERS_NAV, OFFERS_VIEW, OFFERS_JS } from './premium_offers_ui.js';
 import { PROMOCODES_NAV_HTML, PROMOCODES_VIEW_HTML, PROMOCODES_CLIENT_JS } from './promocodes_ui.js';
@@ -770,7 +770,7 @@ export function buildPremiumPurchaseMessage(p) {
   else if (s.includes('web') || s.includes('yookassa')) storeStr = '💳 ЮKassa / Web';
   else if (p.store) storeStr = esc(p.store);
 
-  let tierStr = (p.tierName ? esc(p.tierName) : null) || (p.tier === 'threeMonths' ? '3 месяца' : p.tier === 'weekly' ? '1 неделя' : esc(p.tier || 'Премиум'));
+  let tierStr = (p.tierName ? esc(p.tierName) : null) || esc(WEB_TARIFFS[p.tier]?.title || p.tier || 'Премиум');
   if (p.price) {
     tierStr += ` • <b>${esc(p.price)}</b>`;
   }
@@ -2294,7 +2294,7 @@ export function sanitizeAnalyticsEvent(event) {
     if (validPremiumMoney(e.premiumMoney)) {
       out.premiumMoney = { milliunits: e.premiumMoney.milliunits, currency: e.premiumMoney.currency };
     }
-    if (['weekly', 'threeMonths'].includes(e.premiumPlan)) out.premiumPlan = e.premiumPlan;
+    if (Object.hasOwn(WEB_TARIFFS, e.premiumPlan)) out.premiumPlan = e.premiumPlan;
   }
   for (const key of Object.keys(out)) if (out[key] === '') delete out[key];
   return out;
