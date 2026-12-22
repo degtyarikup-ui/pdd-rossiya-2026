@@ -1319,6 +1319,7 @@ func _process(delta: float) -> void:
 			roundi(player.speed * 3.6),
 			(Ui.t("driveExam") + " %d/%d" % [answered_count, GameConfig.EXAM_QUESTIONS_TARGET]) if exam_mode else ""
 		)
+		hud.btn_brake.set_active(player.is_braking())
 		hud.update_turbo(player.turbo_charge, player.turbo_time > 0.0)
 
 		# The current gate maps the physical lane to an answer, or -1 for a closed lane.

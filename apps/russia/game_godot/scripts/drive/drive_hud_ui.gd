@@ -94,8 +94,7 @@ var _ride_bottom: MarginContainer
 var _ride_streak: HBoxContainer
 var _speed_value: Label
 var _exam: Label
-const PEDAL_SIZE := 90
-var _turbo_face: ShaderMaterial
+const Pedal := preload("res://scripts/drive/drive_pedal.gd")
 var _effects: Dictionary = {}
 var _bonus: PanelContainer
 var _bonus_icon: TextureRect
@@ -103,8 +102,8 @@ var _bonus_heart: Label
 var _bonus_points: Label
 var _bonus_left := 0.0
 var btn_pause: Button
-var btn_turbo: Button
-var btn_brake: Button
+var btn_turbo: Pedal
+var btn_brake: Pedal
 var telemetry_pill: PanelContainer
 var lbl_telemetry: Label
 var buff_bar: GridContainer
@@ -647,7 +646,7 @@ func _build_play_hud() -> void:
 	lower.alignment = BoxContainer.ALIGNMENT_END
 	var dock := _ride_row(lower, 0)
 	var above_brake := CenterContainer.new()
-	above_brake.custom_minimum_size.x = PEDAL_SIZE
+	above_brake.custom_minimum_size.x = Pedal.SIDE
 	dock.add_child(above_brake)
 	_build_ride_sprites()
 	buff_bar = GridContainer.new()
@@ -691,50 +690,17 @@ func _build_play_hud() -> void:
 	hint_banner.add_child(lbl_hint)
 
 	var controls := _ride_row(lower, 8)
-	btn_brake = _pedal(controls, false)
+	btn_brake = Pedal.new(false, _reduce_motion)
+	controls.add_child(btn_brake)
 	btn_brake.pressed.connect(func(): brake_button_pressed.emit())
 	_speed_value = _make_label("0", _f_extra, 36, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_speed_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	controls.add_child(_speed_value)
-	btn_turbo = _pedal(controls, true)
+	btn_turbo = Pedal.new(true, _reduce_motion)
+	controls.add_child(btn_turbo)
 	btn_turbo.pressed.connect(func(): turbo_button_pressed.emit())
 	update_turbo(0.0, false)
 	_layout_play(0, 0)
-
-
-# Both touch targets stay square. Only the metal pedal moves under the thumb.
-func _pedal(parent: Control, turbo: bool) -> Button:
-	var button := Button.new()
-	button.custom_minimum_size = Vector2.ONE * PEDAL_SIZE
-	button.focus_mode = Control.FOCUS_NONE
-	button.accessibility_name = Ui.t("drivePlayTurbo" if turbo else "drivePlayBrake")
-	var empty := StyleBoxEmpty.new()
-	for style in ["normal", "hover", "focus", "pressed", "disabled", "hover_pressed"]:
-		button.add_theme_stylebox_override(style, empty)
-	var texture := AtlasTexture.new()
-	texture.atlas = preload("res://icons/drive_pedals.png")
-	var side := texture.atlas.get_height()
-	texture.region = Rect2(side if turbo else 0, 0, side, side)
-	texture.filter_clip = true
-	var pad := _ride_icon(PEDAL_SIZE)
-	pad.texture = texture
-	button.add_child(pad)
-	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pad.pivot_offset = button.custom_minimum_size * 0.5
-	if turbo:
-		_turbo_face = ShaderMaterial.new()
-		_turbo_face.shader = preload("res://shaders/drive/turbo_charge.gdshader")
-		pad.material = _turbo_face
-	button.button_down.connect(func():
-		pad.scale = Vector2(0.96, 0.92)
-		pad.modulate = Color(0.8, 0.8, 0.8)
-	)
-	button.button_up.connect(func():
-		pad.scale = Vector2.ONE
-		pad.modulate = Color.WHITE
-	)
-	parent.add_child(button)
-	return button
 
 
 # Rows of drive_effects.png. Health uses the same red heart as the life counter.
@@ -1888,6 +1854,8 @@ func open_mistakes() -> void:
 
 # --- Public screen transitions & updates ---
 func clear_transient_overlays() -> void:
+	btn_brake.set_active(false)
+	btn_turbo.set_charge(0.0, false)
 	_bonus.hide()
 	_bonus_left = 0.0
 	for id: String in EFFECTS:
@@ -2014,12 +1982,7 @@ func update_stats(score: int, combo: int, fever: bool, stars_run: int, hp: int, 
 
 
 func update_turbo(charge: float, active: bool) -> void:
-	var ready := charge >= 0.999 and not active
-	_turbo_face.set_shader_parameter("charge", 1.0 if ready or active else clampf(charge, 0.0, 1.0))
-	if btn_turbo.disabled == (not ready):
-		return
-	btn_turbo.disabled = not ready
-	btn_turbo.mouse_filter = Control.MOUSE_FILTER_STOP if ready else Control.MOUSE_FILTER_IGNORE
+	btn_turbo.set_charge(charge, active)
 
 
 func question_bottom_ratio() -> float:
