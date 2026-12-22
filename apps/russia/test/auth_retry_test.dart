@@ -206,6 +206,51 @@ void main() {
     },
   );
 
+  testWidgets('Apple waits for foreground and retries only on a new tap', (
+    tester,
+  ) async {
+    const channel = MethodChannel(
+      'com.aboutyou.dart_packages.sign_in_with_apple',
+    );
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var windows = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      windows++;
+      throw PlatformException(
+        code: windows == 1
+            ? 'authorization-error/unknown'
+            : 'authorization-error/canceled',
+      );
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final auth = AuthService.forTesting(
+      writeSession: (_) async {},
+      errorReporter: reporter([]),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    final first = auth.signInWithApple();
+    await tester.pump();
+    expect(windows, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(await first, isFalse);
+    expect(auth.lastFailure, AuthFailure.appleProvider);
+    expect(windows, 1);
+    expect(auth.canRetrySignIn, isFalse);
+    final retry = auth.signInWithApple();
+    await tester.pump();
+    expect(await retry, isFalse);
+    expect(auth.lastFailure, AuthFailure.cancelled);
+    expect(windows, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    final abandoned = auth.signInWithApple();
+    auth.cancelSignIn(auth.activeSignInId!);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(await abandoned, isFalse);
+    expect(windows, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets(
     'the sign-in sheet offers one-tap retry only after a lost connection',
     (tester) async {

@@ -149,34 +149,29 @@ async function readSignedSession(env, token) {
   try { return JSON.parse(new TextDecoder().decode(fromB64url(m[1].slice(3)))); } catch { return null; }
 }
 
-export async function readSession(request, env) {
+export async function readSession(request, env, { includeProfile = false } = {}) {
   if (!env.INSTALLS) return null;
   const raw = request.headers.get('authorization')?.match(/^Bearer (\S{1,4096})$/)?.[1];
   if (!raw) return null;
-  if (raw.startsWith('v1.')) {
-    const entry = await readSignedSession(env, raw);
-    if (!entry?.user?.id || !Number.isFinite(entry.expiresAt) || entry.expiresAt <= Date.now()) return null;
-    const sessionTokenHash = await tokenHash(raw);
-    const [generation, revoked] = await accountReadMany(env, entry.user.id, [
-      'auth_generation:' + entry.user.id, 'revoked_session:' + entry.user.id + ':' + sessionTokenHash,
-    ], { sessionExpiresAt: entry.expiresAt, sessionGeneration: entry.generation });
-    if ((generation || '') !== entry.generation) return null;
-    if (revoked && Number(revoked) > Date.now()) return null;
-    return { ...entry, key: null, sessionTokenHash };
-  }
-  const token = /^[a-f0-9]{64}$/.test(raw) ? raw : null;
-  if (!token) return null;
-  const key = 'auth_session:' + await tokenHash(token);
-  let entry;
-  try { entry = JSON.parse(await env.INSTALLS.get(key)); } catch { return null; }
-  if (!entry?.user?.id || !Number.isFinite(entry.expiresAt) || entry.expiresAt <= Date.now()) return null;
+  let key = null, entry;
   const sessionTokenHash = await tokenHash(raw);
-  const [generation, revoked] = await accountReadMany(env, entry.user.id, [
+  if (raw.startsWith('v1.')) {
+    entry = await readSignedSession(env, raw);
+  } else {
+    if (!/^[a-f0-9]{64}$/.test(raw)) return null;
+    key = 'auth_session:' + sessionTokenHash;
+    try { entry = JSON.parse(await env.INSTALLS.get(key)); } catch { return null; }
+  }
+  if (!entry?.user?.id || !Number.isFinite(entry.expiresAt) || entry.expiresAt <= Date.now()) return null;
+  // The feed needs the live profile. Fetch it in the same serialized read
+  // as the revocation checks, and release it only for a valid session.
+  const [generation, revoked, profile] = await accountReadMany(env, entry.user.id, [
     'auth_generation:' + entry.user.id, 'revoked_session:' + entry.user.id + ':' + sessionTokenHash,
+    ...(includeProfile ? ['user:' + entry.user.id] : []),
   ], { sessionExpiresAt: entry.expiresAt, sessionGeneration: entry.generation });
   if ((generation || '') !== entry.generation) return null;
   if (revoked && Number(revoked) > Date.now()) return null;
-  return { ...entry, key, sessionTokenHash };
+  return { ...entry, key, sessionTokenHash, ...(includeProfile ? { profile } : {}) };
 }
 
 // Routing is not authorization. Verify the credential before choosing an object,

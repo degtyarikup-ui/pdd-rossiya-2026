@@ -65,3 +65,23 @@ test('persists and lists messages with imageUrl', async () => {
   assert.equal(all.messages[0].imageUrl, '/api/support/file?fileId=abc123xyz');
   assert.equal(all.messages[1].imageUrl, '/api/support/file?fileId=def456uvw');
 });
+
+test('incremental polls are read-only and still repair a missing retention alarm', async () => {
+  const state = fakeState();
+  let alarm, writes = 0;
+  state.storage.getAlarm = async () => alarm;
+  state.storage.setAlarm = async at => { writes++; alarm = at; };
+  const thread = new SupportThread(state);
+  await thread.fetch(post('/append', { id: '1', ts: 1000 }));
+  const deadline = alarm;
+  assert.ok(deadline > Date.now());
+  state.storage.put = async () => assert.fail('unchanged history was rewritten');
+  for (let n = 0; n < 5; n++) {
+    assert.deepEqual((await (await thread.fetch(get('/list?since=1000'))).json()).messages, []);
+  }
+  assert.equal(writes, 1);
+  alarm = null;
+  assert.equal((await (await thread.fetch(get('/list'))).json()).messages.length, 1);
+  assert.equal(writes, 2);
+  assert.equal(alarm, deadline);
+});

@@ -26,6 +26,36 @@ void main() {
     'gameEnabled': true,
   };
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test(
+    'a transient 500 recovers the feed, but a long server cooldown stops retries',
+    () async {
+      var calls = 0;
+      final service = RemoteNotificationsService.forTesting(
+        client: MockClient((_) async {
+          calls++;
+          if (calls == 1) return http.Response('{}', 500);
+          if (calls > 2) {
+            return http.Response('{}', 503, headers: {'retry-after': '5'});
+          }
+          return http.Response(
+            jsonEncode({
+              'config': config,
+              'messages': [notice()],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(service.dispose);
+      await service.refresh();
+      expect(calls, 2);
+      expect(service.nextNotice, isNotNull);
+      await service.refresh();
+      expect(calls, 3);
+      expect(service.nextNotice, isNull);
+    },
+  );
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     test('Paywall opts in and stays in its slot on ${platform.name}', () async {
       debugDefaultTargetPlatformOverride = platform;

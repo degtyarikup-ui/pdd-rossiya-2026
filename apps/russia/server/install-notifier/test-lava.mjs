@@ -1216,3 +1216,30 @@ test('redacted failure stage, prompt retry for new payments, no operations on de
   assert.deepEqual(await run(), { state: 'skipped' });
   assert.equal(mock.calls.length, count);
 });
+
+test('Lava retries one temporary read within its deadline and respects Retry-After', async t => {
+  const { login, mock, call, create } = setup(t);
+  await login();
+  const send = globalThis.fetch;
+  const signals = [];
+  let failure = '503';
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (init.method === 'GET') {
+      signals.push(init.signal);
+      if (failure === 'cooldown') return new Response(null, { status: 503, headers: { 'retry-after': '30' } });
+      if (failure === '503') { failure = ''; return new Response(null, { status: 503 }); }
+      if (failure === 'network') { failure = ''; throw new Error('connection lost'); }
+    }
+    return send(url, init);
+  });
+  assert.equal((await create()).data.state, 'pending');
+  assert.equal(signals.length, 2);
+  assert.equal(signals[0], signals[1]);
+  failure = 'network';
+  assert.equal((await call('status')).data.state, 'pending');
+  assert.equal(signals.length, 4);
+  failure = 'cooldown';
+  assert.equal((await call('status')).code, 502);
+  assert.equal(signals.length, 5);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
