@@ -185,15 +185,25 @@ async function readButtonSettings(env) {
     json({ error: 'buttons_unavailable' }, 503);
 }
 
-// Clients without a store selector can silently route native plans to SBP.
-// Keep the second slot's presentation independent of the chosen payment provider.
+// Shared with the admin preview. Old clients can silently reroute native plans
+// to SBP, so send just one provider, preferring the original second slot.
+export function legacyPayment({ standard, lava }, outage) {
+  const providers = ['lava', 'platega'];
+  const firstIsOnlyProvider = standard.enabled && providers.includes(standard.action) &&
+    !providers.includes(lava.action ?? 'lava');
+  const source = !lava.enabled || firstIsOnlyProvider ? standard : lava;
+  // Keep the previous Lava-only compatibility mode if neither slot is a provider.
+  const action = source.action === 'platega' ? 'platega' : 'lava';
+  if (action === 'lava' && outage && source.fallback) return source.fallback;
+  return { action, label: source.label, icon: source.icon ?? (source === lava ? 'card' : 'none') };
+}
+
 function legacyButtons(settings) {
-  const source = settings.lava.enabled ? settings.lava : settings.standard;
-  const reserve = settings.health?.active && source.fallback;
   return {
-    revision: settings.revision + 1,
+    // Advance past the cached Lava-only response without editing the draft.
+    revision: settings.revision + 2,
     standard: { enabled: false, action: 'plans', label: settings.standard.label },
-    lava: reserve ? { enabled: true, ...reserve } : { enabled: true, action: 'lava', label: source.label, icon: source.icon ?? (settings.lava.enabled ? 'card' : 'none') },
+    lava: { enabled: true, ...legacyPayment(settings, settings.health?.active) },
   };
 }
 

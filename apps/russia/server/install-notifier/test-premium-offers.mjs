@@ -238,7 +238,7 @@ test('admin can change each action and only save safe HTTPS destinations',async(
   assert.equal(changed.lava.url,undefined);
 });
 
-test('mobile paywall scopes both slots, preserves older settings and serves only Lava to unscoped clients', async () => {
+test('mobile paywall scopes both slots and serves the selected provider to unscoped clients', async () => {
   const { env, restart } = fixture();
   const read = (store = null) => worker.fetch(new Request('https://fixture.invalid/api/paywall-buttons' +
     (store === null ? '' : '?store=' + store)), env);
@@ -267,17 +267,17 @@ test('mobile paywall scopes both slots, preserves older settings and serves only
     assert.equal(data.lava.icon, 'wallet');
   }
   const legacy = await (await read()).json();
-  assert.equal(legacy.revision, 3);
+  assert.equal(legacy.revision, 4);
   assert.equal(legacy.standard.enabled, false);
   assert.deepEqual(legacy.lava, { enabled:true, action:'lava', label:'Картой', icon:'wallet' });
   const oldEdit = await save({ enabled:true, label:'Тарифы' }, { enabled:true, label:'Подписка' }, 1);
   assert.deepEqual((await oldEdit.json()).standard, { ...first, label:'Тарифы' });
   assert.equal((await save(first, { ...second, action:'platega' }, 2)).status, 200);
   assert.equal((await (await read('rustore')).json()).lava.action, 'platega');
-  assert.deepEqual((await (await read()).json()).lava, { enabled:true, action:'lava', label:'Картой', icon:'wallet' });
+  assert.deepEqual((await (await read()).json()).lava, { enabled:true, action:'platega', label:'Картой', icon:'wallet' });
 });
 
-test('legacy iOS/Android use the admin caption even when the second action is Platega', async () => {
+test('legacy iOS/Android replace cached Lava with Platega and keep the admin caption and icon', async () => {
   const { env, states } = fixture();
   const get = async path => (await worker.fetch(request(path, undefined, 'fixture-admin'), env)).json();
   const path = '/api/paywall-buttons';
@@ -302,9 +302,9 @@ test('legacy iOS/Android use the admin caption even when the second action is Pl
     assert.ok(data.revision > 16);
   }
   const old = await get(path);
-  assert.ok(old.revision > 17);
+  assert.ok(old.revision > 18);
   assert.equal(old.standard.enabled, false);
-  assert.deepEqual(old.lava, { enabled:true, action:'lava', label:admin.lava.label, icon:'star' });
+  assert.deepEqual(old.lava, { enabled:true, action:'platega', label:admin.lava.label, icon:'star' });
   const change = { ...admin, lava:{ ...admin.lava, label:'Подписаться сегодня' } };
   assert.equal((await worker.fetch(request(editor, change, 'fixture-admin'), env)).status, 200);
   const updated = await get(path);
@@ -317,6 +317,32 @@ test('legacy iOS/Android use the admin caption even when the second action is Pl
   };
   assert.equal((await worker.fetch(request(editor, onlyFirst, 'fixture-admin'), env)).status, 200);
   assert.deepEqual((await get(path)).lava, { enabled:true, action:'lava', label:'Первый способ', icon:'bolt' });
+});
+
+test('legacy payment follows manual switches in both slots independently of the store filters', async () => {
+  const { env, restart } = fixture();
+  const first = { enabled:true, label:'Первая', action:'platega', icon:'bolt' };
+  const second = { enabled:true, label:'Вторая', action:'lava', icon:'star' };
+  let revision = 0, seen = -1;
+  for (const [standard, lava, action, source] of [
+    [first, second, 'lava', second],
+    [first, {...second,action:'platega'}, 'platega', second],
+    [first, {...second,enabled:false}, 'platega', first],
+    [first, {...second,action:'plans',stores:['appstore']}, 'platega', first],
+    [first, {...second,action:'link',url:'https://example.org'}, 'platega', first],
+    [{...first,action:'lava'}, {...second,action:'platega',stores:['rustore']}, 'platega', second],
+    [{...first,action:'plans'}, second, 'lava', second],
+  ]) {
+    const save = await worker.fetch(request('/api/admin/paywall-buttons',
+      {standard, lava, revision:revision++}, 'fixture-admin'), env);
+    assert.equal(save.status, 200);
+    restart('paywall-buttons');
+    const data = await (await worker.fetch(request('/api/paywall-buttons'), env)).json();
+    assert.ok(data.revision > seen);
+    seen = data.revision;
+    assert.equal(data.standard.enabled,false);
+    assert.deepEqual(data.lava,{enabled:true,action,label:source.label,icon:source.icon});
+  }
 });
 
 test('backup is opt-in, validated, preserved by older editors and removable during an outage', async () => {
