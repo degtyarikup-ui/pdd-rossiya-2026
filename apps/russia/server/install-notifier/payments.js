@@ -599,7 +599,7 @@ export async function handlePayCheck(request, env, user, deps) {
   // A legacy checkout has no way to show a different snapshot price from
   // another device. It can still check settlement and retrieve the Premium term.
   const canResume = body.catalogVersion === 1 || order.catalogVersion !== 1 ||
-    order.amount === WEB_TARIFFS[order.tier]?.priceRub;
+    (['weekly', 'threeMonths'].includes(order.tier) && order.amount === WEB_TARIFFS[order.tier]?.priceRub);
   return jsonResponse({ ok: true, status: order.status, order: order.orderId,
     ...(body.catalogVersion === 1 ? { tier: order.tier, amount: order.amount } : {}),
     ...(canResume && order.status === 'pending' && typeof order.url === 'string' && order.url.startsWith('https://') ? { url: order.url } : {}) });
