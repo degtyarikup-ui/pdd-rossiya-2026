@@ -7,7 +7,8 @@ export function sanitizeDiagnosticContext(value) {
   const result = {};
   for (const [key, allowed] of Object.entries({
     phase: ['background', 'paywall', 'purchase', 'store_action'],
-    stage: ['availability', 'query', 'framework', 'framework_image', 'unhandled', 'server', 'telegram_request', 'telegram_check', 'provider', 'session'],
+    stage: ['availability', 'query', 'framework', 'framework_image', 'unhandled', 'server', 'telegram_request', 'telegram_check', 'provider', 'session',
+      'notice_session', 'notice_feed', 'notice_decode', 'notice_topic', 'lava_catalog', 'lava_verify'],
     sdkSource: ['app_store', 'google_play'],
     errorType: ['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'],
     supportStage: ['list', 'seed'],

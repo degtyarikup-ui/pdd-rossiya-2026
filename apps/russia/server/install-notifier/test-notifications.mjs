@@ -582,3 +582,33 @@ test('public feed derives categories from the current profile, ignoring forged p
     assert.deepEqual(await read(true),[messages[category]]);
   }
 });
+
+test('feed reads the live profile with the session and never uses it after revocation', async () => {
+  const id = 'google_feed', reads = [], calls = [];
+  let revoked = null;
+  const env = {
+    SESSION_SECRET: crypto.randomUUID(), INSTALLS: {},
+    ACCOUNTS: { idFromName: x => x, get: () => ({ fetch: async (url, { body }) => {
+      reads.push([new URL(url).pathname, JSON.parse(body).keys]);
+      return Response.json({ values: [null, revoked, JSON.stringify({ id, isPremium: true, premiumExpiresAt: null })] });
+    } }) },
+    NOTIFICATIONS: { idFromName: x => x, get: () => ({ fetch: async url => {
+      calls.push(new URL(url).searchParams);
+      return Response.json({ messages: [] });
+    } }) },
+  };
+  const token = await signSession(env, { user: { id }, generation: '', expiresAt: Date.now() + 60000 });
+  const feed = async () => (await worker.fetch(new Request('https://test/api/notifications?app=ru&platform=android',
+    { headers: { authorization: 'Bearer ' + token } }), env)).json();
+  assert.equal((await feed()).pushTopics.length, 1);
+  assert.equal(calls[0].get('premiumActive'), '1');
+  revoked = String(Date.now() + 60000);
+  assert.deepEqual((await feed()).pushTopics, []);
+  assert.equal(calls[1].get('userId'), '');
+  assert.equal(calls[1].get('premiumActive'), '0');
+  assert.equal(reads.length, 2);
+  for (const [path, keys] of reads) {
+    assert.equal(path, '/_account/read-many');
+    assert.equal(keys[2], 'user:' + id);
+  }
+});

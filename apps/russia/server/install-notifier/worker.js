@@ -3253,7 +3253,7 @@ async function cachedUserSummaries(env) {
 }
 
 const workerHandlers = {
-  async fetch(request, env, ctx) {
+  async fetch(request, env, ctx, trace = {}) {
     const route = new URL(request.url).pathname;
     if (request.method === 'GET' && ['/api/lava/return/android', '/api/lava/return/ios'].includes(route)) {
       const { mobileReturn } = await import('./lava_mobile.js');
@@ -3669,9 +3669,11 @@ const workerHandlers = {
       return request.method === 'HEAD' ? new Response(null, { status: image.status, headers: image.headers }) : image;
     }
     if (url.pathname === '/api/notifications' && request.method === 'GET') {
-      const noticeSession = await readSession(request, env);
-      const noticeProfile = noticeSession ? await accountRead(env, noticeSession.user.id, 'user:' + noticeSession.user.id) : null;
+      trace.stage = 'notice_session';
+      const noticeSession = await readSession(request, env, { includeProfile: true });
+      const noticeProfile = noticeSession?.profile;
       const noticePremium = noticeProfile ? isPremiumActive(JSON.parse(noticeProfile)) : false;
+      trace.stage = 'notice_feed';
       const response = await notificationRequest(
         env,
         '/client?app=' + encodeURIComponent(url.searchParams.get('app') || '') +
@@ -3690,7 +3692,9 @@ const workerHandlers = {
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(CORS_HEADERS)) headers.set(key, value);
       if (!response.ok) return new Response(response.body, { status: response.status, headers });
+      trace.stage = 'notice_decode';
       const feed = await response.json();
+      trace.stage = 'notice_topic';
       feed.pushTopics = noticeSession ? [await privatePushTopic(env, noticeSession.user.id)] : [];
       // jsonResponse adds CORS itself; Headers keys are lowercase, so passing
       // them again would duplicate the values ("*, *") and browsers reject it.
@@ -5300,8 +5304,9 @@ export default {
       if (ctx?.waitUntil) { ctx.waitUntil(task); return; }
       return task;
     };
+    const trace = {};
     try {
-      const response = await routeAccountRequest(request, env, { sessionAccountId, verifyAdminAuth }) || await workerHandlers.fetch(request, env, ctx);
+      const response = await routeAccountRequest(request, env, { sessionAccountId, verifyAdminAuth }) || await workerHandlers.fetch(request, env, ctx, trace);
       if (!isIncidentReported(response) && path !== '/api/auth/session' && (response.status >= 500 || (path === '/api/user/purchase' && [400, 403, 409, 422].includes(response.status)))) {
         let code = 'http_' + response.status;
         try {
@@ -5313,20 +5318,23 @@ export default {
             const step = path === '/api/user/lava' ? response.headers.get('x-pdd-lava-step')
               : path.match(/^\/api\/lava\/(create|status|cancel)$/)?.[1];
             if (['checkout', 'create', 'status', 'cancel'].includes(step)) code = 'lava_provider_unavailable:' + step;
+            const stage = response.headers.get('x-pdd-lava-stage');
+            if (path === '/api/user/lava' && ['lava_catalog', 'lava_verify'].includes(stage)) trace.stage = stage;
           }
           if (path === '/api/admin/ai/test' && reason === 'ai_unavailable' && Object.hasOwn(AI_FAILURE_REASONS, details.reason)) code = details.reason;
           const allowed = ['purchase owner not ready', 'purchase reference not ready', 'store status unavailable', 'store verification unavailable', 'store verification timeout', 'store verification not configured', 'purchase ownership not configured', 'purchase ownership unavailable', 'purchase belongs to another account', 'legacy purchase owner required', 'unknown product', 'wrong product', 'wrong transaction', 'wrong subscription', 'invalid transaction', 'missing purchase token', 'payment provider unavailable', 'payment provider error'];
           if (allowed.includes(reason)) code = reason.replaceAll(' ', '_');
         } catch (_) {}
-        await reportFailure(response.status, code);
+        await reportFailure(response.status, code, trace);
       }
       const result = await secureResponse(request, response);
       result.headers.delete(incidentReportedHeader);
       result.headers.delete('x-pdd-lava-step');
+      result.headers.delete('x-pdd-lava-stage');
       return result;
     } catch (error) {
       if (error instanceof HttpFailure) return secureResponse(request, error.response());
-      const code = errorCode(error), context = serverErrorContext(error);
+      const code = errorCode(error), context = { ...serverErrorContext(error), ...trace };
       const status = ['durable_storage_timeout', 'durable_overloaded', 'durable_retryable', 'durable_memory_exhausted', 'cloudflare_internal_error', 'support_read_unavailable'].includes(code) ? 503 : 500;
       console.error('Worker request failed', JSON.stringify({ operation, code, ...context }));
       await reportFailure(status, code, context);
