@@ -15,12 +15,12 @@ import { HttpFailure, boundedJson } from './request_security.js';
 export { SecurityState } from './request_security.js';
 import { acceptNoticeMetrics, noticeMetricsForAdmin } from './notice_metrics.js';
 import { storeProducts, isTrialProduct } from './store_products.js';
-import { serverErrorContext } from './diagnostic_context.js';
+import { forwardLavaHeaders, lavaFailure, lavaHeaders, serverErrorContext } from './diagnostic_context.js';
 import { reportSourceLabel, reportQuestionDetails } from './report_questions.js';
 import { mergeProgress } from './progress_merge.js';
 import { gameProfile } from './game_profile.js';
 import { awardGameScore, gameDailySummary, validGameRunId } from './game_scoring.js';
-import { notificationRequest, uploadNotificationImage, serveNotificationImage } from './notifications.js';
+import { notificationRequest, readNotificationFeed, uploadNotificationImage, serveNotificationImage } from './notifications.js';
 export { NotificationsState } from './notifications.js';
 export { SchoolLoginGrant } from './school_login.js';
 export { TelegramAuthState } from './telegram_auth.js';
@@ -3673,8 +3673,7 @@ const workerHandlers = {
       const noticeSession = await readSession(request, env, { includeProfile: true });
       const noticeProfile = noticeSession?.profile;
       const noticePremium = noticeProfile ? isPremiumActive(JSON.parse(noticeProfile)) : false;
-      trace.stage = 'notice_feed';
-      const response = await notificationRequest(
+      const { response, feed } = await readNotificationFeed(
         env,
         '/client?app=' + encodeURIComponent(url.searchParams.get('app') || '') +
         '&platform=' + encodeURIComponent(url.searchParams.get('platform') || '') +
@@ -3686,14 +3685,13 @@ const workerHandlers = {
         '&paywallButton=' + encodeURIComponent(url.searchParams.get('paywallButton') || '') +
         '&profileBanners=' + encodeURIComponent(url.searchParams.get('profileBanners') || '') +
         '&inbox=' + encodeURIComponent(url.searchParams.get('inbox') || '') +
-        '&store=' + encodeURIComponent(url.searchParams.get('store') || '')
+        '&store=' + encodeURIComponent(url.searchParams.get('store') || ''),
+        trace
       );
       // Responses from a Durable Object fetch have immutable headers.
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(CORS_HEADERS)) headers.set(key, value);
       if (!response.ok) return new Response(response.body, { status: response.status, headers });
-      trace.stage = 'notice_decode';
-      const feed = await response.json();
       trace.stage = 'notice_topic';
       feed.pushTopics = noticeSession ? [await privatePushTopic(env, noticeSession.user.id)] : [];
       // jsonResponse adds CORS itself; Headers keys are lowercase, so passing
@@ -4242,7 +4240,7 @@ const workerHandlers = {
       if (!['status', 'cancel'].includes(data.action)) return jsonResponse({ error: 'unknown' }, 400);
       const { lavaAction } = await import('./lava.js');
       const res = await lavaAction(env, authenticatedUser, data.action === 'cancel' ? 'cancel' : 'manage', data);
-      const result = jsonResponse(await res.json(), res.status, { 'Cache-Control': 'no-store' });
+      const result = forwardLavaHeaders(res, jsonResponse(await res.json(), res.status, { 'Cache-Control': 'no-store' }));
       if (res.status === 502) result.headers.set('x-pdd-lava-step', data.action);
       return result;
     }
@@ -5295,7 +5293,7 @@ export default {
       const diagnosticId = crypto.randomUUID();
       const category = /purchase|pay-|platega/.test(path) || path === '/api/user/lava' ||
         ['/api/lava/create', '/api/lava/status', '/api/lava/cancel'].includes(path) ? 'purchase' : 'infrastructure';
-      return deferIncident(ctx, env, { category, operation, status, code, userId: session?.user?.id, user: session?.user, diagnosticId, context });
+      return deferIncident(ctx, env, { origin: 'server', category, operation, status, code, userId: session?.user?.id, user: session?.user, diagnosticId, context });
     };
     // Identity lookup and Telegram delivery can hit the same failed storage.
     // Keep the entire reporting chain alive without delaying the API response.
@@ -5319,7 +5317,10 @@ export default {
               : path.match(/^\/api\/lava\/(create|status|cancel)$/)?.[1];
             if (['checkout', 'create', 'status', 'cancel'].includes(step)) code = 'lava_provider_unavailable:' + step;
             const stage = response.headers.get('x-pdd-lava-stage');
-            if (path === '/api/user/lava' && ['lava_catalog', 'lava_verify'].includes(stage)) trace.stage = stage;
+            if (step && ['lava_catalog', 'lava_verify'].includes(stage)) {
+              trace.stage = stage;
+              Object.assign(trace, lavaFailure(response.headers.get('x-pdd-lava-reason'), Number(response.headers.get('x-pdd-lava-status'))));
+            }
           }
           if (path === '/api/admin/ai/test' && reason === 'ai_unavailable' && Object.hasOwn(AI_FAILURE_REASONS, details.reason)) code = details.reason;
           const allowed = ['purchase owner not ready', 'purchase reference not ready', 'store status unavailable', 'store verification unavailable', 'store verification timeout', 'store verification not configured', 'purchase ownership not configured', 'purchase ownership unavailable', 'purchase belongs to another account', 'legacy purchase owner required', 'unknown product', 'wrong product', 'wrong transaction', 'wrong subscription', 'invalid transaction', 'missing purchase token', 'payment provider unavailable', 'payment provider error'];
@@ -5330,7 +5331,7 @@ export default {
       const result = await secureResponse(request, response);
       result.headers.delete(incidentReportedHeader);
       result.headers.delete('x-pdd-lava-step');
-      result.headers.delete('x-pdd-lava-stage');
+      for (const key of lavaHeaders) result.headers.delete(key);
       return result;
     } catch (error) {
       if (error instanceof HttpFailure) return secureResponse(request, error.response());

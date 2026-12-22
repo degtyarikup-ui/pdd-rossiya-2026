@@ -240,14 +240,72 @@ test('Telegram rejects or loses a message: do not record it as delivered', async
     () => { throw new Error('PRIVATE'); },
   ];
   for (const reply of replies) {
-    t.mock.method(globalThis, 'fetch', async () => reply());
+    const send = t.mock.method(globalThis, 'fetch', async () => reply());
     const { env, calls } = sendFixture();
     const result = await worker.fetch(sendRequest(), env);
     assert.equal(result.status, 503);
     assert.deepEqual(await result.json(), { error: 'support delivery unavailable' });
     assert.deepEqual(calls, [], 'failed delivery is not a sent message');
+    assert.equal(send.mock.callCount(), 1, 'never replay an ambiguous delivery');
     t.mock.restoreAll();
   }
+});
+
+test('a short explicit Telegram rate limit retries once, including photo uploads', async t => {
+  const attempts = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const photo = String(url).endsWith('/sendPhoto');
+    attempts.push(photo ? options.body.get('photo').size : JSON.parse(options.body).text);
+    if (attempts.length % 2 === 1) return Response.json({
+      ok: false, error_code: 429, parameters: { retry_after: 1 },
+    }, { status: 429 });
+    return Response.json({ ok: true, result: photo ? { photo: [{ file_id: 'fixture' }] } : {} });
+  });
+  const delays = [];
+  t.mock.method(globalThis, 'setTimeout', (resolve, ms) => { delays.push(ms); resolve(); });
+  const { env, calls } = sendFixture();
+  for (const extra of [{}, { imageBase64: 'AA==' }]) {
+    const response = await worker.fetch(sendRequest(extra), env);
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(delays, [1000, 1000]);
+  assert.equal(attempts.length, 4);
+  assert.equal(attempts[0], attempts[1]);
+  assert.deepEqual(attempts.slice(2), [1, 1]);
+  assert.deepEqual(calls, ['/append', '/append']);
+});
+
+test('unconfirmed, long or repeated Telegram limits stop without writing history', async t => {
+  t.mock.method(globalThis, 'setTimeout', resolve => resolve());
+  for (const [status, seconds, expected] of [[503, 1, 1], [429, 60, 1], [429, null, 1], [429, 1, 2]]) {
+    let count = 0;
+    const send = t.mock.method(globalThis, 'fetch', async () => {
+      count++;
+      return Response.json({ ok: false, error_code: 429, parameters: { retry_after: seconds } }, { status });
+    });
+    const { env, calls } = sendFixture();
+    assert.equal((await worker.fetch(sendRequest(), env)).status, 503);
+    assert.equal(count, expected);
+    assert.deepEqual(calls, []);
+    send.mock.restore();
+  }
+});
+
+test('failure to create a private topic never sends the question into the default chat', async t => {
+  const methods = [], warnings = [];
+  t.mock.method(console, 'warn', line => warnings.push(line));
+  t.mock.method(globalThis, 'fetch', async url => {
+    methods.push(String(url).split('/').pop());
+    return Response.json({ ok: false, description: 'PRIVATE' }, { status: 503 });
+  });
+  const { env, calls } = sendFixture();
+  env.INSTALLS.get = async () => null;
+  const result = await worker.fetch(sendRequest(), env);
+  assert.equal(result.status, 503);
+  assert.deepEqual(methods, ['createForumTopic']);
+  assert.deepEqual(calls, []);
+  assert.match(warnings.join(' '), /createForumTopic/);
+  assert.doesNotMatch(warnings.join(' '), /PRIVATE|fixture-token|Help please/);
 });
 
 test('failed photo delivery never becomes an empty successful message', async t => {
@@ -258,13 +316,51 @@ test('failed photo delivery never becomes an empty successful message', async t 
   assert.deepEqual(calls, []);
 });
 
+test('a Telegram photo without a file ID cannot be acknowledged as a usable attachment', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, result: { photo: [{}] } }));
+  const { env, calls } = sendFixture();
+  const response = await worker.fetch(sendRequest({ text: '', imageBase64: 'AA==' }), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(calls, []);
+});
+
+test('a short rendered caption fits even if HTML escaping uses more than 1024 characters', async t => {
+  const text = '&'.repeat(970), sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    sent.push(options.body.get('caption'));
+    return Response.json({ ok: true, result: { photo: [{ file_id: 'fixture' }] } });
+  });
+  const { env } = sendFixture();
+  const response = await worker.fetch(sendRequest({ text, imageBase64: 'AA==', userName: 'Alice' }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(sent, ['<b>Alice:</b>\n' + '&amp;'.repeat(970)]);
+});
+
+test('reopening a ticket only persists the new metadata following confirmed delivery', async t => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    seen.push(String(url).split('/').pop());
+    if (seen.length === 2) return new Response(null, { status: 503 });
+    return Response.json({ ok: true, result: {} });
+  });
+  const { env, calls, puts } = sendFixture();
+  env.INSTALLS.get = async () => ({ threadId: 7, closed: true });
+  assert.equal((await worker.fetch(sendRequest(), env)).status, 503);
+  assert.equal(puts.length, 0);
+  assert.equal((await worker.fetch(sendRequest(), env)).status, 200);
+  assert.deepEqual(seen, ['reopenForumTopic', 'sendMessage', 'reopenForumTopic', 'sendMessage']);
+  assert.deepEqual(calls, ['/append']);
+  assert.equal(puts.length, 1);
+  assert.equal(JSON.parse(puts[0][1]).closed, false);
+});
+
 test('a short first contact needs one Telegram message after topic creation', async t => {
   const telegramCalls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     telegramCalls.push({ method: String(url).split('/').pop(), body: JSON.parse(options.body) });
     return Response.json({ ok: true, result: { message_thread_id: 7 } });
   });
-  const { env, calls } = sendFixture();
+  const { env, calls, puts } = sendFixture();
   env.INSTALLS.get = async () => null;
   const result = await handleSupportSendMessage(sendRequest(), env);
   assert.equal(result.status, 200);
@@ -272,6 +368,7 @@ test('a short first contact needs one Telegram message after topic creation', as
   assert.match(telegramCalls[1].body.text, /Новое обращение/);
   assert.match(telegramCalls[1].body.text, /Help please/);
   assert.deepEqual(calls, ['/append']);
+  assert.deepEqual(puts.map(([key]) => key), ['support:thread:7', 'support:client:' + supportGuest]);
 });
 
 test('auxiliary metadata failure cannot turn a delivered stored message into a retry', async t => {
@@ -304,4 +401,28 @@ test('a long photo caption never truncates escaped HTML', async t => {
   const saved = (await result.json()).message;
   assert.equal(saved.text, text);
   assert.match(saved.imageUrl, /fixture-photo/);
+});
+
+test('a 4000-character question fits Telegram even with a long name, with and without photos', async t => {
+  const text = '&'.repeat(4000), userName = 'A'.repeat(93) + '🙂' + 'B'.repeat(25), delivered = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url).endsWith('/sendPhoto')) {
+      return Response.json({ ok: true, result: { photo: [{ file_id: 'photo' }] } });
+    }
+    const html = JSON.parse(options.body).text;
+    const plain = html.replace(/<\/?b>/g, '').replaceAll('&amp;', '&');
+    delivered.push(plain);
+    if ([...plain].length > 4096) return Response.json({ ok: false }, { status: 400 });
+    return Response.json({ ok: true, result: {} });
+  });
+  const { env } = sendFixture();
+  for (const extra of [{}, { imageBase64: 'AA==' }]) {
+    const response = await worker.fetch(sendRequest({ text, userName, ...extra }), env);
+    assert.equal(response.status, 200);
+    const saved = (await response.json()).message;
+    assert.equal(saved.text, text);
+    assert.equal(saved.authorName, userName);
+  }
+  assert.equal(delivered.length, 2);
+  assert.ok(delivered.every(plain => plain.endsWith(text) && !/[\uD800-\uDFFF]/u.test(plain)));
 });

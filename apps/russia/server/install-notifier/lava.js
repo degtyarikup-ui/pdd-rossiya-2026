@@ -3,6 +3,7 @@
 import { setEntitlement, entitlementsOf } from './entitlements.js';
 import { putUserRecord } from './user_store.js';
 import { lavaReportFields } from './lava_revenue.js';
+import { lavaFailure } from './diagnostic_context.js';
 import { lavaCheckoutContext, lavaPurchaseEffect, recordLavaRenewalChange, recordLavaInvoiceError,
   recordLavaSyncFailure, recordLavaSyncRecovery } from './lava_purchase.js';
 
@@ -37,15 +38,23 @@ async function readContract(env, order, stage) {
   }
 }
 
-async function api(env, path, method = 'GET', body) {
+async function api(env, path, method = 'GET', body, catalog) {
   if (!env.LAVA_API_KEY?.trim()) throw new ProviderError();
-  const signal = AbortSignal.timeout(path === 'v3/invoice' ? 25000 : 7500);
-  // Share the original deadline. Never replay invoice creation or cancellation.
+  const signal = catalog?.signal ?? AbortSignal.timeout(path === 'v3/invoice' ? 25000 : 7500);
+  // All pages share one retry. Never replay invoice creation or cancellation.
   try {
     return await requestLava(env, path, method, body, signal);
   } catch (error) {
-    if (method !== 'GET' || !(error instanceof ProviderError) || signal.aborted ||
-        !(error.reason === 'network' || ([500, 502, 503, 504].includes(error.code) && !error.retryAfter))) throw error;
+    if (method !== 'GET' || !(error instanceof ProviderError) || catalog?.retried || error.retryAfter) throw error;
+    if (catalog && error.reason === 'timeout') {
+      // The first connection consumed the entire 7.5s. Leave room for a
+      // fresh connection within the app's 15s read / 40s create deadlines.
+      catalog.retried = true;
+      catalog.signal = AbortSignal.timeout(3000);
+      return requestLava(env, path, method, body, catalog.signal);
+    }
+    if (signal.aborted || !(error.reason === 'network' || [500, 502, 503, 504].includes(error.code))) throw error;
+    if (catalog) catalog.retried = true;
     await new Promise(resolve => setTimeout(resolve, 200));
     if (signal.aborted) throw error;
     return requestLava(env, path, method, body, signal);
@@ -82,23 +91,41 @@ async function requestLava(env, path, method, body, signal) {
     throw error;
   }
   if (method === 'DELETE') { requireMatch(res.status === 204); return; }
-  try { return await res.json(); } catch { throw new ProviderError(); }
+  try { return await res.json(); } catch (error) {
+    // Headers can arrive before a connection drops. Malformed JSON on a
+    // healthy connection is a schema failure, not a retryable network error.
+    throw new ProviderError(0, signal.aborted ? 'timeout' : error instanceof SyntaxError ? 'invalid_response' : 'network');
+  }
 }
 
 // Resolve the current price from the authenticated seller catalog, including
 // longer periods which Lava omits by default. Never substitute another offer.
 async function offerPrices(env) {
-  const result = await api(env, 'v2/products?productTypes=SUBSCRIPTION&showAllSubscriptionPeriods=true');
-  // Some seller catalogs return the product directly in items[]. Other
-  // responses wrap it in items[].data. Apply the same identity checks to both.
-  requireMatch(Array.isArray(result?.items));
-  const products = result.items.map(item => item?.data ?? item).filter(p => p?.id === PRODUCT);
-  requireMatch(products.length === 1 && products[0].type === 'SUBSCRIPTION' && Array.isArray(products[0].offers));
-  const offers = products[0].offers.filter(o => o?.id === OFFER);
-  requireMatch(offers.length === 1);
-  const [offer] = offers;
-  requireMatch(Array.isArray(offer?.prices));
-  return offer.prices;
+  const base = 'v2/products?productTypes=SUBSCRIPTION&showAllSubscriptionPeriods=true';
+  const catalog = { signal: AbortSignal.timeout(7500), retried: false };
+  let path = base, before = Infinity;
+  for (let page = 0; page < 5; page++) {
+    const result = await api(env, path, 'GET', undefined, catalog);
+    requireMatch(Array.isArray(result?.items), 'catalog_format');
+    const products = result.items.map(item => item?.data ?? item).filter(p => p?.id === PRODUCT);
+    if (products.length) {
+      requireMatch(products.length === 1 && products[0].type === 'SUBSCRIPTION' && Array.isArray(products[0].offers), 'catalog_product');
+      const offers = products[0].offers.filter(o => o?.id === OFFER);
+      requireMatch(offers.length === 1 && Array.isArray(offers[0].prices), 'catalog_offer');
+      return offers[0].prices;
+    }
+    requireMatch(result.nextPage, 'catalog_missing');
+    // Never send the API key to a URL provided by the response. Only use
+    // a strictly decreasing time cursor and reapply the original filters.
+    let next;
+    try { next = new URL(result.nextPage); } catch { throw new ProviderError(0, 'catalog_page'); }
+    const cursor = next.searchParams.get('beforeCreatedAt');
+    requireMatch(next.origin === 'https://gate.lava.top' && next.pathname === '/api/v2/products' &&
+      !next.username && !next.password && cursor?.length <= 40 && Date.parse(cursor) < before, 'catalog_page');
+    before = Date.parse(cursor);
+    path = base + '&beforeCreatedAt=' + encodeURIComponent(cursor);
+  }
+  throw new ProviderError(0, 'catalog_page');
 }
 
 export async function lavaPlans(env, cards = false) {
@@ -109,11 +136,11 @@ export async function lavaPlans(env, cards = false) {
       const prices = catalog.filter(p => p?.currency === currency && p.periodicity === period);
       if (!prices.length) continue;
       const amount = prices[0].amount;
-      requireMatch(prices.length === 1 && Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) / 100 === amount);
+      requireMatch(prices.length === 1 && Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) / 100 === amount, 'catalog_price');
       plans.push({ period, amount, ...(cards ? { currency } : {}) });
     }
   }
-  requireMatch(plans.length);
+  requireMatch(plans.length, 'catalog_empty');
   return plans;
 }
 
@@ -568,7 +595,10 @@ export async function lavaAction(env, identity, action, data, returnUrl = RETURN
     if (!(err instanceof ProviderError)) throw err;
     console.warn('lava_checkout_unavailable', { status: err.code, reason: err.reason });
     const response = reply({ error: 'provider_unavailable' }, 502);
-    if (returnUrl !== RETURN) response.headers.set('x-pdd-lava-stage', stage);
+    const failure = lavaFailure(err.reason, err.code);
+    response.headers.set('x-pdd-lava-stage', stage);
+    response.headers.set('x-pdd-lava-reason', failure.lavaReason);
+    if (failure.lavaStatus) response.headers.set('x-pdd-lava-status', String(failure.lavaStatus));
     return response;
   }
 }

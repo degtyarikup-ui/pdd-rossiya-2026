@@ -455,13 +455,33 @@ export class NotificationsState {
   }
   alarm() { return this.serial(() => this._runAlarm()); }
 }
-export async function notificationRequest(env, path, method = 'GET', body) {
+async function notificationRpc(env, path, method, body, run) {
   if (!env.NOTIFICATIONS) return reply({ error: 'Уведомления не подключены' }, 503);
   const retryableRead = method === 'GET' && ['/client', '/admin', '/updates', '/updates/admin']
     .includes(new URL('https://notifications' + path).pathname);
   return durableRequest(env.NOTIFICATIONS, env.NOTIFICATIONS.idFromName('admin-notifications'),
-    stub => stub.fetch('https://notifications' + path, { method, ...(body ? { body: JSON.stringify(body) } : {}) }),
+    stub => run(() => stub.fetch('https://notifications' + path, { method, ...(body ? { body: JSON.stringify(body) } : {}) })),
     { retryableRead });
+}
+
+export function notificationRequest(env, path, method = 'GET', body) {
+  return notificationRpc(env, path, method, body, send => send());
+}
+
+// A Durable Object stream can fail after the headers arrive. Keep decoding
+// inside the same bounded read, with a fresh stub and the same audience.
+export async function readNotificationFeed(env, path, trace) {
+  let feed;
+  const response = await notificationRpc(env, path, 'GET', undefined, async send => {
+    trace.stage = 'notice_feed';
+    const result = await send();
+    if (result.ok) {
+      trace.stage = 'notice_decode';
+      feed = await result.json();
+    }
+    return result;
+  });
+  return { response, feed };
 }
 
 // ── Images: uploaded from the admin, stored in KV, served publicly (FCM and

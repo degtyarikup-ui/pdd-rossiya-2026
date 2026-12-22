@@ -2,6 +2,36 @@
 // diagnostic boundary. Never retain raw SDK messages, URLs or stack traces.
 import { storeProducts } from './store_products.js';
 const products = new Set(Object.values(storeProducts).flatMap(Object.keys));
+
+// These values come from an account object, never from a client diagnostic
+// or a vendor's response body. Keep Lava separate from Platega and support.
+const lavaReasons = new Set(['network', 'timeout', 'http', 'invalid_response', 'catalog_format',
+  'catalog_product', 'catalog_missing', 'catalog_offer', 'catalog_page', 'catalog_price', 'catalog_empty']);
+export function lavaFailure(reason, status) {
+  const kind = typeof reason === 'string' ? reason.replace(/^(invoice|subscription)_/, '') : '';
+  return {
+    lavaReason: lavaReasons.has(kind) ? kind : 'invalid_response',
+    ...(Number.isInteger(status) && status >= 300 && status <= 599 ? { lavaStatus: status } : {}),
+  };
+}
+
+export function incidentContext(incident) {
+  const context = sanitizeDiagnosticContext(incident.context);
+  if (incident.origin === 'server' && incident.code?.startsWith('lava_provider_unavailable:') &&
+      incident.context?.lavaReason && ['lava_catalog', 'lava_verify'].includes(context.stage)) {
+    Object.assign(context, lavaFailure(incident.context.lavaReason, incident.context.lavaStatus));
+  }
+  return context;
+}
+
+export const lavaHeaders = ['x-pdd-lava-stage', 'x-pdd-lava-reason', 'x-pdd-lava-status'];
+export function forwardLavaHeaders(source, target) {
+  if (source.status === 502) {
+    for (const key of lavaHeaders) if (source.headers.has(key)) target.headers.set(key, source.headers.get(key));
+  }
+  return target;
+}
+
 export function sanitizeDiagnosticContext(value) {
   const input = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const result = {};

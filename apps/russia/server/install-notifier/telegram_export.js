@@ -1,4 +1,4 @@
-import { sanitizeDiagnosticContext, diagnosticOs } from './diagnostic_context.js';
+import { incidentContext, diagnosticOs } from './diagnostic_context.js';
 // Журнал ошибок и выгрузка по команде из подчата «Ошибки и падения».
 // Одна запись = один инцидент (то, что ушло или было свёрнуто в Telegram).
 // Модуль без обращения к хранилищу и сети: разбор команд, ключи и CSV.
@@ -98,7 +98,7 @@ export function errorLogRecord(incident, { ts, sent, level, reason }) {
     diagnosticId: incident.diagnosticId || '',
     installation: /^[a-f0-9]{16}$/.test(incident.installation || '') ? incident.installation : '',
     os: diagnosticOs(incident.os) || '',
-    context: sanitizeDiagnosticContext(incident.context),
+    context: incidentContext(incident),
     paymentOrderId: incident.payment?.orderId || '',
     paymentTxId: incident.payment?.txId || '',
     paymentTier: incident.payment?.tier || '',
@@ -135,7 +135,7 @@ const HEADER = [
   'Товаров запрошено', 'Товаров получено', 'Товаров не найдено', 'Не найденные ID товаров',
   'Источник SDK', 'Отпечаток кода SDK', 'Кадры приложения', 'Тип исключения',
   'Этап чтения поддержки', 'HTTP хранилища поддержки', 'Повторяемый сбой (retryable)', 'Перегрузка (overloaded)',
-  'Получено сервером (МСК)',
+  'Получено сервером (МСК)', 'Причина Lava', 'HTTP Lava',
 ];
 
 const NOT_SENT_LABELS = {
@@ -147,7 +147,7 @@ const NOT_SENT_LABELS = {
 };
 
 function rowOf(record) {
-  record = { ...record, context: sanitizeDiagnosticContext(record.context) };
+  record = { ...record, context: incidentContext(record) };
   return [
     mskStamp(record.ts),
     record.level,
@@ -180,6 +180,7 @@ function rowOf(record) {
     record.context?.missingIds?.join(', '), record.context?.sdkSource, record.context?.sdkCodeHash, record.context?.frames?.join('\n'), record.context?.errorType,
     record.context?.supportStage, record.context?.upstreamStatus, record.context?.retryable, record.context?.overloaded,
     Number.isFinite(record.receivedAt) ? mskStamp(record.receivedAt) : '',
+    record.context.lavaReason, record.context.lavaStatus,
   ];
 }
 
