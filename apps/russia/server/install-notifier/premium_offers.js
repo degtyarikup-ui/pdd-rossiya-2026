@@ -31,18 +31,25 @@ const buttonKey = 'paywall-buttons';
 const mobileStores = ['googleplay', 'rustore', 'appstore'];
 const slots = ['standard', 'lava'];
 const buttonIcons = new Set(['card', 'wallet', 'star', 'bolt', 'none']);
-const defaultButtons = {
-  revision: 0,
-  standard: { enabled: true, label: '' },
-  lava: { enabled: true, label: '' },
-};
+export const paywallLabels = { standard: 'Оформить подписку', lava: 'Оформить подписку в РФ' };
+
+// Previous editors stored an empty string even when the field showed a caption.
+// Resolve it identically for the editor and every mobile client, without a write on GET.
+function withButtonLabels(saved) {
+  const result = { revision: saved?.revision ?? 0 };
+  for (const key of slots) {
+    const item = saved?.[key] ?? { enabled: true };
+    result[key] = { ...item, label: item.label?.trim() || paywallLabels[key] };
+  }
+  return result;
+}
 
 function button(value) {
   if (typeof value?.enabled !== 'boolean' || typeof value.label !== 'string' ||
       value.label.length > 36 || /[\x00-\x1f\x7f\u2028-\u202e\u2066-\u2069]/.test(value.label)) return null;
   const label = value.label.trim();
-  if (label && !/[\p{L}\p{N}]/u.test(label)) return null;
-  return { enabled: value.enabled, label }; // Empty means the app's localized caption.
+  if (!/[\p{L}\p{N}]/u.test(label)) return null;
+  return { enabled: value.enabled, label };
 }
 
 function destination(target, value, previous) {
@@ -79,7 +86,7 @@ function buttonsForStore(settings, store) {
 }
 
 async function buttonsState(storage, change) {
-  const current = await storage.get(buttonKey) || defaultButtons;
+  const current = withButtonLabels(await storage.get(buttonKey));
   if (change === undefined) return json(current);
   const next = { revision: current.revision + 1 };
   if (change?.revision !== current.revision) return json({ error: 'buttons_changed' }, 409);
@@ -120,14 +127,13 @@ async function readButtonSettings(env) {
 }
 
 // Clients without a store selector can silently route native plans to SBP.
-// Use their original second slot and advance past the cached pre-migration revision.
+// Keep the second slot's presentation independent of the chosen payment provider.
 function legacyButtons(settings) {
-  const source = settings.lava.action === undefined || settings.lava.action === 'lava'
-    ? settings.lava : settings.standard.action === 'lava' ? settings.standard : null;
+  const source = settings.lava.enabled ? settings.lava : settings.standard;
   return {
     revision: settings.revision + 1,
-    standard: { enabled: false, action: 'plans', label: '' },
-    lava: { enabled: true, action: 'lava', label: source?.label ?? '', icon: source?.icon ?? 'card' },
+    standard: { enabled: false, action: 'plans', label: settings.standard.label },
+    lava: { enabled: true, action: 'lava', label: source.label, icon: source.icon ?? (settings.lava.enabled ? 'card' : 'none') },
   };
 }
 
@@ -136,6 +142,9 @@ export async function readPaywallButtons(env, store) {
   const response = await readButtonSettings(env);
   if (!response.ok) return response;
   const settings = await response.json();
+  // Both client generations ignore equal revisions. Invalidate cached empty
+  // labels once, keeping the admin revision unchanged for concurrent edits.
+  settings.revision += 1;
   return json(store === null ? legacyButtons(settings) : buttonsForStore(settings, store));
 }
 
@@ -152,8 +161,6 @@ export async function paywallButtons(request, env) {
     catch { return json({ error: 'invalid_buttons' }, 400); }
   } else return json({ error: 'method_not_allowed' }, 405);
   return await accountRpc(env, buttonKey, '/_offers/catalog', body) || json({ error: 'buttons_unavailable' }, 503);
-  if (!response.ok || store === null) return response;
-  return json(buttonsForStore(await response.json(), store));
 }
 
 // A single, separately addressed instance of the existing AccountState class serializes

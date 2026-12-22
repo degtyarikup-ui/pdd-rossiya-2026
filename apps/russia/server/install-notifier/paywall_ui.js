@@ -1,4 +1,5 @@
 import { BRAND_ICON_PATHS, BRAND_SVGS } from './brand_icons.js';
+import { paywallLabels } from './premium_offers.js';
 import { preview } from './paywall_preview.js';
 
 const icon = path => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -53,7 +54,7 @@ const row = (id, name, symbol, label) => `
   </div>
   <input id="pb-${id}-url" type="url" autocomplete="off" placeholder="https://" maxlength="2048" aria-label="Ссылка кнопки ${id === 'standard' ? 1 : 2}" hidden disabled>
   <div class="pb-input">
-    <input type="text" id="pb-${id}" maxlength="36" autocomplete="off" placeholder="${label}" value="${label}" aria-label="Подпись · ${name}">
+    <input type="text" id="pb-${id}" required maxlength="36" autocomplete="off" placeholder="Подпись кнопки" value="${label}" aria-label="Подпись · ${name}">
     <button type="button" id="pb-${id}-reset" aria-label="Вернуть подпись · ${name}" title="Вернуть подпись" hidden>${reset}</button>
   </div>
   <div class="pb-options">
@@ -172,8 +173,8 @@ export const PAYWALL_VIEW = `
   <template id="pb-symbols"><i data-key="plans">${sheet}</i><i data-key="lava">${card}</i><i data-key="platega">${icon('M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4')}</i><i data-key="link">${icon('m9 15 6-6M8 10l-3 3a4 4 0 1 0 6 6l3-3m2-2 3-3a4 4 0 1 0-6-6l-3 3')}</i></template>
   <form class="card" id="pb-form">
     <fieldset disabled>
-      ${row('standard','Оплата в магазине',sheet,'Оформить подписку')}
-      ${row('lava','Lava.top',card,'Оплатить через Lava.top')}
+      ${row('standard','Оплата в магазине',sheet,paywallLabels.standard)}
+      ${row('lava','Lava.top',card,paywallLabels.lava)}
     </fieldset>
     <div class="pb-footer"><span id="pb-status" role="status"></span><button id="pb-retry" type="button" hidden>Обновить</button><button type="submit" id="pb-save" disabled>Сохранить</button></div>
   </form>
@@ -182,7 +183,7 @@ export const PAYWALL_VIEW = `
       ${stores.map(([key, title]) => `<label><input type="radio" name="pb-preview-store" value="${key}" ${key === 'googleplay' ? 'checked' : ''}><span>${storeLogo(key)}${title}</span></label>`).join('')}
     </div>
     ${stores.map(device).join('')}
-    <div class="pb-legacy">Старые версии · только Lava.top</div>
+    <div class="pb-legacy">Старые версии · Lava.top<span id="pb-legacy-label"></span></div>
   </div>
 </div></section>`;
 
@@ -200,12 +201,8 @@ export const PAYWALL_JS = String.raw`
   }
   const storeOptions = key => form.elements[key+'Stores'];
   const initial = {standard:'plans',lava:'lava'};
-  const captions = {plans:'Оформить подписку',lava:'Оплатить через Lava.top',platega:'Оплатить через Platega',link:'Открыть ссылку'};
   function destination(key) {
     const action = el(key+'-action').value, input = el(key), url = el(key+'-url');
-    const auto = input.value.trim() === input.placeholder || !input.value.trim();
-    input.placeholder = captions[action];
-    if (auto) input.value = input.placeholder;
     url.disabled = url.hidden = action !== 'link';
     url.required = !url.hidden;
     el(key+'-glyph').replaceChildren(el('symbols').content.querySelector('[data-key="'+action+'"] svg').cloneNode(true));
@@ -233,10 +230,10 @@ export const PAYWALL_JS = String.raw`
   function draft() {
     const next = { revision: saved?.revision };
     for (const key of keys) {
-      const input = el(key), label = input.value.trim();
+      const label = el(key).value.trim();
       const action = el(key+'-action').value;
       next[key] = {
-        action, enabled: el(key+'-on').checked, label: label === input.placeholder ? '' : label,
+        action, enabled: el(key+'-on').checked, label,
         icon: form.elements[key+'Icon'].value,
         stores: [...storeOptions(key)].filter(opt => opt.checked && !opt.disabled).map(opt => opt.value),
       };
@@ -257,18 +254,22 @@ export const PAYWALL_JS = String.raw`
         view.hidden = !enabled || !value[key].stores.includes(device.dataset.store);
         view.querySelector('svg')?.remove();
         if (selected) view.prepend(selected.cloneNode(true));
-        view.querySelector('span').textContent = label || input.placeholder;
+        view.querySelector('span').textContent = label;
       }
-      el(key+'-reset').hidden = input.value === input.placeholder;
+      el(key+'-reset').hidden = input.value === input.defaultValue;
     }
+    const legacy = value.lava.enabled ? value.lava : value.standard;
+    el('legacy-label').textContent = legacy.label ? ' · «' + legacy.label + '»' : '';
+    const invalid = keys.find(key => !/[\p{L}\p{N}]/u.test(value[key].label));
     const empty = keys.find(key => !value[key].stores.length);
     const missing = Object.keys(stores).filter(id => !keys.some(key =>
       value[key].enabled && value[key].stores.includes(id)));
     if (dirty && retry.hidden && !busy) {
-      if (empty) message('Выберите магазин для кнопки ' + (keys.indexOf(empty) + 1), true);
+      if (invalid) message('Укажите подпись кнопки ' + (keys.indexOf(invalid) + 1), true);
+      else if (empty) message('Выберите магазин для кнопки ' + (keys.indexOf(empty) + 1), true);
       else if (missing.length) message('Добавьте способ оплаты для ' + missing.map(id => stores[id]).join(', '), true);
     }
-    save.disabled = busy || !dirty || !retry.hidden || !!empty || !!missing.length;
+    save.disabled = busy || !dirty || !retry.hidden || !!invalid || !!empty || !!missing.length;
   }
   for (const key of keys) {
     const toggle = el(key+'-on'), input = el(key);
@@ -287,8 +288,8 @@ export const PAYWALL_JS = String.raw`
       render();
     };
     input.oninput = () => { message(''); render(); };
-    input.onblur = () => { input.value = input.value.trim() || input.placeholder; render(); };
-    el(key+'-reset').onclick = () => { input.value = input.placeholder; input.oninput(); input.focus(); };
+    input.onblur = () => { input.value = input.value.trim(); render(); };
+    el(key+'-reset').onclick = () => { input.value = input.defaultValue; input.oninput(); input.focus(); };
   }
   for (const option of form.querySelectorAll('.pb-options input')) {
     option.onchange = () => { message(''); render(); };
@@ -312,7 +313,7 @@ export const PAYWALL_JS = String.raw`
         el(key+'-action').value = saved[key].action || initial[key];
         el(key+'-url').value = saved[key].url || '';
         destination(key);
-        el(key).value = saved[key].label || el(key).placeholder;
+        el(key).value = saved[key].label;
         el(key+'-on').checked = saved[key].enabled;
       }
       baseline = JSON.stringify(draft());
