@@ -13,13 +13,14 @@
   const fallback = document.getElementById('tariff-fallback');
   const schema = document.getElementById('tariff-schema');
   const productPage = JSON.parse(schema.textContent);
-  const legacy = {version:1, tariffs:{weekly:{days:7,priceRub:99},threeMonths:{days:90,priceRub:290}}};
+  const legacy = {version:1, tariffs:{threeMonths:{days:90,priceRub:290}}};
   let catalog, live, selected, loading = false, sending = false;
 
   function valid(value) {
     return value?.version === 1 && buttons.every(button => {
       const plan = value.tariffs?.[button.dataset.tier];
-      return plan?.days === (button.dataset.tier === 'weekly' ? 7 : 90) &&
+      if (!plan && button.dataset.tier !== 'threeMonths') return true;
+      return plan?.days === ({monthly:30,threeMonths:90,sixMonths:180})[button.dataset.tier] &&
         Number.isSafeInteger(plan.priceRub) && plan.priceRub > 0;
     });
   }
@@ -29,11 +30,13 @@
     for (const button of buttons) {
       const plan = catalog?.tariffs[button.dataset.tier];
       const card = button.closest('.plan');
+      card.hidden = !!catalog && !plan;
       const price = plan ? plan.priceRub + ' ₽' : '—';
       card.querySelector('.plan-price').textContent = price;
-      if (button.dataset.tier === 'threeMonths') {
-        card.querySelector('.plan-note').textContent = 'Доступ на 90 дней' +
-          (plan ? ' — около ' + Math.round(plan.priceRub / 3) + ' ₽ в месяц' : '');
+      const months = {threeMonths:3,sixMonths:6}[button.dataset.tier];
+      if (months) {
+        card.querySelector('.plan-note').textContent = 'Доступ на ' + months * 30 + ' дней' +
+          (plan ? ' — около ' + Math.round(plan.priceRub / months) + ' ₽ в месяц' : '');
       }
       button.disabled = !plan;
       button.textContent = plan ? 'Оплатить ' + price : 'Выбрать тариф';
