@@ -283,6 +283,7 @@ void main() {
           onParking: () {},
           onRoadSigns: () {},
           onViolator: () {},
+          onDrive: () {},
           onLeaderboard: () {},
           onGarage: () {},
         ),
@@ -549,6 +550,7 @@ void main() {
             'crossroads',
             'violator',
             'parking',
+            'drive',
             'city',
           ]) {
             await precacheImage(
@@ -580,6 +582,7 @@ void main() {
           onParking: () {},
           onRoadSigns: () {},
           onViolator: () {},
+          onDrive: () {},
           onLeaderboard: () {},
           onGarage: () {},
         ),

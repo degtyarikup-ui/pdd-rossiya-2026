@@ -802,6 +802,24 @@ final parkingProgressProvider =
       return controller;
     });
 
+final driveProgressProvider =
+    StateNotifierProvider<
+      CrossroadsPriorityProgressController,
+      CrossroadsPriorityProgress
+    >((ref) {
+      ref.watch(progressOwnerProvider);
+      final ds = ref.watch(progressDataSourceProvider);
+      final controller = CrossroadsPriorityProgressController(
+        ds,
+        load: ds.getDriveProgress,
+        store: ds.saveDriveProgress,
+      );
+      ref.listen(progressImportsProvider, (_, next) {
+        if (next.hasValue) controller.reload();
+      });
+      return controller;
+    });
+
 /// Progress of a mini-game with a record, a best streak and a solved count:
 /// «Перекрёсток» by default, «Парковка» with its own [load]/[store].
 class CrossroadsPriorityProgressController

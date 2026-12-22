@@ -422,6 +422,23 @@ class GodotGame {
     );
   }
 
+  /// Plays the 3D «Драйв» arcade road game on Godot.
+  static Future<void> playDrive(BuildContext context, WidgetRef ref) =>
+      _withRun(
+        context,
+        (_) => _playCrossroads(
+          context,
+          ref,
+          flag: '--drive',
+          progressProvider: driveProgressProvider,
+          feature: UsageFeature.drive,
+          economy: {'maxScore': GameEconomy.maxRunScore},
+          extraArgs: [
+            if (const bool.fromEnvironment('GAME_DEBUG')) '--drive-debug',
+          ],
+        ),
+      );
+
   static Future<void> _playCrossroads(
     BuildContext context,
     WidgetRef ref, {
@@ -511,7 +528,11 @@ class GodotGame {
         final submission = GameLeaderboardService.instance.submitRun(
           score,
           runId: id,
-          mode: flag == '--parking' ? 'parking' : 'crossroads',
+          mode: switch (flag) {
+            '--parking' => 'parking',
+            '--drive' => 'drive',
+            _ => 'crossroads',
+          },
         );
         if (map['result_action'] == 'ranking') {
           rankingSubmissions.add(submission);
@@ -721,7 +742,9 @@ class GodotGame {
       final awardGame = args.contains('--regulator')
           ? 'trafficController'
           : args.any(
-              (a) => ['--crossroads', '--parking', '--violator'].contains(a),
+              (a) =>
+                  ['--crossroads', '--parking', '--violator', '--drive']
+                      .contains(a),
             )
           ? ''
           : 'game';

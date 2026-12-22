@@ -1,0 +1,2424 @@
+class_name RoadWorld
+extends Node3D
+
+signal biome_changed(biome_id: String, title_ru: String)
+signal weather_changed(weather_id: String, title_ru: String)
+signal zone_changed(zone_id: String, title_ru: String)
+
+const CHUNK_LEN := GameConfig.CHUNK_LENGTH
+const TOTAL_CHUNKS := GameConfig.CHUNKS_AHEAD + GameConfig.CHUNKS_BEHIND + 1
+const ROW_SPACING := 20.0
+const GROUND_OUT := 110.0
+
+const HOMES := ["buildings/home_0", "buildings/home_1", "buildings/home_2", "buildings/home_3", "buildings/home_4", "buildings/home_5"]
+const BLOCKS := ["buildings/block_0", "buildings/block_1", "buildings/block_2", "buildings/block_3", "buildings/block_4", "buildings/block_5", "buildings/block_6", "buildings/block_7"]
+const TOWERS := ["buildings/tower_0", "buildings/tower_1", "buildings/tower_2", "buildings/tower_3"]
+const TREES := ["trees/round_0", "trees/pine_0", "trees/birch_0"]
+const KIOSKS := ["street/kiosk_0", "street/kiosk_1", "street/kiosk_2"]
+const HOME_COLORS := ["#F3E3C3", "#E8CFA8", "#D9B99B", "#C8D9C0", "#E9D5CC"]
+const BLOCK_COLORS := ["#F5F6FA", "#E9ECF2", "#DDE1EA", "#C6CCD8", "#B5675A", "#A9B4C2"]
+const VICE_COLORS := ["#FF94C8", "#7AE8E0", "#FFF0D6", "#FFB58A", "#C49BFF", "#8EE6FF"]
+
+var scenery_index: Dictionary = {}
+var layers: Array[String] = []
+var kinds: Dictionary = {}
+var scenery_mat: ShaderMaterial
+var curb_glow_mat: StandardMaterial3D
+var curb_glow_mat_alt: StandardMaterial3D
+var lamp_glow_mat: StandardMaterial3D
+var _palm_multi: MultiMesh
+var _palm_counts: Array[int] = []
+const PALM_PER_CHUNK := 18
+var _lifeguard_multi: MultiMesh
+var _lifeguard_counts: Array[int] = []
+const LIFEGUARD_PER_CHUNK := 2
+var _neon_sign_multi: MultiMesh
+var _neon_sign_counts: Array[int] = []
+const NEON_PER_CHUNK := 12
+# Seasonal roadside MultiMesh pools (lightweight, zero-shadow)
+var _summer_flower_multi: MultiMesh
+var _summer_flower_counts: Array[int] = []
+const SUMMER_FLOWER_PER_CHUNK := 4
+var _summer_umbrella_multi: MultiMesh
+var _summer_umbrella_counts: Array[int] = []
+const SUMMER_UMBRELLA_PER_CHUNK := 2
+var _autumn_pile_multi: MultiMesh
+var _autumn_pile_counts: Array[int] = []
+const AUTUMN_PILE_PER_CHUNK := 6
+var _autumn_bench_multi: MultiMesh
+var _autumn_bench_counts: Array[int] = []
+const AUTUMN_BENCH_PER_CHUNK := 2
+var _winter_snowman_multi: MultiMesh
+var _winter_snowman_counts: Array[int] = []
+const WINTER_SNOWMAN_PER_CHUNK := 3
+var _winter_drift_multi: MultiMesh
+var _winter_drift_counts: Array[int] = []
+const WINTER_DRIFT_PER_CHUNK := 6
+var _winter_festive_multi: MultiMesh
+var _winter_festive_counts: Array[int] = []
+const WINTER_FESTIVE_PER_CHUNK := 2
+var _night_cone_multi: MultiMesh
+var _night_cone_counts: Array[int] = []
+const NIGHT_CONE_PER_CHUNK := 6
+var _night_window_multi: MultiMesh
+var _night_window_counts: Array[int] = []
+const NIGHT_WINDOW_PER_CHUNK := 14
+var _bridge_embankment_mat: StandardMaterial3D
+var _debug_bridge_min_x := INF
+var _vice_ocean_node: MeshInstance3D
+var _cur_vice := 0.0
+var _cur_mid_sky := Color("#F05A98")
+
+# Living world ambience (distinct regular world + unique Vice City!)
+var ambient_root: Node3D
+var _sky_plane: Node3D
+var _bridge_train: Node3D
+var _bridge_boats: Array[Node3D] = []
+var _park_balloons: Array[Node3D] = []
+var _park_ferris: Node3D
+var _park_ferris_wheel: Node3D
+var _city_crane: Node3D
+var _city_crane_beacon: MeshInstance3D
+var _vice_heli: Node3D
+var _vice_heli_rotor: Node3D
+var _vice_heli_tail_rotor: Node3D
+var _vice_heli_strobe_r: MeshInstance3D
+var _vice_heli_strobe_b: MeshInstance3D
+var _vice_heli_lamp: Node3D
+var _vice_heli_target_x := 0.0
+var _vice_chase_active := false
+var _vice_blimp: Node3D
+var _vice_yachts: Array[Node3D] = []
+var _season_birds: Node3D
+var _season_bird_wings: Array[Node3D] = []
+var _winter_aurora: MeshInstance3D
+var _ambient_clock := 0.0
+
+var current_zone := "city"
+var _forced_zone := ""
+var _showroom_mode := false
+var zone_bridge_nodes: Array[Node3D] = []
+var zone_tunnel_nodes: Array[Node3D] = []
+var _road_mesh_default: ArrayMesh
+var _road_mesh_bridge: ArrayMesh
+
+var environment: Environment
+var sky_mat: ShaderMaterial
+var sun: DirectionalLight3D
+
+var ground_node: MeshInstance3D
+var chunk_nodes: Array[MeshInstance3D] = []
+var curb_glow_nodes: Array[Node3D] = []
+var chunk_slots: Array[int] = [] # world chunk index in each slot
+
+var prop_pools: Dictionary = {} # prop_name -> { multi, per_chunk }
+var prop_counts: Dictionary = {} # prop_name -> Array[int] per slot
+
+# Weather layers
+var weather_root: Node3D
+var rain_mesh: MultiMeshInstance3D
+var rain_mat: ShaderMaterial
+var snow_mesh: MultiMeshInstance3D
+var snow_mat: ShaderMaterial
+var leaf_mesh: MultiMeshInstance3D
+var leaf_mat: ShaderMaterial
+var _weather_clock := 0.0
+
+var current_biome := "summer"
+var current_weather := "clear"
+var _forced_biome := ""
+var _forced_weather := ""
+var _weather_timer := 52.0
+var _cur_wetness := 0.0
+var _cur_rain := 0.0
+var _cur_snow_fx := 0.0
+var _cur_leaves_fx := 0.0
+var _biome_blend := 1.0
+var _cur_zenith := Color("#1457AD")
+var _cur_horizon := Color("#88BCE8")
+var _cur_cloud := 0.45
+var _cur_sun_col := Color("#FFF6E6")
+var _cur_sun_energy := 1.45
+var _cur_amb_col := Color("#DCEEFF")
+var _cur_amb_energy := 0.55
+var _cur_fog_col := Color("#8AC0EA")
+var _cur_fog_begin := 110.0
+var _cur_fog_end := 280.0
+var _cur_snow := 0.0
+var _cur_glow := 0.0
+var _cur_curb_col := Color("#0574F8")
+var _cur_exposure := 1.0
+var _storm_active := false
+var _lightning_flash := 0.0
+var _lightning_timer := 0.0
+
+var _season_palettes: Dictionary = {}
+var _current_tree_palette: Array[Color] = []
+var _last_center_chunk := -999999
+
+
+func setup(env: Environment, dir_light: DirectionalLight3D, initial_biome: String = "summer") -> void:
+	environment = env
+	sun = dir_light
+	_load_scenery_index()
+	_build_materials()
+	_build_sky()
+	_build_ground()
+	_build_pools()
+	_build_chunks()
+	_build_weather()
+	_build_ambient_life()
+	set_biome(initial_biome, true)
+	rebuild_around(0.0)
+
+
+func _load_scenery_index() -> void:
+	var text := FileAccess.get_file_as_string("res://scenery/index.json")
+	var parsed = JSON.parse_string(text)
+	if parsed is Dictionary:
+		scenery_index = parsed
+	_season_palettes = scenery_index.get("seasons", {})
+
+
+func _build_materials() -> void:
+	var images: Array[Image] = []
+	var macro := PackedFloat32Array()
+	var macro_scale := PackedFloat32Array()
+	var gains := PackedFloat32Array()
+	var periods := PackedFloat32Array()
+	var detail_texels := PackedFloat32Array()
+	for t: Dictionary in scenery_index.get("textures", []):
+		var kind := String(t.get("kind", ""))
+		layers.append(kind)
+		kinds[kind] = t
+		periods.append(float(t.get("period", 1.0)))
+		detail_texels.append(16.0 if kind in ["window", "door"] else 256.0)
+		gains.append(float(t.get("gain", 1.3)))
+		var tex_path := "res://textures/detail/%s.png" % kind
+		var tex := load(tex_path) as Texture2D
+		var img: Image
+		if tex != null:
+			img = tex.get_image()
+			if img.is_compressed():
+				img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			img.generate_mipmaps()
+		else:
+			img = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0.5, 0.5, 0.5, 1.0))
+		images.append(img)
+		macro.append(float(t.get("macro", 0.03)))
+		macro_scale.append(float(t.get("macroScale", 0.1)))
+
+	while macro.size() < 24:
+		macro.append(0.0)
+		macro_scale.append(1.0)
+		gains.append(1.0)
+		periods.append(1.0)
+		detail_texels.append(256.0)
+
+	var tex_array := Texture2DArray.new()
+	if not images.is_empty():
+		tex_array.create_from_images(images)
+
+	scenery_mat = ShaderMaterial.new()
+	scenery_mat.shader = load("res://shaders/drive/drive_scenery.gdshader")
+	scenery_mat.set_shader_parameter("detail", tex_array)
+	scenery_mat.set_shader_parameter("foliage_layer", float(_layer_of("leaves")))
+	scenery_mat.set_shader_parameter("grass_layer", float(_layer_of("grass")))
+	scenery_mat.set_shader_parameter("vice_sand", 0.0)
+	scenery_mat.set_shader_parameter("macro", macro)
+	scenery_mat.set_shader_parameter("macro_scale", macro_scale)
+	scenery_mat.set_shader_parameter("gain", gains)
+	scenery_mat.set_shader_parameter("texture_periods", periods)
+	scenery_mat.set_shader_parameter("detail_texels", detail_texels)
+	scenery_mat.set_shader_parameter("plain_snow", 0.0)
+	var snow_c := Color("#A4B0BA")
+	scenery_mat.set_shader_parameter("snow_color", Vector3(snow_c.r, snow_c.g, snow_c.b))
+
+	curb_glow_mat = StandardMaterial3D.new()
+	curb_glow_mat.albedo_color = Color("#00F0FF")
+	curb_glow_mat.emission_enabled = true
+	curb_glow_mat.emission = Color("#00F0FF")
+	curb_glow_mat.emission_energy_multiplier = 0.0
+	curb_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	curb_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	curb_glow_mat_alt = StandardMaterial3D.new()
+	curb_glow_mat_alt.albedo_color = Color("#FF4FA3")
+	curb_glow_mat_alt.emission_enabled = true
+	curb_glow_mat_alt.emission = Color("#FF4FA3")
+	curb_glow_mat_alt.emission_energy_multiplier = 0.0
+	curb_glow_mat_alt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	curb_glow_mat_alt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	lamp_glow_mat = StandardMaterial3D.new()
+	lamp_glow_mat.albedo_color = Color("#FFEAB5")
+	lamp_glow_mat.emission_enabled = true
+	lamp_glow_mat.emission = Color("#FFEAB5")
+	lamp_glow_mat.emission_energy_multiplier = 0.0
+	lamp_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+func _layer_of(kind: String) -> int:
+	return layers.find(kind) + 1
+
+
+func _season_color(season_name: String, key: String, fallback: Color = Color.WHITE) -> Color:
+	var s: Dictionary = _season_palettes.get(season_name, _season_palettes.get("summer", {}))
+	var v = s.get(key, null)
+	if v is Array and not v.is_empty():
+		return Color(String(v[0]))
+	if v is String:
+		return Color(v)
+	return fallback
+
+
+func _build_sky() -> void:
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/drive/drive_sky.gdshader")
+	var clouds := load("res://textures/clouds.png") as Texture2D
+	if clouds != null:
+		sky_mat.set_shader_parameter("cloud_texture", clouds)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_sky_affect = 0.0
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_sky_contribution = 0.0
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+
+
+func _build_ground() -> void:
+	ground_node = MeshInstance3D.new()
+	ground_node.name = "GroundPlane"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(GROUND_OUT * 4.5, 900.0)
+	ground_node.mesh = pm
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color("#5F8D4E")
+	gmat.roughness = 0.95
+	ground_node.material_override = gmat
+	ground_node.position = Vector3(0.0, -0.18, 200.0)
+	ground_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground_node)
+
+	# Animated turquoise Miami Beach ocean along the right (-X) waterfront in Vice City!
+	_vice_ocean_node = MeshInstance3D.new()
+	_vice_ocean_node.name = "ViceOcean"
+	var om := PlaneMesh.new()
+	om.size = Vector2(240.0, 900.0)
+	_vice_ocean_node.mesh = om
+	var omat := ShaderMaterial.new()
+	omat.shader = load("res://shaders/drive/vice_ocean.gdshader")
+	_vice_ocean_node.material_override = omat
+	_vice_ocean_node.position = Vector3(-139.0, 0.03, 200.0)
+	_vice_ocean_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vice_ocean_node.visible = false
+	add_child(_vice_ocean_node)
+
+
+func _build_pools() -> void:
+	var all_props: Array[String] = []
+	all_props.append_array(HOMES)
+	all_props.append_array(BLOCKS)
+	all_props.append_array(TOWERS)
+	all_props.append_array(TREES)
+	all_props.append_array(KIOSKS)
+	all_props.append("street/bush")
+	all_props.append("street/lamp")
+
+	for prop in all_props:
+		var path := "res://scenery/%s.glb" % prop
+		var mesh := ModelFactory.mesh_of(path)
+		if mesh == null:
+			continue
+		var cap := 6
+		if prop.begins_with("trees/"):
+			cap = 14
+		elif prop == "street/bush":
+			cap = 10
+		elif prop == "street/lamp":
+			cap = 8
+		elif prop.begins_with("buildings/"):
+			cap = 8
+
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true # Required under GL Compatibility so vertex colors stay bright!
+		multi.use_custom_data = true
+		multi.mesh = mesh
+		multi.instance_count = TOTAL_CHUNKS * cap
+		var hidden := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
+		for i in multi.instance_count:
+			multi.set_instance_color(i, Color.WHITE)
+			multi.set_instance_transform(i, hidden)
+			multi.set_instance_custom_data(i, Color.WHITE)
+
+		var node := MultiMeshInstance3D.new()
+		node.name = "Pool_%s" % prop.replace("/", "_")
+		node.multimesh = multi
+		node.material_override = scenery_mat
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.extra_cull_margin = 350.0
+		add_child(node)
+		prop_pools[prop] = {"multi": multi, "per_chunk": cap, "node": node}
+		var counts: Array[int] = []
+		counts.resize(TOTAL_CHUNKS)
+		counts.fill(0)
+		prop_counts[prop] = counts
+
+	# Procedural tropical palm tree MultiMesh pool for Vice City bonus level
+	_palm_multi = MultiMesh.new()
+	_palm_multi.transform_format = MultiMesh.TRANSFORM_3D
+	_palm_multi.use_colors = true
+	_palm_multi.mesh = _create_palm_mesh()
+	_palm_multi.instance_count = TOTAL_CHUNKS * PALM_PER_CHUNK
+	var p_hidden := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
+	for i in _palm_multi.instance_count:
+		_palm_multi.set_instance_color(i, Color.WHITE)
+		_palm_multi.set_instance_transform(i, p_hidden)
+	var palm_node := MultiMeshInstance3D.new()
+	palm_node.name = "Pool_VicePalms"
+	palm_node.multimesh = _palm_multi
+	var pmat := StandardMaterial3D.new()
+	pmat.vertex_color_use_as_albedo = true
+	pmat.roughness = 0.78
+	pmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	palm_node.material_override = pmat
+	palm_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	palm_node.extra_cull_margin = 350.0
+	add_child(palm_node)
+	_palm_counts.resize(TOTAL_CHUNKS)
+	_palm_counts.fill(0)
+
+	# Procedural Miami Beach lifeguard towers (right sandy waterfront in Vice City)
+	_lifeguard_multi = MultiMesh.new()
+	_lifeguard_multi.transform_format = MultiMesh.TRANSFORM_3D
+	_lifeguard_multi.use_colors = true
+	_lifeguard_multi.mesh = _create_lifeguard_mesh()
+	_lifeguard_multi.instance_count = TOTAL_CHUNKS * LIFEGUARD_PER_CHUNK
+	for i in _lifeguard_multi.instance_count:
+		_lifeguard_multi.set_instance_color(i, Color.WHITE)
+		_lifeguard_multi.set_instance_transform(i, p_hidden)
+	var lg_node := MultiMeshInstance3D.new()
+	lg_node.name = "Pool_ViceLifeguards"
+	lg_node.multimesh = _lifeguard_multi
+	var lgmat := StandardMaterial3D.new()
+	lgmat.vertex_color_use_as_albedo = true
+	lgmat.roughness = 0.68
+	lgmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lg_node.material_override = lgmat
+	lg_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lg_node.extra_cull_margin = 350.0
+	add_child(lg_node)
+	_lifeguard_counts.resize(TOTAL_CHUNKS)
+	_lifeguard_counts.fill(0)
+
+	# Glowing Art Deco neon hotel trim bars (left Ocean Drive promenade in Vice City)
+	_neon_sign_multi = MultiMesh.new()
+	_neon_sign_multi.transform_format = MultiMesh.TRANSFORM_3D
+	_neon_sign_multi.use_colors = true
+	var nbm := BoxMesh.new()
+	nbm.size = Vector3(0.32, 0.42, 6.2)
+	_neon_sign_multi.mesh = nbm
+	_neon_sign_multi.instance_count = TOTAL_CHUNKS * NEON_PER_CHUNK
+	for i in _neon_sign_multi.instance_count:
+		_neon_sign_multi.set_instance_color(i, Color.WHITE)
+		_neon_sign_multi.set_instance_transform(i, p_hidden)
+	var ns_node := MultiMeshInstance3D.new()
+	ns_node.name = "Pool_ViceNeon"
+	ns_node.multimesh = _neon_sign_multi
+	var nsmat := StandardMaterial3D.new()
+	nsmat.vertex_color_use_as_albedo = true
+	nsmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ns_node.material_override = nsmat
+	ns_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ns_node.extra_cull_margin = 350.0
+	add_child(ns_node)
+	_neon_sign_counts.resize(TOTAL_CHUNKS)
+	_neon_sign_counts.fill(0)
+
+	# Seasonal roadside pools (Summer flowers/umbrellas, Autumn leaf piles/benches, Winter snowmen/drifts/spruces, Night lamp cones/lit windows)
+	var vcol_mat := StandardMaterial3D.new()
+	vcol_mat.vertex_color_use_as_albedo = true
+	vcol_mat.roughness = 0.80
+	vcol_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var make_pool := func(pname: String, mesh: Mesh, per_chunk: int, mat: Material, use_colors: bool = true) -> Dictionary:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = use_colors
+		mm.mesh = mesh
+		mm.instance_count = TOTAL_CHUNKS * per_chunk
+		var hxf := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, hxf)
+			if use_colors:
+				mm.set_instance_color(i, Color.WHITE)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pname
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.extra_cull_margin = 350.0
+		add_child(mmi)
+		var cnt: Array[int] = []
+		cnt.resize(TOTAL_CHUNKS)
+		cnt.fill(0)
+		return {"multi": mm, "counts": cnt}
+
+	var sf: Dictionary = make_pool.call("Pool_SummerFlowers", _create_summer_flower_mesh(), SUMMER_FLOWER_PER_CHUNK, vcol_mat)
+	_summer_flower_multi = sf.multi; _summer_flower_counts = sf.counts
+	var su: Dictionary = make_pool.call("Pool_SummerUmbrellas", _create_summer_umbrella_mesh(), SUMMER_UMBRELLA_PER_CHUNK, vcol_mat)
+	_summer_umbrella_multi = su.multi; _summer_umbrella_counts = su.counts
+	var ap: Dictionary = make_pool.call("Pool_AutumnPiles", _create_autumn_pile_mesh(), AUTUMN_PILE_PER_CHUNK, vcol_mat)
+	_autumn_pile_multi = ap.multi; _autumn_pile_counts = ap.counts
+	var ab: Dictionary = make_pool.call("Pool_AutumnBenches", _create_autumn_bench_mesh(), AUTUMN_BENCH_PER_CHUNK, vcol_mat)
+	_autumn_bench_multi = ab.multi; _autumn_bench_counts = ab.counts
+	var ws: Dictionary = make_pool.call("Pool_WinterSnowmen", _create_winter_snowman_mesh(), WINTER_SNOWMAN_PER_CHUNK, vcol_mat)
+	_winter_snowman_multi = ws.multi; _winter_snowman_counts = ws.counts
+	var wd: Dictionary = make_pool.call("Pool_WinterDrifts", _create_winter_drift_mesh(), WINTER_DRIFT_PER_CHUNK, vcol_mat)
+	_winter_drift_multi = wd.multi; _winter_drift_counts = wd.counts
+	var wf: Dictionary = make_pool.call("Pool_WinterFestive", _create_winter_festive_mesh(), WINTER_FESTIVE_PER_CHUNK, vcol_mat)
+	_winter_festive_multi = wf.multi; _winter_festive_counts = wf.counts
+
+	# Soft radial warm pools flat on road/sidewalk under staggered night streetlamps (zero harsh triangle cones!)
+	var pool_mesh := PlaneMesh.new()
+	pool_mesh.size = Vector2(5.4, 5.4)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(1.0, 0.85, 0.52, 0.34), Color(1.0, 0.85, 0.52, 0.0)])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill = GradientTexture2D.FILL_RADIAL
+	gtex.fill_from = Vector2(0.5, 0.5)
+	gtex.fill_to = Vector2(0.5, 0.0)
+	var pool_mat := StandardMaterial3D.new()
+	pool_mat.albedo_color = Color.WHITE
+	pool_mat.albedo_texture = gtex
+	pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var nc: Dictionary = make_pool.call("Pool_NightLampPools", pool_mesh, NIGHT_CONE_PER_CHUNK, pool_mat, false)
+	_night_cone_multi = nc.multi; _night_cone_counts = nc.counts
+
+	var win_mesh := BoxMesh.new()
+	win_mesh.size = Vector3(0.18, 0.62, 3.8)
+	var win_mat := StandardMaterial3D.new()
+	win_mat.vertex_color_use_as_albedo = true
+	win_mat.emission_enabled = true
+	win_mat.emission = Color("#FFD67A")
+	win_mat.emission_energy_multiplier = 2.2
+	win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var nw: Dictionary = make_pool.call("Pool_NightWindows", win_mesh, NIGHT_WINDOW_PER_CHUNK, win_mat, true)
+	_night_window_multi = nw.multi; _night_window_counts = nw.counts
+
+
+func _create_palm_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk_c1 := Color("#7D5234")
+	var trunk_c2 := Color("#9A6B47")
+	var segs := 6
+	var sides := 6
+	var prev_ring: Array[Vector3] = []
+	var crown := Vector3.ZERO
+	for s in range(segs + 1):
+		var t := float(s) / float(segs)
+		var y := t * 7.2
+		var bend_x := sin(t * PI * 0.65) * 1.15
+		var rad := lerpf(0.32, 0.19, t)
+		var ring: Array[Vector3] = []
+		for k in sides:
+			var a := TAU * float(k) / float(sides)
+			ring.append(Vector3(bend_x + cos(a) * rad, y, sin(a) * rad))
+		if not prev_ring.is_empty():
+			var col := trunk_c1.lerp(trunk_c2, 0.5 + 0.5 * (float(s % 2)))
+			for k in sides:
+				var kn := (k + 1) % sides
+				st.set_color(col); st.add_vertex(prev_ring[k])
+				st.set_color(col); st.add_vertex(prev_ring[kn])
+				st.set_color(col); st.add_vertex(ring[kn])
+				st.set_color(col); st.add_vertex(prev_ring[k])
+				st.set_color(col); st.add_vertex(ring[kn])
+				st.set_color(col); st.add_vertex(ring[k])
+		prev_ring = ring
+		crown = Vector3(bend_x, y, 0.0)
+
+	# Fibrous 3-ring crownshaft overlapping solidly inside trunk top (y = 6.72..7.52) so fronds NEVER float!
+	var collar_specs := [
+		{"y": 6.72, "r": 0.22, "c": Color("#5B4A2D")},
+		{"y": 7.12, "r": 0.36, "c": Color("#3E6E36")},
+		{"y": 7.52, "r": 0.22, "c": Color("#247C45")},
+	]
+	var prev_c: Array[Vector3] = []
+	var prev_cc: Color = Color("#5B4A2D")
+	for cs: Dictionary in collar_specs:
+		var cring: Array[Vector3] = []
+		var cr := float(cs.r)
+		var cy := float(cs.y)
+		var cc: Color = cs.c
+		for k in sides:
+			var a := TAU * float(k) / float(sides)
+			cring.append(Vector3(crown.x + cos(a) * cr, cy, sin(a) * cr))
+		if not prev_c.is_empty():
+			for k in sides:
+				var kn := (k + 1) % sides
+				st.set_color(prev_cc); st.add_vertex(prev_c[k])
+				st.set_color(prev_cc); st.add_vertex(prev_c[kn])
+				st.set_color(cc); st.add_vertex(cring[kn])
+				st.set_color(prev_cc); st.add_vertex(prev_c[k])
+				st.set_color(cc); st.add_vertex(cring[kn])
+				st.set_color(cc); st.add_vertex(cring[k])
+		prev_c = cring
+		prev_cc = cc
+	# Cap crownshaft top cleanly
+	var cap_top := Vector3(crown.x, 7.62, 0.0)
+	for k in sides:
+		var kn := (k + 1) % sides
+		st.set_color(prev_cc); st.add_vertex(prev_c[k])
+		st.set_color(prev_cc); st.add_vertex(prev_c[kn])
+		st.set_color(Color("#2E8F52")); st.add_vertex(cap_top)
+
+	# 10 lush multi-tiered arched tropical palm fronds anchored with WIDE solid stem bases inside the crownshaft!
+	var leaf_base := Color("#1E7A4B")
+	var leaf_tip := Color("#4ED17E")
+	for f in 10:
+		var is_upper := f >= 6
+		var ang := TAU * float(f if not is_upper else f - 6) / (4.0 if is_upper else 6.0) + (0.42 if is_upper else 0.0)
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var len_k := 0.82 if is_upper else 1.08
+		var lift := 0.28 if is_upper else 0.0
+		var base_pt := crown + Vector3(0.0, 0.14 if is_upper else -0.02, 0.0) + dir * 0.06
+		var w0 := side * 0.16
+		var p1 := crown + dir * (1.10 * len_k) + Vector3(0.0, 0.62 + lift, 0.0)
+		var p2 := crown + dir * (2.48 * len_k) + Vector3(0.0, 0.26 + lift * 0.55, 0.0)
+		var p3 := crown + dir * (3.78 * len_k) + Vector3(0.0, (-0.24 if is_upper else -0.82), 0.0)
+		var w1 := side * (0.44 if is_upper else 0.52)
+		var w2 := side * (0.30 if is_upper else 0.38)
+		st.set_color(leaf_base); st.add_vertex(base_pt - w0)
+		st.set_color(leaf_base); st.add_vertex(base_pt + w0)
+		st.set_color(leaf_base); st.add_vertex(p1 + w1)
+		st.set_color(leaf_base); st.add_vertex(base_pt - w0)
+		st.set_color(leaf_base); st.add_vertex(p1 + w1)
+		st.set_color(leaf_base); st.add_vertex(p1 - w1)
+		st.set_color(leaf_base); st.add_vertex(p1 - w1)
+		st.set_color(leaf_base); st.add_vertex(p1 + w1)
+		st.set_color(leaf_tip); st.add_vertex(p2 + w2)
+		st.set_color(leaf_base); st.add_vertex(p1 - w1)
+		st.set_color(leaf_tip); st.add_vertex(p2 + w2)
+		st.set_color(leaf_tip); st.add_vertex(p2 - w2)
+		st.set_color(leaf_tip); st.add_vertex(p2 - w2)
+		st.set_color(leaf_tip); st.add_vertex(p2 + w2)
+		st.set_color(leaf_tip); st.add_vertex(p3)
+
+	# 3 small coconuts tucked snug underneath the crownshaft collar
+	var nut_c := Color("#5A3921")
+	for c in 3:
+		var ca := TAU * float(c) / 3.0
+		var nc := crown + Vector3(cos(ca) * 0.22, -0.22, sin(ca) * 0.22)
+		var r := 0.14
+		var top := nc + Vector3(0, r, 0)
+		var bot := nc + Vector3(0, -r, 0)
+		var l := nc + Vector3(-r, 0, 0)
+		var rr := nc + Vector3(r, 0, 0)
+		var ff := nc + Vector3(0, 0, r)
+		var bb := nc + Vector3(0, 0, -r)
+		for tri: Array in [[top, ff, rr], [top, rr, bb], [top, bb, l], [top, l, ff], [bot, rr, ff], [bot, bb, rr], [bot, l, bb], [bot, ff, l]]:
+			for pt: Vector3 in tri:
+				st.set_color(nut_c); st.add_vertex(pt)
+
+	st.generate_normals()
+	return st.commit()
+
+
+func _create_lifeguard_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add_box := func(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float, col: Color):
+		var hx := sx * 0.5
+		var hy := sy * 0.5
+		var hz := sz * 0.5
+		var p000 := Vector3(cx - hx, cy - hy, cz - hz)
+		var p100 := Vector3(cx + hx, cy - hy, cz - hz)
+		var p110 := Vector3(cx + hx, cy + hy, cz - hz)
+		var p010 := Vector3(cx - hx, cy + hy, cz - hz)
+		var p001 := Vector3(cx - hx, cy - hy, cz + hz)
+		var p101 := Vector3(cx + hx, cy - hy, cz + hz)
+		var p111 := Vector3(cx + hx, cy + hy, cz + hz)
+		var p011 := Vector3(cx - hx, cy + hy, cz + hz)
+		var quads := [
+			[p000, p010, p110, p100],
+			[p101, p111, p011, p001],
+			[p001, p011, p010, p000],
+			[p100, p110, p111, p101],
+			[p010, p011, p111, p110],
+			[p001, p000, p100, p101],
+		]
+		for q: Array in quads:
+			st.set_color(col); st.add_vertex(q[0])
+			st.set_color(col); st.add_vertex(q[1])
+			st.set_color(col); st.add_vertex(q[2])
+			st.set_color(col); st.add_vertex(q[0])
+			st.set_color(col); st.add_vertex(q[2])
+			st.set_color(col); st.add_vertex(q[3])
+	var wood := Color("#F2E8D8")
+	var white := Color("#FFFFFF")
+	# 4 stilts
+	for sx: float in [-1.25, 1.25]:
+		for sz: float in [-1.25, 1.25]:
+			add_box.call(sx, 1.25, sz, 0.22, 2.5, 0.22, wood)
+	# Platform deck
+	add_box.call(0.0, 2.55, 0.0, 3.6, 0.22, 3.4, wood)
+	# Cabin body (uses white so instance color tints it pastel turquoise/coral/yellow!)
+	add_box.call(0.0, 3.85, 0.0, 2.6, 2.4, 2.5, white)
+	# Window band
+	add_box.call(0.0, 4.15, 0.0, 2.68, 0.72, 2.58, Color("#243B55"))
+	# Slanted roof cap
+	add_box.call(0.0, 5.25, 0.0, 3.4, 0.28, 3.3, white)
+	# Small entry stairs toward road (+X)
+	add_box.call(2.15, 1.25, 0.0, 0.9, 0.16, 1.1, wood)
+	add_box.call(2.65, 0.55, 0.0, 0.9, 0.16, 1.1, wood)
+	st.generate_normals()
+	return st.commit()
+
+
+func _put_palm(slot: int, xf: Transform3D) -> void:
+	if _palm_multi == null or slot < 0 or slot >= _palm_counts.size():
+		return
+	var used: int = _palm_counts[slot]
+	if used >= PALM_PER_CHUNK:
+		return
+	var idx := slot * PALM_PER_CHUNK + used
+	_palm_multi.set_instance_transform(idx, xf)
+	_palm_multi.set_instance_color(idx, Color.WHITE)
+	_palm_counts[slot] = used + 1
+
+
+func _put_lifeguard(slot: int, xf: Transform3D, tint: Color) -> void:
+	if _lifeguard_multi == null or slot < 0 or slot >= _lifeguard_counts.size():
+		return
+	var used: int = _lifeguard_counts[slot]
+	if used >= LIFEGUARD_PER_CHUNK:
+		return
+	var idx := slot * LIFEGUARD_PER_CHUNK + used
+	_lifeguard_multi.set_instance_transform(idx, xf)
+	_lifeguard_multi.set_instance_color(idx, tint)
+	_lifeguard_counts[slot] = used + 1
+
+
+func _add_st_box(st: SurfaceTool, cx: float, cy: float, cz: float, sx: float, sy: float, sz: float, col: Color) -> void:
+	var hx := sx * 0.5; var hy := sy * 0.5; var hz := sz * 0.5
+	var p := [
+		Vector3(cx - hx, cy - hy, cz - hz), Vector3(cx + hx, cy - hy, cz - hz),
+		Vector3(cx + hx, cy + hy, cz - hz), Vector3(cx - hx, cy + hy, cz - hz),
+		Vector3(cx - hx, cy - hy, cz + hz), Vector3(cx + hx, cy - hy, cz + hz),
+		Vector3(cx + hx, cy + hy, cz + hz), Vector3(cx - hx, cy + hy, cz + hz),
+	]
+	for q: Array in [[0,1,2,3], [5,4,7,6], [4,0,3,7], [1,5,6,2], [3,2,6,7], [4,5,1,0]]:
+		st.set_color(col); st.add_vertex(p[q[0]])
+		st.set_color(col); st.add_vertex(p[q[1]])
+		st.set_color(col); st.add_vertex(p[q[2]])
+		st.set_color(col); st.add_vertex(p[q[0]])
+		st.set_color(col); st.add_vertex(p[q[2]])
+		st.set_color(col); st.add_vertex(p[q[3]])
+
+
+func _add_st_oct(st: SurfaceTool, center: Vector3, rx: float, ry: float, col: Color) -> void:
+	var top := center + Vector3(0, ry, 0)
+	var bot := center + Vector3(0, -ry, 0)
+	var l := center + Vector3(-rx, 0, 0); var r := center + Vector3(rx, 0, 0)
+	var f := center + Vector3(0, 0, rx); var b := center + Vector3(0, 0, -rx)
+	for tri: Array in [[top, f, r], [top, r, b], [top, b, l], [top, l, f], [bot, r, f], [bot, b, r], [bot, l, b], [bot, f, l]]:
+		for pt: Vector3 in tri:
+			st.set_color(col); st.add_vertex(pt)
+
+
+func _create_summer_flower_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_st_box(st, 0.0, 0.24, 0.0, 1.35, 0.48, 2.30, Color("#D7DCE4"))
+	_add_st_box(st, 0.0, 0.56, 0.0, 1.08, 0.34, 1.98, Color("#3F8F45"))
+	var blooms := [Color("#FF5C8D"), Color("#FFD600"), Color("#FF7043"), Color("#EC407A"), Color("#FFEE58")]
+	for i in 5:
+		var bz := lerpf(-0.72, 0.72, float(i) / 4.0)
+		var bx := -0.22 if i % 2 == 0 else 0.22
+		_add_st_oct(st, Vector3(bx, 0.78, bz), 0.22, 0.18, blooms[i])
+	st.generate_normals(); return st.commit()
+
+
+func _create_summer_umbrella_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_st_box(st, 0.0, 1.4, 0.0, 0.12, 2.8, 0.12, Color("#6D7888"))
+	_add_st_box(st, 0.0, 0.72, 0.0, 1.25, 0.12, 1.25, Color("#F8FAFC"))
+	var segs := 8
+	var top := Vector3(0.0, 3.35, 0.0)
+	var cols := [Color("#ED4621"), Color("#FFFFFF")]
+	for s in segs:
+		var a0 := TAU * float(s) / float(segs)
+		var a1 := TAU * float(s + 1) / float(segs)
+		var p0 := Vector3(cos(a0) * 1.65, 2.65, sin(a0) * 1.65)
+		var p1 := Vector3(cos(a1) * 1.65, 2.65, sin(a1) * 1.65)
+		var c: Color = cols[s % 2]
+		st.set_color(c); st.add_vertex(top)
+		st.set_color(c); st.add_vertex(p1)
+		st.set_color(c); st.add_vertex(p0)
+	st.generate_normals(); return st.commit()
+
+
+func _create_autumn_pile_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_st_oct(st, Vector3(0.0, 0.14, 0.0), 1.05, 0.34, Color("#D97706"))
+	_add_st_oct(st, Vector3(0.55, 0.10, 0.45), 0.72, 0.24, Color("#EA580C"))
+	_add_st_oct(st, Vector3(-0.48, 0.10, -0.35), 0.68, 0.22, Color("#F59E0B"))
+	_add_st_oct(st, Vector3(0.18, 0.20, -0.25), 0.52, 0.20, Color("#B91C1C"))
+	st.generate_normals(); return st.commit()
+
+
+func _create_autumn_bench_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wood := Color("#8D5B32")
+	var iron := Color("#2B3240")
+	_add_st_box(st, 0.0, 0.52, 0.0, 0.58, 0.10, 2.10, wood)
+	_add_st_box(st, -0.24, 0.92, 0.0, 0.10, 0.56, 2.10, wood)
+	for lz: float in [-0.88, 0.88]:
+		_add_st_box(st, 0.0, 0.28, lz, 0.52, 0.56, 0.10, iron)
+	_add_st_box(st, -0.35, 1.55, 1.45, 0.10, 3.1, 0.10, iron)
+	_add_st_oct(st, Vector3(-0.35, 3.18, 1.45), 0.22, 0.26, Color("#FFBF47"))
+	st.generate_normals(); return st.commit()
+
+
+func _create_winter_snowman_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var snow := Color("#F4F8FC")
+	_add_st_oct(st, Vector3(0.0, 0.52, 0.0), 0.62, 0.56, snow)
+	_add_st_oct(st, Vector3(0.0, 1.24, 0.0), 0.45, 0.42, snow)
+	_add_st_oct(st, Vector3(0.0, 1.78, 0.0), 0.31, 0.30, snow)
+	_add_st_box(st, 0.0, 1.54, 0.0, 0.56, 0.12, 0.56, Color("#ED4621"))
+	_add_st_box(st, 0.0, 2.14, 0.0, 0.36, 0.30, 0.36, Color("#3B82F6"))
+	_add_st_box(st, 0.0, 1.78, -0.36, 0.08, 0.08, 0.28, Color("#FF7A18"))
+	st.generate_normals(); return st.commit()
+
+
+func _create_winter_drift_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_st_oct(st, Vector3(0.0, 0.12, 0.0), 1.45, 0.48, Color("#EEF4FA"))
+	_add_st_oct(st, Vector3(0.65, 0.08, 0.90), 1.05, 0.34, Color("#DAE6F2"))
+	st.generate_normals(); return st.commit()
+
+
+func _create_winter_festive_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_st_box(st, 0.0, 0.45, 0.0, 0.44, 0.9, 0.44, Color("#6D4C30"))
+	var tiers := [[1.4, 1.65, 1.6], [2.45, 1.25, 1.4], [3.35, 0.85, 1.2]]
+	for t: Array in tiers:
+		var ty := float(t[0]); var tr := float(t[1]); var th := float(t[2])
+		var tip := Vector3(0.0, ty + th * 0.6, 0.0)
+		for k in 6:
+			var a0 := TAU * float(k) / 6.0
+			var a1 := TAU * float(k + 1) / 6.0
+			var p0 := Vector3(cos(a0) * tr, ty - th * 0.4, sin(a0) * tr)
+			var p1 := Vector3(cos(a1) * tr, ty - th * 0.4, sin(a1) * tr)
+			st.set_color(Color("#2D6B4A")); st.add_vertex(tip)
+			st.set_color(Color("#E6F0F8")); st.add_vertex(p1)
+			st.set_color(Color("#22573B")); st.add_vertex(p0)
+	var o_cols := [Color("#FF4FA3"), Color("#FFD600"), Color("#38BDF8"), Color("#ED4621")]
+	for oi in 4:
+		var oa := TAU * float(oi) / 4.0
+		_add_st_oct(st, Vector3(cos(oa) * 1.12, 1.52 + float(oi % 2) * 0.72, sin(oa) * 1.12), 0.16, 0.16, o_cols[oi])
+	_add_st_oct(st, Vector3(0.0, 4.18, 0.0), 0.24, 0.30, Color("#FFD600"))
+	st.generate_normals(); return st.commit()
+
+
+func _put_season_prop(mm: MultiMesh, counts: Array[int], per_chunk: int, slot: int, xf: Transform3D, col: Color = Color.WHITE) -> void:
+	if mm == null or slot < 0 or slot >= counts.size():
+		return
+	var used: int = counts[slot]
+	if used >= per_chunk:
+		return
+	var idx := slot * per_chunk + used
+	mm.set_instance_transform(idx, xf)
+	if mm.use_colors:
+		mm.set_instance_color(idx, col)
+	counts[slot] = used + 1
+
+
+func _put_neon(slot: int, xf: Transform3D, col: Color) -> void:
+	if _neon_sign_multi == null or slot < 0 or slot >= _neon_sign_counts.size():
+		return
+	var used: int = _neon_sign_counts[slot]
+	if used >= NEON_PER_CHUNK:
+		return
+	var idx := slot * NEON_PER_CHUNK + used
+	_neon_sign_multi.set_instance_transform(idx, xf)
+	_neon_sign_multi.set_instance_color(idx, col)
+	_neon_sign_counts[slot] = used + 1
+
+
+func _build_chunks() -> void:
+	chunk_slots.resize(TOTAL_CHUNKS)
+	chunk_slots.fill(-999999)
+	_road_mesh_default = _create_road_mesh(true)
+	_road_mesh_bridge = _create_road_mesh(false)
+	_bridge_embankment_mat = StandardMaterial3D.new()
+	_bridge_embankment_mat.albedo_color = Color("#466838")
+	_bridge_embankment_mat.roughness = 0.94
+
+	for slot in TOTAL_CHUNKS:
+		var mi := MeshInstance3D.new()
+		mi.name = "RoadChunk_%d" % slot
+		mi.mesh = _road_mesh_default
+		mi.material_override = scenery_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		chunk_nodes.append(mi)
+
+		# Glowing curb accent strips (visible during neon_rain & winter)
+		var strip_root := Node3D.new()
+		strip_root.name = "CurbGlow_%d" % slot
+		var strip_mesh := BoxMesh.new()
+		strip_mesh.size = Vector3(0.16, 0.10, CHUNK_LEN)
+		for side: float in [-1.0, 1.0]:
+			var s := MeshInstance3D.new()
+			s.mesh = strip_mesh
+			s.material_override = curb_glow_mat_alt if side > 0.0 else curb_glow_mat
+			s.position = Vector3(side * (GameConfig.ROAD_HALF + 0.08), 0.19, CHUNK_LEN * 0.5)
+			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			strip_root.add_child(s)
+		# Street lamp glow bulbs for night neon
+		var lamp_bulb_m := SphereMesh.new()
+		lamp_bulb_m.radius = 0.15
+		lamp_bulb_m.height = 0.30
+		for side: float in [-1.0, 1.0]:
+			var bz := 10.0
+			var b_row := 0
+			while bz < CHUNK_LEN:
+				if (side < 0.0 and b_row % 2 == 0) or (side > 0.0 and b_row % 2 == 1):
+					var bulb := MeshInstance3D.new()
+					bulb.mesh = lamp_bulb_m
+					bulb.material_override = lamp_glow_mat
+					bulb.position = Vector3(side * (GameConfig.ROAD_HALF - 0.15), 4.95, bz)
+					bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					strip_root.add_child(bulb)
+				bz += ROW_SPACING
+				b_row += 1
+		mi.add_child(strip_root)
+		curb_glow_nodes.append(strip_root)
+
+		# Zone: Bridge railings, white-blue pylons & waterfront span
+		var bridge_root := Node3D.new()
+		bridge_root.name = "BridgeZone_%d" % slot
+		bridge_root.visible = false
+		var rail_mat := StandardMaterial3D.new()
+		rail_mat.albedo_color = Color("#F2F6FC")
+		rail_mat.roughness = 0.55
+		var accent_mat := StandardMaterial3D.new()
+		accent_mat.albedo_color = GameConfig.ACCENT
+		accent_mat.roughness = 0.45
+		var rail_m := BoxMesh.new()
+		rail_m.size = Vector3(0.32, 0.92, CHUNK_LEN)
+		var cap_m := BoxMesh.new()
+		cap_m.size = Vector3(0.42, 0.14, CHUNK_LEN)
+		var pylon_m := BoxMesh.new()
+		pylon_m.size = Vector3(0.75, 11.5, 1.35)
+		var cable_m := BoxMesh.new()
+		cable_m.size = Vector3(0.10, 12.2, 0.10)
+		for side: float in [-1.0, 1.0]:
+			var rail := MeshInstance3D.new()
+			rail.mesh = rail_m
+			rail.material_override = rail_mat
+			rail.position = Vector3(side * (GameConfig.ROAD_HALF + 0.35), 0.56, CHUNK_LEN * 0.5)
+			rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bridge_root.add_child(rail)
+			var cap := MeshInstance3D.new()
+			cap.mesh = cap_m
+			cap.material_override = accent_mat
+			cap.position = Vector3(side * (GameConfig.ROAD_HALF + 0.35), 1.06, CHUNK_LEN * 0.5)
+			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bridge_root.add_child(cap)
+			for pz: float in [15.0, 45.0]:
+				var py := MeshInstance3D.new()
+				py.mesh = pylon_m
+				py.material_override = rail_mat
+				py.position = Vector3(side * (GameConfig.ROAD_HALF + 1.45), 5.6, pz)
+				py.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				bridge_root.add_child(py)
+				for off_z: float in [-6.0, 6.0]:
+					var cab := MeshInstance3D.new()
+					cab.mesh = cable_m
+					cab.material_override = rail_mat
+					cab.position = Vector3(side * (GameConfig.ROAD_HALF + 1.2), 5.8, pz + off_z * 0.85)
+					cab.rotation_degrees = Vector3(28.0 if off_z > 0.0 else -28.0, 0.0, 0.0)
+					cab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					bridge_root.add_child(cab)
+		var water_m := PlaneMesh.new()
+		water_m.size = Vector2(180.0, CHUNK_LEN + 1.0)
+		var water_mi := MeshInstance3D.new()
+		water_mi.mesh = water_m
+		var wmat := StandardMaterial3D.new()
+		wmat.albedo_color = Color("#1F88C9")
+		wmat.roughness = 0.25
+		wmat.metallic = 0.25
+		water_mi.material_override = wmat
+		water_mi.position = Vector3(-(GameConfig.ROAD_HALF + 92.0), -0.55, CHUNK_LEN * 0.5)
+		water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bridge_root.add_child(water_mi)
+		# Narrower river channel immediately beside left bridge rail + solid granite embankment shore + seasonal land terrace!
+		var water_l := MeshInstance3D.new()
+		var wlm := PlaneMesh.new()
+		wlm.size = Vector2(20.0, CHUNK_LEN + 1.0)
+		water_l.mesh = wlm
+		water_l.material_override = wmat
+		water_l.position = Vector3(GameConfig.ROAD_HALF + 10.0, -0.55, CHUNK_LEN * 0.5)
+		water_l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bridge_root.add_child(water_l)
+		var quay_mat := StandardMaterial3D.new()
+		quay_mat.albedo_color = Color("#9AA5B4")
+		quay_mat.roughness = 0.85
+		var quay := MeshInstance3D.new()
+		var qm := BoxMesh.new(); qm.size = Vector3(1.6, 1.8, CHUNK_LEN + 0.5)
+		quay.mesh = qm; quay.material_override = quay_mat
+		quay.position = Vector3(28.4, -0.55, CHUNK_LEN * 0.5)
+		quay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bridge_root.add_child(quay)
+		var q_rail := MeshInstance3D.new()
+		var qrm := BoxMesh.new(); qrm.size = Vector3(0.45, 0.72, CHUNK_LEN + 0.5)
+		q_rail.mesh = qrm; q_rail.material_override = rail_mat
+		q_rail.position = Vector3(28.2, 0.65, CHUNK_LEN * 0.5)
+		q_rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bridge_root.add_child(q_rail)
+		var shore := MeshInstance3D.new()
+		var shm := PlaneMesh.new(); shm.size = Vector2(80.0, CHUNK_LEN + 0.8)
+		shore.mesh = shm; shore.material_override = _bridge_embankment_mat
+		shore.position = Vector3(69.0, -0.05, CHUNK_LEN * 0.5)
+		shore.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bridge_root.add_child(shore)
+		# Parallel railway viaduct along the right (-X) river span for the moving commuter Express Train!
+		var viaduct_m := BoxMesh.new()
+		viaduct_m.size = Vector3(4.8, 0.9, CHUNK_LEN + 0.5)
+		var v_mat := StandardMaterial3D.new()
+		v_mat.albedo_color = Color("#CBD5E1")
+		v_mat.roughness = 0.72
+		var viaduct := MeshInstance3D.new()
+		viaduct.mesh = viaduct_m
+		viaduct.material_override = v_mat
+		viaduct.position = Vector3(-23.5, 0.95, CHUNK_LEN * 0.5)
+		viaduct.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bridge_root.add_child(viaduct)
+		var rail_line_m := BoxMesh.new()
+		rail_line_m.size = Vector3(0.18, 0.14, CHUNK_LEN + 0.5)
+		var rl_mat := StandardMaterial3D.new(); rl_mat.albedo_color = Color("#475569")
+		for rx: float in [-24.4, -22.6]:
+			var rl := MeshInstance3D.new()
+			rl.mesh = rail_line_m; rl.material_override = rl_mat
+			rl.position = Vector3(rx, 1.48, CHUNK_LEN * 0.5)
+			rl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bridge_root.add_child(rl)
+		# Concrete viaduct support piers anchored solidly below the river surface!
+		var pier_m := CylinderMesh.new(); pier_m.top_radius = 0.72; pier_m.bottom_radius = 0.95; pier_m.height = 4.2; pier_m.radial_segments = 8
+		for pz_v: float in [15.0, 45.0]:
+			for px_v: float in [-25.1, -21.9]:
+				var pier := MeshInstance3D.new()
+				pier.mesh = pier_m; pier.material_override = v_mat
+				pier.position = Vector3(px_v, -1.25, pz_v)
+				pier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				bridge_root.add_child(pier)
+		mi.add_child(bridge_root)
+		zone_bridge_nodes.append(bridge_root)
+
+		# Zone: Modern Urban Tunnel (arched ribs, pilasters, curbs w/ hazard markers, exit doors, jet turbines, LED lane boards)
+		var tunnel_root := Node3D.new()
+		tunnel_root.name = "TunnelZone_%d" % slot
+		tunnel_root.visible = false
+		var wall_mat := StandardMaterial3D.new()
+		wall_mat.albedo_color = Color("#2C3542")
+		wall_mat.roughness = 0.80
+		var rib_mat := StandardMaterial3D.new()
+		rib_mat.albedo_color = Color("#465263")
+		rib_mat.roughness = 0.72
+		var curb_mat := StandardMaterial3D.new()
+		curb_mat.albedo_color = Color("#8D99A8")
+		curb_mat.roughness = 0.88
+		var tile_mat := StandardMaterial3D.new()
+		tile_mat.albedo_color = Color("#CFD8E3")
+		tile_mat.roughness = 0.50
+		var light_mat := StandardMaterial3D.new()
+		light_mat.albedo_color = Color("#FFF0C9")
+		light_mat.emission_enabled = true
+		light_mat.emission = Color("#FFE3A3")
+		light_mat.emission_energy_multiplier = 2.0
+		light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var exit_mat := StandardMaterial3D.new()
+		exit_mat.albedo_color = Color("#2BC280")
+		exit_mat.emission_enabled = true
+		exit_mat.emission = Color("#2BC280")
+		exit_mat.emission_energy_multiplier = 2.4
+		exit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var yel_mat := StandardMaterial3D.new()
+		yel_mat.albedo_color = Color("#FFD600")
+		yel_mat.emission_enabled = true
+		yel_mat.emission = Color("#FFA53C")
+		yel_mat.emission_energy_multiplier = 0.9
+		yel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var dark_steel_mat := StandardMaterial3D.new()
+		dark_steel_mat.albedo_color = Color("#1B212A")
+		dark_steel_mat.metallic = 0.45
+		dark_steel_mat.roughness = 0.45
+		var metal_mat := StandardMaterial3D.new()
+		metal_mat.albedo_color = Color("#94A3B8")
+		metal_mat.metallic = 0.55
+		metal_mat.roughness = 0.35
+
+		var twall_m := BoxMesh.new(); twall_m.size = Vector3(0.85, 13.0, CHUNK_LEN)
+		var tband_m := BoxMesh.new(); tband_m.size = Vector3(0.16, 2.2, CHUNK_LEN)
+		var tcurb_m := BoxMesh.new(); tcurb_m.size = Vector3(1.05, 1.10, CHUNK_LEN)
+		var tcove_m := BoxMesh.new(); tcove_m.size = Vector3(0.24, 0.18, CHUNK_LEN)
+		var tarch_m := BoxMesh.new(); tarch_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 4.8, 1.15, 1.65)
+		var tpil_m := BoxMesh.new(); tpil_m.size = Vector3(0.75, 12.6, 1.35)
+		var thaunch_m := BoxMesh.new(); thaunch_m.size = Vector3(2.8, 0.95, 1.45)
+		var tstrip_m := BoxMesh.new(); tstrip_m.size = Vector3(0.42, 0.14, 7.6)
+		var tceil_m := BoxMesh.new(); tceil_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 4.2, 0.4, CHUNK_LEN)
+		for side: float in [-1.0, 1.0]:
+			var tw := MeshInstance3D.new(); tw.mesh = twall_m; tw.material_override = wall_mat
+			tw.position = Vector3(side * (GameConfig.ROAD_HALF + 1.65), 6.5, CHUNK_LEN * 0.5)
+			tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tw)
+			var tb := MeshInstance3D.new(); tb.mesh = tband_m; tb.material_override = tile_mat
+			tb.position = Vector3(side * (GameConfig.ROAD_HALF + 1.18), 2.6, CHUNK_LEN * 0.5)
+			tb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tb)
+			var curb := MeshInstance3D.new(); curb.mesh = tcurb_m; curb.material_override = curb_mat
+			curb.position = Vector3(side * (GameConfig.ROAD_HALF + 0.85), 0.55, CHUNK_LEN * 0.5)
+			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(curb)
+			# Continuous warm recessed upper LED cove along wall-ceiling edge
+			var cove := MeshInstance3D.new(); cove.mesh = tcove_m; cove.material_override = light_mat
+			cove.position = Vector3(side * (GameConfig.ROAD_HALF + 0.95), 11.4, CHUNK_LEN * 0.5)
+			cove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(cove)
+
+		var tceil := MeshInstance3D.new(); tceil.mesh = tceil_m; tceil.material_override = wall_mat
+		tceil.position = Vector3(0.0, 12.8, CHUNK_LEN * 0.5)
+		tceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tceil)
+
+		# Reflective yellow-black hazard panels along safety curb every 7.5m
+		var haz_m := BoxMesh.new(); haz_m.size = Vector3(0.10, 0.42, 1.15)
+		var hz := 3.75
+		var h_i := 0
+		while hz < CHUNK_LEN:
+			for side_h: float in [-1.0, 1.0]:
+				var hmi := MeshInstance3D.new(); hmi.mesh = haz_m
+				hmi.material_override = yel_mat if h_i % 2 == 0 else dark_steel_mat
+				hmi.position = Vector3(side_h * (GameConfig.ROAD_HALF + 0.30), 0.72, hz)
+				hmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(hmi)
+			hz += 7.5
+			h_i += 1
+
+		# Arched ribs, pilasters, corner haunches, jet ventilation turbines, green lane boards & EXIT doors
+		var turb_m := CylinderMesh.new(); turb_m.top_radius = 0.70; turb_m.bottom_radius = 0.70; turb_m.height = 3.2; turb_m.radial_segments = 10
+		var ring_m := CylinderMesh.new(); ring_m.top_radius = 0.56; ring_m.bottom_radius = 0.56; ring_m.height = 3.32; ring_m.radial_segments = 10
+		var board_m := BoxMesh.new(); board_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 0.4, 0.65, 0.28)
+		var led_m := BoxMesh.new(); led_m.size = Vector3(0.56, 0.44, 0.34)
+		var door_m := BoxMesh.new(); door_m.size = Vector3(0.18, 2.55, 1.48)
+		var sign_m := BoxMesh.new(); sign_m.size = Vector3(0.20, 0.42, 1.20)
+		var az := 6.0
+		var rib_i := 0
+		while az < CHUNK_LEN:
+			var arch := MeshInstance3D.new(); arch.mesh = tarch_m; arch.material_override = rib_mat
+			arch.position = Vector3(0.0, 12.0, az)
+			arch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(arch)
+			for side_c: float in [-1.0, 1.0]:
+				var pil := MeshInstance3D.new(); pil.mesh = tpil_m; pil.material_override = rib_mat
+				pil.position = Vector3(side_c * (GameConfig.ROAD_HALF + 1.30), 6.3, az)
+				pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(pil)
+				var hch := MeshInstance3D.new(); hch.mesh = thaunch_m; hch.material_override = rib_mat
+				hch.position = Vector3(side_c * (GameConfig.ROAD_HALF + 0.15), 11.35, az)
+				hch.rotation_degrees.z = side_c * -42.0
+				hch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(hch)
+			for lx: float in [-3.6, 3.6]:
+				var lst := MeshInstance3D.new(); lst.mesh = tstrip_m; lst.material_override = light_mat
+				lst.position = Vector3(lx, 12.35, az)
+				lst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(lst)
+			# Every 30m: twin jet ventilation turbines + overhead green LED lane status board + emergency exit door
+			if rib_i % 2 == 1:
+				for tx: float in [-3.4, 3.4]:
+					var turb := MeshInstance3D.new(); turb.mesh = turb_m; turb.material_override = metal_mat
+					turb.rotation_degrees.x = 90.0; turb.position = Vector3(tx, 10.95, az)
+					turb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(turb)
+					var tring := MeshInstance3D.new(); tring.mesh = ring_m; tring.material_override = dark_steel_mat
+					tring.rotation_degrees.x = 90.0; tring.position = Vector3(tx, 10.95, az)
+					tring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tring)
+				var board := MeshInstance3D.new(); board.mesh = board_m; board.material_override = dark_steel_mat
+				board.position = Vector3(0.0, 9.4, az + 6.5)
+				board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(board)
+				for li in GameConfig.LANE_COUNT:
+					var led := MeshInstance3D.new(); led.mesh = led_m; led.material_override = exit_mat
+					led.position = Vector3(GameConfig.lane_x(li), 9.4, az + 6.5)
+					led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(led)
+				var door_side := -1.0 if ((slot + rib_i) % 2 == 0) else 1.0
+				var door := MeshInstance3D.new(); door.mesh = door_m; door.material_override = dark_steel_mat
+				door.position = Vector3(door_side * (GameConfig.ROAD_HALF + 1.08), 2.15, az + 6.5)
+				door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(door)
+				var ex_sign := MeshInstance3D.new(); ex_sign.mesh = sign_m; ex_sign.material_override = exit_mat
+				ex_sign.position = Vector3(door_side * (GameConfig.ROAD_HALF + 1.04), 3.75, az + 6.5)
+				ex_sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(ex_sign)
+			az += 15.0
+			rib_i += 1
+		mi.add_child(tunnel_root)
+		zone_tunnel_nodes.append(tunnel_root)
+
+
+func _create_road_mesh(with_verge: bool = true) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+
+	var rh := GameConfig.ROAD_HALF
+	var sw := GameConfig.SIDEWALK_WIDTH
+	var z0 := 0.0
+	var z1 := CHUNK_LEN
+	var asphalt_col := Color("#272C34")
+	var sidewalk_col := Color("#747970")
+	var mark_col := Color("#E8ECF2")
+	var kerb_col := Color("#8F959C")
+	var verge_col := Color("#466838")
+
+	# Main carriageway asphalt
+	_add_quad(st, -rh, rh, z0, z1, 0.0, asphalt_col, "asphalt")
+
+	# Solid outer white lines
+	for side: float in [-1.0, 1.0]:
+		var lx := side * (rh - 0.18)
+		_add_quad(st, lx - 0.10, lx + 0.10, z0, z1, 0.035, mark_col, "")
+
+	# Dashed lane dividers (3 inner boundaries separating 4 lanes)
+	var divider_xs := [-3.2, 0.0, 3.2]
+	var dash_len := 4.0
+	var dash_gap := 6.0
+	var dz := 0.0
+	while dz < CHUNK_LEN:
+		var de := minf(dz + dash_len, CHUNK_LEN)
+		for idx in divider_xs.size():
+			var dx: float = divider_xs[idx]
+			var col := Color("#FFE066") if idx == 1 else mark_col
+			var hw := 0.11 if idx == 1 else 0.085
+			_add_quad(st, dx - hw, dx + hw, dz, de, 0.035, col, "")
+		dz += dash_len + dash_gap
+
+	# Sidewalks, raised kerbs, and grass verges
+	for side: float in [-1.0, 1.0]:
+		var inner := side * rh
+		var outer := side * (rh + sw)
+		_add_quad(st, minf(inner, outer), maxf(inner, outer), z0, z1, 0.16, sidewalk_col, "pavement")
+		# Vertical kerb wall
+		_add_kerb(st, inner, z0, z1, 0.0, 0.16, kerb_col, side)
+		# Verge grass strip (omitted on bridges so water shows right beside the railing!)
+		if with_verge:
+			var v_outer := side * (rh + sw + 28.0)
+			_add_quad(st, minf(outer, v_outer), maxf(outer, v_outer), z0, z1, -0.05, verge_col, "grass")
+
+	st.generate_normals()
+	return st.commit()
+
+
+func _add_quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float, col: Color, kind: String) -> void:
+	var layer := float(_layer_of(kind)) if not kind.is_empty() else 0.0
+	var period := float(kinds.get(kind, {}).get("period", 6.0)) if layer > 0.0 else 1.0
+	var uv2 := Vector2(layer, 0.0)
+	# Alpha 0.5 marks seasonal snow-capped surfaces (grass verge turns snowy in winter)
+	var v_alpha := 0.5 if kind == "grass" else 0.0
+	var v_col := Color(col.r, col.g, col.b, v_alpha)
+
+	var p00 := Vector3(x0, y, z0)
+	var p10 := Vector3(x1, y, z0)
+	var p11 := Vector3(x1, y, z1)
+	var p01 := Vector3(x0, y, z1)
+	var u0 := x0 / period
+	var u1 := x1 / period
+	var v0 := z0 / period
+	var v1 := z1 / period
+
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(u1, v0)); st.add_vertex(p10)
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(u0, v1)); st.add_vertex(p01)
+
+
+func _add_kerb(st: SurfaceTool, x: float, z0: float, z1: float, y0: float, y1: float, col: Color, _side: float) -> void:
+	var uv2 := Vector2(0.0, 1.0)
+	var v_col := Color(col.r, col.g, col.b, 0.0)
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x, y0, z0))
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(1, 0)); st.add_vertex(Vector3(x, y0, z1))
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x, y1, z1))
+
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x, y0, z0))
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x, y1, z1))
+	st.set_color(v_col); st.set_uv2(uv2); st.set_uv(Vector2(0, 1)); st.add_vertex(Vector3(x, y1, z0))
+
+
+func _build_weather() -> void:
+	weather_root = Node3D.new()
+	weather_root.name = "WeatherRoot"
+	add_child(weather_root)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+
+	# Rain streaks using PDD Rossia's rain.gdshader
+	rain_mat = ShaderMaterial.new()
+	rain_mat.shader = load("res://shaders/rain.gdshader")
+	rain_mat.set_shader_parameter("area", Vector4(-16.0, -8.0, 16.0, 48.0))
+	rain_mat.set_shader_parameter("fall_speed", 24.0)
+	rain_mat.set_shader_parameter("column", 18.0)
+	rain_mat.set_shader_parameter("amount", 0.0)
+	rain_mat.set_shader_parameter("colour", Color(0.65, 0.85, 1.0, 0.55))
+
+	var r_quad := QuadMesh.new()
+	r_quad.size = Vector2(0.04, 1.15)
+	var r_mm := MultiMesh.new()
+	r_mm.transform_format = MultiMesh.TRANSFORM_3D
+	r_mm.use_colors = true
+	r_mm.use_custom_data = true
+	r_mm.mesh = r_quad
+	r_mm.instance_count = 160
+	for i in 160:
+		r_mm.set_instance_transform(i, Transform3D.IDENTITY)
+		r_mm.set_instance_color(i, Color.WHITE)
+		r_mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
+	rain_mesh = MultiMeshInstance3D.new()
+	rain_mesh.multimesh = r_mm
+	rain_mesh.material_override = rain_mat
+	rain_mesh.extra_cull_margin = 120.0
+	rain_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_mesh.visible = false
+	weather_root.add_child(rain_mesh)
+
+	# Snowflakes using same GPU shader
+	snow_mat = ShaderMaterial.new()
+	snow_mat.shader = load("res://shaders/rain.gdshader")
+	snow_mat.set_shader_parameter("area", Vector4(-18.0, -8.0, 18.0, 48.0))
+	snow_mat.set_shader_parameter("fall_speed", 4.2)
+	snow_mat.set_shader_parameter("column", 16.0)
+	snow_mat.set_shader_parameter("amount", 0.0)
+	snow_mat.set_shader_parameter("colour", Color(0.95, 0.98, 1.0, 0.85))
+
+	var s_quad := QuadMesh.new()
+	s_quad.size = Vector2(0.18, 0.18)
+	var s_mm := MultiMesh.new()
+	s_mm.transform_format = MultiMesh.TRANSFORM_3D
+	s_mm.use_colors = true
+	s_mm.use_custom_data = true
+	s_mm.mesh = s_quad
+	s_mm.instance_count = 160
+	for i in 160:
+		s_mm.set_instance_transform(i, Transform3D.IDENTITY)
+		s_mm.set_instance_color(i, Color.WHITE)
+		s_mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
+	snow_mesh = MultiMeshInstance3D.new()
+	snow_mesh.multimesh = s_mm
+	snow_mesh.material_override = snow_mat
+	snow_mesh.extra_cull_margin = 120.0
+	snow_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	snow_mesh.visible = false
+	weather_root.add_child(snow_mesh)
+
+	# Autumn leaves using same GPU shader
+	leaf_mat = ShaderMaterial.new()
+	leaf_mat.shader = load("res://shaders/rain.gdshader")
+	leaf_mat.set_shader_parameter("area", Vector4(-16.0, -8.0, 16.0, 42.0))
+	leaf_mat.set_shader_parameter("fall_speed", 3.6)
+	leaf_mat.set_shader_parameter("column", 14.0)
+	leaf_mat.set_shader_parameter("amount", 0.0)
+	leaf_mat.set_shader_parameter("colour", Color(0.96, 0.56, 0.14, 0.9))
+
+	var l_quad := QuadMesh.new()
+	l_quad.size = Vector2(0.28, 0.22)
+	var l_mm := MultiMesh.new()
+	l_mm.transform_format = MultiMesh.TRANSFORM_3D
+	l_mm.use_colors = true
+	l_mm.use_custom_data = true
+	l_mm.mesh = l_quad
+	l_mm.instance_count = 80
+	for i in 80:
+		l_mm.set_instance_transform(i, Transform3D.IDENTITY)
+		l_mm.set_instance_color(i, Color.WHITE)
+		l_mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
+	leaf_mesh = MultiMeshInstance3D.new()
+	leaf_mesh.multimesh = l_mm
+	leaf_mesh.material_override = leaf_mat
+	leaf_mesh.extra_cull_margin = 120.0
+	leaf_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	leaf_mesh.visible = false
+	weather_root.add_child(leaf_mesh)
+
+
+func _reset_slot_props(slot: int) -> void:
+	var hidden := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
+	if _palm_multi != null and slot < _palm_counts.size():
+		var p_start := slot * PALM_PER_CHUNK
+		for pi in PALM_PER_CHUNK:
+			_palm_multi.set_instance_transform(p_start + pi, hidden)
+		_palm_counts[slot] = 0
+	if _lifeguard_multi != null and slot < _lifeguard_counts.size():
+		var l_start := slot * LIFEGUARD_PER_CHUNK
+		for li in LIFEGUARD_PER_CHUNK:
+			_lifeguard_multi.set_instance_transform(l_start + li, hidden)
+		_lifeguard_counts[slot] = 0
+	if _neon_sign_multi != null and slot < _neon_sign_counts.size():
+		var n_start := slot * NEON_PER_CHUNK
+		for ni in NEON_PER_CHUNK:
+			_neon_sign_multi.set_instance_transform(n_start + ni, hidden)
+		_neon_sign_counts[slot] = 0
+	for pair: Array in [
+		[_summer_flower_multi, _summer_flower_counts, SUMMER_FLOWER_PER_CHUNK],
+		[_summer_umbrella_multi, _summer_umbrella_counts, SUMMER_UMBRELLA_PER_CHUNK],
+		[_autumn_pile_multi, _autumn_pile_counts, AUTUMN_PILE_PER_CHUNK],
+		[_autumn_bench_multi, _autumn_bench_counts, AUTUMN_BENCH_PER_CHUNK],
+		[_winter_snowman_multi, _winter_snowman_counts, WINTER_SNOWMAN_PER_CHUNK],
+		[_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK],
+		[_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK],
+		[_night_cone_multi, _night_cone_counts, NIGHT_CONE_PER_CHUNK],
+		[_night_window_multi, _night_window_counts, NIGHT_WINDOW_PER_CHUNK],
+	]:
+		var mm: MultiMesh = pair[0]
+		var cnts: Array[int] = pair[1]
+		var per: int = int(pair[2])
+		if mm != null and slot < cnts.size():
+			var st_i := slot * per
+			for k in per:
+				mm.set_instance_transform(st_i + k, hidden)
+			cnts[slot] = 0
+	for prop: String in prop_pools:
+		var info: Dictionary = prop_pools[prop]
+		var multi: MultiMesh = info.multi
+		var cap: int = info.per_chunk
+		var start := slot * cap
+		for i in cap:
+			multi.set_instance_transform(start + i, hidden)
+		prop_counts[prop][slot] = 0
+
+
+func _put_prop(prop: String, slot: int, xf: Transform3D, tint: Color, snow_amt: float = 0.0) -> void:
+	if not prop_pools.has(prop):
+		return
+	var info: Dictionary = prop_pools[prop]
+	var multi: MultiMesh = info.multi
+	var cap: int = info.per_chunk
+	var used: int = prop_counts[prop][slot]
+	if used >= cap:
+		return
+	var idx := slot * cap + used
+	multi.set_instance_transform(idx, xf)
+	multi.set_instance_color(idx, Color.WHITE)
+	multi.set_instance_custom_data(idx, Color(tint.r, tint.g, tint.b, snow_amt))
+	prop_counts[prop][slot] = used + 1
+
+
+func _pick_palette_color(val: Variant, rng: RandomNumberGenerator, fallback: Color = Color("#4E8B3D")) -> Color:
+	if val is Array and not (val as Array).is_empty():
+		var arr: Array = val
+		return Color(String(arr[rng.randi() % arr.size()]))
+	if val is String and not String(val).is_empty():
+		return Color(String(val))
+	return fallback
+
+
+func _populate_chunk(slot: int, chunk_idx: int) -> void:
+	_reset_slot_props(slot)
+	var z0 := float(chunk_idx) * CHUNK_LEN
+	chunk_nodes[slot].position = Vector3(0.0, 0.0, z0)
+	chunk_slots[slot] = chunk_idx
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(chunk_idx * 7919 + 1337)
+	var district := posmod(int(floor(float(chunk_idx) / 2.0)), 4)
+
+	var season_name := String(GameConfig.BIOME_CONFIG.get(current_biome, {}).get("scenery_season", "summer"))
+	var is_winter := current_biome == "winter"
+	var is_vice := current_biome == "vice_city"
+	var zone := "city" if is_vice else current_zone
+	if slot < chunk_nodes.size() and _road_mesh_default != null and _road_mesh_bridge != null:
+		chunk_nodes[slot].mesh = _road_mesh_bridge if zone == "bridge" else _road_mesh_default
+	if slot < zone_bridge_nodes.size():
+		zone_bridge_nodes[slot].visible = zone == "bridge"
+	if slot < zone_tunnel_nodes.size():
+		zone_tunnel_nodes[slot].visible = zone == "tunnel"
+	if zone == "tunnel":
+		# Enclosed tunnel chunk — skip outer buildings & trees
+		return
+
+	var season_dict: Dictionary = _season_palettes.get(season_name, {})
+	var canopy_raw = season_dict.get("canopy", ["#4E8B3D", "#5FA047"])
+	var birch_raw = season_dict.get("birch", ["#69A64C", "#7FB65A"])
+	var pine_raw = season_dict.get("pine", ["#2D5E3A", "#386D45"])
+	var snow_a := 1.0 if is_winter else 0.0
+
+	var edge_x := GameConfig.ROAD_HALF + GameConfig.SIDEWALK_WIDTH
+	var z := z0 + 10.0
+	var row_i := 0
+	while z < z0 + CHUNK_LEN:
+		for side: float in [-1.0, 1.0]:
+			# In bridge zone, keep right (-X) side open over the river!
+			if zone == "bridge" and side < 0.0:
+				continue
+			# Staggered street lamps every 2nd row (~30m spacing) so night road feels clean & airy
+			var has_lamp := (side < 0.0 and row_i % 2 == 0) or (side > 0.0 and row_i % 2 == 1)
+			if has_lamp:
+				var lamp_x := side * (GameConfig.ROAD_HALF + 0.9)
+				var lamp_rot := 0.0 if side < 0.0 else PI
+				_put_prop("street/lamp", slot, Transform3D(Basis(Vector3.UP, lamp_rot), Vector3(lamp_x, 0.16, z)), Color("#C8D0DC"), snow_a)
+
+			# Park zone: dense lush trees & bushes, rare kiosks, no high-rises!
+			if zone == "park" and not is_vice:
+				for tk in 2:
+					var pt_id: String = TREES[rng.randi() % TREES.size()]
+					var pt_raw = canopy_raw
+					if pt_id.contains("birch"):
+						pt_raw = birch_raw
+					elif pt_id.contains("pine"):
+						pt_raw = pine_raw
+					var pt_col := _pick_palette_color(pt_raw, rng)
+					var pt_x := side * (edge_x + rng.randf_range(1.8 + float(tk) * 6.5, 6.2 + float(tk) * 8.5))
+					var pt_s := rng.randf_range(0.95, 1.55)
+					_put_prop(pt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(pt_s, pt_s, pt_s)), Vector3(pt_x, -0.05, z + rng.randf_range(-5.0, 5.0))), pt_col, snow_a)
+				var pb_col := _pick_palette_color(canopy_raw, rng)
+				var pb_s := rng.randf_range(0.9, 1.35)
+				_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3(pb_s, pb_s, pb_s)), Vector3(side * (edge_x + rng.randf_range(1.3, 2.8)), -0.05, z + rng.randf_range(-5.0, 5.0))), pb_col, snow_a)
+				if rng.randf() < 0.25:
+					_put_prop(KIOSKS[rng.randi() % KIOSKS.size()], slot, Transform3D(Basis(Vector3.UP, PI * 0.5 if side < 0.0 else -PI * 0.5), Vector3(side * (edge_x + 7.2), -0.05, z)), Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()]), snow_a)
+				_place_seasonal_props(slot, current_biome, side, edge_x, z, rng, false, row_i, 0)
+				continue
+
+			# Bridge left embankment: trees & skyline strictly ON solid granite embankment shore (x >= 30.8)!
+			if zone == "bridge" and not is_vice:
+				var bt_id: String = TREES[rng.randi() % TREES.size()]
+				var bt_s := rng.randf_range(0.9, 1.25)
+				var bt_x := rng.randf_range(30.8, 34.2)
+				_debug_bridge_min_x = minf(_debug_bridge_min_x, bt_x)
+				_put_prop(bt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(bt_s, bt_s, bt_s)), Vector3(bt_x, -0.05, z)), _pick_palette_color(canopy_raw, rng), snow_a)
+				var b_tower: String = TOWERS[rng.randi() % TOWERS.size()]
+				var tw_x := rng.randf_range(39.0, 48.5)
+				_debug_bridge_min_x = minf(_debug_bridge_min_x, tw_x)
+				_put_prop(b_tower, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(tw_x, -0.05, z + rng.randf_range(-3.0, 3.0))), Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()]), snow_a)
+				_place_seasonal_props(slot, current_biome, 1.0, edge_x, z, rng, true, row_i, district)
+				continue
+
+			# Trees / bushes along boulevard (tropical palms in Vice City!)
+			if is_vice:
+				# Asymmetric Ocean Drive Miami Beach layout!
+				var p_scale := rng.randf_range(0.95, 1.30)
+				var p_yaw := (PI if side > 0.0 else 0.0) + rng.randf_range(-0.35, 0.35)
+				var pb := Basis(Vector3.UP, p_yaw).scaled(Vector3(p_scale, p_scale, p_scale))
+				_put_palm(slot, Transform3D(pb, Vector3(side * (edge_x + rng.randf_range(1.4, 3.0)), -0.02, z + rng.randf_range(-2.2, 2.2))))
+				if side < 0.0:
+					# RIGHT (-X): Open Miami Beach sand + colorful lifeguard huts + close turquoise ocean!
+					if rng.randf() < 0.42:
+						var lg_cols := [Color("#2CE5D8"), Color("#FF6B9D"), Color("#FFD166")]
+						_put_lifeguard(slot, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.18, 0.18)), Vector3(-16.2 + rng.randf_range(-0.8, 0.6), 0.0, z)), lg_cols[rng.randi() % lg_cols.size()])
+				else:
+					# LEFT (+X): Ocean Drive Art Deco pastel hotels + prominent glowing neon trim bars!
+					var vh_id: String = BLOCKS[rng.randi() % BLOCKS.size()] if rng.randf() < 0.72 else HOMES[rng.randi() % HOMES.size()]
+					var vh_col := Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()])
+					var vh_x := edge_x + rng.randf_range(11.5, 14.0)
+					_put_prop(vh_id, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(vh_x, -0.05, z)), vh_col, snow_a)
+					# Prominent glowing Art Deco neon facade bars facing the road
+					var neon_cols := [Color("#FF4FA3"), Color("#00F0E0"), Color("#FFD166")]
+					var nc: Color = neon_cols[rng.randi() % neon_cols.size()]
+					var nx := edge_x + 5.6
+					_put_neon(slot, Transform3D(Basis.IDENTITY, Vector3(nx, rng.randf_range(4.6, 8.2), z)), nc)
+					_put_neon(slot, Transform3D(Basis.from_scale(Vector3(1.0, 3.2, 0.16)), Vector3(nx, rng.randf_range(3.8, 6.2), z + rng.randf_range(-2.2, 2.2))), neon_cols[(rng.randi() + 1) % neon_cols.size()])
+					# 2nd-row pastel Art Deco skyline
+					var vt_id: String = TOWERS[rng.randi() % TOWERS.size()]
+					_put_prop(vt_id, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(edge_x + rng.randf_range(26.0, 36.0), -0.05, z + rng.randf_range(-4.0, 4.0))), Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()]), snow_a)
+				continue
+			elif rng.randf() < 0.85:
+				var tree_id: String = TREES[rng.randi() % TREES.size()]
+				var t_raw = canopy_raw
+				if tree_id.contains("birch"):
+					t_raw = birch_raw
+				elif tree_id.contains("pine"):
+					t_raw = pine_raw
+				var t_col := _pick_palette_color(t_raw, rng)
+				var tx := side * (edge_x + rng.randf_range(2.2, 4.8))
+				var ts := rng.randf_range(0.85, 1.32)
+				var tb := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ts, ts, ts))
+				_put_prop(tree_id, slot, Transform3D(tb, Vector3(tx, -0.05, z + rng.randf_range(-4.0, 4.0))), t_col, snow_a)
+
+			if not is_vice and rng.randf() < 0.55:
+				var b_col := _pick_palette_color(canopy_raw, rng)
+				var bx := side * (edge_x + rng.randf_range(1.4, 3.0))
+				var bs := rng.randf_range(0.8, 1.25)
+				_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3(bs, bs, bs)), Vector3(bx, -0.05, z + rng.randf_range(-6.0, 6.0))), b_col, snow_a)
+
+			# Buildings by district
+			var b_id := ""
+			var b_col := Color.WHITE
+			var b_dist := 14.0
+			match district:
+				0: # Park + occasional kiosk
+					if rng.randf() < 0.45:
+						b_id = KIOSKS[rng.randi() % KIOSKS.size()]
+						b_col = Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()])
+						b_dist = 7.5
+					else:
+						# Extra background trees
+						var tid: String = TREES[rng.randi() % TREES.size()]
+						var tcol := _pick_palette_color(canopy_raw, rng)
+						var sc := rng.randf_range(1.0, 1.5)
+						_put_prop(tid, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(side * (edge_x + rng.randf_range(8.5, 16.0)), -0.05, z)), tcol, snow_a)
+				1: # Residential homes
+					b_id = HOMES[rng.randi() % HOMES.size()]
+					b_col = Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()])
+					b_dist = 12.5
+				2: # City blocks
+					b_id = BLOCKS[rng.randi() % BLOCKS.size()]
+					b_col = Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
+					b_dist = 15.0
+				3: # Towers skyline
+					b_id = TOWERS[rng.randi() % TOWERS.size()]
+					b_col = Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
+					b_dist = 17.5
+
+			if not b_id.is_empty():
+				var bx := side * (edge_x + b_dist)
+				var rot := PI * 0.5 if side < 0.0 else -PI * 0.5
+				var final_col := Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()]) if is_vice else b_col
+				_put_prop(b_id, slot, Transform3D(Basis(Vector3.UP, rot), Vector3(bx, -0.05, z)), final_col, snow_a)
+
+			# 2nd-row background city skyline so sides never look empty!
+			var bg_id: String = TOWERS[rng.randi() % TOWERS.size()] if rng.randf() < 0.45 else BLOCKS[rng.randi() % BLOCKS.size()]
+			var bg_col := Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()]) if is_vice else Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
+			var bg_dist := rng.randf_range(29.0, 42.0)
+			var bg_rot := PI * 0.5 if side < 0.0 else -PI * 0.5
+			_put_prop(bg_id, slot, Transform3D(Basis(Vector3.UP, bg_rot), Vector3(side * (edge_x + bg_dist), -0.05, z + rng.randf_range(-5.0, 5.0))), bg_col, snow_a)
+			_place_seasonal_props(slot, current_biome, side, edge_x, z, rng, false, row_i, district)
+		z += ROW_SPACING
+		row_i += 1
+
+
+func _place_seasonal_props(slot: int, biome: String, side: float, edge_x: float, z: float, rng: RandomNumberGenerator, on_bridge: bool, row_i: int = 0, district: int = 0) -> void:
+	var base_x := (31.5 if on_bridge else (edge_x + 2.0)) * side
+	match biome:
+		"summer":
+			if not on_bridge:
+				if rng.randf() < 0.28:
+					var fs := rng.randf_range(0.88, 1.12)
+					_put_season_prop(_summer_flower_multi, _summer_flower_counts, SUMMER_FLOWER_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI).scaled(Vector3(fs, fs, fs)), Vector3(side * (edge_x - 0.8), 0.14, z + rng.randf_range(-4.0, 4.0))))
+				if district <= 1 and rng.randf() < 0.16:
+					_put_season_prop(_summer_umbrella_multi, _summer_umbrella_counts, SUMMER_UMBRELLA_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(side * (edge_x + 4.8), -0.05, z + rng.randf_range(-3.0, 3.0))))
+		"autumn":
+			if rng.randf() < 0.45:
+				_put_season_prop(_autumn_pile_multi, _autumn_pile_counts, AUTUMN_PILE_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.3)), Vector3(base_x, -0.02, z + rng.randf_range(-4.5, 4.5))))
+			if not on_bridge and rng.randf() < 0.24:
+				_put_season_prop(_autumn_bench_multi, _autumn_bench_counts, AUTUMN_BENCH_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(side * (edge_x + 0.35), 0.12, z + rng.randf_range(-3.5, 3.5))))
+		"winter":
+			if rng.randf() < 0.55:
+				_put_season_prop(_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.35)), Vector3(base_x, -0.04, z + rng.randf_range(-4.5, 4.5))))
+			if rng.randf() < 0.30:
+				_put_season_prop(_winter_snowman_multi, _winter_snowman_counts, WINTER_SNOWMAN_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(side * (32.8 if on_bridge else (edge_x + 3.2)), -0.05, z + rng.randf_range(-3.5, 3.5))))
+			if not on_bridge and rng.randf() < 0.22:
+				_put_season_prop(_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(side * (edge_x + 6.4), -0.05, z + rng.randf_range(-3.0, 3.0))))
+		"neon_rain":
+			# Soft warm light pools flat on road/sidewalk ONLY under staggered streetlamps + lit skyscraper windows
+			var has_lamp := (side < 0.0 and row_i % 2 == 0) or (side > 0.0 and row_i % 2 == 1)
+			if not on_bridge and has_lamp:
+				var lamp_x := side * (GameConfig.ROAD_HALF - 0.85)
+				_put_season_prop(_night_cone_multi, _night_cone_counts, NIGHT_CONE_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, Vector3(lamp_x, 0.045, z)))
+			var w_cols := [Color("#FFE08A"), Color("#A5F3FC"), Color("#FFD1A6")]
+			var wc: Color = w_cols[rng.randi() % w_cols.size()]
+			var wx := side * (36.8 if on_bridge else (edge_x + 9.2))
+			for wy_i in 2:
+				_put_season_prop(_night_window_multi, _night_window_counts, NIGHT_WINDOW_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, Vector3(wx, 4.8 + float(wy_i) * 4.4 + rng.randf_range(-0.6, 0.8), z + rng.randf_range(-2.2, 2.2))), wc)
+
+
+func rebuild_around(player_z: float) -> void:
+	_last_center_chunk = -999999
+	update_for_player(player_z)
+
+
+func update_for_player(player_z: float) -> void:
+	ground_node.position.z = player_z + 210.0
+	ground_node.visible = (current_zone != "bridge" or current_biome == "vice_city")
+	if _vice_ocean_node != null:
+		_vice_ocean_node.position.z = player_z + 210.0
+	weather_root.position.z = player_z
+
+	var center := int(floor(player_z / CHUNK_LEN))
+	if center == _last_center_chunk:
+		return
+	_last_center_chunk = center
+	var min_c := center - GameConfig.CHUNKS_BEHIND
+	var max_c := center + GameConfig.CHUNKS_AHEAD
+	for c in range(min_c, max_c + 1):
+		var slot := posmod(c, TOTAL_CHUNKS)
+		if chunk_slots[slot] != c:
+			_populate_chunk(slot, c)
+
+
+func set_biome(biome_id: String, instant: bool = false) -> void:
+	if not GameConfig.BIOME_CONFIG.has(biome_id):
+		biome_id = "summer"
+	var changed := biome_id != current_biome
+	current_biome = biome_id
+	if instant:
+		var cfg: Dictionary = GameConfig.BIOME_CONFIG[biome_id]
+		_cur_zenith = cfg.zenith
+		_cur_horizon = cfg.horizon
+		_cur_cloud = float(cfg.cloud_coverage)
+		_cur_sun_col = cfg.sun_color
+		_cur_sun_energy = float(cfg.sun_energy)
+		_cur_amb_col = cfg.ambient_color
+		_cur_amb_energy = float(cfg.ambient_energy)
+		_cur_fog_col = cfg.fog_color
+		_cur_fog_begin = float(cfg.get("fog_begin", 110.0))
+		_cur_fog_end = float(cfg.get("fog_end", 280.0))
+		_cur_snow = float(cfg.snow)
+		_cur_glow = float(cfg.curb_glow)
+		_cur_curb_col = cfg.curb_color
+		_cur_exposure = float(cfg.tonemap_exposure)
+		_cur_vice = float(cfg.get("vice_sun", 0.0))
+		_cur_mid_sky = cfg.get("mid_sky", Color("#F05A98"))
+		_apply_atmosphere()
+	if instant:
+		if not chunk_slots.is_empty():
+			for slot in TOTAL_CHUNKS:
+				if chunk_slots[slot] != -999999:
+					_populate_chunk(slot, chunk_slots[slot])
+	if changed and not instant:
+		if _forced_weather.is_empty() and GameConfig.SEASON_WEATHERS.has(biome_id):
+			var wlist: Array = GameConfig.SEASON_WEATHERS[biome_id]
+			current_weather = String(wlist[0])
+			_weather_timer = randf_range(46.0, 66.0)
+		biome_changed.emit(biome_id, String(GameConfig.BIOME_TITLES.get(biome_id, biome_id)))
+	elif instant and _forced_weather.is_empty() and GameConfig.SEASON_WEATHERS.has(biome_id):
+		var wlist2: Array = GameConfig.SEASON_WEATHERS[biome_id]
+		current_weather = String(wlist2[0])
+		_weather_timer = randf_range(46.0, 66.0)
+
+
+func set_weather(weather_id: String, instant: bool = false) -> void:
+	if not GameConfig.WEATHER_CONFIG.has(weather_id):
+		return
+	var changed := weather_id != current_weather
+	current_weather = weather_id
+	if instant:
+		var wc: Dictionary = GameConfig.WEATHER_CONFIG[weather_id]
+		_cur_rain = float(wc.rain)
+		_cur_snow_fx = float(wc.snow)
+		_cur_leaves_fx = float(wc.leaves)
+		_cur_wetness = float(wc.wetness)
+		_apply_atmosphere()
+	if changed and not instant:
+		weather_changed.emit(weather_id, String(GameConfig.WEATHER_CONFIG[weather_id].get("title_ru", weather_id)))
+
+
+func set_forced_weather(weather_id: String) -> void:
+	_forced_weather = weather_id
+	if not weather_id.is_empty():
+		set_weather(weather_id, true)
+
+
+func set_forced_biome(biome_id: String) -> void:
+	_forced_biome = biome_id
+	if not biome_id.is_empty():
+		set_biome(biome_id, true)
+
+
+func set_zone(zone_id: String, instant: bool = false) -> void:
+	if not (zone_id in GameConfig.ROAD_ZONES):
+		zone_id = "city"
+	var changed := zone_id != current_zone
+	current_zone = zone_id
+	if instant and not chunk_slots.is_empty():
+		for slot in TOTAL_CHUNKS:
+			if chunk_slots[slot] != -999999:
+				_populate_chunk(slot, chunk_slots[slot])
+	if changed and not instant and current_biome != "vice_city":
+		zone_changed.emit(zone_id, String(GameConfig.ZONE_TITLES.get(zone_id, zone_id)))
+
+
+func set_forced_zone(zone_id: String) -> void:
+	_forced_zone = zone_id
+	if not zone_id.is_empty():
+		set_zone(zone_id, true)
+
+
+func set_showroom_mode(active: bool) -> void:
+	_showroom_mode = active
+	if weather_root != null:
+		weather_root.visible = not active
+	if active:
+		if environment != null:
+			environment.fog_enabled = false
+			environment.ambient_light_color = Color("#F5F8FD")
+			environment.ambient_light_energy = 0.66
+			environment.tonemap_exposure = 1.0
+		if sun != null:
+			sun.light_color = Color("#FFFFFF")
+			sun.light_energy = 0.44
+	else:
+		if environment != null:
+			environment.fog_enabled = true
+		_apply_atmosphere()
+
+
+func set_fog_debuff(active: bool) -> void:
+	if active and not _storm_active:
+		_lightning_timer = 0.45
+	_storm_active = active
+
+
+func trigger_lightning() -> void:
+	_lightning_flash = 1.0
+
+
+func get_lightning_flash() -> float:
+	return _lightning_flash
+
+
+func get_headlight_strength() -> float:
+	if _storm_active:
+		return 1.0
+	if current_zone == "tunnel" and current_biome != "vice_city":
+		return 0.72
+	var base_h := float(GameConfig.BIOME_CONFIG.get(current_biome, {}).get("headlights", 0.0))
+	if current_biome == "vice_city":
+		return base_h
+	var wc: Dictionary = GameConfig.WEATHER_CONFIG.get(current_weather, {})
+	return maxf(base_h, float(wc.get("headlights_min", 0.0)))
+
+
+func tick(delta: float, player_z: float, distance_m: float) -> void:
+	if _showroom_mode:
+		if ambient_root != null:
+			ambient_root.visible = false
+		return
+	if ambient_root != null:
+		ambient_root.visible = true
+	update_for_player(player_z)
+	_tick_ambient_life(delta, player_z)
+
+	# Auto-cycle architectural zones every 900m unless forced (or Vice City)
+	if _forced_zone.is_empty() and current_biome != "vice_city":
+		var z_idx := posmod(int(floor(distance_m / GameConfig.ZONE_DISTANCE)), GameConfig.ROAD_ZONES.size())
+		var target_zone: String = GameConfig.ROAD_ZONES[z_idx]
+		if target_zone != current_zone:
+			set_zone(target_zone, false)
+
+	# Auto-cycle biome every 3800m unless forced
+	if _forced_biome.is_empty():
+		var idx := posmod(int(floor(distance_m / GameConfig.BIOME_DISTANCE)), GameConfig.BIOMES.size())
+		var target_biome: String = GameConfig.BIOMES[idx]
+		if target_biome != current_biome:
+			set_biome(target_biome, false)
+
+	# Decoupled weather cycling inside each long season
+	if _forced_weather.is_empty() and current_biome != "vice_city" and GameConfig.SEASON_WEATHERS.has(current_biome):
+		_weather_timer -= delta
+		if _weather_timer <= 0.0:
+			var wlist: Array = GameConfig.SEASON_WEATHERS[current_biome]
+			if wlist.size() > 1:
+				var cur_i := wlist.find(current_weather)
+				var next_w := String(wlist[(cur_i + 1) % wlist.size()])
+				set_weather(next_w, false)
+			_weather_timer = randf_range(46.0, 66.0)
+
+	var cfg: Dictionary = GameConfig.BIOME_CONFIG.get(current_biome, GameConfig.BIOME_CONFIG.summer)
+	var wc: Dictionary = GameConfig.WEATHER_CONFIG.get("clear" if current_biome == "vice_city" else current_weather, GameConfig.WEATHER_CONFIG.clear)
+	var k := clampf(delta * 0.25, 0.0, 1.0) # smooth ~6-8s crossfade!
+	var storm_k := clampf(delta * 4.2, 0.0, 1.0)
+	_lightning_flash = maxf(0.0, _lightning_flash - delta * 3.8)
+	if _storm_active:
+		_lightning_timer -= delta
+		if _lightning_timer <= 0.0:
+			_lightning_flash = 1.0
+			_lightning_timer = randf_range(1.4, 2.3)
+			SoundFX.play_event("thunder")
+
+	var wtint := float(wc.get("tint_amt", 0.0)) if current_biome != "vice_city" else 0.0
+	var base_z: Color = cfg.zenith
+	var base_h: Color = cfg.horizon
+	var target_zenith: Color = Color("#1B2030") if _storm_active else base_z.lerp(wc.get("zenith_tint", Color.WHITE), wtint)
+	var target_horizon: Color = Color("#3D4657") if _storm_active else base_h.lerp(wc.get("horizon_tint", Color.WHITE), wtint)
+	var target_sun_col: Color = Color("#B8C6DC") if _storm_active else cfg.sun_color
+	var target_sun_e: float = 0.24 if _storm_active else (float(cfg.sun_energy) * float(wc.get("sun_mult", 1.0)))
+	var target_amb_col: Color = Color("#5A687E") if _storm_active else cfg.ambient_color
+	var target_amb_e: float = 0.34 if _storm_active else float(cfg.ambient_energy)
+	var target_fog_col: Color = Color("#485263") if _storm_active else (cfg.fog_color as Color).lerp(wc.get("horizon_tint", Color.WHITE), wtint * 0.75)
+	var target_fog_begin := 14.0 if _storm_active else (float(cfg.get("fog_begin", 110.0)) * float(wc.get("fog_begin_mult", 1.0)))
+	var target_fog_end := 54.0 if _storm_active else (float(cfg.get("fog_end", 280.0)) * float(wc.get("fog_end_mult", 1.0)))
+
+	_cur_zenith = _cur_zenith.lerp(target_zenith, storm_k if _storm_active else k)
+	_cur_horizon = _cur_horizon.lerp(target_horizon, storm_k if _storm_active else k)
+	_cur_cloud = lerpf(_cur_cloud, 0.96 if _storm_active else clampf(float(cfg.cloud_coverage) + float(wc.get("cloud_add", 0.0)), 0.12, 0.96), storm_k if _storm_active else k)
+	_cur_sun_col = _cur_sun_col.lerp(target_sun_col, storm_k if _storm_active else k)
+	_cur_sun_energy = lerpf(_cur_sun_energy, target_sun_e, storm_k if _storm_active else k)
+	_cur_amb_col = _cur_amb_col.lerp(target_amb_col, storm_k if _storm_active else k)
+	_cur_amb_energy = lerpf(_cur_amb_energy, target_amb_e, storm_k if _storm_active else k)
+	_cur_fog_col = _cur_fog_col.lerp(target_fog_col, storm_k if _storm_active else k)
+	_cur_fog_begin = lerpf(_cur_fog_begin, target_fog_begin, storm_k)
+	_cur_fog_end = lerpf(_cur_fog_end, target_fog_end, storm_k)
+	_cur_snow = lerpf(_cur_snow, float(cfg.snow), k)
+	_cur_glow = lerpf(_cur_glow, float(cfg.curb_glow), k)
+	_cur_curb_col = _cur_curb_col.lerp(cfg.curb_color, k)
+	_cur_exposure = lerpf(_cur_exposure, float(cfg.tonemap_exposure), k)
+	_cur_vice = lerpf(_cur_vice, float(cfg.get("vice_sun", 0.0)), k)
+	_cur_mid_sky = _cur_mid_sky.lerp(cfg.get("mid_sky", Color("#F05A98")), k)
+	_cur_wetness = lerpf(_cur_wetness, 0.85 if _storm_active else float(wc.get("wetness", 0.0)), storm_k if _storm_active else k)
+	_cur_rain = lerpf(_cur_rain, 1.35 if _storm_active else float(wc.get("rain", 0.0)), storm_k if _storm_active else k)
+	_cur_snow_fx = lerpf(_cur_snow_fx, 0.0 if _storm_active else float(wc.get("snow", 0.0)), k)
+	_cur_leaves_fx = lerpf(_cur_leaves_fx, 0.0 if _storm_active else float(wc.get("leaves", 0.0)), k)
+	_apply_atmosphere()
+
+	# Weather GPU clock (independent rain, snow & autumn leaves layers — disabled inside roofed tunnel!)
+	_weather_clock += delta
+	var in_tunnel := is_in_tunnel()
+	var rain_on := _cur_rain > 0.05 and not in_tunnel
+	var snow_on := _cur_snow_fx > 0.05 and not in_tunnel
+	var leaf_on := _cur_leaves_fx > 0.05 and not in_tunnel
+	rain_mesh.visible = rain_on
+	snow_mesh.visible = snow_on
+	leaf_mesh.visible = leaf_on
+	if rain_on:
+		rain_mat.set_shader_parameter("clock", _weather_clock)
+		rain_mat.set_shader_parameter("amount", _cur_rain)
+		rain_mat.set_shader_parameter("fall_speed", 36.0 if _storm_active else lerpf(18.0, 28.0, clampf(_cur_rain, 0.0, 1.0)))
+	if snow_on:
+		snow_mat.set_shader_parameter("clock", _weather_clock)
+		snow_mat.set_shader_parameter("amount", _cur_snow_fx)
+		snow_mat.set_shader_parameter("fall_speed", 7.8 if _cur_snow_fx > 0.9 else 4.0)
+	if leaf_on:
+		leaf_mat.set_shader_parameter("clock", _weather_clock)
+		leaf_mat.set_shader_parameter("amount", _cur_leaves_fx)
+
+
+func _apply_atmosphere() -> void:
+	var flash := _lightning_flash
+	if sky_mat != null:
+		sky_mat.set_shader_parameter("zenith_color", _cur_zenith.lerp(Color.WHITE, flash * 0.45))
+		sky_mat.set_shader_parameter("horizon_color", _cur_horizon.lerp(Color("#DDE9FF"), flash * 0.55))
+		sky_mat.set_shader_parameter("mid_sky_color", _cur_mid_sky)
+		sky_mat.set_shader_parameter("vice_sun", _cur_vice)
+		sky_mat.set_shader_parameter("cloud_coverage", _cur_cloud)
+	if sun != null:
+		sun.light_color = _cur_sun_col.lerp(Color.WHITE, flash * 0.8)
+		sun.light_energy = _cur_sun_energy + flash * 1.1
+	if environment != null:
+		environment.ambient_light_color = _cur_amb_col.lerp(Color("#DCE8FF"), flash * 0.6)
+		environment.ambient_light_energy = _cur_amb_energy + flash * 0.75
+		environment.fog_light_color = _cur_fog_col.lerp(Color("#DCE8FF"), flash * 0.55)
+		environment.fog_depth_begin = _cur_fog_begin
+		environment.fog_depth_end = _cur_fog_end
+		environment.tonemap_exposure = _cur_exposure
+	if scenery_mat != null:
+		scenery_mat.set_shader_parameter("plain_snow", _cur_snow)
+		scenery_mat.set_shader_parameter("vice_sand", _cur_vice)
+		scenery_mat.set_shader_parameter("wetness", _cur_wetness)
+	if _vice_ocean_node != null:
+		_vice_ocean_node.visible = _cur_vice > 0.05
+	if curb_glow_mat != null:
+		curb_glow_mat.albedo_color = Color(_cur_curb_col.r, _cur_curb_col.g, _cur_curb_col.b, clampf(_cur_glow * 0.9, 0.0, 0.9))
+		curb_glow_mat.emission = _cur_curb_col
+		curb_glow_mat.emission_energy_multiplier = _cur_glow * 3.5
+	if curb_glow_mat_alt != null:
+		var alt_c: Color = GameConfig.BIOME_CONFIG.get(current_biome, {}).get("curb_color_alt", _cur_curb_col)
+		curb_glow_mat_alt.albedo_color = Color(alt_c.r, alt_c.g, alt_c.b, clampf(_cur_glow * 0.9, 0.0, 0.9))
+		curb_glow_mat_alt.emission = alt_c
+		curb_glow_mat_alt.emission_energy_multiplier = _cur_glow * 3.5
+	if lamp_glow_mat != null:
+		var lc := Color("#FF8DC7") if current_biome == "vice_city" else Color("#FFEAB5")
+		lamp_glow_mat.albedo_color = lc
+		lamp_glow_mat.emission = lc
+		lamp_glow_mat.emission_energy_multiplier = _cur_glow * 4.0
+	for sn in curb_glow_nodes:
+		sn.visible = _cur_glow > 0.05
+	if ground_node != null and ground_node.material_override is StandardMaterial3D:
+		var gm := ground_node.material_override as StandardMaterial3D
+		var target_ground := Color("#466838")
+		if current_biome == "autumn":
+			target_ground = Color("#635933")
+		elif current_biome == "winter":
+			target_ground = Color("#9BA8B4")
+		elif current_biome == "neon_rain":
+			target_ground = Color("#181E34")
+		elif current_biome == "vice_city":
+			target_ground = Color("#C29A6B")
+		gm.albedo_color = gm.albedo_color.lerp(target_ground, 0.08)
+	if _bridge_embankment_mat != null:
+		var target_em := Color("#466838")
+		if current_biome == "autumn":
+			target_em = Color("#635933")
+		elif current_biome == "winter":
+			target_em = Color("#C8D4DF")
+		elif current_biome == "neon_rain":
+			target_em = Color("#1D243C")
+		_bridge_embankment_mat.albedo_color = _bridge_embankment_mat.albedo_color.lerp(target_em, 0.14)
+
+
+# --- Living World Ambience (Regular World + Unique Vice City World) ---
+func is_in_tunnel() -> bool:
+	return current_zone == "tunnel" and current_biome != "vice_city"
+
+
+func set_vice_chase_active(active: bool) -> void:
+	_vice_chase_active = active
+	if _vice_heli != null:
+		_vice_heli.visible = current_biome == "vice_city" and _vice_chase_active
+
+
+func set_vice_heli_target_x(x: float) -> void:
+	_vice_heli_target_x = x
+
+
+func get_vice_heli_nose_pos() -> Vector3:
+	if _vice_heli_lamp != null and is_instance_valid(_vice_heli_lamp):
+		return _vice_heli_lamp.global_position
+	if _vice_heli != null and is_instance_valid(_vice_heli):
+		return _vice_heli.global_position + Vector3(0.0, -0.95, 2.2)
+	return Vector3(_vice_heli_target_x, 16.0, 32.0)
+
+
+func _build_ambient_life() -> void:
+	ambient_root = Node3D.new()
+	ambient_root.name = "AmbientLife"
+	add_child(ambient_root)
+
+	var white_m := StandardMaterial3D.new(); white_m.albedo_color = Color("#F8FAFC"); white_m.roughness = 0.42
+	var silver_m := StandardMaterial3D.new(); silver_m.albedo_color = Color("#CBD5E1"); silver_m.metallic = 0.45; silver_m.roughness = 0.35
+	var blue_m := StandardMaterial3D.new(); blue_m.albedo_color = GameConfig.ACCENT; blue_m.roughness = 0.38
+	var red_m := StandardMaterial3D.new(); red_m.albedo_color = GameConfig.RED; red_m.roughness = 0.40
+	var dark_m := StandardMaterial3D.new(); dark_m.albedo_color = Color("#1B2536"); dark_m.roughness = 0.48
+	var glass_m := StandardMaterial3D.new(); glass_m.albedo_color = Color("#2C5E8A"); glass_m.metallic = 0.55; glass_m.roughness = 0.16
+	var brown_m := StandardMaterial3D.new(); brown_m.albedo_color = Color("#8D5B3C"); brown_m.roughness = 0.85
+
+	# 1. Sky Airliner: tapered nose/tail, swept wings w/ winglets, 2 turbofan engines, nav lights & soft contrails
+	_sky_plane = Node3D.new(); _sky_plane.name = "SkyAirliner"
+	var fus := MeshInstance3D.new(); var fm := CylinderMesh.new(); fm.top_radius = 0.68; fm.bottom_radius = 0.68; fm.height = 9.5; fm.radial_segments = 12
+	fus.mesh = fm; fus.material_override = white_m; fus.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	_sky_plane.add_child(fus)
+	var nose := MeshInstance3D.new(); var nm := CylinderMesh.new(); nm.top_radius = 0.08; nm.bottom_radius = 0.68; nm.height = 2.6; nm.radial_segments = 12
+	nose.mesh = nm; nose.material_override = white_m; nose.rotation_degrees = Vector3(0.0, 0.0, -90.0); nose.position = Vector3(6.05, 0.0, 0.0)
+	_sky_plane.add_child(nose)
+	var tail_cone := MeshInstance3D.new(); var tcm := CylinderMesh.new(); tcm.top_radius = 0.18; tcm.bottom_radius = 0.68; tcm.height = 3.2; tcm.radial_segments = 12
+	tail_cone.mesh = tcm; tail_cone.material_override = white_m; tail_cone.rotation_degrees = Vector3(0.0, 0.0, 90.0); tail_cone.position = Vector3(-6.35, 0.15, 0.0)
+	_sky_plane.add_child(tail_cone)
+	var p_win := MeshInstance3D.new(); var pwm := BoxMesh.new(); pwm.size = Vector3(7.6, 0.24, 1.40)
+	p_win.mesh = pwm; p_win.material_override = dark_m; p_win.position = Vector3(0.8, 0.22, 0.0)
+	_sky_plane.add_child(p_win)
+	# Swept-back left & right wings + winglets + engine nacelles
+	var sw_m := BoxMesh.new(); sw_m.size = Vector3(2.4, 0.22, 7.6)
+	var wl_m := BoxMesh.new(); wl_m.size = Vector3(1.1, 1.25, 0.16)
+	var eng_m := CylinderMesh.new(); eng_m.top_radius = 0.42; eng_m.bottom_radius = 0.46; eng_m.height = 2.1; eng_m.radial_segments = 10
+	for side_z: float in [-1.0, 1.0]:
+		var sw := MeshInstance3D.new(); sw.mesh = sw_m; sw.material_override = white_m
+		sw.position = Vector3(-0.3, -0.15, side_z * 4.2); sw.rotation_degrees.y = side_z * -22.0
+		_sky_plane.add_child(sw)
+		var wl := MeshInstance3D.new(); wl.mesh = wl_m; wl.material_override = blue_m
+		wl.position = Vector3(-1.85, 0.48, side_z * 7.6); wl.rotation_degrees.x = side_z * 14.0
+		_sky_plane.add_child(wl)
+		var eng := MeshInstance3D.new(); eng.mesh = eng_m; eng.material_override = silver_m
+		eng.rotation_degrees.z = 90.0; eng.position = Vector3(0.35, -0.58, side_z * 2.95)
+		_sky_plane.add_child(eng)
+		var nav := MeshInstance3D.new(); var navm := SphereMesh.new(); navm.radius = 0.24; navm.height = 0.48
+		var nmat := StandardMaterial3D.new(); var nc := Color("#2BC280") if side_z > 0.0 else Color("#ED4621")
+		nmat.albedo_color = nc; nmat.emission_enabled = true; nmat.emission = nc; nmat.emission_energy_multiplier = 4.0; nmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		nav.mesh = navm; nav.material_override = nmat; nav.position = Vector3(-1.95, 0.1, side_z * 7.65)
+		_sky_plane.add_child(nav)
+	# Swept tail fin + horizontal stabilizer
+	var vfin := MeshInstance3D.new(); var vfm := BoxMesh.new(); vfm.size = Vector3(2.4, 2.9, 0.26)
+	vfin.mesh = vfm; vfin.material_override = blue_m; vfin.position = Vector3(-6.4, 1.65, 0.0); vfin.rotation_degrees.z = 26.0
+	_sky_plane.add_child(vfin)
+	var hstab := MeshInstance3D.new(); var hsm := BoxMesh.new(); hsm.size = Vector3(1.4, 0.18, 4.8)
+	hstab.mesh = hsm; hstab.material_override = white_m; hstab.position = Vector3(-6.6, 0.45, 0.0)
+	_sky_plane.add_child(hstab)
+	var trail_mat := StandardMaterial3D.new(); trail_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.30); trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var trail_m := BoxMesh.new(); trail_m.size = Vector3(44.0, 0.16, 0.36)
+	for tz: float in [-2.95, 2.95]:
+		var tr := MeshInstance3D.new(); tr.mesh = trail_m; tr.material_override = trail_mat; tr.position = Vector3(-23.0, -0.55, tz)
+		_sky_plane.add_child(tr)
+	_sky_plane.scale = Vector3(1.18, 1.18, 1.18)
+	ambient_root.add_child(_sky_plane)
+
+	# 2. Bridge Express Train: aerodynamic sloped nose/tail cabs, pantograph, bellows couplers, headlights & warm windows
+	_bridge_train = Node3D.new(); _bridge_train.name = "BridgeExpressTrain"
+	var car_m := BoxMesh.new(); car_m.size = Vector3(3.1, 3.4, 13.8)
+	var roof_m := BoxMesh.new(); roof_m.size = Vector3(2.85, 0.42, 13.6)
+	var stripe_m := BoxMesh.new(); stripe_m.size = Vector3(3.18, 0.56, 13.9)
+	var win_m := BoxMesh.new(); win_m.size = Vector3(3.20, 0.88, 2.3)
+	var coupler_m := BoxMesh.new(); coupler_m.size = Vector3(2.55, 2.85, 1.9)
+	var win_mat := StandardMaterial3D.new(); win_mat.albedo_color = Color("#FFE8A6"); win_mat.emission_enabled = true; win_mat.emission = Color("#FFD670"); win_mat.emission_energy_multiplier = 1.6; win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var hl_mat := StandardMaterial3D.new(); hl_mat.albedo_color = Color("#FFFFFF"); hl_mat.emission_enabled = true; hl_mat.emission = Color("#FFF4C2"); hl_mat.emission_energy_multiplier = 4.2; hl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for ci in 4:
+		var zc := -float(ci) * 15.6
+		var body := MeshInstance3D.new(); body.mesh = car_m; body.material_override = white_m; body.position = Vector3(0.0, 1.75, zc)
+		_bridge_train.add_child(body)
+		var roof := MeshInstance3D.new(); roof.mesh = roof_m; roof.material_override = silver_m; roof.position = Vector3(0.0, 3.55, zc)
+		_bridge_train.add_child(roof)
+		var stp := MeshInstance3D.new(); stp.mesh = stripe_m; stp.material_override = red_m; stp.position = Vector3(0.0, 0.88, zc)
+		_bridge_train.add_child(stp)
+		for wk in 4:
+			var wn := MeshInstance3D.new(); wn.mesh = win_m; wn.material_override = win_mat
+			wn.position = Vector3(0.0, 2.30, zc + lerpf(-4.6, 4.6, float(wk) / 3.0))
+			_bridge_train.add_child(wn)
+		if ci < 3:
+			var cpl := MeshInstance3D.new(); cpl.mesh = coupler_m; cpl.material_override = dark_m; cpl.position = Vector3(0.0, 1.75, zc - 7.8)
+			_bridge_train.add_child(cpl)
+	# Slanted front aerodynamic nose cab + twin headlights (train moves toward -Z, so front is at -Z end!)
+	var cab_nose := MeshInstance3D.new(); var cnm := PrismMesh.new(); cnm.size = Vector3(3.08, 3.35, 3.6)
+	cab_nose.mesh = cnm; cab_nose.material_override = white_m; cab_nose.rotation_degrees = Vector3(90.0, 0.0, 180.0); cab_nose.position = Vector3(0.0, 1.72, -46.8 - 8.7)
+	_bridge_train.add_child(cab_nose)
+	var hl_m := SphereMesh.new(); hl_m.radius = 0.28; hl_m.height = 0.56
+	for sx: float in [-0.9, 0.9]:
+		var hl := MeshInstance3D.new(); hl.mesh = hl_m; hl.material_override = hl_mat; hl.position = Vector3(sx, 1.15, -56.6)
+		_bridge_train.add_child(hl)
+	# Roof pantograph on car 2
+	var pant_base := MeshInstance3D.new(); var pbm := BoxMesh.new(); pbm.size = Vector3(1.8, 0.14, 2.4)
+	pant_base.mesh = pbm; pant_base.material_override = dark_m; pant_base.position = Vector3(0.0, 4.55, -15.6)
+	_bridge_train.add_child(pant_base)
+	for ps: float in [-0.7, 0.7]:
+		var arm := MeshInstance3D.new(); var am := BoxMesh.new(); am.size = Vector3(0.12, 1.15, 0.14)
+		arm.mesh = am; arm.material_override = dark_m; arm.position = Vector3(ps, 4.05, -15.6)
+		_bridge_train.add_child(arm)
+	ambient_root.add_child(_bridge_train)
+
+	# 3. River Sailboats: pointed-bow hull + cabin + mast + dual sails (mainsail & jib)
+	for bi in 3:
+		var boat := Node3D.new()
+		var hull := MeshInstance3D.new(); var hm := BoxMesh.new(); hm.size = Vector3(2.3, 0.9, 5.2)
+		hull.mesh = hm; hull.material_override = white_m; boat.add_child(hull)
+		var bow := MeshInstance3D.new(); var bwm := PrismMesh.new(); bwm.size = Vector3(2.3, 0.9, 2.4)
+		bow.mesh = bwm; bow.material_override = white_m; bow.rotation_degrees = Vector3(90.0, 0.0, 0.0); bow.position = Vector3(0.0, 0.0, 3.8)
+		boat.add_child(bow)
+		var b_cab := MeshInstance3D.new(); var bcm := BoxMesh.new(); bcm.size = Vector3(1.5, 0.7, 2.0)
+		b_cab.mesh = bcm; b_cab.material_override = blue_m if bi % 2 == 0 else red_m; b_cab.position = Vector3(0.0, 0.75, -0.4)
+		boat.add_child(b_cab)
+		var mast := MeshInstance3D.new(); var msm := CylinderMesh.new(); msm.top_radius = 0.08; msm.bottom_radius = 0.10; msm.height = 7.4
+		mast.mesh = msm; mast.material_override = silver_m; mast.position = Vector3(0.0, 4.0, 0.2)
+		boat.add_child(mast)
+		var main_sail := MeshInstance3D.new(); var s1m := PrismMesh.new(); s1m.size = Vector3(0.18, 6.0, 3.4)
+		main_sail.mesh = s1m; main_sail.material_override = white_m; main_sail.position = Vector3(0.0, 3.9, -1.55)
+		boat.add_child(main_sail)
+		var jib := MeshInstance3D.new(); var s2m := PrismMesh.new(); s2m.size = Vector3(0.16, 4.4, 2.2)
+		jib.mesh = s2m; jib.material_override = blue_m if bi % 2 == 0 else red_m; jib.position = Vector3(0.0, 3.2, 1.55)
+		boat.add_child(jib)
+		ambient_root.add_child(boat)
+		_bridge_boats.append(boat)
+
+	# 4. Park Hot-Air Balloons (striped teardrop envelope + burner flame + cables + woven basket) & A-Frame Ferris Wheel
+	var b_cols := [Color("#FF6B6B"), Color("#FFA53C"), Color("#2BC280")]
+	var b_stripes := [Color("#FFF7D6"), Color("#FFE0B2"), Color("#E8F8F0")]
+	for bi in 3:
+		var bal := Node3D.new()
+		var bmat := StandardMaterial3D.new(); bmat.albedo_color = b_cols[bi]; bmat.roughness = 0.55
+		var smat := StandardMaterial3D.new(); smat.albedo_color = b_stripes[bi]; smat.roughness = 0.55
+		# Bulbous teardrop crown + horizontal accent band + lower tapered throat
+		var crown := MeshInstance3D.new(); var cr := SphereMesh.new(); cr.radius = 4.2; cr.height = 7.4; cr.radial_segments = 16; cr.rings = 8
+		crown.mesh = cr; crown.material_override = bmat; crown.position = Vector3(0.0, 6.6, 0.0); bal.add_child(crown)
+		var band := MeshInstance3D.new(); var bdm := TorusMesh.new(); bdm.inner_radius = 3.85; bdm.outer_radius = 4.25; bdm.rings = 20; bdm.ring_segments = 8
+		band.mesh = bdm; band.material_override = smat; band.position = Vector3(0.0, 6.6, 0.0); bal.add_child(band)
+		var throat := MeshInstance3D.new(); var thm := CylinderMesh.new(); thm.top_radius = 3.4; thm.bottom_radius = 1.25; thm.height = 3.4; thm.radial_segments = 14
+		throat.mesh = thm; throat.material_override = bmat; throat.position = Vector3(0.0, 3.6, 0.0); bal.add_child(throat)
+		var flame := MeshInstance3D.new(); var flm := SphereMesh.new(); flm.radius = 0.45; flm.height = 0.9
+		var fl_mat := StandardMaterial3D.new(); fl_mat.albedo_color = Color("#FFD166"); fl_mat.emission_enabled = true; fl_mat.emission = Color("#FF8800"); fl_mat.emission_energy_multiplier = 3.8; fl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flame.mesh = flm; flame.material_override = fl_mat; flame.position = Vector3(0.0, 1.85, 0.0); bal.add_child(flame)
+		var cab_m := BoxMesh.new(); cab_m.size = Vector3(0.08, 1.5, 0.08)
+		for cx: float in [-0.65, 0.65]:
+			for cz: float in [-0.65, 0.65]:
+				var cb := MeshInstance3D.new(); cb.mesh = cab_m; cb.material_override = dark_m; cb.position = Vector3(cx, 1.25, cz); bal.add_child(cb)
+		var basket := MeshInstance3D.new(); var bkm := BoxMesh.new(); bkm.size = Vector3(1.65, 1.35, 1.65)
+		basket.mesh = bkm; basket.material_override = brown_m; basket.position = Vector3(0.0, 0.0, 0.0); bal.add_child(basket)
+		ambient_root.add_child(bal)
+		_park_balloons.append(bal)
+
+	_park_ferris = Node3D.new(); _park_ferris.name = "ParkFerrisWheel"
+	var leg_mat := StandardMaterial3D.new(); leg_mat.albedo_color = Color("#CBD5E1"); leg_mat.roughness = 0.55
+	var leg_m := BoxMesh.new(); leg_m.size = Vector3(1.0, 24.5, 1.0)
+	for lx: float in [-1.8, 1.8]:
+		for lz_s: float in [-1.0, 1.0]:
+			var leg := MeshInstance3D.new(); leg.mesh = leg_m; leg.material_override = leg_mat
+			leg.position = Vector3(lx, 11.2, lz_s * 5.2); leg.rotation_degrees.x = lz_s * -23.0
+			_park_ferris.add_child(leg)
+	_park_ferris_wheel = Node3D.new(); _park_ferris_wheel.position = Vector3(0.0, 22.0, 0.0)
+	var wheel_r := MeshInstance3D.new(); var wt := TorusMesh.new(); wt.inner_radius = 15.2; wt.outer_radius = 16.2; wt.rings = 28; wt.ring_segments = 8
+	wheel_r.mesh = wt; wheel_r.material_override = white_m; wheel_r.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	_park_ferris_wheel.add_child(wheel_r)
+	var inner_r := MeshInstance3D.new(); var iwt := TorusMesh.new(); iwt.inner_radius = 10.2; iwt.outer_radius = 10.8; iwt.rings = 24; iwt.ring_segments = 6
+	inner_r.mesh = iwt; inner_r.material_override = blue_m; inner_r.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	_park_ferris_wheel.add_child(inner_r)
+	var hub := MeshInstance3D.new(); var hbm_f := CylinderMesh.new(); hbm_f.top_radius = 1.6; hbm_f.bottom_radius = 1.6; hbm_f.height = 3.8
+	hub.mesh = hbm_f; hub.material_override = blue_m; hub.rotation_degrees.z = 90.0; _park_ferris_wheel.add_child(hub)
+	var spoke_m := BoxMesh.new(); spoke_m.size = Vector3(0.32, 31.6, 0.32)
+	var pod_m := BoxMesh.new(); pod_m.size = Vector3(2.4, 2.0, 2.0)
+	var roof_pm := BoxMesh.new(); roof_pm.size = Vector3(2.6, 0.38, 2.2)
+	for pk in 8:
+		var pa := TAU * float(pk) / 8.0
+		if pk < 4:
+			var sp := MeshInstance3D.new(); sp.mesh = spoke_m; sp.material_override = silver_m; sp.rotation.x = pa
+			_park_ferris_wheel.add_child(sp)
+		var pod := MeshInstance3D.new(); pod.mesh = pod_m
+		var pmat := StandardMaterial3D.new(); pmat.albedo_color = b_cols[pk % 3]
+		pod.material_override = pmat; pod.position = Vector3(0.0, cos(pa) * 15.8, sin(pa) * 15.8)
+		_park_ferris_wheel.add_child(pod)
+		var pr := MeshInstance3D.new(); pr.mesh = roof_pm; pr.material_override = white_m; pr.position = Vector3(0.0, cos(pa) * 15.8 + 1.15, sin(pa) * 15.8)
+		_park_ferris_wheel.add_child(pr)
+	_park_ferris.add_child(_park_ferris_wheel)
+	ambient_root.add_child(_park_ferris)
+
+	# 5. City Skyline Tower Crane: lattice mast, operator cab, counter-jib + counterweight, guy cables & hook
+	_city_crane = Node3D.new(); _city_crane.name = "CityCrane"
+	var gold_m := StandardMaterial3D.new(); gold_m.albedo_color = Color("#FFA53C"); gold_m.roughness = 0.50
+	var post_cm := BoxMesh.new(); post_cm.size = Vector3(0.38, 46.0, 0.38)
+	for px: float in [-0.85, 0.85]:
+		for pz: float in [-0.85, 0.85]:
+			var mp := MeshInstance3D.new(); mp.mesh = post_cm; mp.material_override = gold_m; mp.position = Vector3(px, 23.0, pz); _city_crane.add_child(mp)
+	var brace_m := BoxMesh.new(); brace_m.size = Vector3(2.0, 0.28, 2.0)
+	for by: float in [6.0, 14.0, 22.0, 30.0, 38.0, 44.5]:
+		var br := MeshInstance3D.new(); br.mesh = brace_m; br.material_override = gold_m; br.position = Vector3(0.0, by, 0.0); _city_crane.add_child(br)
+	var cab_cr := MeshInstance3D.new(); var ccm := BoxMesh.new(); ccm.size = Vector3(2.6, 2.8, 2.4)
+	cab_cr.mesh = ccm; cab_cr.material_override = glass_m; cab_cr.position = Vector3(1.2, 44.2, 0.0); _city_crane.add_child(cab_cr)
+	var jib := MeshInstance3D.new(); var jm := BoxMesh.new(); jm.size = Vector3(34.0, 1.35, 1.3)
+	jib.mesh = jm; jib.material_override = gold_m; jib.position = Vector3(-9.0, 46.2, 0.0); _city_crane.add_child(jib)
+	var cweight := MeshInstance3D.new(); var cwm := BoxMesh.new(); cwm.size = Vector3(4.2, 2.4, 2.2)
+	cweight.mesh = cwm; cweight.material_override = silver_m; cweight.position = Vector3(7.2, 46.0, 0.0); _city_crane.add_child(cweight)
+	var apex := MeshInstance3D.new(); var apm := PrismMesh.new(); apm.size = Vector3(2.2, 5.2, 1.6)
+	apex.mesh = apm; apex.material_override = gold_m; apex.position = Vector3(0.0, 49.4, 0.0); _city_crane.add_child(apex)
+	var hoist := MeshInstance3D.new(); var hcm := BoxMesh.new(); hcm.size = Vector3(0.18, 12.0, 0.18)
+	hoist.mesh = hcm; hoist.material_override = dark_m; hoist.position = Vector3(-21.0, 39.8, 0.0); _city_crane.add_child(hoist)
+	_city_crane_beacon = MeshInstance3D.new(); var bcm := SphereMesh.new(); bcm.radius = 0.72; bcm.height = 1.44
+	var bcmat := StandardMaterial3D.new(); bcmat.albedo_color = GameConfig.RED; bcmat.emission_enabled = true; bcmat.emission = GameConfig.RED; bcmat.emission_energy_multiplier = 4.2; bcmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_city_crane_beacon.mesh = bcm; _city_crane_beacon.material_override = bcmat; _city_crane_beacon.position = Vector3(0.0, 52.5, 0.0)
+	_city_crane.add_child(_city_crane_beacon)
+	ambient_root.add_child(_city_crane)
+
+	# 6. UNIQUE VICE CITY: Sculpted Police Helicopter (canopy, tail boom w/ fin, skids, blur disc, nose searchlight!)
+	_vice_heli = Node3D.new(); _vice_heli.name = "VicePoliceHelicopter"
+	var h_fus := MeshInstance3D.new(); var hfm := SphereMesh.new(); hfm.radius = 1.55; hfm.height = 3.1; hfm.radial_segments = 14; hfm.rings = 8
+	h_fus.mesh = hfm; h_fus.material_override = dark_m; h_fus.scale = Vector3(0.95, 0.88, 1.95); _vice_heli.add_child(h_fus)
+	var h_stripe := MeshInstance3D.new(); var h_st_m := BoxMesh.new(); h_st_m.size = Vector3(2.86, 0.46, 3.6)
+	h_stripe.mesh = h_st_m; h_stripe.material_override = white_m; h_stripe.position = Vector3(0.0, -0.18, -0.1); _vice_heli.add_child(h_stripe)
+	var canopy := MeshInstance3D.new(); var cpm := SphereMesh.new(); cpm.radius = 1.18; cpm.height = 2.0; cpm.radial_segments = 12; cpm.rings = 6
+	canopy.mesh = cpm; canopy.material_override = glass_m; canopy.position = Vector3(0.0, 0.25, -1.95); canopy.scale = Vector3(0.95, 0.82, 1.15); _vice_heli.add_child(canopy)
+	# Tail boom tapering backward (+Z away from player camera)
+	var h_boom := MeshInstance3D.new(); var hbom := CylinderMesh.new(); hbom.top_radius = 0.24; hbom.bottom_radius = 0.56; hbom.height = 5.4; hbom.radial_segments = 10
+	h_boom.mesh = hbom; h_boom.material_override = dark_m; h_boom.rotation_degrees = Vector3(90.0, 0.0, 0.0); h_boom.position = Vector3(0.0, 0.35, 4.4); _vice_heli.add_child(h_boom)
+	var h_fin := MeshInstance3D.new(); var hfinm := BoxMesh.new(); hfinm.size = Vector3(0.24, 2.2, 1.1)
+	h_fin.mesh = hfinm; h_fin.material_override = white_m; h_fin.position = Vector3(0.0, 1.1, 6.8); h_fin.rotation_degrees.x = -18.0; _vice_heli.add_child(h_fin)
+	var h_stab := MeshInstance3D.new(); var hstm := BoxMesh.new(); hstm.size = Vector3(2.8, 0.16, 0.72)
+	h_stab.mesh = hstm; h_stab.material_override = dark_m; h_stab.position = Vector3(0.0, 0.35, 6.1); _vice_heli.add_child(h_stab)
+	# Twin landing skids
+	var skid_m := BoxMesh.new(); skid_m.size = Vector3(0.16, 0.16, 4.4)
+	var strut_m := BoxMesh.new(); strut_m.size = Vector3(0.12, 0.9, 0.14)
+	for sx: float in [-1.15, 1.15]:
+		var sk := MeshInstance3D.new(); sk.mesh = skid_m; sk.material_override = silver_m; sk.position = Vector3(sx, -1.75, -0.2); _vice_heli.add_child(sk)
+		for sz_s: float in [-1.1, 0.8]:
+			var st_leg := MeshInstance3D.new(); st_leg.mesh = strut_m; st_leg.material_override = silver_m; st_leg.position = Vector3(sx * 0.85, -1.3, sz_s); _vice_heli.add_child(st_leg)
+	# Nose-mounted glowing searchlight lamp (EXACT origin of searchlight beam!)
+	_vice_heli_lamp = MeshInstance3D.new()
+	var lamp_m := SphereMesh.new(); lamp_m.radius = 0.42; lamp_m.height = 0.84
+	var lamp_mat := StandardMaterial3D.new(); lamp_mat.albedo_color = Color("#FFFFFF"); lamp_mat.emission_enabled = true; lamp_mat.emission = Color("#FFF4C2"); lamp_mat.emission_energy_multiplier = 6.5; lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	(_vice_heli_lamp as MeshInstance3D).mesh = lamp_m; (_vice_heli_lamp as MeshInstance3D).material_override = lamp_mat
+	_vice_heli_lamp.position = Vector3(0.0, -1.05, -2.35)
+	_vice_heli.add_child(_vice_heli_lamp)
+	# Main rotor + translucent spinning blur disc + tail rotor
+	_vice_heli_rotor = Node3D.new(); _vice_heli_rotor.position = Vector3(0.0, 1.55, 0.0)
+	var r_blade := MeshInstance3D.new(); var rbm := BoxMesh.new(); rbm.size = Vector3(10.6, 0.12, 0.36)
+	r_blade.mesh = rbm; r_blade.material_override = white_m; _vice_heli_rotor.add_child(r_blade)
+	var r_blade2 := MeshInstance3D.new(); r_blade2.mesh = rbm; r_blade2.material_override = white_m; r_blade2.rotation_degrees.y = 90.0; _vice_heli_rotor.add_child(r_blade2)
+	var disc := MeshInstance3D.new(); var dcm := CylinderMesh.new(); dcm.top_radius = 5.3; dcm.bottom_radius = 5.3; dcm.height = 0.03; dcm.radial_segments = 24
+	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(0.88, 0.94, 1.0, 0.14); dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc.mesh = dcm; disc.material_override = dmat; _vice_heli_rotor.add_child(disc)
+	_vice_heli.add_child(_vice_heli_rotor)
+	_vice_heli_tail_rotor = MeshInstance3D.new(); var trm := BoxMesh.new(); trm.size = Vector3(0.10, 2.2, 0.24)
+	_vice_heli_tail_rotor.mesh = trm; _vice_heli_tail_rotor.material_override = white_m; _vice_heli_tail_rotor.position = Vector3(0.32, 0.95, 7.05)
+	_vice_heli.add_child(_vice_heli_tail_rotor)
+	var sr_mat := StandardMaterial3D.new(); sr_mat.albedo_color = Color("#FF241A"); sr_mat.emission_enabled = true; sr_mat.emission = Color("#FF241A"); sr_mat.emission_energy_multiplier = 6.0; sr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var sb_mat := StandardMaterial3D.new(); sb_mat.albedo_color = Color("#00D4FF"); sb_mat.emission_enabled = true; sb_mat.emission = Color("#00D4FF"); sb_mat.emission_energy_multiplier = 6.0; sb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var stm := SphereMesh.new(); stm.radius = 0.36; stm.height = 0.72
+	_vice_heli_strobe_r = MeshInstance3D.new(); _vice_heli_strobe_r.mesh = stm; _vice_heli_strobe_r.material_override = sr_mat; _vice_heli_strobe_r.position = Vector3(1.15, -0.85, -0.2)
+	_vice_heli_strobe_b = MeshInstance3D.new(); _vice_heli_strobe_b.mesh = stm; _vice_heli_strobe_b.material_override = sb_mat; _vice_heli_strobe_b.position = Vector3(-1.15, -0.85, -0.2)
+	_vice_heli.add_child(_vice_heli_strobe_r); _vice_heli.add_child(_vice_heli_strobe_b)
+	ambient_root.add_child(_vice_heli)
+
+	# 7. UNIQUE VICE CITY: Neon Retro Blimp (prolate ellipsoid + 4 cruciform tail fins + gondola + glowing neon strips!)
+	_vice_blimp = Node3D.new(); _vice_blimp.name = "ViceNeonBlimp"
+	var bl_body := MeshInstance3D.new(); var blm := SphereMesh.new(); blm.radius = 4.2; blm.height = 8.4; blm.radial_segments = 20; blm.rings = 10
+	bl_body.mesh = blm
+	var bl_mat := StandardMaterial3D.new(); bl_mat.albedo_color = Color("#342466"); bl_mat.roughness = 0.32; bl_mat.metallic = 0.18
+	bl_body.material_override = bl_mat; bl_body.scale = Vector3(2.4, 0.92, 0.92); _vice_blimp.add_child(bl_body)
+	var bn_mat := StandardMaterial3D.new(); bn_mat.albedo_color = Color("#FF4FA3"); bn_mat.emission_enabled = true; bn_mat.emission = Color("#FF4FA3"); bn_mat.emission_energy_multiplier = 2.8; bn_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var bn_mat2 := StandardMaterial3D.new(); bn_mat2.albedo_color = Color("#00F0E0"); bn_mat2.emission_enabled = true; bn_mat2.emission = Color("#00F0E0"); bn_mat2.emission_energy_multiplier = 2.8; bn_mat2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for r_off: Array in [[-2.6, bn_mat], [2.6, bn_mat2]]:
+		var bl_r := MeshInstance3D.new(); var br := TorusMesh.new(); br.inner_radius = 3.55; br.outer_radius = 3.95; br.rings = 24; br.ring_segments = 8
+		bl_r.mesh = br; bl_r.material_override = r_off[1]; bl_r.rotation_degrees = Vector3(0.0, 0.0, 90.0); bl_r.position = Vector3(float(r_off[0]), 0.0, 0.0); _vice_blimp.add_child(bl_r)
+	var gon := MeshInstance3D.new(); var gnm := BoxMesh.new(); gnm.size = Vector3(4.6, 1.4, 1.6)
+	gon.mesh = gnm; gon.material_override = white_m; gon.position = Vector3(0.4, -4.15, 0.0); _vice_blimp.add_child(gon)
+	var gon_w := MeshInstance3D.new(); var gwm := BoxMesh.new(); gwm.size = Vector3(3.8, 0.52, 1.70)
+	gon_w.mesh = gwm; gon_w.material_override = bn_mat2; gon_w.position = Vector3(0.4, -4.05, 0.0); _vice_blimp.add_child(gon_w)
+	# 4 cruciform tail fins
+	var vfin_b := BoxMesh.new(); vfin_b.size = Vector3(3.4, 2.8, 0.28)
+	var hfin_b := BoxMesh.new(); hfin_b.size = Vector3(3.4, 0.28, 2.8)
+	for sy: float in [-1.0, 1.0]:
+		var vf := MeshInstance3D.new(); vf.mesh = vfin_b; vf.material_override = bn_mat; vf.position = Vector3(-7.9, sy * 2.4, 0.0); _vice_blimp.add_child(vf)
+		var hf := MeshInstance3D.new(); hf.mesh = hfin_b; hf.material_override = bn_mat2; hf.position = Vector3(-7.9, 0.0, sy * 2.4); _vice_blimp.add_child(hf)
+	ambient_root.add_child(_vice_blimp)
+
+	# 8. UNIQUE VICE CITY: Ocean Yachts (pointed bow, tiered cabin, windshield, radar arch & V-shaped wake!)
+	var y_cols := [Color("#2CE5D8"), Color("#FF6B9D"), Color("#FFD166")]
+	var wake_mat := StandardMaterial3D.new(); wake_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.42); wake_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; wake_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for yi in 3:
+		var yacht := Node3D.new()
+		var yh := MeshInstance3D.new(); var yhm := BoxMesh.new(); yhm.size = Vector3(3.6, 1.25, 9.6)
+		yh.mesh = yhm; yh.material_override = white_m; yacht.add_child(yh)
+		var ybow := MeshInstance3D.new(); var ybm := PrismMesh.new(); ybm.size = Vector3(3.6, 1.25, 4.2)
+		ybow.mesh = ybm; ybow.material_override = white_m; ybow.rotation_degrees = Vector3(90.0, 0.0, 0.0); ybow.position = Vector3(0.0, 0.0, 6.9); yacht.add_child(ybow)
+		var y_stripe := MeshInstance3D.new(); var ysm := BoxMesh.new(); ysm.size = Vector3(3.75, 0.36, 9.8)
+		var ycmat := StandardMaterial3D.new(); ycmat.albedo_color = y_cols[yi]
+		y_stripe.mesh = ysm; y_stripe.material_override = ycmat; y_stripe.position = Vector3(0.0, 0.28, 0.4); yacht.add_child(y_stripe)
+		var y_cab := MeshInstance3D.new(); var ycm := BoxMesh.new(); ycm.size = Vector3(2.8, 1.15, 5.4)
+		y_cab.mesh = ycm; y_cab.material_override = white_m; y_cab.position = Vector3(0.0, 1.15, -0.4); yacht.add_child(y_cab)
+		var y_win := MeshInstance3D.new(); var ywm := BoxMesh.new(); ywm.size = Vector3(2.90, 0.45, 4.4)
+		y_win.mesh = ywm; y_win.material_override = glass_m; y_win.position = Vector3(0.0, 1.28, 0.1); yacht.add_child(y_win)
+		var y_top := MeshInstance3D.new(); var ytm := BoxMesh.new(); ytm.size = Vector3(2.0, 0.75, 3.0)
+		y_top.mesh = ytm; y_top.material_override = white_m; y_top.position = Vector3(0.0, 2.05, -0.8); yacht.add_child(y_top)
+		var arch := MeshInstance3D.new(); var arm := BoxMesh.new(); arm.size = Vector3(2.4, 0.32, 0.45)
+		arch.mesh = arm; arch.material_override = ycmat; arch.position = Vector3(0.0, 2.65, -1.6); yacht.add_child(arch)
+		# V-shaped foam wake
+		var wk_m := PlaneMesh.new(); wk_m.size = Vector2(1.4, 20.0)
+		for ws: float in [-1.0, 1.0]:
+			var wk := MeshInstance3D.new(); wk.mesh = wk_m; wk.material_override = wake_mat
+			wk.position = Vector3(ws * 2.2, -0.45, -14.2); wk.rotation_degrees.y = ws * -11.0
+			yacht.add_child(wk)
+		ambient_root.add_child(yacht)
+		_vice_yachts.append(yacht)
+
+	# 9. Seasonal Sky Flock (V-formation birds: white gulls in summer, warm geese in autumn)
+	_season_birds = Node3D.new(); _season_birds.name = "SeasonBirdFlock"
+	var bird_mat := StandardMaterial3D.new(); bird_mat.albedo_color = Color("#3F3530"); bird_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var wing_m := BoxMesh.new(); wing_m.size = Vector3(1.15, 0.08, 0.34)
+	var v_offs := [Vector3(0, 0, 0), Vector3(-1.9, -0.2, -1.6), Vector3(1.9, 0.15, -1.6), Vector3(-3.8, -0.35, -3.2), Vector3(3.8, 0.28, -3.2)]
+	for bo: Vector3 in v_offs:
+		var b_node := Node3D.new(); b_node.position = bo
+		var lw := MeshInstance3D.new(); lw.mesh = wing_m; lw.material_override = bird_mat; lw.position = Vector3(-0.52, 0.0, 0.0); lw.rotation_degrees.z = 18.0
+		var rw := MeshInstance3D.new(); rw.mesh = wing_m; rw.material_override = bird_mat; rw.position = Vector3(0.52, 0.0, 0.0); rw.rotation_degrees.z = -18.0
+		b_node.add_child(lw); b_node.add_child(rw)
+		_season_birds.add_child(b_node)
+		_season_bird_wings.append(b_node)
+	ambient_root.add_child(_season_birds)
+
+	# 10. Winter Aurora Borealis shimmering feathered shader ribbon high on distant northern horizon
+	_winter_aurora = MeshInstance3D.new(); _winter_aurora.name = "WinterAurora"
+	var au_m := PlaneMesh.new(); au_m.size = Vector2(220.0, 32.0); au_m.subdivide_width = 16
+	_winter_aurora.mesh = au_m
+	var au_shader := Shader.new()
+	au_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+void fragment() {
+	float fx = smoothstep(0.0, 0.24, UV.x) * smoothstep(1.0, 0.76, UV.x);
+	float fy = smoothstep(0.0, 0.42, UV.y) * smoothstep(1.0, 0.58, UV.y);
+	float wave1 = 0.5 + 0.5 * sin(UV.x * 16.0 + TIME * 0.55 + sin(UV.y * 5.0));
+	float wave2 = 0.5 + 0.5 * sin(UV.x * 28.0 - TIME * 0.35 + UV.y * 4.0);
+	float curtains = pow(wave1 * 0.65 + wave2 * 0.35, 1.8);
+	vec3 col = mix(vec3(0.10, 0.90, 0.62), vec3(0.28, 0.66, 1.0), UV.y);
+	ALBEDO = col;
+	ALPHA = fx * fy * curtains * 0.34;
+}
+"""
+	var au_mat := ShaderMaterial.new()
+	au_mat.shader = au_shader
+	_winter_aurora.material_override = au_mat
+	_winter_aurora.rotation_degrees = Vector3(-72.0, 0.0, 4.0)
+	_winter_aurora.visible = false
+	ambient_root.add_child(_winter_aurora)
+
+
+func _tick_ambient_life(delta: float, player_z: float) -> void:
+	_ambient_clock += delta
+	var is_vice := current_biome == "vice_city"
+	var z := current_zone
+
+	# Regular World Ambient Objects
+	if _sky_plane != null:
+		_sky_plane.visible = not is_vice and z != "tunnel"
+		if _sky_plane.visible:
+			var px := lerpf(-85.0, 95.0, fmod(_ambient_clock * 0.045, 1.0))
+			_sky_plane.position = Vector3(px, 52.0, player_z + 185.0)
+
+	if _bridge_train != null:
+		_bridge_train.visible = not is_vice and z == "bridge"
+		if _bridge_train.visible:
+			var tz := player_z + 240.0 - fmod(_ambient_clock * 58.0, 360.0)
+			_bridge_train.position = Vector3(-23.5, 1.5, tz)
+
+	for bi in _bridge_boats.size():
+		var boat := _bridge_boats[bi]
+		boat.visible = not is_vice and z == "bridge"
+		if boat.visible:
+			var bz := player_z + 95.0 + float(bi) * 72.0 - fmod(_ambient_clock * (6.0 + float(bi) * 1.5), 140.0)
+			boat.position = Vector3(-42.0 - float(bi) * 16.0, -0.25 + sin(_ambient_clock * 2.0 + float(bi)) * 0.14, bz)
+
+	for bi in _park_balloons.size():
+		var bal := _park_balloons[bi]
+		bal.visible = not is_vice and z == "park"
+		if bal.visible:
+			var side := -1.0 if bi % 2 == 0 else 1.0
+			bal.position = Vector3(side * (36.0 + float(bi) * 14.0), 22.0 + sin(_ambient_clock * 0.8 + float(bi) * 2.1) * 3.5, player_z + 130.0 + float(bi) * 45.0)
+
+	if _park_ferris != null:
+		_park_ferris.visible = not is_vice and z == "park"
+		if _park_ferris.visible:
+			_park_ferris.position = Vector3(52.0, 0.0, player_z + 180.0)
+			if _park_ferris_wheel != null:
+				_park_ferris_wheel.rotation.x += delta * 0.25
+
+	if _city_crane != null:
+		_city_crane.visible = not is_vice and z == "city"
+		if _city_crane.visible:
+			_city_crane.position = Vector3(46.0, 0.0, player_z + 195.0)
+			if _city_crane_beacon != null:
+				_city_crane_beacon.visible = fmod(_ambient_clock * 1.4, 1.0) > 0.45
+
+	# Unique Vice City Ambient Objects (Police Helicopter ONLY visible during Police Chase!)
+	if _vice_heli != null:
+		_vice_heli.visible = is_vice and _vice_chase_active
+		if _vice_heli.visible:
+			var dx_h := _vice_heli_target_x - _vice_heli.position.x
+			_vice_heli.position = Vector3(lerpf(_vice_heli.position.x, _vice_heli_target_x, clampf(delta * 4.5, 0.0, 1.0)), 16.8 + sin(_ambient_clock * 1.8) * 0.45, player_z + 32.0)
+			_vice_heli.rotation.z = lerpf(_vice_heli.rotation.z, clampf(dx_h * -0.05, -0.22, 0.22), clampf(delta * 6.0, 0.0, 1.0))
+			_vice_heli.rotation.x = lerpf(_vice_heli.rotation.x, 0.14, clampf(delta * 4.0, 0.0, 1.0))
+			if _vice_heli_rotor != null:
+				_vice_heli_rotor.rotation.y += delta * 26.0
+			if _vice_heli_tail_rotor != null:
+				_vice_heli_tail_rotor.rotation.x += delta * 32.0
+			var flip := fmod(_ambient_clock * 6.5, 1.0) > 0.5
+			if _vice_heli_strobe_r != null: _vice_heli_strobe_r.visible = flip
+			if _vice_heli_strobe_b != null: _vice_heli_strobe_b.visible = not flip
+
+	if _vice_blimp != null:
+		_vice_blimp.visible = is_vice
+		if is_vice:
+			_vice_blimp.position = Vector3(28.0 + sin(_ambient_clock * 0.22) * 14.0, 44.0 + cos(_ambient_clock * 0.4) * 2.0, player_z + 195.0)
+
+	for yi in _vice_yachts.size():
+		var yacht := _vice_yachts[yi]
+		yacht.visible = is_vice
+		if is_vice:
+			var yz := player_z + 55.0 + fmod(float(yi) * 85.0 + _ambient_clock * 14.0, 220.0)
+			yacht.position = Vector3(-36.0 - float(yi) * 18.0, 0.55 + sin(_ambient_clock * 2.2 + float(yi)) * 0.16, yz)
+
+	if _season_birds != null:
+		_season_birds.visible = not is_vice and z != "tunnel" and (current_biome == "summer" or current_biome == "autumn")
+		if _season_birds.visible:
+			var bx := lerpf(-48.0, 52.0, fmod(_ambient_clock * 0.065 + 0.35, 1.0))
+			_season_birds.position = Vector3(bx, 39.0 + sin(_ambient_clock * 0.7) * 2.2, player_z + 145.0)
+			for wi in _season_bird_wings.size():
+				_season_bird_wings[wi].rotation.z = sin(_ambient_clock * 8.5 + float(wi) * 0.9) * 0.16
+
+	if _winter_aurora != null:
+		_winter_aurora.visible = not is_vice and z != "tunnel" and current_biome == "winter"
+		if _winter_aurora.visible:
+			_winter_aurora.position = Vector3(sin(_ambient_clock * 0.25) * 14.0, 48.0 + sin(_ambient_clock * 0.4) * 3.0, player_z + 230.0)
+			_winter_aurora.rotation_degrees.z = 5.0 + sin(_ambient_clock * 0.32) * 3.5

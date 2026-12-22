@@ -27,7 +27,8 @@ enum UsageFeature {
   crossroads,
   roadSigns('road_signs'),
   parking,
-  violator;
+  violator,
+  drive;
 
   const UsageFeature([this.wireName]);
   final String? wireName;

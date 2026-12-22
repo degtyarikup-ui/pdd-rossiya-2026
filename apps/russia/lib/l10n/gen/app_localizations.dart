@@ -6304,6 +6304,12 @@ abstract class AppLocalizations {
   /// **'Парковка'**
   String get gamesParkingTitle;
 
+  /// No description provided for @gamesDriveTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Драйв'**
+  String get gamesDriveTitle;
+
   /// No description provided for @gameParkingTouch.
   ///
   /// In ru, this message translates to:

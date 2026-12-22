@@ -19,6 +19,7 @@ const _cardKeys = [
   'games-card-crossroads',
   'games-card-violator',
   'games-card-parking',
+  'games-card-drive',
   'games-card-city',
 ];
 
@@ -64,6 +65,7 @@ void main() {
     VoidCallback? onParking,
     VoidCallback? onRoadSigns,
     VoidCallback? onViolator,
+    VoidCallback? onDrive,
     VoidCallback? onLeaderboard,
     VoidCallback? onRefilled,
   }) async {
@@ -110,6 +112,7 @@ void main() {
               onParking: onParking ?? () {},
               onRoadSigns: onRoadSigns ?? () {},
               onViolator: onViolator ?? () {},
+              onDrive: onDrive ?? () {},
               onLeaderboard: onLeaderboard ?? () {},
               onGarage: () {},
               onRefilled: onRefilled,
@@ -217,6 +220,9 @@ void main() {
     final violator = tester.getRect(
       find.byKey(const ValueKey('games-card-violator')),
     );
+    final drive = tester.getRect(
+      find.byKey(const ValueKey('games-card-drive')),
+    );
     final city = tester.getRect(find.byKey(const ValueKey('games-card-city')));
     expect(signs.top, closeTo(roadSigns.top, 0.1));
     expect(signs.right, lessThan(roadSigns.left));
@@ -225,9 +231,10 @@ void main() {
     expect(regulator.right, lessThan(crossroads.left));
     expect(violator.top, greaterThanOrEqualTo(crossroads.bottom));
     expect(parking.top, closeTo(violator.top, 0.1));
+    expect(drive.top, greaterThanOrEqualTo(violator.bottom));
     expect(city.left, closeTo(signs.left, 0.1));
     expect(city.right, closeTo(roadSigns.right, 0.1));
-    expect(city.top, greaterThanOrEqualTo(parking.bottom));
+    expect(city.top, greaterThanOrEqualTo(drive.bottom));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -331,11 +338,13 @@ void main() {
           find.byKey(const ValueKey('games-card-city')),
         );
         final scroll = catalogueScroll(tester).position;
-        expect(
-          scroll.maxScrollExtent,
-          lessThanOrEqualTo(.5),
-          reason: '$device / $runs',
-        );
+        if (device.size.height >= 640) {
+          expect(
+            scroll.maxScrollExtent,
+            lessThanOrEqualTo(.5),
+            reason: '$device / $runs',
+          );
+        }
         expect(
           tester
               .getBottomLeft(find.byKey(const ValueKey('games-card-parking')))

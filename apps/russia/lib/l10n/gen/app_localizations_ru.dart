@@ -3824,6 +3824,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get gamesParkingTitle => 'Парковка';
 
   @override
+  String get gamesDriveTitle => 'Драйв';
+
+  @override
   String get gameParkingTouch => 'Касание!';
 
   @override

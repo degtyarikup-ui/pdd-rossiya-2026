@@ -3796,6 +3796,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gamesParkingTitle => 'Parking';
 
   @override
+  String get gamesDriveTitle => 'Drive';
+
+  @override
   String get gameParkingTouch => 'Bump!';
 
   @override

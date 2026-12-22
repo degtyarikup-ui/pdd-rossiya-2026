@@ -35,6 +35,7 @@ class ProgressDataSource {
   static const String _keySignSwiper = 'sign_swiper_progress';
   static const String _keyCrossroadsPriority = 'crossroads_priority_progress';
   static const String _keyParking = 'parking_progress';
+  static const String _keyDrive = 'drive_progress';
   static const String _keyRoadSigns = 'road_signs_progress';
   static const String _keyViolator = 'violator_progress';
   static const String _keyRoadSignsBest = 'roadSignsBest';
@@ -1160,6 +1161,7 @@ class ProgressDataSource {
           ...getParkingProgress().toJson(),
           ..._parkingStarsJson(getParkingStars()),
         },
+        'drive': getDriveProgress().toJson(),
         'violator': getViolatorProgress().toJson(),
         'roadSigns': getRoadSignsProgress().toJson(),
       },
@@ -1288,6 +1290,24 @@ class ProgressDataSource {
         ...progress.toJson(),
       }),
     );
+    ProgressSyncService.instance.scheduleSync();
+  }
+
+  /// «Драйв» хранит рекорд, лучшую серию и количество верных ответов.
+  CrossroadsPriorityProgress getDriveProgress() {
+    final raw = _prefs.getString(_keyDrive);
+    if (raw == null || raw.isEmpty) return const CrossroadsPriorityProgress();
+    try {
+      return CrossroadsPriorityProgress.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return const CrossroadsPriorityProgress();
+    }
+  }
+
+  Future<void> saveDriveProgress(CrossroadsPriorityProgress progress) async {
+    await _prefs.setString(_keyDrive, jsonEncode(progress.toJson()));
     ProgressSyncService.instance.scheduleSync();
   }
 
@@ -1598,6 +1618,7 @@ class ProgressDataSource {
     );
     for (final entry in {
       'parking': _keyParking,
+      'drive': _keyDrive,
       'violator': _keyViolator,
       'roadSigns': _keyRoadSigns,
     }.entries) {

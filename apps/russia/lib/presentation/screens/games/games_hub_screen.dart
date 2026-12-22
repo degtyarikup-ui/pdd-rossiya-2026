@@ -335,6 +335,22 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
     await _refreshRating();
   }
 
+  Future<void> _openDrive() async {
+    final avail = await GodotGame.available();
+    if (!avail) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(appL10n.gameUnavailable)));
+      }
+      return;
+    }
+    if (!mounted) return;
+    HapticFeedbackHelper.tap();
+    await GodotGame.playDrive(context, ref);
+    await _refreshRating();
+  }
+
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(ratingOverviewProvider);
@@ -363,6 +379,7 @@ class _GamesHubScreenState extends ConsumerState<_SignedInGamesHubScreen>
       onParking: _openParking,
       onRoadSigns: _openRoadSigns,
       onViolator: _openViolator,
+      onDrive: _openDrive,
       onLeaderboard: () async {
         await RatingScreen.show(context, onOpenGames: () {});
         await _refreshRating();

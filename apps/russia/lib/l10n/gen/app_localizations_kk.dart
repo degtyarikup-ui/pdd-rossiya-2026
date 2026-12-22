@@ -3797,6 +3797,9 @@ class AppLocalizationsKk extends AppLocalizations {
   String get gamesParkingTitle => 'Тұрақ';
 
   @override
+  String get gamesDriveTitle => 'Драйв';
+
+  @override
   String get gameParkingTouch => 'Соқтығыс!';
 
   @override

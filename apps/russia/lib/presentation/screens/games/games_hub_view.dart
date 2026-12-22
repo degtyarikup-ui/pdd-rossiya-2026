@@ -47,6 +47,7 @@ class GamesHubView extends StatelessWidget {
     required this.onParking,
     this.onRoadSigns,
     this.onViolator,
+    this.onDrive,
     required this.onLeaderboard,
     required this.onGarage,
     this.onRefilled,
@@ -64,7 +65,7 @@ class GamesHubView extends StatelessWidget {
       onSigns,
       onCrossroads,
       onParking;
-  final VoidCallback? onRoadSigns, onViolator;
+  final VoidCallback? onRoadSigns, onViolator, onDrive;
   final VoidCallback onLeaderboard, onGarage;
   final VoidCallback? onRefilled;
 
@@ -213,6 +214,7 @@ class GamesHubView extends StatelessWidget {
                           onParking: onParking,
                           onRoadSigns: onRoadSigns,
                           onViolator: onViolator,
+                          onDrive: onDrive,
                         );
                         if (wide) {
                           return Row(
@@ -347,11 +349,12 @@ class _MiniGamesCatalogue extends StatelessWidget {
     required this.onParking,
     this.onRoadSigns,
     this.onViolator,
+    this.onDrive,
   });
   final double gap;
   final bool premium;
   final VoidCallback onTrafficController, onSigns, onCrossroads, onParking;
-  final VoidCallback? onRoadSigns, onViolator;
+  final VoidCallback? onRoadSigns, onViolator, onDrive;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -439,6 +442,12 @@ class _MiniGamesCatalogue extends StatelessWidget {
       titleSize: titleSize,
       onTap: onParking,
       locked: _locked('parking'),
+    ),
+    _HubCard(
+      id: 'drive',
+      title: appL10n.gamesDriveTitle,
+      titleSize: titleSize,
+      onTap: onDrive,
     ),
   ];
 

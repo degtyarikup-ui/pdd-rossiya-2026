@@ -73,6 +73,7 @@ class _GodotWebScreenState extends State<GodotWebScreen> {
       'crossroads',
       'parking',
       'violator',
+      'drive',
     ].where((game) => widget.args.contains('--$game')).firstOrNull;
     return PopScope<String>(
       canPop: _closing || miniGame == null,

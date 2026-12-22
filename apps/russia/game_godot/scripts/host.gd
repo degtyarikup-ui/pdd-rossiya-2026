@@ -30,7 +30,7 @@ static var celebration_sound := true
 static var _usage_session := ""
 static var _usage_sequence := 0
 static var _usage_events: Array[Dictionary] = []
-const USAGE_FEATURES := ["game", "traffic_controller", "crossroads", "parking", "violator"]
+const USAGE_FEATURES := ["game", "traffic_controller", "crossroads", "parking", "violator", "drive"]
 
 static func _configure_usage() -> bool:
 	var session := ""
