@@ -254,7 +254,7 @@ if (!process.argv.includes('--serve')) test('audience and store chips preserve i
   try {
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1440, height: 1100 } });
     const errors=[];page.on('pageerror', e=>errors.push(e.message));
-    await page.goto(app.url+'/admin');
+    await page.goto(app.url + '/admin', {waitUntil:'domcontentloaded'});
     // Migrate the previous editor's single-store draft.
     await page.evaluate(()=>localStorage.setItem('nt-draft',JSON.stringify({s:{store:'rustore'},title:'Старый черновик'})));
     await page.reload({waitUntil:"domcontentloaded"});
@@ -460,7 +460,7 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
   const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
   const app = await preview({buttons:true});
   try {
-    const page = await browser.newPage({viewport:{width:1350,height:850}});
+    const page = await browser.newPage({viewport:{width:1800,height:870}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(6000);
@@ -469,18 +469,45 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
     const snap = async name => {
       if (process.env.PAYWALL_REVIEW) await page.screenshot({path:process.env.PAYWALL_REVIEW+'/'+name+'.png'});
     };
-    await snap('buttons-admin');
+    const slot = (store, key) => `.pb-device[data-store="${store}"] [data-slot="${key}"]`;
+    const standard = slot('googleplay','standard');
+    const lava = slot('googleplay','lava');
+    const phones = page.locator('.pb-phone:visible');
+    const assertWide = async () => {
+      assert.equal(await phones.count(), 3);
+      assert.equal(await page.isVisible('.pb-store-tabs'), false);
+      const rects = await phones.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+      assert.ok(rects.every((rect,index) => Math.abs(rect.top - rects[0].top) < 1 && rect.width > 180 &&
+        (!index || rect.left > rects[index-1].right)), JSON.stringify(rects));
+      assert.equal(await page.locator('.pb-device figcaption svg:visible').count(), 3);
+    };
+    await assertWide();
+    assert.equal(await page.locator('.pb-stores svg').count(), 6);
+    await page.fill('#pb-lava','Оформить подписку в РФ');
+    await page.locator('#pb-lava').blur();
+    await snap('buttons-wide');
     assert.equal(await page.isDisabled('[name=standardStores][value=rustore]'), true);
     await page.check('[name=standardIcon][value=star]');
-    assert.equal(await page.locator('#pb-standard-preview svg').count(), 1);
     await page.uncheck('[name=lavaStores][value=appstore]');
+    assert.equal(await page.locator('.pb-action[data-slot=standard] svg:visible').count(), 2);
+    assert.equal(await page.isVisible(slot('appstore','lava')), false);
+    assert.equal(await page.isVisible(slot('rustore','standard')), false);
+    assert.equal(await page.textContent(slot('rustore','lava')), 'Оформить подписку в РФ');
+    assert.equal(await page.isVisible(lava), true);
+    await page.setViewportSize({width:1440,height:850});
+    await assertWide();
+    await snap('buttons-wide-compact');
+    await page.setViewportSize({width:1220,height:850});
+    assert.equal(await phones.count(), 1);
+    assert.equal(await page.locator('.pb-store-tabs svg:visible').count(), 3);
     await page.check('[name=pb-preview-store][value=appstore]');
-    assert.equal(await page.isVisible('#pb-lava-preview'), false);
+    assert.equal(await page.isVisible(slot('appstore','lava')), false);
+    assert.equal(await page.isVisible(slot('appstore','standard')), true);
     await page.check('[name=pb-preview-store][value=rustore]');
-    assert.equal(await page.isVisible('#pb-standard-preview'), false);
-    assert.equal(await page.isVisible('#pb-lava-preview'), true);
+    assert.equal(await page.isVisible(slot('rustore','standard')), false);
+    assert.equal(await page.isVisible(slot('rustore','lava')), true);
     await page.check('[name=pb-preview-store][value=googleplay]');
-    await snap('buttons-stores');
+    await page.click('#pb-lava-reset');
     await page.check('[name=standardIcon][value=none]');
     await page.check('[name=lavaStores][value=appstore]');
     const styles = await page.locator('.pb-action').evaluateAll(items => items.map(item => {
@@ -490,7 +517,7 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
     assert.deepEqual(styles[0],styles[1]);
     assert.equal(styles[1][0],'rgb(255, 255, 255)');
     const select = id => page.check('input[name=lavaIcon][value='+id+']');
-    const glyph = page.locator('#pb-lava-preview svg');
+    const glyph = page.locator(lava + ' svg');
     assert.equal(await glyph.count(),1);
     await select('none');
     assert.equal(await glyph.count(),0);
@@ -506,8 +533,8 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
     assert.ok(await page.isChecked('#pb-lava-on'));
     assert.match(await page.textContent('#pb-status'),/хотя бы одну/);
     await page.fill('#pb-lava','Оплатить картой');
-    assert.equal(await page.isVisible('#pb-standard-preview'),false);
-    assert.equal(await page.textContent('#pb-lava-preview'),'Оплатить картой');
+    assert.equal(await page.isVisible(standard),false);
+    assert.equal(await page.textContent(lava),'Оплатить картой');
     await page.click('#pb-save');
     await page.waitForSelector('#pb-status:has-text("Сохранено")');
     await stale.fill('#pb-standard','Старый экран');
@@ -556,7 +583,7 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
     await page.check('#pb-lava-on');
     await page.uncheck('[name=lavaStores][value=appstore]');
     await page.selectOption('#pb-lava-action','platega');
-    assert.equal(await page.textContent('#pb-lava-preview'),'Оплатить через Platega');
+    assert.equal(await page.textContent(lava),'Оплатить через Platega');
     await page.selectOption('#pb-standard-action','link');
     assert.equal(await page.inputValue('#pb-standard'),'Выбрать тариф');
     await page.fill('#pb-standard-url','http://example.org');
@@ -572,10 +599,17 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
     assert.equal(await page.inputValue('#pb-lava-action'),'platega');
     assert.equal(await page.isChecked('[name=lavaStores][value=appstore]'),false);
     await page.check('[name=pb-preview-store][value=appstore]');
-    assert.equal(await page.isVisible('#pb-lava-preview'),false);
-    for (const width of [320, 390, 820, 1024, 1180, 1440]) {
+    assert.equal(await page.isVisible(slot('appstore','lava')),false);
+    assert.equal(await page.isVisible(slot('appstore','standard')),true);
+    for (const width of [320, 390, 820, 1024, 1180, 1440, 2200]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), 'fits at ' + width);
+      if (width === 320 || width === 1180) {
+        await page.locator('.pb-preview').scrollIntoViewIfNeeded();
+        await snap('buttons-' + width);
+      }
+      if (width >= 1440) await assertWide();
+      else assert.equal(await phones.count(), 1);
     }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); await app.close(); }

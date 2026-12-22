@@ -1,3 +1,4 @@
+import { BRAND_ICON_PATHS, BRAND_SVGS } from './brand_icons.js';
 import { preview } from './paywall_preview.js';
 
 const icon = path => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -13,6 +14,21 @@ const choices = [
   ['none', 'Без иконки', ''],
 ];
 const stores = [['googleplay', 'Google Play'], ['rustore', 'RuStore'], ['appstore', 'App Store']];
+const storeLogo = key => key === 'appstore'
+  ? `<svg aria-hidden="true" class="brand-svg pb-appstore" viewBox="-5 -5 34 34"><path fill="white" d="${BRAND_ICON_PATHS.appstore}"/></svg>`
+  : BRAND_SVGS[key];
+
+const device = ([store, title]) => `
+  <figure class="pb-device" data-store="${store}">
+    <figcaption>${storeLogo(store)}${title}</figcaption>
+    <div class="pb-phone">
+      <div class="pb-controls">
+        <div class="pb-action" data-slot="standard"><span></span></div>
+        <div class="pb-action" data-slot="lava"><span></span></div>
+      </div>
+    </div>
+  </figure>`;
+
 const picker = key => choices.map(([id, name, svg]) => `
   <label title="${name}">
     <input type="radio" name="${key}Icon" value="${id}" aria-label="${name}" ${id === (key === 'standard' ? 'none' : 'card') ? 'checked' : ''}>
@@ -45,7 +61,7 @@ const row = (id, name, symbol, label) => `
     <div class="pb-icons" role="radiogroup" aria-label="Иконка кнопки ${id === 'standard' ? 1 : 2}">${picker(id)}</div>
     <span>Магазины</span>
     <div class="pb-stores" role="group" aria-label="Магазины кнопки ${id === 'standard' ? 1 : 2}">
-      ${stores.map(([key, title]) => `<label><input type="checkbox" name="${id}Stores" value="${key}" checked><span>${icon('m5 12 5 5L19 7')}${title}</span></label>`).join('')}
+      ${stores.map(([key, title]) => `<label><input type="checkbox" name="${id}Stores" value="${key}" checked><span>${storeLogo(key)}${title}</span></label>`).join('')}
     </div>
   </div>
 </div>`;
@@ -53,8 +69,9 @@ const row = (id, name, symbol, label) => `
 export const PAYWALL_VIEW = `
 <section id="paywall-view" style="display:none">
 <style>
+#paywall-view{container:paywall / inline-size}
 #paywall-view [hidden]{display:none!important}
-.pb-layout{display:grid;grid-template-columns:minmax(0,568px) minmax(280px,322px);align-items:start;gap:clamp(20px,3vw,48px)}
+.pb-layout{display:grid;grid-template-columns:minmax(0,568px) minmax(305px,346px);align-items:start;gap:clamp(20px,3vw,48px)}
 #paywall-view .card{padding:24px;margin:0}
 .pb-row+.pb-row,.pb-footer{border-top:1px solid var(--admin-divider);margin-top:22px;padding-top:22px}
 .pb-head,.pb-head label,.pb-footer,.pb-action,.pb-head i,.pb-input button{display:flex;align-items:center;gap:12px}
@@ -85,36 +102,71 @@ export const PAYWALL_VIEW = `
 #pb-save:disabled{cursor:default;background:var(--surface-gray);color:var(--text-muted)}
 #pb-status[data-error]{color:var(--danger)}
 #pb-retry{color:var(--primary);background:transparent;padding:0 4px}
-.pb-phone{position:relative;box-sizing:border-box;width:100%;max-width:272px;aspect-ratio:390/844;border:8px solid #14171c;border-radius:43px;background:#0574f8;overflow:hidden;box-shadow:0 10px 24px #13233e22;justify-self:center}
-.pb-phone img{width:100%;display:block}
-.pb-controls{position:absolute;bottom:0;left:0;right:0;display:grid;gap:7px;padding:10px 13px 24px;background:#0574f8}
-.pb-action{background:white;color:#0574f8;font-size:11.5px;font-weight:600;gap:6px;min-height:36px;box-sizing:border-box;padding:7px 10px;justify-content:center;border-radius:8px;text-align:center;overflow-wrap:anywhere}
-.pb-action svg{width:15px;height:15px;flex:none}
+.pb-phone{position:relative;box-sizing:border-box;width:100%;max-width:272px;aspect-ratio:390/844;border:clamp(6px,2.95cqi,8px) solid #14171c;border-radius:16% / 7.4%;background:#0574f8 url("${preview}") center top/100% auto no-repeat;overflow:hidden;box-shadow:0 10px 24px #13233e22;justify-self:center}
+.pb-device{display:grid;justify-items:center;gap:16px;min-width:0;width:100%;margin:0;container-type:inline-size}
+.pb-device figcaption{display:none;align-items:center;gap:9px;color:var(--text);font-size:16px;font-weight:650}
+.pb-device:not(.pb-current){display:none}
+#paywall-view .pb-device figcaption .brand-svg{width:26px;height:26px}
+.pb-appstore{border-radius:23%;background:linear-gradient(#18c3ff,#0865f9)}
+#paywall-view :is(.pb-store-tabs,.pb-stores) .brand-svg{width:17px;height:17px;flex:none}
+.pb-controls{position:absolute;bottom:0;left:0;right:0;display:grid;gap:min(2.6cqi,7px);padding:3.6% 5% 9%;background:#0574f8}
+.pb-action{background:white;color:#0574f8;font-size:clamp(10px,4.23cqi,11.5px);font-weight:600;line-height:1.2;gap:min(2.2cqi,6px);min-height:min(13.25cqi,36px);box-sizing:border-box;padding:2.5% 3%;justify-content:center;border-radius:8px;text-align:center;overflow-wrap:anywhere}
+.pb-action svg{width:min(5.5cqi,15px);height:min(5.5cqi,15px);flex:none}
 .pb-options{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px 8px;align-items:center;margin-top:16px}
 .pb-options>span{font-size:13px;font-weight:550;color:var(--text-muted)}
 .pb-icons,.pb-stores,.pb-store-tabs{display:flex;gap:6px;flex-wrap:wrap}
 #paywall-view :is(.pb-icons,.pb-stores,.pb-store-tabs) label{position:relative;display:block;cursor:pointer;margin:0}
 #paywall-view :is(.pb-icons,.pb-stores,.pb-store-tabs) input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
 #paywall-view :is(.pb-icons,.pb-stores,.pb-store-tabs) span{display:flex;align-items:center;justify-content:center;height:38px;min-width:38px;box-sizing:border-box;color:var(--text-muted);background:var(--surface-gray);border-radius:10px;font-size:13px;font-weight:550;white-space:nowrap}
-.pb-icons label:last-child span,.pb-stores span{padding:0 11px;gap:4px}
-.pb-stores svg{width:15px;height:15px;stroke-width:2.6}
-.pb-stores input:is(:not(:checked),:disabled)+span svg{visibility:hidden}
+.pb-icons label:last-child span,.pb-stores span{padding:0 10px;gap:6px}
+.pb-stores input:disabled+span .brand-svg{filter:grayscale(1)}
 #paywall-view .pb-options label:hover span{background:var(--surface-hover)}
 #paywall-view .pb-options input:checked:not(:disabled)+span{color:var(--primary);background:var(--primary-subtle);box-shadow:inset 0 0 0 1.5px currentColor}
 #paywall-view .pb-options input:disabled{cursor:not-allowed}
 #paywall-view .pb-options input:disabled+span{opacity:.55}
 #paywall-view :is(.pb-options,.pb-store-tabs) input:focus-visible+span{outline:3px solid #0574f855;outline-offset:2px}
-.pb-preview{display:grid;justify-items:center;gap:14px;width:100%;max-width:322px;justify-self:center;min-width:0}
+.pb-preview{display:grid;align-items:start;justify-items:center;gap:14px;width:100%;max-width:346px;justify-self:center;min-width:0}
 .pb-store-tabs{display:grid;grid-template-columns:1.12fr .92fr 1fr;gap:2px;width:100%;background:#e7eaf0;border-radius:13px;padding:4px;box-sizing:border-box}
-#paywall-view .pb-store-tabs span{height:34px;background:transparent}
+#paywall-view .pb-store-tabs span{height:36px;gap:6px;background:transparent}
 #paywall-view .pb-store-tabs input:checked+span{background:var(--card-bg);color:var(--text);box-shadow:0 1px 4px #17284418}
-.pb-legacy{font-size:13px;color:var(--text-muted);text-align:center}
+.pb-legacy{grid-column:1/-1;font-size:13px;color:var(--text-muted);text-align:center}
 #paywall-view .pb-row:has(input[role=switch]:not(:checked)) .pb-options{opacity:.7}
-@media(max-width:1130px){.pb-options{grid-template-columns:minmax(0,1fr);gap:8px}.pb-options>.pb-icons{margin-bottom:4px}}
-@media(max-width:430px){.pb-stores span{padding:0 7px;gap:2px}#paywall-view .pb-stores span{font-size:12px}.pb-stores svg{width:13px}.pb-stores{gap:4px}}
-@media(max-width:365px){.pb-stores svg{display:none}#paywall-view select{font-size:14px}.pb-head,.pb-destination{gap:4px}.pb-icons{gap:4px}#paywall-view .pb-icons span{min-width:34px}.pb-icons label:last-child span{padding:0 7px}}
 #paywall-view fieldset{margin:0;border:0;padding:0;min-width:0}
-@media(max-width:925px){.pb-layout{grid-template-columns:minmax(0,1fr);max-width:560px}#paywall-view .card{padding:18px}.pb-footer{gap:6px;flex-wrap:wrap}}
+@container paywall (min-width:1080px){
+  .pb-layout{grid-template-columns:min(39%,568px) minmax(0,880px);gap:clamp(24px,3cqi,48px)}
+  .pb-preview{max-width:none;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:clamp(14px,1.8cqi,32px);row-gap:20px}
+  .pb-store-tabs{display:none}
+  .pb-device:not(.pb-current){display:grid}
+  .pb-device figcaption{display:flex}
+}
+@container paywall (min-width:1080px) and (max-width:1240px){
+  #paywall-view .card{padding:18px}
+  .pb-options{grid-template-columns:70px minmax(0,1fr);gap:10px 6px}
+  .pb-stores span{padding:0 7px;gap:4px}
+  #paywall-view .pb-stores span{font-size:12px}
+}
+@container paywall (max-width:870px){
+  .pb-layout{grid-template-columns:minmax(0,568px)}
+  #paywall-view .card{padding:18px}
+  .pb-footer{gap:6px;flex-wrap:wrap}
+}
+@container paywall (max-width:480px){
+  .pb-options{grid-template-columns:minmax(0,1fr);gap:8px}
+  .pb-options>.pb-icons{margin-bottom:4px}
+  .pb-stores span{padding:0 7px;gap:4px}
+  #paywall-view :is(.pb-store-tabs,.pb-stores) span{font-size:12px;gap:4px}
+  #paywall-view :is(.pb-store-tabs,.pb-stores) .brand-svg{width:15px;height:15px}
+  .pb-stores{gap:4px}
+}
+@container paywall (max-width:350px){
+  #paywall-view select{font-size:14px}
+  .pb-head,.pb-destination,.pb-icons{gap:4px}
+  #paywall-view .pb-icons span{min-width:34px}
+  .pb-icons label:last-child span{padding:0 7px}
+  .pb-stores{display:grid;grid-template-columns:1.12fr .92fr 1fr}
+  #paywall-view .pb-stores span{flex-direction:column;gap:3px;height:54px;font-size:11px;padding:0 2px}
+  #paywall-view .pb-store-tabs span{font-size:11px}
+}
 </style>
 <div class="pb-layout">
   <template id="pb-symbols"><i data-key="plans">${sheet}</i><i data-key="lava">${card}</i><i data-key="platega">${icon('M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4')}</i><i data-key="link">${icon('m9 15 6-6M8 10l-3 3a4 4 0 1 0 6 6l3-3m2-2 3-3a4 4 0 1 0-6-6l-3 3')}</i></template>
@@ -127,12 +179,9 @@ export const PAYWALL_VIEW = `
   </form>
   <div class="pb-preview">
     <div class="pb-store-tabs" role="radiogroup" aria-label="Магазин для предпросмотра">
-      ${stores.map(([key, title]) => `<label><input type="radio" name="pb-preview-store" value="${key}" ${key === 'googleplay' ? 'checked' : ''}><span>${title}</span></label>`).join('')}
+      ${stores.map(([key, title]) => `<label><input type="radio" name="pb-preview-store" value="${key}" ${key === 'googleplay' ? 'checked' : ''}><span>${storeLogo(key)}${title}</span></label>`).join('')}
     </div>
-    <div class="pb-phone" aria-label="Предпросмотр в приложении">
-    <img src="${preview}" alt="">
-    <div class="pb-controls"><div class="pb-action" id="pb-standard-preview"><span></span></div><div class="pb-action" id="pb-lava-preview"><span></span></div></div>
-    </div>
+    ${stores.map(device).join('')}
     <div class="pb-legacy">Старые версии · только Lava.top</div>
   </div>
 </div></section>`;
@@ -144,6 +193,11 @@ export const PAYWALL_JS = String.raw`
   const save = el('save'), retry = el('retry'), status = el('status');
   const tabs = document.querySelectorAll('[name=pb-preview-store]');
   const stores = Object.fromEntries([...tabs].map(tab => [tab.value, tab.nextElementSibling.textContent]));
+  const devices = document.querySelectorAll('#paywall-view .pb-device');
+  function showSelectedStore() {
+    const current = [...tabs].find(tab => tab.checked).value;
+    for (const device of devices) device.classList.toggle('pb-current', device.dataset.store === current);
+  }
   const storeOptions = key => form.elements[key+'Stores'];
   const initial = {standard:'plans',lava:'lava'};
   const captions = {plans:'Оформить подписку',lava:'Оплатить через Lava.top',platega:'Оплатить через Platega',link:'Открыть ссылку'};
@@ -193,17 +247,18 @@ export const PAYWALL_JS = String.raw`
   function render() {
     const value = draft();
     dirty = !!saved && JSON.stringify(value) !== baseline;
-    const store = [...tabs].find(tab => tab.checked).value;
     for (const key of keys) {
       const { enabled, label } = value[key], input = el(key);
       const { action, url } = value[key];
       el(key+'-url').setCustomValidity(action === 'link' && !validLink(url) ? 'Введите HTTPS-ссылку без логина и пароля' : '');
-      const view = el(key+'-preview');
-      view.hidden = !enabled || !value[key].stores.includes(store);
-      view.querySelector('svg')?.remove();
       const selected = form.querySelector('[name='+key+'Icon]:checked + span svg');
-      if (selected) view.prepend(selected.cloneNode(true));
-      view.querySelector('span').textContent = label || input.placeholder;
+      for (const device of devices) {
+        const view = device.querySelector('[data-slot="'+key+'"]');
+        view.hidden = !enabled || !value[key].stores.includes(device.dataset.store);
+        view.querySelector('svg')?.remove();
+        if (selected) view.prepend(selected.cloneNode(true));
+        view.querySelector('span').textContent = label || input.placeholder;
+      }
       el(key+'-reset').hidden = input.value === input.placeholder;
     }
     const empty = keys.find(key => !value[key].stores.length);
@@ -238,7 +293,8 @@ export const PAYWALL_JS = String.raw`
   for (const option of form.querySelectorAll('.pb-options input')) {
     option.onchange = () => { message(''); render(); };
   }
-  for (const tab of tabs) tab.onchange = render;
+  for (const tab of tabs) tab.onchange = showSelectedStore;
+  showSelectedStore();
   async function sync(change) {
     if (busy) return;
     busy = fields.disabled = save.disabled = true;
