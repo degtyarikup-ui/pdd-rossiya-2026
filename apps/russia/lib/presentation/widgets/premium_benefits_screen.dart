@@ -57,7 +57,6 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   bool _loadingButtons =
       PaywallButtons.managed && PaywallButtons.current.revision < 0;
   bool _showingPlans = false;
-  bool _trialAvailable = false;
   bool _entranceStarted = false;
   late final AnimationController _timeline = AnimationController(
     vsync: this,
@@ -116,8 +115,8 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
         PremiumService.instance.isPremium) {
       return;
     }
-    final eligible = await IapService.instance.loadTrialPreview();
-    if (mounted && eligible) setState(() => _trialAvailable = true);
+    // Preload the terms for the plans sheet without changing the admin CTA.
+    await IapService.instance.loadTrialPreview();
   }
 
   @override
@@ -208,18 +207,12 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   }
 
   Widget _action({bool second = false}) {
-    final l = context.l10n;
     final target = second ? _buttons.second : _buttons.first;
-    final custom = second ? _buttons.lavaLabel : _buttons.standardLabel;
-    final label = custom.isNotEmpty
-        ? custom
-        : switch (target.action) {
-            PaywallAction.plans =>
-              _trialAvailable ? l.premiumTrialButton : l.paywallSubscribe,
-            PaywallAction.lava => l.paywallLava,
-            PaywallAction.platega => l.paywallPlatega,
-            PaywallAction.link => l.paywallLink,
-          };
+    final label = !PaywallButtons.managed
+        ? context.l10n.paywallSubscribe
+        : second
+        ? _buttons.lavaLabel
+        : _buttons.standardLabel;
     final icon = switch (second ? _buttons.lavaIcon : _buttons.standardIcon) {
       PaywallIcon.card => Icons.credit_card_rounded,
       PaywallIcon.wallet => Icons.account_balance_wallet_outlined,

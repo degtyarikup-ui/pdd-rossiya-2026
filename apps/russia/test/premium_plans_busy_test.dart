@@ -280,6 +280,15 @@ void main() {
           },
           () => MockClient((request) async {
             switch (request.url.path) {
+              case '/api/paywall-buttons':
+                return http.Response(
+                  jsonEncode({
+                    'revision': 1,
+                    'standard': {'enabled': true, 'label': 'Subscribe'},
+                    'lava': {'enabled': false, 'label': 'Other'},
+                  }),
+                  200,
+                );
               case '/api/user/store/status':
                 return http.Response('{"configured":true}', 200);
               case '/api/user/store/account-token':

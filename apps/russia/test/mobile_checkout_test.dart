@@ -298,12 +298,12 @@ void main() {
     Future<void> open(
       bool first,
       bool second, [
-      String caption = '',
+      String caption = 'Оформить подписку в РФ',
       String? icon,
     ]) async {
       final data = {
         'revision': ++revision,
-        'standard': {'enabled': first, 'label': ''},
+        'standard': {'enabled': first, 'label': 'Оформить подписку'},
         'lava': {'enabled': second, 'label': caption, 'icon': ?icon},
       };
       await tester.pumpWidget(const SizedBox.shrink());
@@ -396,6 +396,9 @@ void main() {
     await open(false, true, 'Картой');
     expect(find.byKey(standard), findsNothing);
     expect(find.text('Картой'), findsOneWidget);
+    await open(false, true, '  ');
+    expect(find.text('Картой'), findsOneWidget);
+    expect(find.text(appL10n.paywallLava), findsNothing);
     await open(false, false);
     expect(find.text('Картой'), findsOneWidget);
     await http.runWithClient(() async {
@@ -413,8 +416,13 @@ void main() {
   test('button destinations only accept HTTPS and keep Platega fixed', () {
     PaywallButtons? parse(String action, String url) => PaywallButtons.parse({
       'revision': 0,
-      'standard': {'enabled': true, 'label': '', 'action': 'lava'},
-      'lava': {'enabled': true, 'label': '', 'action': action, 'url': url},
+      'standard': {'enabled': true, 'label': 'Тарифы', 'action': 'lava'},
+      'lava': {
+        'enabled': true,
+        'label': 'Оплата',
+        'action': action,
+        'url': url,
+      },
     });
     for (final url in [
       'javascript:void(0)',

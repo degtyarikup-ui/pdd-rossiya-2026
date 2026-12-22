@@ -371,7 +371,8 @@ void main() {
             );
           }
           await tester.pumpAndSettle();
-          expect(find.text(appL10n.premiumTrialButton), findsOneWidget);
+          expect(find.text('Выбрать подписку'), findsOneWidget);
+          expect(find.text(appL10n.premiumTrialButton), findsNothing);
           expect(find.text(appL10n.onboardingContinueFree), findsOneWidget);
           await tester.tap(find.byKey(const ValueKey('premium-show-plans')));
           await tester.pumpAndSettle();
@@ -393,6 +394,18 @@ void main() {
           await tester.pumpWidget(const SizedBox());
         },
         () => MockClient((request) async {
+          if (request.url.path == '/api/paywall-buttons') {
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode({
+                  'revision': 1,
+                  'standard': {'enabled': true, 'label': 'Выбрать подписку'},
+                  'lava': {'enabled': false, 'label': 'Картой'},
+                }),
+              ),
+              200,
+            );
+          }
           if (request.url.path != '/api/pay/catalog') {
             return http.Response('{}', 200);
           }
