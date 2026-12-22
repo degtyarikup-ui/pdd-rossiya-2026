@@ -471,7 +471,9 @@ class RemoteNotificationsService {
         ),
         hosts: BackendConfig.notifierHosts,
         attempts: const [Duration(seconds: 6), Duration(seconds: 6)],
-        pause: Duration.zero,
+        pause: const Duration(milliseconds: 500),
+        retryStatusCodes: const {500, 502, 503, 504},
+        stillWanted: current,
       );
       if (!current()) {
         _messages = [];

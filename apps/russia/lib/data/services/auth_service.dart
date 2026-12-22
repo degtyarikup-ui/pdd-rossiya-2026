@@ -763,6 +763,30 @@ class AuthService extends ChangeNotifier {
     }
     final AuthorizationCredentialAppleID credential;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      // A sheet may start while iOS is returning from another system window.
+      // Only present Apple authorization from an active app, once per tap.
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null && state != AppLifecycleState.resumed) {
+        final resumed = Completer<void>();
+        final listener = AppLifecycleListener(
+          onResume: () {
+            if (!resumed.isCompleted) resumed.complete();
+          },
+        );
+        try {
+          await Future.any([
+            resumed.future,
+            attempt.cancelled.future,
+          ]).timeout(const Duration(seconds: 3), onTimeout: () {});
+        } finally {
+          listener.dispose();
+        }
+        if (!_wanted(attempt)) return false;
+        if (WidgetsBinding.instance.lifecycleState !=
+            AppLifecycleState.resumed) {
+          throw const _SignInAbandoned();
+        }
+      }
       credential = await _providerRequest(
         attempt,
         () => SignInWithApple.getAppleIDCredential(

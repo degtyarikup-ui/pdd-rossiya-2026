@@ -39,8 +39,21 @@ async function readContract(env, order, stage) {
 
 async function api(env, path, method = 'GET', body) {
   if (!env.LAVA_API_KEY?.trim()) throw new ProviderError();
-  let res;
   const signal = AbortSignal.timeout(path === 'v3/invoice' ? 25000 : 7500);
+  // Share the original deadline. Never replay invoice creation or cancellation.
+  try {
+    return await requestLava(env, path, method, body, signal);
+  } catch (error) {
+    if (method !== 'GET' || !(error instanceof ProviderError) || signal.aborted ||
+        !(error.reason === 'network' || ([500, 502, 503, 504].includes(error.code) && !error.retryAfter))) throw error;
+    await new Promise(resolve => setTimeout(resolve, 200));
+    if (signal.aborted) throw error;
+    return requestLava(env, path, method, body, signal);
+  }
+}
+
+async function requestLava(env, path, method, body, signal) {
+  let res;
   try {
     res = await fetch('https://gate.lava.top/api/' + path, {
       // workerd accepts only manual or follow. A redirect is a failed API
@@ -63,7 +76,10 @@ async function api(env, path, method = 'GET', body) {
         'paymentmethod', 'successful_return_url', 'failure_return_url', 'cancel_return_url'].find(k => fields.includes(k));
       if (field) reason = 'invalid_' + field;
     }
-    throw new ProviderError(res.status, reason);
+    const error = new ProviderError(res.status, reason);
+    error.retryAfter = res.headers.has('retry-after');
+    if (!res.bodyUsed) await res.body?.cancel().catch(() => {});
+    throw error;
   }
   if (method === 'DELETE') { requireMatch(res.status === 204); return; }
   try { return await res.json(); } catch { throw new ProviderError(); }
@@ -492,6 +508,7 @@ export async function lavaAction(env, identity, action, data, returnUrl = RETURN
   let order = await read(env, privateKey(env));
   if (order?.deleting) return reply({ state: 'review' });
   if (action === 'manage' && order?.state !== 'paid') return reply({ state: 'none' });
+  let stage = 'lava_verify';
   try {
     if (action === 'cancel') {
       if (!order || order.state !== 'paid' || order.reference !== data.reference) return reply({ error: 'stale' }, 409);
@@ -524,6 +541,7 @@ export async function lavaAction(env, identity, action, data, returnUrl = RETURN
     }
     if (cards && order?.state === 'pending' && order.mobileCard && !order.previous) {
       if (data.switchFrom === order.reference) {
+        stage = 'lava_catalog';
         const alternative = (await lavaPlans(env, true)).filter(p => p.currency !== (order.currency || 'RUB'));
         if (action === 'status') return reply({ state: 'ready', plans: alternative, switchFrom: order.reference });
         if (action === 'create' && data.currency && data.attempt !== order.attempt) {
@@ -542,12 +560,15 @@ export async function lavaAction(env, identity, action, data, returnUrl = RETURN
       return reply({ state: 'existing', expiresAt: user.premiumExpiresAt });
     }
     if (action === 'create' && data.switchFrom) return reply({ error: 'price_changed' }, 409);
+    stage = 'lava_catalog';
     const plans = await lavaPlans(env, cards);
     if (action === 'create') return await create(env, user, data, plans, returnUrl);
     return reply({ state: 'ready', plans, failed: order?.state === 'failed' });
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;
     console.warn('lava_checkout_unavailable', { status: err.code, reason: err.reason });
-    return reply({ error: 'provider_unavailable' }, 502);
+    const response = reply({ error: 'provider_unavailable' }, 502);
+    if (returnUrl !== RETURN) response.headers.set('x-pdd-lava-stage', stage);
+    return response;
   }
 }

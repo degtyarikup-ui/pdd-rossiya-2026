@@ -144,3 +144,27 @@ test('VPS and Lava alerts cannot fall back to the main chat if a topic is missin
   assert.deepEqual(seen, [7, 7, 7]);
   assert.equal((await storage.list({ prefix: 'failed:' })).size, 3);
 });
+
+test('checkout and notification failures keep only the server stage in diagnostics', async t => {
+  const { env, logs } = setup(t);
+  const id = 'google_123', pending = [];
+  await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+  globalThis.fetch = async () => new Response('PRIVATE', { status: 403 });
+  const ctx = { waitUntil: task => pending.push(task) };
+  const response = await worker.fetch(request('/api/user/lava', {
+    action: 'checkout', platform: 'android', userId: id,
+  }, await session(env), { 'x-pdd-lava-stage': 'lava_verify' }), env, ctx);
+  while (pending.length) await Promise.all(pending.splice(0));
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.get('x-pdd-lava-stage'), null);
+  assert.equal(logs[0].code, 'lava_provider_unavailable:checkout');
+  assert.equal(logs[0].context.stage, 'lava_catalog');
+  env.NOTIFICATIONS = { idFromName: () => 'feed', get: () => ({
+    fetch: async () => { throw new Error('PRIVATE'); },
+  }) };
+  const feed = await worker.fetch(new Request('https://test/api/notifications?app=ru&platform=android'), env, ctx);
+  while (pending.length) await Promise.all(pending.splice(0));
+  assert.equal(feed.status, 500);
+  assert.equal(logs[1].context.stage, 'notice_feed');
+  assert.ok(!JSON.stringify(logs).includes('PRIVATE'));
+});

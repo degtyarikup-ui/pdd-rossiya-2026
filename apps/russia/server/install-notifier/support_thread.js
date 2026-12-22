@@ -10,7 +10,11 @@ export class SupportThread {
   }
   async schedule(messages) {
     const next = messages.reduce((min, m) => Math.min(min, m._storedAt + SUPPORT_RETENTION_MS), Infinity);
-    if (Number.isFinite(next)) await this.state.storage.setAlarm?.(next);
+    // Polling must not rewrite an unchanged retention alarm every 3.5 s.
+    // Still repair a lost alarm on an existing thread.
+    if (Number.isFinite(next) && await this.state.storage.getAlarm?.() !== next) {
+      await this.state.storage.setAlarm?.(next);
+    }
   }
   async handle(request) {
     const url = new URL(request.url), now = Date.now();
@@ -42,10 +46,15 @@ export class SupportThread {
       return Response.json({ ok: true });
     }
     if (request.method === 'GET' && url.pathname === '/list') {
-      const since = Number(url.searchParams.get('since') || 0), stored = await this.state.storage.get('messages');
-      const deletedThrough = await this.state.storage.get('deletedThrough') || 0;
-      const msgs = (stored || []).map(m => ({ ...m, _storedAt: m._storedAt || now })).filter(m => m._storedAt > deletedThrough && m._storedAt + SUPPORT_RETENTION_MS > now);
-      if (stored && JSON.stringify(msgs) !== JSON.stringify(stored)) await this.state.storage.put('messages', msgs);
+      const since = Number(url.searchParams.get('since') || 0);
+      const [stored, cutoff] = await Promise.all(['messages', 'deletedThrough'].map(key => this.state.storage.get(key)));
+      const deletedThrough = cutoff || 0;
+      const msgs = (stored || []).filter(m => (m._storedAt || now) > deletedThrough && (m._storedAt || now) + SUPPORT_RETENTION_MS > now);
+      let changed = stored && msgs.length !== stored.length;
+      for (const message of msgs) {
+        if (!message._storedAt) { message._storedAt = now; changed = true; }
+      }
+      if (changed) await this.state.storage.put('messages', msgs);
       await this.schedule(msgs);
       return Response.json({ ok: true, initialized: stored != null || deletedThrough > 0, messages: msgs.filter(m => !(since > 0) || m.ts > since).map(({ _storedAt, ...m }) => m) });
     }
