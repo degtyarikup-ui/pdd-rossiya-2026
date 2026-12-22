@@ -129,6 +129,10 @@ async function ensureWebhookSecret(request, env) {
   if (data?.ok) await env.INSTALLS.put('tg:webhook_secret_set', '1', { expirationTtl: 86400 });
 }
 
+function loginPurpose(env) {
+  return env.__LAVA_LOGIN ? 'lava' : env.__SBP_CHECKOUT ? 'sbp' : undefined;
+}
+
 /**
  * POST /api/auth/telegram/request
  * Генерирует одноразовый nonce и ссылки для перехода в бота.
@@ -150,15 +154,17 @@ export async function handleTelegramAuthRequest(request, env, ctx) {
   const verifier = resumable ? Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('') : null;
 
   // Фоном: ответ приложению не должен ждать Telegram.
-  const warm = env.__LAVA_LOGIN ? Promise.resolve() : ensureWebhookSecret(request, env).catch(() => {});
+  const warm = env.__LAVA_LOGIN || env.__SBP_CHECKOUT ? Promise.resolve() : ensureWebhookSecret(request, env).catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(warm);
   const nonce = 'auth_' + crypto.randomUUID().replace(/-/g, '');
   const username = telegramBotUsername(env);
+  const purpose = loginPurpose(env);
+  const pending = { status: 'pending', createdAt: Date.now(), ...(purpose ? { purpose } : {}), ...(verifier ? { verifier } : {}) };
 
   try {
-    await authPut(env, nonce, { status: 'pending', createdAt: Date.now(), ...(env.__LAVA_LOGIN ? { purpose: 'lava' } : {}), ...(verifier ? { verifier } : {}) }); // 5 минут на подтверждение
+    await authPut(env, nonce, pending); // 5 минут на подтверждение
   } catch (_) {
-    try { await authPut(env, nonce, { status: 'pending', createdAt: Date.now(), ...(env.__LAVA_LOGIN ? { purpose: 'lava' } : {}), ...(verifier ? { verifier } : {}) }); } catch (e) {
+    try { await authPut(env, nonce, pending); } catch (e) {
       return reply({ error: 'storage_unavailable' }, 503);
     }
   }
@@ -199,7 +205,7 @@ export async function handleTelegramAuthCheck(request, env, signSessionFn) {
   }
 
   const entry = await authGet(env, nonce);
-  if (!entry || (entry.purpose === 'lava') !== Boolean(env.__LAVA_LOGIN)) return reply({ ok: false, status: 'expired' });
+  if (!entry || entry.purpose !== loginPurpose(env)) return reply({ ok: false, status: 'expired' });
   // The bot link never contains the verifier. Only the initiating client can
   // retrieve the saved result after a lost response. Legacy claims stay one-use.
   if (entry.verifier && entry.verifier !== body.verifier) return reply({ error: 'forbidden' }, 403);
@@ -211,7 +217,7 @@ export async function handleTelegramAuthCheck(request, env, signSessionFn) {
 
   if (entry?.status === 'confirmed' && entry?.user?.id) {
     const user = entry.user;
-    const expiresAt = Date.now() + (env.__LAVA_LOGIN ? 3600 : SESSION_SECONDS) * 1000;
+    const expiresAt = Date.now() + (env.__LAVA_LOGIN || env.__SBP_CHECKOUT ? 3600 : SESSION_SECONDS) * 1000;
     const generation = (await loginGeneration(env, user.id)) || '';
 
     // Подписание сессии через переданную функцию или модуль user_auth
