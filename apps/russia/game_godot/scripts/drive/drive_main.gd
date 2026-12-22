@@ -53,6 +53,7 @@ var mistakes_run: Array[Dictionary] = []
 
 # Camera & juice state
 var _cam_shake := 0.0
+var _question_lift := 0.0
 var _hitstop := 0.0
 var _title_orbit := -0.72
 var _reduce_motion := false
@@ -959,6 +960,7 @@ func start_run() -> void:
 	road_world.set_showroom_mode(false)
 	mistakes_run.clear()
 	_cam_shake = 0.0
+	_question_lift = 0.0
 	_hitstop = 0.0
 	_auto_lane_cd = 0.0
 	_force_q_pending = _cli_force_question
@@ -1925,13 +1927,32 @@ func _update_camera(dt: float) -> void:
 	var dyn_dist := lerpf(11.8, 13.4, clampf((player.speed - 28.0) / 36.0, 0.0, 1.0))
 
 	var follow_x := lerpf(camera.position.x, player.position.x * 0.72, clampf(dt * 7.5, 0.0, 1.0))
-	var cam_y := 6.6 + player.pos_y * 0.52
+	# Place the vanishing point just below the question, including its picture.
+	# Angles are measured down from the horizon. Lower and pull back the pivot
+	# as the view tilts up so the rear bumper stays at 82% of the screen.
+	var car_length := GameConfig.get_car_dims(player.car_tier).y
+	var rear_angle := atan2(6.45, dyn_dist - car_length)
+	var half_view := tan(deg_to_rad(camera.fov) * 0.5)
+	var pitch := rear_angle - atan(0.64 * half_view)
+	var card := hud.question_bottom_ratio()
+	var target_lift := 0.0
+	if card > 0.0:
+		var horizon := clampf(card + 0.038, 0.44, 0.65)
+		target_lift = maxf(0.0, pitch + atan((2.0 * horizon - 1.0) * half_view))
+	var weight := 1.0 - exp(-dt * 10.0)
+	var desired := lerpf(_question_lift, target_lift, weight)
+	_question_lift = move_toward(_question_lift, desired, dt * 1.3)
+	if _reduce_motion or absf(_question_lift - target_lift) < 0.0002:
+		_question_lift = target_lift
+	var height := 6.6
+	if _question_lift > 0.0:
+		pitch -= _question_lift
+		# Keep the lens above the gate numbers even on the tallest questions.
+		var slope := maxf(0.18, tan(rear_angle - _question_lift))
+		dyn_dist = maxf(dyn_dist + _question_lift * 8.0, car_length + 3.65 / slope)
+		height = 0.15 + (dyn_dist - car_length) * slope
+	var cam_y := height + player.pos_y * 0.52
 	var cam_z := player.position.z - dyn_dist
 	camera.position = Vector3(follow_x, cam_y, cam_z) + shake + speed_vib
-	# Keep the rear bumper near 82% of the screen at every speed. Otherwise a
-	# wider FOV pulls the taller vehicles behind the full-width question photo.
-	var rear_distance := dyn_dist - GameConfig.get_car_dims(player.car_tier).y
-	var rear_angle := atan2(6.45, rear_distance)
-	var pitch := rear_angle - atan(0.64 * tan(deg_to_rad(camera.fov) * 0.5))
-	var look_y := 6.6 - tan(pitch) * (dyn_dist + 24.0) + player.pos_y * 0.35
+	var look_y := height - tan(pitch) * (dyn_dist + 24.0) + player.pos_y * 0.35
 	camera.look_at(Vector3(player.position.x * 0.45, look_y, player.position.z + 24.0), Vector3.UP)

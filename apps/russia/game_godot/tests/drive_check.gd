@@ -166,6 +166,8 @@ func _test_drive_assets_complete() -> void:
 	hud.set_debug_mode_active(true)
 	assert_true(not hud.btn_title_debug.is_visible_in_tree(), "Debug must not take space in the lobby")
 	hud.open_settings()
+	for label in hud._sheet_content.find_children("*", "Label", true, false):
+		assert_true(label.text != Ui.t("driveGestures") and label.text != Ui.t("driveChangeLane"), "Settings omit the steering guide")
 	assert_true(hud.btn_title_debug.is_visible_in_tree(), "Debug remains accessible from settings when enabled")
 	hud.free()
 
@@ -181,12 +183,16 @@ func _test_drive_hud() -> void:
 	var initial_x := star.global_position.x
 	var brake: Rect2 = hud.btn_brake.get_global_rect()
 	assert_true(hud.btn_pause.is_visible_in_tree() and hud.btn_pause.modulate.a == 1.0, "Pause is always visible")
-	assert_true(hud.btn_brake.visible and hud.btn_turbo.visible and hud.btn_brake.text.is_empty() and hud.btn_turbo.text.is_empty(), "Icon-only pedals stay visible")
+	assert_true(hud.btn_brake.visible and hud.btn_turbo.visible and hud.btn_brake.text.is_empty() and hud.btn_turbo.text.is_empty(), "Both pedal pads are visible without text")
 	assert_true(hud._speed_value.text == "101" and hud._speed_value.get_parent() is HBoxContainer, "Speed is a bare number")
+	assert_true(brake.size == Vector2(90, 90) and hud.btn_turbo.size == brake.size, "Both pedals have larger square touch targets")
+	assert_true(brake.end.y <= root.get_visible_rect().end.y - 34, "Pedals are above the gesture area")
 	hud.update_turbo(0.5, false)
-	assert_true(hud.btn_turbo.disabled and is_equal_approx(hud._turbo_ring.fraction, 0.5), "Turbo charge is visible before activation")
+	assert_true(hud.btn_turbo.disabled and is_equal_approx(hud._turbo_face.get_shader_parameter("charge"), 0.5), "Turbo charge is visible before activation")
 	hud.update_turbo(1.0, false)
-	assert_true(not hud.btn_turbo.disabled and not hud._turbo_ring.visible, "Full charge enables turbo")
+	assert_true(not hud.btn_turbo.disabled and is_equal_approx(hud._turbo_face.get_shader_parameter("charge"), 1.0), "Full charge enables turbo")
+	hud.update_turbo(0.0, true)
+	assert_true(hud.btn_turbo.disabled and is_equal_approx(hud._turbo_face.get_shader_parameter("charge"), 1.0), "Active turbo stays blue and cannot be reused")
 	hud.update_stats(987654, 3, true, 1234, 2, 4, 2, 120)
 	hud.begin_effect("shield", 18.0)
 	hud.update_effect("shield", 9.0)
@@ -278,6 +284,8 @@ func _test_integrated_drive_scene() -> void:
 	for _i in 6:
 		await process_frame
 
+	drive._update_camera(1.0)
+	var normal_angle: float = drive.camera.rotation.x
 	var q_sample: Dictionary = drive.question_bank.next_question()
 	drive._on_capsule_collected(q_sample, 8.0, 50.0)
 	hud.update_question_lane(0)
@@ -290,7 +298,18 @@ func _test_integrated_drive_scene() -> void:
 	# Measure the sheet itself, independent of its entrance animation.
 	var bottom_gap: float = hud._answer_sheet.get_global_rect().end.y - hud.q_answers_box.get_global_rect().end.y
 	assert_true(is_equal_approx(bottom_gap, 10.0), "The question ends directly after the last answer, without a lane footer")
+	drive._update_camera(1.0)
+	var lift: float = drive._question_lift
+	assert_true(lift > 0.0, "The camera tilts up for a question")
+	for distance in [16.0, 75.0, 165.0]:
+		var gate_number := Vector3(0.0, 3.65, drive.player.position.z + distance)
+		var gate_pos: Vector2 = drive.camera.unproject_position(gate_number)
+		assert_true(gate_pos.y > hud.question_panel.get_global_rect().end.y, "Gate numbers must be below the answer card at %d m" % distance)
 	drive._on_question_resolved(true, int(q_sample.get("correct_index", 0)), q_sample)
+	drive._update_camera(1.0 / 60.0)
+	assert_true(drive._question_lift < lift and (drive._reduce_motion or drive._question_lift > 0.0), "The camera eases back when feedback appears")
+	drive._update_camera(1.0)
+	assert_true(is_zero_approx(drive._question_lift) and absf(drive.camera.rotation.x - normal_angle) < 0.01, "The original camera angle is restored")
 	assert_true(drive.correct_count == 1, "correct answer increments correct_count")
 
 	assert_true(hud._question_stars > 0, "Stars belong in answer feedback")

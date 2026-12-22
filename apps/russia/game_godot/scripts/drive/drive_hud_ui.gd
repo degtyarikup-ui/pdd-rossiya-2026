@@ -69,7 +69,6 @@ var _settings: VBoxContainer
 var _sheet_id := ""
 var _sheet_anim: Tween
 
-var _controls: VBoxContainer
 var _modes: VBoxContainer
 const MISSIONS := {
 	"collect_stars": "driveCollectStars", "answer_correct": "driveCorrect",
@@ -95,15 +94,14 @@ var _ride_bottom: MarginContainer
 var _ride_streak: HBoxContainer
 var _speed_value: Label
 var _exam: Label
-var _turbo_icon: TextureRect
-var _turbo_ring: MeterArc
+const PEDAL_SIZE := 90
+var _turbo_face: ShaderMaterial
 var _effects: Dictionary = {}
 var _bonus: PanelContainer
 var _bonus_icon: TextureRect
 var _bonus_heart: Label
 var _bonus_points: Label
 var _bonus_left := 0.0
-var _turbo_active := false
 var btn_pause: Button
 var btn_turbo: Button
 var btn_brake: Button
@@ -121,7 +119,6 @@ var hint_banner: PanelContainer
 var lbl_hint: Label
 var _hint_t := 0.0
 var _event_t := 0.0
-var _turbo_is_ready := false
 
 # Question widgets
 var _feedback_icon: Label
@@ -650,7 +647,7 @@ func _build_play_hud() -> void:
 	lower.alignment = BoxContainer.ALIGNMENT_END
 	var dock := _ride_row(lower, 0)
 	var above_brake := CenterContainer.new()
-	above_brake.custom_minimum_size.x = 76
+	above_brake.custom_minimum_size.x = PEDAL_SIZE
 	dock.add_child(above_brake)
 	_build_ride_sprites()
 	buff_bar = GridContainer.new()
@@ -701,44 +698,41 @@ func _build_play_hud() -> void:
 	controls.add_child(_speed_value)
 	btn_turbo = _pedal(controls, true)
 	btn_turbo.pressed.connect(func(): turbo_button_pressed.emit())
-	_turbo_ring = MeterArc.new()
-	btn_turbo.add_child(_turbo_ring)
-	_turbo_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_turbo_ring.fill_color = Ui.c("accent")
-	_turbo_ring.track_color = Ui.c("gray")
 	update_turbo(0.0, false)
 	_layout_play(0, 0)
 
 
-# Same artwork and press states as Live City, with a charge ring around turbo.
+# Both touch targets stay square. Only the metal pedal moves under the thumb.
 func _pedal(parent: Control, turbo: bool) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(76, 76)
+	button.custom_minimum_size = Vector2.ONE * PEDAL_SIZE
 	button.focus_mode = Control.FOCUS_NONE
 	button.accessibility_name = Ui.t("drivePlayTurbo" if turbo else "drivePlayBrake")
-	var radius := 38 if turbo else 18
-	var normal := Ui.c("accent" if turbo else "card")
-	for state in ["normal", "hover", "focus"]:
-		button.add_theme_stylebox_override(state, Ui.box(normal, radius))
-	button.add_theme_stylebox_override("pressed", Ui.box(Ui.c("accent").darkened(0.15) if turbo else Ui.c("red"), radius))
-	button.add_theme_stylebox_override("disabled", Ui.box(Ui.c("card"), radius))
-	var icon := TextureRect.new()
-	icon.texture = preload("res://icons/pedal_gas.svg") if turbo else preload("res://icons/pedal_brake.svg")
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	button.add_child(icon)
-	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var inset := 10 if turbo else 16
-	icon.offset_left = inset
-	icon.offset_top = inset
-	icon.offset_right = -inset
-	icon.offset_bottom = -inset
-	icon.modulate = Ui.c("text")
+	var empty := StyleBoxEmpty.new()
+	for style in ["normal", "hover", "focus", "pressed", "disabled", "hover_pressed"]:
+		button.add_theme_stylebox_override(style, empty)
+	var texture := AtlasTexture.new()
+	texture.atlas = preload("res://icons/drive_pedals.png")
+	var side := texture.atlas.get_height()
+	texture.region = Rect2(side if turbo else 0, 0, side, side)
+	texture.filter_clip = true
+	var pad := _ride_icon(PEDAL_SIZE)
+	pad.texture = texture
+	button.add_child(pad)
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pad.pivot_offset = button.custom_minimum_size * 0.5
 	if turbo:
-		_turbo_icon = icon
-	else:
-		button.button_down.connect(func(): icon.modulate = Color.WHITE)
-		button.button_up.connect(func(): icon.modulate = Ui.c("text"))
+		_turbo_face = ShaderMaterial.new()
+		_turbo_face.shader = preload("res://shaders/drive/turbo_charge.gdshader")
+		pad.material = _turbo_face
+	button.button_down.connect(func():
+		pad.scale = Vector2(0.96, 0.92)
+		pad.modulate = Color(0.8, 0.8, 0.8)
+	)
+	button.button_up.connect(func():
+		pad.scale = Vector2.ONE
+		pad.modulate = Color.WHITE
+	)
 	parent.add_child(button)
 	return button
 
@@ -818,7 +812,14 @@ func _layout_play(ti: int, bi: int) -> void:
 		margin.add_theme_constant_override("margin_left", side)
 		margin.add_theme_constant_override("margin_right", side)
 	_play_top_m.add_theme_constant_override("margin_top", 12 + ti)
-	_ride_bottom.add_theme_constant_override("margin_bottom", 16 + bi)
+	# Flutter's scaffold may include its floating menu in the reported inset.
+	# Allow a small drop on Android without entering the native gesture area.
+	var bottom := bi
+	if Engine.has_singleton("PddInsets"):
+		var native_dp := float(Engine.get_singleton("PddInsets").bottomDp())
+		var safe := ceili(maxf(native_dp, Ui.HOME_BAR_PT) * Ui.dp(get_viewport()))
+		bottom = maxi(safe, bi - 24)
+	_ride_bottom.add_theme_constant_override("margin_bottom", 4 + bottom)
 
 
 func _padded_box(color: Color, px: int, py: int) -> StyleBoxFlat:
@@ -1435,16 +1436,6 @@ func _build_menu_sheet() -> void:
 	btn_title_debug.pressed.connect(open_debug_panel)
 	btn_title_debug.hide()
 	_settings.add_child(btn_title_debug)
-	_controls = VBoxContainer.new()
-	_controls.add_theme_constant_override("separation", 10)
-	_sheet_content.add_child(_controls)
-	_controls.add_child(_make_label(Ui.t("driveGestures"), _f_bold, _menu_size(17), Ui.c("text")))
-	for info in [[0xf01fa, "driveChangeLane"], [0xf575, "drivePlayBrake"], [0xf57e, "drivePlayTurbo"]]:
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 12)
-		line.add_child(_symbol(info[0], 24, Ui.c("accent")))
-		line.add_child(Ui.label(Ui.t(info[1]), _menu_size(15), 500, Ui.c("text"), true))
-		_controls.add_child(line)
 
 	_modes = VBoxContainer.new()
 	_modes.add_theme_constant_override("separation", 8)
@@ -1522,7 +1513,6 @@ func _open_sheet(id: String, heading: String) -> void:
 	_sheet_id = id
 	_sheet_heading.text = heading
 	_settings.visible = id in ["settings", "pause"]
-	_controls.visible = id == "settings"
 	btn_title_debug.visible = _debug_is_unlocked or (debug_tools_available and id == "settings")
 	_modes.visible = id == "modes"
 	missions_list.visible = id == "missions"
@@ -2025,16 +2015,17 @@ func update_stats(score: int, combo: int, fever: bool, stars_run: int, hp: int, 
 
 func update_turbo(charge: float, active: bool) -> void:
 	var ready := charge >= 0.999 and not active
-	_turbo_ring.fraction = charge
-	if _turbo_is_ready == ready and _turbo_active == active and btn_turbo.disabled == (not ready):
+	_turbo_face.set_shader_parameter("charge", 1.0 if ready or active else clampf(charge, 0.0, 1.0))
+	if btn_turbo.disabled == (not ready):
 		return
-	_turbo_is_ready = ready
-	_turbo_active = active
 	btn_turbo.disabled = not ready
 	btn_turbo.mouse_filter = Control.MOUSE_FILTER_STOP if ready else Control.MOUSE_FILTER_IGNORE
-	_turbo_ring.visible = not ready and not active
-	_turbo_icon.modulate = Color.WHITE if ready else Ui.c("accent" if active else "secondary")
-	btn_turbo.add_theme_stylebox_override("disabled", Ui.box(Ui.c("accent_light" if active else "card"), 38))
+
+
+func question_bottom_ratio() -> float:
+	if not question_panel.visible or _q_shown_result:
+		return 0.0
+	return question_panel.get_global_rect().end.y / get_viewport().get_visible_rect().size.y
 
 
 func show_event_banner(badge_txt: String, badge_col: Color, body_txt: String, duration: float = 0.65) -> void:
