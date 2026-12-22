@@ -18,7 +18,17 @@ import 'package:pdd_app/data/services/error_reporter.dart';
 import 'package:pdd_app/data/services/pending_payment.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum PremiumTier { weekly, threeMonths }
+enum PremiumTier {
+  weekly,
+  monthly,
+  threeMonths,
+  sixMonths;
+
+  // Weekly is retained for old links, pending payments and store restores.
+  static const offered = [monthly, threeMonths, sixMonths];
+  static PremiumTier? parse(Object? value) =>
+      values.where((tier) => tier.name == value).firstOrNull;
+}
 
 /// SBP prices are quoted by the server in whole rubles. Native stores supply
 /// their own localized prices and eligibility.
@@ -27,8 +37,9 @@ class PremiumCatalog {
     this.weeklyRub,
     this.quarterRub,
     this._trials,
-    this._nativeQuarter,
-  );
+    this._nativeQuarter, [
+    this._additional = const {},
+  ]);
 
   static const legacy = PremiumCatalog._(99, 290, {}, {});
   final int weeklyRub;
@@ -36,8 +47,16 @@ class PremiumCatalog {
   final Map<String, dynamic> _trials;
   final Map<String, dynamic> _nativeQuarter;
 
-  int amount(PremiumTier tier) =>
-      tier == PremiumTier.weekly ? weeklyRub : quarterRub;
+  final Map<PremiumTier, int> _additional;
+  bool supports(PremiumTier tier) =>
+      tier == PremiumTier.weekly ||
+      tier == PremiumTier.threeMonths ||
+      _additional.containsKey(tier);
+  int amount(PremiumTier tier) => switch (tier) {
+    PremiumTier.weekly => weeklyRub,
+    PremiumTier.threeMonths => quarterRub,
+    _ => _additional[tier] ?? (throw StateError('Missing price for $tier')),
+  };
   bool trialEnabled(String store) => _trials[store] == true;
   String nativeQuarterMode(String store) => switch (_nativeQuarter[store]) {
     'standard' => 'standard',
@@ -63,6 +82,18 @@ class PremiumCatalog {
         quarterRub <= 0) {
       return null;
     }
+    final additional = <PremiumTier, int>{};
+    for (final entry in const {
+      PremiumTier.monthly: 30,
+      PremiumTier.sixMonths: 180,
+    }.entries) {
+      if (!tariffs.containsKey(entry.key.name)) continue;
+      final plan = tariffs[entry.key.name];
+      if (plan is! Map || plan['days'] != entry.value) return null;
+      final price = plan['priceRub'];
+      if (price is! int || price <= 0) return null;
+      additional[entry.key] = price;
+    }
     final trials = json['storeTrials'];
     final nativeQuarter = json['nativeQuarter'];
     return PremiumCatalog._(
@@ -70,6 +101,7 @@ class PremiumCatalog {
       quarterRub,
       trials is Map<String, dynamic> ? trials : const {},
       nativeQuarter is Map<String, dynamic> ? nativeQuarter : const {},
+      additional,
     );
   }
 }
@@ -999,11 +1031,7 @@ class PremiumService extends ChangeNotifier {
         status: status,
         order: checkedOrder,
         url: paymentLink,
-        tier: switch (data['tier']) {
-          'weekly' => PremiumTier.weekly,
-          'threeMonths' => PremiumTier.threeMonths,
-          _ => null,
-        },
+        tier: PremiumTier.parse(data['tier']),
         amount: data['amount'] is int ? data['amount'] as int : null,
       );
     } catch (error) {

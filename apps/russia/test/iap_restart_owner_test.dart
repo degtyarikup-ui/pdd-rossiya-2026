@@ -58,7 +58,7 @@ void main() {
           await PremiumService.instance.init();
           await auth.init();
           await iap.init();
-          iap.buyProduct(PremiumTier.weekly, fromOnboarding: true).ignore();
+          iap.buyProduct(PremiumTier.monthly, fromOnboarding: true).ignore();
           await drain();
           expect(
             store.lastPurchaseParam?.applicationUserName,
@@ -128,7 +128,7 @@ void main() {
           expect(store.completed.last, 'after-restart');
           store.launchSucceeds = false;
           expect(
-            await iap.buyProduct(PremiumTier.weekly),
+            await iap.buyProduct(PremiumTier.monthly),
             PurchaseResult.error,
           );
           expect(

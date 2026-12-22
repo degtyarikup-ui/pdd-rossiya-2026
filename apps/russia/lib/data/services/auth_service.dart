@@ -425,7 +425,9 @@ class AuthService extends ChangeNotifier {
       DateTime.now().isBefore(_sessionExpiresAt!);
   Map<String, String> get serverHeaders => {
     'content-type': 'application/json',
-    if (BackendConfig.notifierSecret.isNotEmpty)
+    if (BackendConfig.checkoutOnly)
+      'x-pdd-checkout': 'sbp'
+    else if (BackendConfig.notifierSecret.isNotEmpty)
       'x-install-secret': BackendConfig.notifierSecret,
     if (hasServerSession) 'authorization': 'Bearer $_sessionToken',
   };

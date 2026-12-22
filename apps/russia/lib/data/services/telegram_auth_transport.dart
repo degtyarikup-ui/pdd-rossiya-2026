@@ -47,7 +47,9 @@ class TelegramAuthTransport {
   bool _closed = false;
   Map<String, String> get _headers => {
     'content-type': 'application/json',
-    if (BackendConfig.notifierSecret.isNotEmpty)
+    if (BackendConfig.checkoutOnly)
+      'x-pdd-checkout': 'sbp'
+    else if (BackendConfig.notifierSecret.isNotEmpty)
       'x-install-secret': BackendConfig.notifierSecret,
   };
 

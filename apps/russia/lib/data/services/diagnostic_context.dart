@@ -8,12 +8,16 @@ class DiagnosticContext {
 
   static const productIds = {
     'u.pdd.pddApp.premium.week',
+    'ru.pdd.pddApp.sub.1month',
     'ru.pdd.pddApp.sub.3months',
+    'ru.pdd.pddApp.sub.6months',
     'ru.pdd.pddApp.sub.3months.v2',
     'ru.pdd.pddApp.sub.3months.trial3d',
     'ru.pdd.pddApp.sub.3months.trial3d.legacy',
     'ru.pdd.pddapp.sub.week',
+    'ru.pdd.pddapp.sub.1month',
     'ru.pdd.pddapp.sub.3months',
+    'ru.pdd.pddapp.sub.6months',
     'ru.pdd.pddapp.sub.3months.v2',
     'ru.pdd.pddapp.sub.3months.trial3d',
     'ru.pdd.pddapp.sub.3months.trial3d.legacy',

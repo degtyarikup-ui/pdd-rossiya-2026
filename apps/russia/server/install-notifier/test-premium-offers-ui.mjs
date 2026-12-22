@@ -126,7 +126,7 @@ test('public tariffs follow the catalog, reconfirm changed leads and recover fai
     let amount = 370, live = false, unavailable = false, legacy = false;
     const leads = [], errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    const catalog = () => ({version:1,tariffs:{weekly:{priceRub:99,days:7},threeMonths:{priceRub:amount,days:90}}});
+    const catalog = () => ({version:1,tariffs:{monthly:{priceRub:145,days:30},threeMonths:{priceRub:amount,days:90},sixMonths:{priceRub:690,days:180}}});
     await page.route('**/*', async route => {
       const req = route.request(), u = new URL(req.url());
       if (u.pathname === '/tarify/') return route.fulfill({contentType:'text/html',body:html});
@@ -153,6 +153,10 @@ test('public tariffs follow the catalog, reconfirm changed leads and recover fai
     await page.goto(url);
     const buy = page.locator('[data-tier="threeMonths"]');
     await buy.filter({hasText:'370 ₽'}).waitFor();
+    assert.equal(await page.locator('[data-tier="weekly"]').count(), 0);
+    for (const [tier, amount] of [['monthly',145],['sixMonths',690]]) {
+      assert.equal(await page.locator('[data-tier="' + tier + '"]').textContent(), 'Оплатить ' + amount + ' ₽');
+    }
     assert.equal(JSON.parse(await page.locator('#tariff-schema').textContent()).mainEntity.offers[1].price, '370');
     assert.ok((await page.locator('.plan.hit .plan-note').textContent()).includes('123 ₽'));
     await buy.click();

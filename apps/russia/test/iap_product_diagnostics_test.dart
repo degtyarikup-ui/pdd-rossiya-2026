@@ -33,7 +33,7 @@ class DiagnosticStore extends InAppPurchasePlatform {
     if (pending != null) return pending!.future;
     return ProductDetailsResponse(
       productDetails: const [],
-      notFoundIDs: ['ru.pdd.pddapp.sub.week', 'secret@example.com'],
+      notFoundIDs: ['ru.pdd.pddapp.sub.1month', 'secret@example.com'],
       error: IAPError(
         source: 'app_store',
         code: 'channel-error',
@@ -98,10 +98,11 @@ void main() {
       expect(events.single['stage'], 'query');
       expect(events.single['attempt'], 3);
       expect(events.single['returnedCount'], 0);
-      expect(events.single['missingCount'], 2);
-      expect(events.single['requestedCount'], 2);
+      expect(events.single['missingCount'], 3);
+      expect(events.single['requestedCount'], 3);
       expect(events.single['missingIds'], [
-        'ru.pdd.pddapp.sub.week',
+        'ru.pdd.pddapp.sub.1month',
+        'ru.pdd.pddapp.sub.6months',
         'ru.pdd.pddapp.sub.3months',
       ]);
       expect(events.single.toString(), isNot(contains('TOP_SECRET')));
@@ -122,11 +123,12 @@ void main() {
     addTearDown(iap.dispose);
     await iap.loadProducts(phase: ProductLoadPhase.paywall);
     expect(events.single['code'], 'products_not_found');
-    expect(events.single['requestedCount'], 3);
+    expect(events.single['requestedCount'], 4);
     expect(events.single['returnedCount'], 0);
-    expect(events.single['missingCount'], 3);
+    expect(events.single['missingCount'], 4);
     expect(events.single['missingIds'], [
-      IapService.productIdWeek,
+      IapService.productIdMonth,
+      IapService.productIdSixMonths,
       IapService.productId3Months,
       IapService.productIdQuarterStandard,
     ]);
@@ -165,15 +167,15 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       final purchase = iap.loadProducts(
         phase: ProductLoadPhase.purchase,
-        purchaseTier: PremiumTier.weekly,
+        purchaseTier: PremiumTier.monthly,
       );
       store.pending!.complete(
         ProductDetailsResponse(
           productDetails: [
             ProductDetails(
-              id: 'ru.pdd.pddapp.sub.week',
-              title: 'Week',
-              description: 'Week',
+              id: 'ru.pdd.pddapp.sub.1month',
+              title: 'Month',
+              description: 'Month',
               price: '99 RUB',
               rawPrice: 99,
               currencyCode: 'RUB',
@@ -185,7 +187,7 @@ void main() {
       await Future.wait([paywall, purchase]);
       expect(store.queries, 1);
       expect(codes, isEmpty);
-      expect(iap.storePrice(PremiumTier.weekly), '99 RUB');
+      expect(iap.storePrice(PremiumTier.monthly), '99 RUB');
       expect(iap.hasCompleteStoreProducts, isFalse);
     },
   );
@@ -281,7 +283,7 @@ void main() {
         readPolicy: (_) async => (standard: true, trial: true),
         queryPlayProducts: (ids) async {
           requestedBatches.add(ids);
-          if (ids.length > 2) {
+          if (ids.length > 3) {
             return ProductDetailsResponse(
               productDetails: const [],
               notFoundIDs: ids.toList(),
@@ -290,11 +292,19 @@ void main() {
           return ProductDetailsResponse(
             productDetails: [
               ProductDetails(
-                id: IapService.productIdWeek,
-                title: 'Week',
-                description: 'Week',
+                id: IapService.productIdMonth,
+                title: 'Month',
+                description: 'Month',
                 price: '99 RUB',
                 rawPrice: 99,
+                currencyCode: 'RUB',
+              ),
+              ProductDetails(
+                id: IapService.productIdSixMonths,
+                title: '6M',
+                description: '6M',
+                price: '690 RUB',
+                rawPrice: 690,
                 currencyCode: 'RUB',
               ),
               ProductDetails(
@@ -314,13 +324,14 @@ void main() {
       addTearDown(iap.dispose);
       await iap.loadProducts(phase: ProductLoadPhase.paywall);
       expect(requestedBatches, hasLength(2));
-      expect(requestedBatches.first.length, 4);
+      expect(requestedBatches.first.length, 5);
       expect(requestedBatches.last, {
-        IapService.productIdWeek,
+        IapService.productIdMonth,
+        IapService.productIdSixMonths,
         IapService.productId3Months,
       });
       expect(codes, isEmpty);
-      expect(iap.storePrice(PremiumTier.weekly), '99 RUB');
+      expect(iap.storePrice(PremiumTier.monthly), '99 RUB');
       expect(iap.storePrice(PremiumTier.threeMonths), '299 RUB');
     },
   );

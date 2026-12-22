@@ -34,11 +34,12 @@ List<GooglePlayProductDetails> playQuarter(
   int price, {
   bool withTrial = false,
   String trialPeriod = 'P3D',
+  int months = 3,
   String token = 'token',
 }) {
   final renewal = PricingPhaseWrapper(
     billingCycleCount: 0,
-    billingPeriod: 'P3M',
+    billingPeriod: 'P${months}M',
     formattedPrice: '€$price',
     priceAmountMicros: price * 1000000,
     priceCurrencyCode: 'EUR',
@@ -85,6 +86,7 @@ AppStoreProduct2Details appleQuarter(
   String id,
   int days, {
   String group = 'premium',
+  int months = 3,
 }) => AppStoreProduct2Details.fromSK2Product(
   SK2Product(
     id: id,
@@ -96,8 +98,8 @@ AppStoreProduct2Details appleQuarter(
     priceLocale: SK2PriceLocale(currencyCode: 'EUR', currencySymbol: '€'),
     subscription: SK2SubscriptionInfo(
       subscriptionGroupID: group,
-      subscriptionPeriod: const SK2SubscriptionPeriod(
-        value: 3,
+      subscriptionPeriod: SK2SubscriptionPeriod(
+        value: months,
         unit: SK2SubscriptionPeriodUnit.month,
       ),
       promotionalOffers: [
@@ -170,7 +172,8 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       store.availabilityFailures = 1;
       store.products = [
-        product('u.pdd.pddApp.premium.week'),
+        product('ru.pdd.pddApp.sub.1month'),
+        product('ru.pdd.pddApp.sub.6months'),
         product('ru.pdd.pddApp.sub.3months'),
       ];
       final iap = IapService.forTesting();
@@ -189,11 +192,45 @@ void main() {
   );
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    test('$platform queries only its two verified storefront IDs', () async {
+    test(
+      '$platform rejects a swapped duration and preserves the matching plans',
+      () async {
+        debugDefaultTargetPlatformOverride = platform;
+        ProductDetails plan(String id, int months) =>
+            platform == TargetPlatform.iOS
+            ? appleQuarter(id, 0, months: months)
+            : playQuarter(id, 4, months: months).single;
+        store.products = [
+          plan(IapService.productIdMonth, 6),
+          plan(IapService.productId3Months, 3),
+          plan(IapService.productIdSixMonths, 6),
+        ];
+        final iap = IapService.forTesting();
+        addTearDown(iap.dispose);
+        await iap.loadProducts();
+        expect(iap.storeOffer(PremiumTier.monthly), isNull);
+        expect(iap.storeOffer(PremiumTier.sixMonths)!.hasTrial, isFalse);
+        expect(iap.hasCompleteStoreProducts, isFalse);
+        store.products[0] = plan(IapService.productIdMonth, 1);
+        await iap.loadProducts();
+        expect(iap.hasCompleteStoreProducts, isTrue);
+        expect(iap.storeOffer(PremiumTier.monthly)!.hasTrial, isFalse);
+        expect(iap.storeOffer(PremiumTier.weekly), isNull);
+      },
+    );
+    test('$platform queries only its three verified storefront IDs', () async {
       debugDefaultTargetPlatformOverride = platform;
       final ids = platform == TargetPlatform.iOS
-          ? {'u.pdd.pddApp.premium.week', 'ru.pdd.pddApp.sub.3months'}
-          : {'ru.pdd.pddapp.sub.week', 'ru.pdd.pddapp.sub.3months'};
+          ? {
+              'ru.pdd.pddApp.sub.1month',
+              'ru.pdd.pddApp.sub.6months',
+              'ru.pdd.pddApp.sub.3months',
+            }
+          : {
+              'ru.pdd.pddapp.sub.1month',
+              'ru.pdd.pddapp.sub.6months',
+              'ru.pdd.pddapp.sub.3months',
+            };
       store.products = ids.map(product).toList();
       final iap = IapService.forTesting();
       addTearDown(iap.dispose);
@@ -207,7 +244,10 @@ void main() {
     'a partial catalogue preserves the available tier and retries the missing one',
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      store.products = [product('ru.pdd.pddapp.sub.week')];
+      store.products = [
+        product('ru.pdd.pddapp.sub.1month'),
+        product(IapService.productIdSixMonths),
+      ];
       final diagnostics = <Map<String, dynamic>>[];
       final iap = IapService.forTesting(
         onProductDiagnostic: (code, context) =>
@@ -217,7 +257,7 @@ void main() {
       await iap.loadProducts(phase: ProductLoadPhase.paywall);
       expect(iap.hasStoreProducts, isTrue);
       expect(iap.hasCompleteStoreProducts, isFalse);
-      expect(iap.storePrice(PremiumTier.weekly), '99 RUB');
+      expect(iap.storePrice(PremiumTier.monthly), '99 RUB');
       expect(iap.storePrice(PremiumTier.threeMonths), isNull);
       expect(store.requests, hasLength(3));
       expect(diagnostics.single['code'], 'products_incomplete');
@@ -226,7 +266,7 @@ void main() {
       // Buying the available tier does not wait for the missing other tariff.
       await iap.loadProducts(
         phase: ProductLoadPhase.purchase,
-        purchaseTier: PremiumTier.weekly,
+        purchaseTier: PremiumTier.monthly,
       );
       expect(store.requests, hasLength(4));
       store.products = [
@@ -246,10 +286,10 @@ void main() {
     addTearDown(iap.dispose);
     await iap.loadProducts(
       phase: ProductLoadPhase.purchase,
-      purchaseTier: PremiumTier.weekly,
+      purchaseTier: PremiumTier.monthly,
     );
     expect(iap.hasStoreProducts, isFalse);
-    expect(iap.storePrice(PremiumTier.weekly), isNull);
+    expect(iap.storePrice(PremiumTier.monthly), isNull);
   });
 
   test(
@@ -257,7 +297,8 @@ void main() {
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       store.products = [
-        product('ru.pdd.pddapp.sub.week'),
+        product('ru.pdd.pddapp.sub.1month'),
+        product(IapService.productIdSixMonths),
         product('ru.pdd.pddapp.sub.3months'),
       ];
       final iap = IapService.forTesting();
@@ -270,7 +311,7 @@ void main() {
       );
       await iap.loadProducts(phase: ProductLoadPhase.paywall);
       expect(iap.hasStoreProducts, isFalse);
-      expect(iap.storePrice(PremiumTier.weekly), '99 RUB');
+      expect(iap.storePrice(PremiumTier.monthly), '99 RUB');
     },
   );
 
@@ -286,13 +327,16 @@ void main() {
       final legacy = IapService.productId3Months;
       final standard = IapService.productIdQuarterStandard;
       final trial = IapService.productIdQuarterTrial;
-      final week = product(IapService.productIdWeek);
+      final options = [
+        product(IapService.productIdMonth),
+        product(IapService.productIdSixMonths),
+      ];
       List<ProductDetails> catalog({
         int price = 4,
         String period = 'P3D',
         bool eligible = true,
       }) => [
-        week,
+        ...options,
         ...playQuarter(legacy, 3),
         ...playQuarter(standard, 4),
         ...playQuarter(trial, price, withTrial: eligible, trialPeriod: period),
@@ -314,14 +358,18 @@ void main() {
         expect(iap.storeOffer(PremiumTier.threeMonths)!.hasTrial, isFalse);
         expect(iap.storeOffer(PremiumTier.threeMonths)!.product.id, standard);
       }
-      store.products = [week, ...playQuarter(legacy, 3)];
+      store.products = [...options, ...playQuarter(legacy, 3)];
       await iap.loadProducts();
       expect(iap.hasCompleteStoreProducts, isTrue);
       expect(iap.storePrice(PremiumTier.threeMonths), '€3');
       store.products = catalog();
       policy = (standard: false, trial: false);
       await iap.loadProducts();
-      expect(store.requests.last, {IapService.productIdWeek, legacy});
+      expect(store.requests.last, {
+        IapService.productIdMonth,
+        IapService.productIdSixMonths,
+        legacy,
+      });
       expect(iap.storePrice(PremiumTier.threeMonths), '€3');
       expect(iap.storeOffer(PremiumTier.threeMonths)!.hasTrial, isFalse);
       final legacyTrial = IapService.productIdQuarterLegacyTrial;
@@ -356,7 +404,8 @@ void main() {
       addTearDown(iap.dispose);
       void setDays(int days, {String group = 'premium'}) {
         store.products = [
-          product(IapService.productIdWeek),
+          product(IapService.productIdMonth),
+          product(IapService.productIdSixMonths),
           appleQuarter(IapService.productId3Months, 0),
           appleQuarter(IapService.productIdQuarterStandard, 0),
           appleQuarter(IapService.productIdQuarterTrial, days, group: group),
@@ -418,14 +467,16 @@ void main() {
           store.products = [
             ...standard,
             ...playQuarter(trial, 4, withTrial: true),
-            product(IapService.productIdWeek),
+            product(IapService.productIdMonth),
+            product(IapService.productIdSixMonths),
           ];
           await iap.loadProducts();
           final displayed = iap.storeOffer(PremiumTier.threeMonths)!;
           store.products = [
             ...standard,
             ...playQuarter(trial, 4),
-            product(IapService.productIdWeek),
+            product(IapService.productIdMonth),
+            product(IapService.productIdSixMonths),
           ];
           expect(
             await iap.buyProduct(
@@ -438,7 +489,8 @@ void main() {
           store.products = [
             ...standard,
             ...playQuarter(trial, 4, withTrial: true, token: 'fresh'),
-            product(IapService.productIdWeek),
+            product(IapService.productIdMonth),
+            product(IapService.productIdSixMonths),
           ];
           await iap.buyProduct(
             PremiumTier.threeMonths,
@@ -485,15 +537,19 @@ void main() {
       await http.runWithClient(
         () async {
           await AuthService.instance.init();
-          final old = product('ru.pdd.pddapp.sub.week', '99 RUB');
-          final current = product('ru.pdd.pddapp.sub.week', '119 RUB');
-          store.products = [old, product('ru.pdd.pddapp.sub.3months')];
+          final old = product('ru.pdd.pddapp.sub.1month', '99 RUB');
+          final current = product('ru.pdd.pddapp.sub.1month', '119 RUB');
+          store.products = [
+            old,
+            product(IapService.productIdSixMonths),
+            product('ru.pdd.pddapp.sub.3months'),
+          ];
           final iap = IapService.forTesting();
           addTearDown(iap.dispose);
           await iap.loadProducts(phase: ProductLoadPhase.paywall);
           store.products = [current];
           expect(
-            await iap.buyProduct(PremiumTier.weekly),
+            await iap.buyProduct(PremiumTier.monthly),
             PurchaseResult.error,
           );
           expect(identical(store.launched?.productDetails, current), isTrue);
@@ -501,7 +557,7 @@ void main() {
           store.launched = null;
           store.products = [];
           expect(
-            await iap.buyProduct(PremiumTier.weekly),
+            await iap.buyProduct(PremiumTier.monthly),
             PurchaseResult.productNotFound,
           );
           expect(store.launched, isNull);

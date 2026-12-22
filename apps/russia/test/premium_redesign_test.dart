@@ -131,16 +131,24 @@ void main() {
           id: IapService.productId3Months,
           title: 'Quarter',
           description: 'Quarter',
-          price: '290,00 ₽',
-          rawPrice: 290,
+          price: '370,00 ₽',
+          rawPrice: 370,
           currencyCode: 'RUB',
         ),
-        IapService.productIdWeek: ProductDetails(
-          id: IapService.productIdWeek,
-          title: 'Week',
-          description: 'Week',
-          price: '99,00 ₽',
-          rawPrice: 99,
+        IapService.productIdMonth: ProductDetails(
+          id: IapService.productIdMonth,
+          title: 'Month',
+          description: 'Month',
+          price: '145,00 ₽',
+          rawPrice: 145,
+          currencyCode: 'RUB',
+        ),
+        IapService.productIdSixMonths: ProductDetails(
+          id: IapService.productIdSixMonths,
+          title: 'Half year',
+          description: 'Half year',
+          price: '690,00 ₽',
+          rawPrice: 690,
           currencyCode: 'RUB',
         ),
       });
@@ -290,7 +298,7 @@ void main() {
           expect(find.byType(PremiumPlansSheet), findsNothing);
           expect(find.text(appL10n.paywallFreeNote), findsNothing);
           _expectBenefitEmphasis(tester);
-          expect(find.text('290,00 ₽'), findsNothing);
+          expect(find.text('370,00 ₽'), findsNothing);
           expect(find.byKey(_showPlans).hitTestable(), findsOneWidget);
           expect(tester.takeException(), isNull);
 
@@ -323,8 +331,13 @@ void main() {
           expect(find.byType(PremiumPlansSheet), findsOneWidget);
           expect(find.text(appL10n.premiumPlansTitle), findsOneWidget);
           expect(find.text(appL10n.paywallFreeNote), findsNothing);
-          expect(find.text('290,00 ₽'), findsOneWidget);
-          expect(find.text('99,00 ₽'), findsOneWidget);
+          expect(find.text('370,00 ₽'), findsOneWidget);
+          expect(find.text('145,00 ₽'), findsOneWidget);
+          expect(find.text('690,00 ₽'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('premium-plan-weekly')),
+            findsNothing,
+          );
           expect(tester.takeException(), isNull);
 
           if (configuration.name == 'phone' ||
@@ -601,8 +614,15 @@ void main() {
     slot.value = AppNotice.parse(campaign);
     await tester.pump();
     expect(secondary, findsOneWidget);
-    expect(tester.getBottomLeft(secondary).dy, lessThan(tester.getTopLeft(find.byKey(_showPlans)).dy));
-    final color = tester.widget<ElevatedButton>(secondary).style!.backgroundColor!.resolve({});
+    expect(
+      tester.getBottomLeft(secondary).dy,
+      lessThan(tester.getTopLeft(find.byKey(_showPlans)).dy),
+    );
+    final color = tester
+        .widget<ElevatedButton>(secondary)
+        .style!
+        .backgroundColor!
+        .resolve({});
     expect(color, const Color(0xFF12AB34));
     await tester.tap(find.byKey(_showPlans));
     await tester.pumpAndSettle();
@@ -614,7 +634,10 @@ void main() {
       matching: secondary,
     );
     expect(plansButton, findsOneWidget);
-    expect(tester.getBottomLeft(plansButton).dy, lessThan(tester.getTopLeft(purchase).dy));
+    expect(
+      tester.getBottomLeft(plansButton).dy,
+      lessThan(tester.getTopLeft(purchase).dy),
+    );
     slot.value = AppNotice.parse({
       ...campaign,
       'imageUrl': 'https://example.test/icon.png',

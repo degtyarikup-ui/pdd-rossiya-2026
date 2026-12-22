@@ -1,3 +1,4 @@
+import 'package:pdd_app/presentation/widgets/premium_tier_labels.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -180,6 +181,10 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
     if (!mounted) return;
     setState(() {
       _catalog = catalog;
+      if (catalog != null && !catalog.supports(_tier)) {
+        _tier = PremiumTier.threeMonths;
+        _updateCheckoutAddress();
+      }
       _available = available && catalog != null;
       _loadingAvailability = false;
     });
@@ -251,9 +256,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
         _orderSummary = result.errorCode == 'pending_order'
             ? null
             : appL10n.premiumExistingOrder(
-                _tier == PremiumTier.weekly
-                    ? appL10n.webWeek
-                    : appL10n.webQuarter,
+                _tier.title,
                 '${catalog.amount(_tier)} ₽',
               );
         _status = switch (result.errorCode) {
@@ -312,9 +315,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
           _paymentUrl = details.url == null ? null : Uri.tryParse(details.url!);
           if (details.tier != null && details.amount != null) {
             _orderSummary = appL10n.premiumExistingOrder(
-              details.tier == PremiumTier.weekly
-                  ? appL10n.webWeek
-                  : appL10n.webQuarter,
+              details.tier!.title,
               '${details.amount} ₽',
             );
           }
@@ -714,24 +715,20 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                         else
                           _card([
                             for (final tier in [
-                              PremiumTier.threeMonths,
-                              PremiumTier.weekly,
+                              if (_tier == PremiumTier.weekly)
+                                PremiumTier.weekly,
+                              ...PremiumTier.offered.where(
+                                (tier) => _catalog?.supports(tier) ?? true,
+                              ),
                             ]) ...[
                               PremiumPlanCard(
                                 key: ValueKey('checkout-plan-${tier.name}'),
-                                title: tier == PremiumTier.weekly
-                                    ? appL10n.webWeek
-                                    : appL10n.webQuarter,
+                                title: tier.title,
                                 price: _catalog == null
                                     ? null
                                     : '${_catalog!.amount(tier)} ₽',
-                                period: tier == PremiumTier.weekly
-                                    ? appL10n.checkoutDurationWeek
-                                    : appL10n.checkoutDurationQuarter,
+                                period: tier.accessPeriod,
                                 selected: _tier == tier,
-                                badge: tier == PremiumTier.threeMonths
-                                    ? appL10n.paywallBadgeBest
-                                    : null,
                                 onTap: _locked
                                     ? null
                                     : () => setState(() {

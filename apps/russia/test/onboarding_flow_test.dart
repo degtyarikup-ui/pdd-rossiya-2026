@@ -339,7 +339,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (_) async => 'DE');
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       store.products = [
-        product(IapService.productIdWeek),
+        product(IapService.productIdMonth),
+        product(IapService.productIdSixMonths),
         ...playQuarter(IapService.productId3Months, 3),
         ...playQuarter(IapService.productIdQuarterStandard, 4),
         ...playQuarter(IapService.productIdQuarterTrial, 4, withTrial: true),

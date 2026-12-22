@@ -1,3 +1,4 @@
+import 'package:pdd_app/presentation/widgets/premium_tier_labels.dart';
 import 'package:pdd_app/data/services/paywall_buttons.dart';
 import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_app/presentation/widgets/paywall_notice_button.dart';
@@ -206,6 +207,9 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
       setState(() {
         _sbpLive = live;
         _catalog = catalog;
+        if (catalog != null && !catalog.supports(_selectedTier)) {
+          _selectedTier = PremiumTier.threeMonths;
+        }
         _loadingCatalog = false;
       });
     }
@@ -606,29 +610,19 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                       ),
                       title,
                       const SizedBox(height: AppDimensions.spacingXXL),
-                      _buildTierCard(
-                        tier: PremiumTier.threeMonths,
-                        title: kIsWeb
-                            ? appL10n.webQuarter
-                            : appL10n.paywallPlanQuarter,
-                        price: _getPrice(PremiumTier.threeMonths),
-                        period: kIsWeb ? null : appL10n.paywallEveryQuarter,
-                        badge: appL10n.paywallBadgeBest,
-                        colors: colors,
-                      ),
-                      if (!kIsWeb || sbpPay) ...[
-                        const SizedBox(height: AppDimensions.spacingM),
-                        _buildTierCard(
-                          tier: PremiumTier.weekly,
-                          title: kIsWeb
-                              ? appL10n.webWeek
-                              : appL10n.paywallPlanWeek,
-                          price: _getPrice(PremiumTier.weekly),
-                          period: kIsWeb ? null : appL10n.paywallEveryWeek,
-                          colors: colors,
-                        ),
-                      ],
-                      const SizedBox(height: AppDimensions.spacingM),
+                      for (final tier in PremiumTier.offered)
+                        if (!kIsWeb || (_catalog?.supports(tier) ?? true)) ...[
+                          _buildTierCard(
+                            tier: tier,
+                            title: tier.title,
+                            price: _getPrice(tier),
+                            period: kIsWeb
+                                ? tier.accessPeriod
+                                : tier.renewalPeriod,
+                            colors: colors,
+                          ),
+                          const SizedBox(height: AppDimensions.spacingM),
+                        ],
                       _buildReferralCard(colors),
                       const SizedBox(height: AppDimensions.spacingXXL),
                       if (reloadPrice && !loadingPrice && !_isLoading) ...[
@@ -763,14 +757,12 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
     required String title,
     required String? price,
     String? period,
-    String? badge,
     required AppThemeColors colors,
   }) => PremiumPlanCard(
     key: ValueKey('premium-plan-${tier.name}'),
     title: title,
     price: price,
     period: period,
-    badge: badge,
     selected: _selectedTier == tier,
     onTap: _isLoading
         ? null

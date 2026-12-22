@@ -5,6 +5,27 @@ import 'package:pdd_app/data/services/web_oauth_state.dart';
 
 void main() {
   test(
+    'SBP accepts exact terms only and never supplies an invented amount',
+    () {
+      final tariffs = {
+        'weekly': {'days': 7, 'priceRub': 99},
+        'threeMonths': {'days': 90, 'priceRub': 370},
+      };
+      PremiumCatalog? load() =>
+          PremiumCatalog.parse({'version': 1, 'tariffs': tariffs});
+      expect(load()!.supports(PremiumTier.monthly), isFalse);
+      expect(() => load()!.amount(PremiumTier.monthly), throwsStateError);
+      tariffs['monthly'] = {'days': 30, 'priceRub': 145};
+      tariffs['sixMonths'] = {'days': 180, 'priceRub': 690};
+      expect(PremiumTier.offered.map(load()!.amount), [145, 370, 690]);
+      tariffs['monthly']!['days'] = 7;
+      expect(load(), isNull);
+      tariffs['monthly'] = {'days': 30, 'priceRub': 0};
+      expect(load(), isNull);
+    },
+  );
+
+  test(
     'only explicit SBP entry opens checkout; invalid plans use a safe default',
     () {
       expect(
@@ -49,6 +70,19 @@ void main() {
         'checkout_tier': 'threeMonths',
         'checkout_campaign': 'injected',
       };
+      for (final tier in PremiumTier.offered) {
+        final returned = validateWebOAuthReturn(params, {
+          ...pending,
+          'checkoutTier': tier.name,
+        }, now);
+        expect(
+          WebCheckoutRoute.resolve(
+            Uri.parse('https://pdd-drive.app/app/'),
+            returned,
+          )?.tier,
+          tier,
+        );
+      }
       final result = validateWebOAuthReturn(params, pending, now);
       expect(
         WebCheckoutRoute.resolve(

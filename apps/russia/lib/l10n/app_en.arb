@@ -1863,7 +1863,11 @@
   "checkoutSupport": "Payment support",
   "checkoutOrder": "Order: {order}",
   "checkoutDurationWeek": "7 days of access",
+  "checkoutDurationMonth": "30 days of access",
   "checkoutDurationQuarter": "90 days of access",
+  "checkoutDurationHalfYear": "180 days of access",
+  "paywallEveryMonth": "every month",
+  "paywallEveryHalfYear": "every 6 months",
   "@checkoutOrder": {
     "placeholders": {
       "order": {

@@ -35,11 +35,19 @@ class CountingBillingStore extends InAppPurchasePlatform {
     return ProductDetailsResponse(
       productDetails: [
         ProductDetails(
-          id: 'ru.pdd.pddapp.sub.week',
-          title: 'Week',
-          description: 'Week',
+          id: 'ru.pdd.pddapp.sub.1month',
+          title: 'Month',
+          description: 'Month',
           price: '99 RUB',
           rawPrice: 99,
+          currencyCode: 'RUB',
+        ),
+        ProductDetails(
+          id: 'ru.pdd.pddapp.sub.6months',
+          title: '6M',
+          description: '6M',
+          price: '690 ₽',
+          rawPrice: 690,
           currencyCode: 'RUB',
         ),
         ProductDetails(
@@ -77,7 +85,7 @@ void main() {
     await iap.loadProducts();
     if (StoreConfig.current == AppStore.rustore) {
       expect(
-        await iap.buyProduct(PremiumTier.weekly),
+        await iap.buyProduct(PremiumTier.monthly),
         PurchaseResult.storeUnavailable,
       );
       expect(await iap.restorePurchases(), isFalse);

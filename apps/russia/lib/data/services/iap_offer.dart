@@ -45,7 +45,7 @@ class IapOffer {
     return plans[index];
   }
 
-  static bool isRegularPlan(ProductDetails product, {required bool quarterly}) {
+  static bool isRegularPlan(ProductDetails product, {required int months}) {
     if (product is GooglePlayProductDetails) {
       final plan = _playPlan(product);
       if (plan == null ||
@@ -58,9 +58,7 @@ class IapOffer {
       final phase = plan.pricingPhases.single;
       return phase.priceAmountMicros > 0 &&
           phase.recurrenceMode == RecurrenceMode.infiniteRecurring &&
-          (quarterly
-              ? phase.billingPeriod == 'P3M'
-              : const {'P1W', 'P7D'}.contains(phase.billingPeriod));
+          phase.billingPeriod == 'P${months}M';
     }
     if (product is AppStoreProduct2Details) {
       final sub = product.sk2Product.subscription;
@@ -70,13 +68,8 @@ class IapOffer {
       }
       final period = sub.subscriptionPeriod;
       return product.rawPrice > 0 &&
-          (quarterly
-              ? period.unit == SK2SubscriptionPeriodUnit.month &&
-                    period.value == 3
-              : ((period.unit == SK2SubscriptionPeriodUnit.week &&
-                        period.value == 1) ||
-                    (period.unit == SK2SubscriptionPeriodUnit.day &&
-                        period.value == 7)));
+          period.unit == SK2SubscriptionPeriodUnit.month &&
+          period.value == months;
     }
     // StoreKit 1 and generic ProductDetails have no Play offer variants.
     return true;
@@ -115,7 +108,7 @@ class IapOffer {
       );
     }
     if (product is AppStoreProduct2Details &&
-        isRegularPlan(product, quarterly: true)) {
+        isRegularPlan(product, months: 3)) {
       final offers = product.sk2Product.subscription!.promotionalOffers;
       final exactIntro = offers.any(
         (o) =>

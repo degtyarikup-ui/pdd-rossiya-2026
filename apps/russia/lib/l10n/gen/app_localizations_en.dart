@@ -5548,7 +5548,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get checkoutDurationWeek => '7 days of access';
 
   @override
+  String get checkoutDurationMonth => '30 days of access';
+
+  @override
   String get checkoutDurationQuarter => '90 days of access';
+
+  @override
+  String get checkoutDurationHalfYear => '180 days of access';
+
+  @override
+  String get paywallEveryMonth => 'every month';
+
+  @override
+  String get paywallEveryHalfYear => 'every 6 months';
 
   @override
   String get checkoutYandex => 'Yandex ID';

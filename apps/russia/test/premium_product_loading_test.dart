@@ -30,11 +30,19 @@ class PriceStore extends InAppPurchasePlatform {
   ProductDetailsResponse response() => ProductDetailsResponse(
     productDetails: [
       ProductDetails(
-        id: 'ru.pdd.pddapp.sub.week',
-        title: 'Week',
-        description: 'Week',
+        id: 'ru.pdd.pddapp.sub.1month',
+        title: 'Month',
+        description: 'Month',
         price: '99 ₽',
         rawPrice: 99,
+        currencyCode: 'RUB',
+      ),
+      ProductDetails(
+        id: 'ru.pdd.pddapp.sub.6months',
+        title: '6M',
+        description: '6M',
+        price: '690 ₽',
+        rawPrice: 690,
         currencyCode: 'RUB',
       ),
       ProductDetails(
@@ -163,7 +171,7 @@ void main() {
       store.pending = Completer<ProductDetailsResponse>();
       final refresh = IapService.instance.loadProducts(
         phase: ProductLoadPhase.purchase,
-        purchaseTier: PremiumTier.weekly,
+        purchaseTier: PremiumTier.monthly,
       );
       await tester.pump();
       await tester.pump();

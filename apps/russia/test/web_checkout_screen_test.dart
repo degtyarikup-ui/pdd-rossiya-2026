@@ -54,7 +54,9 @@ void main() {
         'version': 1,
         'tariffs': {
           'weekly': {'days': 7, 'priceRub': 99},
+          'monthly': {'days': 30, 'priceRub': 145},
           'threeMonths': {'days': 90, 'priceRub': 370},
+          'sixMonths': {'days': 180, 'priceRub': 690},
         },
       });
     }
@@ -217,7 +219,12 @@ void main() {
           isTrue,
         );
         expect(find.text(appL10n.checkoutSignInTitle), findsNothing);
-        expect(key('checkout-plan-weekly'), findsOneWidget);
+        expect(key('checkout-plan-weekly'), findsNothing);
+        for (final tier in PremiumTier.offered) {
+          expect(key('checkout-plan-${tier.name}'), findsOneWidget);
+        }
+        expect(find.text('145 ₽'), findsOneWidget);
+        expect(find.text('690 ₽'), findsOneWidget);
         expect(key('checkout-pay'), findsOneWidget);
         await tester.runAsync(auth.signOut);
         await tester.pumpAndSettle();
@@ -230,80 +237,89 @@ void main() {
     },
   );
 
-  testWidgets(
-    'signed-in user can pay without confirmation and double tap creates one charge',
-    (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      var creates = 0, opened = 0;
-      final pending = Completer<http.Response>();
-      await http.runWithClient(
-        () async {
-          await tester.pumpWidget(
-            page(
-              screen: PremiumWebCheckoutScreen(
-                initialTier: PremiumTier.weekly,
-                openPayment: (_) async {
-                  opened++;
-                  return false;
-                },
+  for (final (tier, amount) in [
+    (PremiumTier.monthly, 145),
+    (PremiumTier.sixMonths, 690),
+    (PremiumTier.weekly, 99),
+  ]) {
+    testWidgets(
+      'signed-in user can pay without confirmation and double tap creates one charge for $tier',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        var creates = 0, opened = 0;
+        final pending = Completer<http.Response>();
+        await http.runWithClient(
+          () async {
+            await tester.pumpWidget(
+              page(
+                screen: PremiumWebCheckoutScreen(
+                  initialTier: tier,
+                  openPayment: (_) async {
+                    opened++;
+                    return false;
+                  },
+                ),
               ),
-            ),
-          );
-          await tester.pumpAndSettle();
-          expect(key('checkout-confirm-account'), findsNothing);
-          await tester.ensureVisible(key('checkout-pay'));
-          expect(
-            tester.widget<ElevatedButton>(key('checkout-pay')).onPressed,
-            isNotNull,
-          );
-          await tester.tap(key('checkout-pay'));
-          await tester.tap(key('checkout-pay'));
-          await tester.pump();
-          expect(creates, 1);
-          expect(
-            tester
-                .widget<AppChromeIconButton>(key('checkout-change-account'))
-                .onTap,
-            isNull,
-          );
-          expect(
-            tester.widget<Semantics>(key('checkout-stage-0')).properties.onTap,
-            isNull,
-          );
-          pending.complete(
-            response({
-              'available': true,
-              'order': order,
-              'url': 'https://pay.platega.io/test',
-            }),
-          );
-          await tester.pumpAndSettle();
-          expect(opened, 1);
-          expect(key('checkout-result'), findsOneWidget);
-          expect(key('checkout-pay'), findsNothing);
-          expect(await PendingPayment.current(ownerId: 'google_A'), order);
-          expect(PremiumService.instance.isPremium, isFalse);
-          await tester.pumpWidget(const SizedBox());
-        },
-        () => MockClient((request) async {
-          if (request.url.path == '/api/user/pay-intent') {
-            creates++;
-            final data = jsonDecode(request.body) as Map<String, dynamic>;
-            expect(data['tier'], 'weekly');
-            expect(data['catalogVersion'], 1);
-            expect(data['expectedPriceRub'], 99);
-            expect(data['email'], 'A@example.com');
-            expect(request.headers['authorization'], 'Bearer session_A');
-            return pending.future;
-          }
-          return standard(request);
-        }),
-      );
-      debugDefaultTargetPlatformOverride = null;
-      expect(tester.takeException(), isNull);
-    },
-  );
+            );
+            await tester.pumpAndSettle();
+            expect(key('checkout-confirm-account'), findsNothing);
+            await tester.ensureVisible(key('checkout-pay'));
+            expect(
+              tester.widget<ElevatedButton>(key('checkout-pay')).onPressed,
+              isNotNull,
+            );
+            await tester.tap(key('checkout-pay'));
+            await tester.tap(key('checkout-pay'));
+            await tester.pump();
+            expect(creates, 1);
+            expect(
+              tester
+                  .widget<AppChromeIconButton>(key('checkout-change-account'))
+                  .onTap,
+              isNull,
+            );
+            expect(
+              tester
+                  .widget<Semantics>(key('checkout-stage-0'))
+                  .properties
+                  .onTap,
+              isNull,
+            );
+            pending.complete(
+              response({
+                'available': true,
+                'order': order,
+                'url': 'https://pay.platega.io/test',
+              }),
+            );
+            await tester.pumpAndSettle();
+            expect(opened, 1);
+            expect(key('checkout-result'), findsOneWidget);
+            expect(key('checkout-pay'), findsNothing);
+            expect(await PendingPayment.current(ownerId: 'google_A'), order);
+            expect(PremiumService.instance.isPremium, isFalse);
+            await tester.pumpWidget(const SizedBox());
+          },
+          () => MockClient((request) async {
+            if (request.url.path == '/api/user/pay-intent') {
+              creates++;
+              final data = jsonDecode(request.body) as Map<String, dynamic>;
+              expect(data['tier'], tier.name);
+              expect(data['catalogVersion'], 1);
+              expect(data['expectedPriceRub'], amount);
+              expect(data['email'], 'A@example.com');
+              expect(request.headers['authorization'], 'Bearer session_A');
+              return pending.future;
+            }
+            return standard(request);
+          }),
+        );
+        debugDefaultTargetPlatformOverride = null;
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final control in ['checkout-change-account', 'checkout-stage-0']) {
     testWidgets('$control returns to sign-in and hides the payment form', (

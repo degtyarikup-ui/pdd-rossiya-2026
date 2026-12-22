@@ -95,7 +95,7 @@ void main() {
             await AuthService.instance.init();
             await iap.init();
             expect(AuthService.instance.hasServerSession, isTrue);
-            final buying = iap.buyProduct(PremiumTier.weekly);
+            final buying = iap.buyProduct(PremiumTier.monthly);
             for (var i = 0; i < 10 && checks.length < 2; i++) {
               await tester.pump(const Duration(milliseconds: 30));
             }

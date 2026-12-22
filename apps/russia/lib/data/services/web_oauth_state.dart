@@ -57,7 +57,12 @@ Map<String, String> validateWebOAuthReturn(
     },
     if (SchoolGroupRoute.parse(pending['school_group']) case final String group)
       'school_group': group,
-    if (['weekly', 'threeMonths'].contains(pending['checkoutTier']))
+    if ([
+      'weekly',
+      'monthly',
+      'threeMonths',
+      'sixMonths',
+    ].contains(pending['checkoutTier']))
       'checkout_tier': pending['checkoutTier'] as String,
     if (pending['checkoutCampaign'] is String)
       'checkout_campaign': pending['checkoutCampaign'] as String,

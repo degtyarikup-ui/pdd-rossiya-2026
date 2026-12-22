@@ -9388,11 +9388,35 @@ abstract class AppLocalizations {
   /// **'7 дней доступа'**
   String get checkoutDurationWeek;
 
+  /// No description provided for @checkoutDurationMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'30 дней доступа'**
+  String get checkoutDurationMonth;
+
   /// No description provided for @checkoutDurationQuarter.
   ///
   /// In ru, this message translates to:
   /// **'90 дней доступа'**
   String get checkoutDurationQuarter;
+
+  /// No description provided for @checkoutDurationHalfYear.
+  ///
+  /// In ru, this message translates to:
+  /// **'180 дней доступа'**
+  String get checkoutDurationHalfYear;
+
+  /// No description provided for @paywallEveryMonth.
+  ///
+  /// In ru, this message translates to:
+  /// **'каждый месяц'**
+  String get paywallEveryMonth;
+
+  /// No description provided for @paywallEveryHalfYear.
+  ///
+  /// In ru, this message translates to:
+  /// **'каждые 6 месяцев'**
+  String get paywallEveryHalfYear;
 
   /// No description provided for @checkoutYandex.
   ///

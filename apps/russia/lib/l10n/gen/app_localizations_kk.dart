@@ -5546,7 +5546,19 @@ class AppLocalizationsKk extends AppLocalizations {
   String get checkoutDurationWeek => '7 күндік қолжетімділік';
 
   @override
+  String get checkoutDurationMonth => '30 күндік қолжетімділік';
+
+  @override
   String get checkoutDurationQuarter => '90 күндік қолжетімділік';
+
+  @override
+  String get checkoutDurationHalfYear => '180 күндік қолжетімділік';
+
+  @override
+  String get paywallEveryMonth => 'ай сайын';
+
+  @override
+  String get paywallEveryHalfYear => 'әр 6 ай сайын';
 
   @override
   String get checkoutYandex => 'Яндекс ID';

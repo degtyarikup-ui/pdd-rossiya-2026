@@ -78,7 +78,7 @@ void main() {
       await openPaywall(tester);
 
       expect(find.text('—'), findsNothing);
-      expect(placeholder, findsNWidgets(2));
+      expect(placeholder, findsNWidgets(3));
       final first = store.queries;
       expect(first, greaterThan(0));
 
@@ -107,10 +107,7 @@ void main() {
     await openPaywall(tester);
 
     final reload = find.text('Обновить цену');
-    expect(
-      find.text('Не удалось загрузить цену'),
-      findsOneWidget,
-    );
+    expect(find.text('Не удалось загрузить цену'), findsOneWidget);
     expect(reload, findsOneWidget);
     store.selling = true;
     await tester.tap(reload);
@@ -136,7 +133,7 @@ void main() {
 
     expect(find.text('2 990 ₸'), findsOneWidget);
     // Недельной цены магазин ещё не называл — на её месте заглушка.
-    expect(placeholder, findsOneWidget);
+    expect(placeholder, findsNWidgets(2));
 
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;

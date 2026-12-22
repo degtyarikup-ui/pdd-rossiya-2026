@@ -286,6 +286,11 @@ class IapService extends ChangeNotifier {
       ? 'u.pdd.pddApp.premium.week'
       : 'ru.pdd.pddapp.sub.week';
 
+  static String get productIdMonth =>
+      productId3Months.replaceFirst('3months', '1month');
+  static String get productIdSixMonths =>
+      productId3Months.replaceFirst('3months', '6months');
+
   static String get productId3Months =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
       ? 'ru.pdd.pddApp.sub.3months'
@@ -307,7 +312,8 @@ class IapService extends ChangeNotifier {
       id == productIdQuarterTrial || id == productIdQuarterLegacyTrial;
 
   Set<String> get _productIds => {
-    productIdWeek,
+    productIdMonth,
+    productIdSixMonths,
     productId3Months,
     if (_policy.standard) productIdQuarterStandard,
     if (_policy.trial) _selectedTrialId,
@@ -602,8 +608,7 @@ class IapService extends ChangeNotifier {
     bool matches(String id) =>
         id == productId ||
         (allPlans &&
-            (id == productIdWeek ||
-                _isProductForTier(id, PremiumTier.threeMonths)));
+            PremiumTier.values.any((tier) => _isProductForTier(id, tier)));
     try {
       final response =
           await (_queryPlayPurchases?.call() ??
@@ -896,8 +901,8 @@ class IapService extends ChangeNotifier {
       if (_disposed || !identical(_storeProductQuery, query)) return null;
       if (response.error == null &&
           response.productDetails.isEmpty &&
-          query.ids.length > 2) {
-        final baseIds = {productIdWeek, productId3Months};
+          query.ids.length > 3) {
+        final baseIds = {productIdMonth, productId3Months, productIdSixMonths};
         if (baseIds.length < query.ids.length) {
           response = await _queryStoreProducts(baseIds);
           if (_disposed || !identical(_storeProductQuery, query)) return null;
@@ -911,7 +916,11 @@ class IapService extends ChangeNotifier {
         if (!_isTrialProduct(product.id) &&
             IapOffer.isRegularPlan(
               product,
-              quarterly: product.id != productIdWeek,
+              months: product.id == productIdMonth
+                  ? 1
+                  : product.id == productIdSixMonths
+                  ? 6
+                  : 3,
             )) {
           regular.putIfAbsent(product.id, () => product);
         }
@@ -919,7 +928,8 @@ class IapService extends ChangeNotifier {
       final quarter =
           regular[productIdQuarterStandard] ?? regular[productId3Months];
       final missing = {
-        if (!regular.containsKey(productIdWeek)) productIdWeek,
+        if (!regular.containsKey(productIdMonth)) productIdMonth,
+        if (!regular.containsKey(productIdSixMonths)) productIdSixMonths,
         if (quarter == null) productId3Months,
       };
       final returnedIds = products.map((product) => product.id).toSet();
@@ -1000,8 +1010,12 @@ class IapService extends ChangeNotifier {
     return _products[_productIdForTier(tier)];
   }
 
-  static String _productIdForTier(PremiumTier tier) =>
-      tier == PremiumTier.threeMonths ? productId3Months : productIdWeek;
+  static String _productIdForTier(PremiumTier tier) => switch (tier) {
+    PremiumTier.weekly => productIdWeek,
+    PremiumTier.monthly => productIdMonth,
+    PremiumTier.threeMonths => productId3Months,
+    PremiumTier.sixMonths => productIdSixMonths,
+  };
 
   IapOffer? storeOffer(PremiumTier tier) {
     final regular = _findProductForTier(tier);
@@ -1063,7 +1077,7 @@ class IapService extends ChangeNotifier {
   bool get hasStoreProducts => _products.isNotEmpty;
 
   /// A partial response must not stop the paywall retry for the missing tier.
-  bool get hasCompleteStoreProducts => PremiumTier.values.every(hasProductFor);
+  bool get hasCompleteStoreProducts => PremiumTier.offered.every(hasProductFor);
 
   /// Цена тарифа для показа: из ответа магазина, а пока он не пришёл — та,
   /// что этот же магазин называл на этом устройстве в прошлый раз (строка
@@ -1413,6 +1427,8 @@ class IapService extends ChangeNotifier {
   }
 
   PremiumTier _tierFromProductId(String productId) {
+    if (productId == productIdMonth) return PremiumTier.monthly;
+    if (productId == productIdSixMonths) return PremiumTier.sixMonths;
     final id = productId.toLowerCase();
     if (id.contains('3month') ||
         id.contains('3_month') ||

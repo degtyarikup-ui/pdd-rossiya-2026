@@ -5582,7 +5582,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get checkoutDurationWeek => '7 дней доступа';
 
   @override
+  String get checkoutDurationMonth => '30 дней доступа';
+
+  @override
   String get checkoutDurationQuarter => '90 дней доступа';
+
+  @override
+  String get checkoutDurationHalfYear => '180 дней доступа';
+
+  @override
+  String get paywallEveryMonth => 'каждый месяц';
+
+  @override
+  String get paywallEveryHalfYear => 'каждые 6 месяцев';
 
   @override
   String get checkoutYandex => 'Яндекс ID';

@@ -21,9 +21,9 @@ class _DeferredStore extends InAppPurchasePlatform {
   final buyLaunched = Completer<void>();
   final restoreLaunched = Completer<void>();
   final product = ProductDetails(
-    id: 'u.pdd.pddApp.premium.week',
-    title: 'Week',
-    description: 'Week',
+    id: 'ru.pdd.pddApp.sub.1month',
+    title: 'Month',
+    description: 'Month',
     price: r'$0.99',
     rawPrice: .99,
     currencyCode: 'USD',
@@ -112,7 +112,7 @@ void main() {
         await PremiumService.instance.init();
         await auth.init();
         await iap.init();
-        final buying = iap.buyProduct(PremiumTier.weekly);
+        final buying = iap.buyProduct(PremiumTier.monthly);
         await store.buyLaunched.future;
         // Ask to Buy / StoreKit can stay pending while authentication changes.
         store.updates.add([store.payment('purchase', PurchaseStatus.pending)]);
@@ -178,7 +178,7 @@ void main() {
         await drain();
         expect(verifiedOwners, hasLength(4));
         expect(store.completed, isNot(contains('interrupted')));
-        expect(iap.hasDeliveredProduct(PremiumTier.weekly), isTrue);
+        expect(iap.hasDeliveredProduct(PremiumTier.monthly), isTrue);
         expect(
           await auth.completeSignInForTesting(profile('first'), 'token'),
           isTrue,

@@ -2610,7 +2610,11 @@
   "checkoutSupport": "Поддержка по оплате",
   "checkoutOrder": "Заказ: {order}",
   "checkoutDurationWeek": "7 дней доступа",
+  "checkoutDurationMonth": "30 дней доступа",
   "checkoutDurationQuarter": "90 дней доступа",
+  "checkoutDurationHalfYear": "180 дней доступа",
+  "paywallEveryMonth": "каждый месяц",
+  "paywallEveryHalfYear": "каждые 6 месяцев",
   "@checkoutOrder": {
     "placeholders": {
       "order": {

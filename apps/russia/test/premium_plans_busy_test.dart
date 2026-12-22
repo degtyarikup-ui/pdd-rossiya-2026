@@ -29,6 +29,14 @@ class _PendingStore extends InAppPurchasePlatform {
   final completed = <String?>[];
   final products = [
     ProductDetails(
+      id: 'ru.pdd.pddApp.sub.6months',
+      title: '6M',
+      description: '6M',
+      price: '690 ₽',
+      rawPrice: 690,
+      currencyCode: 'RUB',
+    ),
+    ProductDetails(
       id: 'ru.pdd.pddApp.sub.3months',
       title: 'Quarter',
       description: 'Quarter',
@@ -37,9 +45,9 @@ class _PendingStore extends InAppPurchasePlatform {
       currencyCode: 'RUB',
     ),
     ProductDetails(
-      id: 'u.pdd.pddApp.premium.week',
-      title: 'Week',
-      description: 'Week',
+      id: 'ru.pdd.pddApp.sub.1month',
+      title: 'Month',
+      description: 'Month',
       price: '99 ₽',
       rawPrice: 99,
       currencyCode: 'RUB',
@@ -72,7 +80,7 @@ class _PendingStore extends InAppPurchasePlatform {
     updates.add([
       PurchaseDetails(
         purchaseID: purchaseId,
-        productID: products.first.id,
+        productID: purchases.last.productDetails.id,
         verificationData: PurchaseVerificationData(
           localVerificationData: '',
           serverVerificationData: 'verified-test-receipt',
@@ -187,7 +195,7 @@ void main() {
               find.byKey(const ValueKey('premium-plans-close')),
               findsNothing,
             );
-            for (final tier in PremiumTier.values) {
+            for (final tier in PremiumTier.offered) {
               final card = find.byKey(ValueKey('premium-plan-${tier.name}'));
               final tap = find.descendant(
                 of: card,

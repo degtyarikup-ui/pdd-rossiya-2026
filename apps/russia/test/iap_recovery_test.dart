@@ -19,9 +19,9 @@ class FakeStore extends InAppPurchasePlatform {
   final updates = StreamController<List<PurchaseDetails>>.broadcast();
   final completed = <String?>[];
   final product = ProductDetails(
-    id: 'u.pdd.pddApp.premium.week',
-    title: 'Week',
-    description: 'Week',
+    id: 'ru.pdd.pddApp.sub.1month',
+    title: 'Month',
+    description: 'Month',
     price: r'$0.99',
     rawPrice: .99,
     currencyCode: 'USD',
@@ -117,7 +117,7 @@ void main() {
           await AuthService.instance.init();
           await Future.wait([iap.init(), iap.init()]);
           expect(
-            await iap.buyProduct(PremiumTier.weekly),
+            await iap.buyProduct(PremiumTier.monthly),
             PurchaseResult.error,
           );
           expect(verifications, 1);
@@ -129,7 +129,7 @@ void main() {
           // Another tap while the first receipt is unconfirmed must not
           // initiate a second charge or finish the unverified transaction.
           expect(
-            await iap.buyProduct(PremiumTier.weekly),
+            await iap.buyProduct(PremiumTier.monthly),
             PurchaseResult.error,
           );
           expect(iap.lastFailure, PurchaseFailure.verificationPending);
@@ -155,7 +155,7 @@ void main() {
           store.nextStatus = PurchaseStatus.restored;
           store.failAcknowledgement = true;
           expect(
-            await iap.buyProduct(PremiumTier.weekly),
+            await iap.buyProduct(PremiumTier.monthly),
             PurchaseResult.success,
           );
           iap.retryPendingPurchases();

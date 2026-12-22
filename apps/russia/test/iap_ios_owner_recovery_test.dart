@@ -20,9 +20,9 @@ class _IosStore extends InAppPurchasePlatform {
   final updates = StreamController<List<PurchaseDetails>>.broadcast();
   final completed = <String?>[];
   final product = ProductDetails(
-    id: 'u.pdd.pddApp.premium.week',
-    title: 'Week',
-    description: 'Week',
+    id: 'ru.pdd.pddApp.sub.1month',
+    title: 'Month',
+    description: 'Month',
     price: r'$0.99',
     rawPrice: .99,
     currencyCode: 'USD',
@@ -168,7 +168,10 @@ void main() {
 
           // 3. Replaying as user B with token B clears B's stale reservation on
           // foreign SK2 delivery and skips /api/user/purchase.
-          expect(await iap.buyProduct(PremiumTier.weekly), PurchaseResult.error);
+          expect(
+            await iap.buyProduct(PremiumTier.monthly),
+            PurchaseResult.error,
+          );
           expect(iap.lastFailure, PurchaseFailure.accountMismatch);
           expect(verifyCalls, isEmpty);
           final prefs = await SharedPreferences.getInstance();
@@ -196,7 +199,10 @@ void main() {
             isTrue,
           );
           store.onBuy = () => [store.legacy(PurchaseStatus.purchased)];
-          expect(await iap.buyProduct(PremiumTier.weekly), PurchaseResult.error);
+          expect(
+            await iap.buyProduct(PremiumTier.monthly),
+            PurchaseResult.error,
+          );
           expect(iap.lastFailure, PurchaseFailure.accountMismatch);
           expect(verifyCalls, ['apple_A', 'telegram_B']);
           expect(
@@ -210,7 +216,7 @@ void main() {
             isTrue,
           );
           expect(
-            await iap.buyProduct(PremiumTier.weekly),
+            await iap.buyProduct(PremiumTier.monthly),
             PurchaseResult.success,
           );
           expect(verifyCalls, ['apple_A', 'telegram_B', 'apple_A']);
@@ -370,9 +376,7 @@ void main() {
         () => MockClient((request) async {
           if (request.url.path == '/api/auth/session') {
             final body = jsonDecode(request.body) as Map;
-            final profile = body['provider'] == 'apple'
-                ? ownerUser
-                : otherUser;
+            final profile = body['provider'] == 'apple' ? ownerUser : otherUser;
             return http.Response(
               jsonEncode({
                 'user': profile.toMap(),

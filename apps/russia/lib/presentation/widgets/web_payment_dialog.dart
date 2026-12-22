@@ -1,3 +1,4 @@
+import 'package:pdd_app/presentation/widgets/premium_tier_labels.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
@@ -116,9 +117,7 @@ class _WebPaymentDialogState extends State<_WebPaymentDialog> {
           details.amount != null &&
           details.url != null) {
         _existingOrderSummary = appL10n.premiumExistingOrder(
-          details.tier == PremiumTier.weekly
-              ? appL10n.webWeek
-              : appL10n.webQuarter,
+          details.tier!.title,
           '${details.amount} ₽',
         );
         _existingOrderUrl = Uri.tryParse(details.url!);
@@ -226,9 +225,7 @@ class _WebPaymentDialogState extends State<_WebPaymentDialog> {
             ),
           ),
           const SizedBox(height: AppDimensions.spacingS),
-          Text(
-            '${widget.tier == PremiumTier.weekly ? appL10n.webWeek : appL10n.webQuarter} · ${widget.expectedPriceRub} ₽',
-          ),
+          Text('${widget.tier.title} · ${widget.expectedPriceRub} ₽'),
           const SizedBox(height: AppDimensions.spacingL),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _controller,

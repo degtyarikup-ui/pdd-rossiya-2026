@@ -1863,7 +1863,11 @@
   "checkoutSupport": "Төлем бойынша қолдау",
   "checkoutOrder": "Тапсырыс: {order}",
   "checkoutDurationWeek": "7 күндік қолжетімділік",
+  "checkoutDurationMonth": "30 күндік қолжетімділік",
   "checkoutDurationQuarter": "90 күндік қолжетімділік",
+  "checkoutDurationHalfYear": "180 күндік қолжетімділік",
+  "paywallEveryMonth": "ай сайын",
+  "paywallEveryHalfYear": "әр 6 ай сайын",
   "@checkoutOrder": {
     "placeholders": {
       "order": {

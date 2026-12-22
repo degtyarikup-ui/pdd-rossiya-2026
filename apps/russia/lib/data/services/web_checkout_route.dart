@@ -13,11 +13,7 @@ class WebCheckoutRoute {
 
   static String? _campaign(String? id) => validOrder(id) ? id : null;
 
-  static PremiumTier? parseTier(String? value) => switch (value) {
-    'weekly' => PremiumTier.weekly,
-    'threeMonths' => PremiumTier.threeMonths,
-    _ => null,
-  };
+  static PremiumTier? parseTier(String? value) => PremiumTier.parse(value);
 
   static WebCheckoutRoute? fromUri(Uri uri) =>
       uri.queryParameters['checkout'] == 'sbp'

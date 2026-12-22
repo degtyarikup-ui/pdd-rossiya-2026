@@ -12,6 +12,9 @@ library;
 class BackendConfig {
   BackendConfig._();
 
+  // Dedicated browser checkout. The public bundle never embeds the app key.
+  static const checkoutOnly = bool.fromEnvironment('PDD_SBP_CHECKOUT');
+
   /// Адрес воркера. Переопределяется при сборке:
   /// `--dart-define=INSTALL_NOTIFY_URL=...`
   static const String notifierUrl = String.fromEnvironment(

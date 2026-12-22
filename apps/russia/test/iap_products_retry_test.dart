@@ -13,9 +13,9 @@ class FlakyProductStore extends InAppPurchasePlatform {
   final int failures;
   int queries = 0;
   final product = ProductDetails(
-    id: 'u.pdd.pddApp.premium.week',
-    title: 'Week',
-    description: 'Week',
+    id: 'ru.pdd.pddApp.sub.1month',
+    title: 'Month',
+    description: 'Month',
     price: '99 ₽',
     rawPrice: 99,
     currencyCode: 'RUB',
@@ -46,6 +46,14 @@ class FlakyProductStore extends InAppPurchasePlatform {
     return ProductDetailsResponse(
       productDetails: [
         product,
+        ProductDetails(
+          id: 'ru.pdd.pddApp.sub.6months',
+          title: '6M',
+          description: '6M',
+          price: '690 ₽',
+          rawPrice: 690,
+          currencyCode: 'RUB',
+        ),
         ProductDetails(
           id: 'ru.pdd.pddApp.sub.3months',
           title: 'Quarter',
@@ -84,7 +92,7 @@ void main() {
     expect(store.queries, 2);
     expect(
       IapService.instance.products.keys,
-      contains('u.pdd.pddApp.premium.week'),
+      contains('ru.pdd.pddApp.sub.1month'),
     );
   });
 

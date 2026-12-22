@@ -28,18 +28,23 @@ class _SlowStore extends InAppPurchasePlatform {
   }
 
   ProductDetailsResponse response() => ProductDetailsResponse(
-    productDetails: [IapService.productIdWeek, IapService.productId3Months]
-        .map(
-          (id) => ProductDetails(
-            id: id,
-            title: id,
-            description: id,
-            price: price,
-            rawPrice: 99,
-            currencyCode: 'RUB',
-          ),
-        )
-        .toList(),
+    productDetails:
+        [
+              IapService.productIdMonth,
+              IapService.productId3Months,
+              IapService.productIdSixMonths,
+            ]
+            .map(
+              (id) => ProductDetails(
+                id: id,
+                title: id,
+                description: id,
+                price: price,
+                rawPrice: 99,
+                currencyCode: 'RUB',
+              ),
+            )
+            .toList(),
     notFoundIDs: [],
   );
 }
@@ -144,20 +149,20 @@ void main() {
       await tester.pump();
       expect(iap.hasCompleteStoreProducts, true);
       expect(notifications, 2);
-      expect(iap.storePrice(PremiumTier.weekly), '99 RUB');
+      expect(iap.storePrice(PremiumTier.monthly), '99 RUB');
       expect(store.queries, 1);
       store.pending = null;
       store.price = '119 RUB';
       unawaited(
         iap.loadProducts(
           phase: ProductLoadPhase.purchase,
-          purchaseTier: PremiumTier.weekly,
+          purchaseTier: PremiumTier.monthly,
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1));
       expect(store.queries, 2);
-      expect(iap.storePrice(PremiumTier.weekly), '119 RUB');
+      expect(iap.storePrice(PremiumTier.monthly), '119 RUB');
     },
   );
 
@@ -178,11 +183,11 @@ void main() {
     unawaited(iap.loadProducts(phase: ProductLoadPhase.paywall));
     await _advance(tester, 1);
     expect(store.queries, 2);
-    expect(iap.storePrice(PremiumTier.weekly), '119 RUB');
+    expect(iap.storePrice(PremiumTier.monthly), '119 RUB');
 
     oldQuery.complete(oldResponse);
     await tester.pump();
-    expect(iap.storePrice(PremiumTier.weekly), '119 RUB');
+    expect(iap.storePrice(PremiumTier.monthly), '119 RUB');
     expect(iap.hasCompleteStoreProducts, true);
     expect(store.queries, 2);
   });

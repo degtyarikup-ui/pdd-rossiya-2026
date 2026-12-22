@@ -138,9 +138,11 @@ void main() {
         () async {
           await PremiumService.instance.init();
           await AuthService.instance.init();
-          for (final tier in [PremiumTier.weekly, PremiumTier.threeMonths]) {
-            final product = tier == PremiumTier.weekly
-                ? IapService.productIdWeek
+          for (final tier in PremiumTier.offered) {
+            final product = tier == PremiumTier.monthly
+                ? IapService.productIdMonth
+                : tier == PremiumTier.sixMonths
+                ? IapService.productIdSixMonths
                 : IapService.productId3Months;
             for (final scenario in [
               'stale',
