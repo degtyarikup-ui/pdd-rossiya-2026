@@ -67,7 +67,7 @@ class PaywallButtons {
   static PaywallButtons get current {
     final store = PaymentStore.current;
     if (store == null) return fallback;
-    return _latest[store] ?? (store.hasBilling ? fallback : unavailable);
+    return _latest[store] ?? unavailable;
   }
 
   static PaywallIcon _icon(Map item, PaywallIcon fallback) => PaywallIcon.values
@@ -108,6 +108,12 @@ class PaywallButtons {
       final showSecond =
           lava && _visible(secondItem, secondAction.action, store);
       if (!showFirst && !showSecond) return null;
+      // Keep the last complete revision. A missing caption must never turn
+      // into a locally generated provider, trial or subscription offer.
+      if ((showFirst && first.trim().isEmpty) ||
+          (showSecond && second.trim().isEmpty)) {
+        return null;
+      }
       return PaywallButtons(
         first: firstAction,
         second: secondAction,

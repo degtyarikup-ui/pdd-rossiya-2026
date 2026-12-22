@@ -89,6 +89,22 @@ void main() {
   );
 
   test('Reject invalid actions, unsafe URLs and empty configurations', () {
+    for (final key in ['standard', 'lava']) {
+      for (final action in PaywallAction.values) {
+        expect(
+          PaywallButtons.parse({
+            ...config,
+            key: {
+              'enabled': true,
+              'label': '  ',
+              'action': action.name,
+              'url': 'https://example.org',
+            },
+          }),
+          isNull,
+        );
+      }
+    }
     for (final url in [
       'javascript:alert(1)',
       'http://example.org',
@@ -124,6 +140,53 @@ void main() {
       }),
       isNull,
     );
+  });
+  testWidgets('No mobile CTA until the server supplies a caption', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    var available = false;
+    try {
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              locale: const Locale('ru'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const PremiumBenefitsScreen(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(ElevatedButton), findsNothing);
+          expect(find.text(appL10n.paywallLava), findsNothing);
+          available = true;
+          await tester.tap(find.text(appL10n.authRetry));
+          await tester.pumpAndSettle();
+          expect(find.text('Оформить подписку в РФ'), findsOneWidget);
+          expect(find.text(appL10n.paywallLava), findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient((request) async {
+          if (request.url.path != '/api/paywall-buttons' || !available) {
+            return http.Response('{}', 404);
+          }
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                ...config,
+                'standard': {...first, 'enabled': false},
+              }),
+            ),
+            200,
+          );
+        }),
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
   for (final (platform, region, initialRevision) in [
     (TargetPlatform.android, 'RU', 10),
