@@ -393,3 +393,56 @@ test('backup is opt-in, validated, preserved by older editors and removable duri
   assert.equal((await save({revision:2,standard:{...item,fallback:null},lava:disabled})).status,200);
   assert.equal((await view()).standard.action,'lava');
 });
+
+test('browser SBP validates identity and binds its short session to checkout, owner and price', async () => {
+  const {env} = fixture();
+  const original = globalThis.fetch;
+  const origin = 'https://pdd-drive.app';
+  function web(path, data, token, from = origin) {
+    const req = request(path, data, token, {origin: from, 'x-pdd-checkout':'sbp'});
+    req.headers.delete('x-install-secret');
+    return worker.fetch(req, env);
+  }
+  let charge;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('tokeninfo')) return Response.json({aud:'513938972930-a7sh1di6odgf77ijltu31lvpuhijcis1.apps.googleusercontent.com',sub:'123',expires_in:3600,email:'test@example.com',email_verified:true});
+    if (String(url).includes('googleapis.com')) return Response.json({sub:'123',name:'Test',email_verified:true});
+    if (url === 'https://app.platega.io/transaction/process') {
+      charge = {...JSON.parse(init.body),status:'PENDING',transactionId:crypto.randomUUID()};
+      return Response.json({transactionId:charge.transactionId,url:'https://pay.platega.io/'+charge.transactionId});
+    }
+    if (charge && String(url).endsWith(charge.transactionId)) return Response.json(charge);
+    throw new Error('unexpected route');
+  };
+  try {
+    const login = {provider:'google',credential:'test-access-token'};
+    assert.equal((await web('/api/auth/session',login,null,'https://example.invalid')).status,403);
+    assert.equal((await web('/api/auth/session',{provider:'unknown'})).status,400);
+    const result = await web('/api/auth/session',login);
+    assert.equal(result.status,200);
+    const {token,expiresAt,user} = await result.json();
+    assert.equal(user.id,'google_123');
+    assert.ok(Date.parse(expiresAt)-Date.now() <= 3600000);
+    const sync='/api/user/sync', check='/api/user/pay-check', intent='/api/user/pay-intent';
+    assert.equal((await web('/api/user/delete',{},token)).status,403);
+    assert.equal((await web('/api/user/purchase',{},token)).status,403);
+    assert.equal((await web('/api/user/status',undefined,await session(env))).status,401);
+    assert.equal((await worker.fetch(request(check,{current:true},token),env)).status,401);
+    assert.equal((await web(sync,{id:'google_other'},token)).status,403);
+    assert.equal((await web(sync,{id:user.id},token)).status,200);
+    const body = {tier:'sixMonths',email:'test@example.com',method:'sbp',catalogVersion:1,expectedPriceRub:690};
+    assert.equal((await web(intent,{...body,expectedPriceRub:145},token)).status,409);
+    assert.equal(charge,undefined);
+    const order = await (await web(intent,body,token)).json();
+    assert.ok(order.url);
+    assert.equal(charge.paymentDetails.amount,690);
+    charge.status = 'CONFIRMED';
+    const settled = await (await web(check,{order:order.order,catalogVersion:1},token)).json();
+    assert.equal(settled.status,'confirmed');
+    assert.equal(settled.tier,'sixMonths');
+    assert.equal((await (await web('/api/user/status',undefined,token)).json()).isPremium,true);
+    assert.equal((await web('/api/auth/logout',undefined,token)).status,403);
+    assert.equal((await web('/api/auth/logout',{},token)).status,200);
+    assert.equal((await web(check,{current:true},token)).status,401);
+  } finally { globalThis.fetch=original; }
+});

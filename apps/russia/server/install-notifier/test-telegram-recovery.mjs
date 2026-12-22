@@ -52,3 +52,17 @@ test('legacy signing failure keeps confirmation until a successful one-time exch
  assert.equal((await (await f.check(c)).json()).status,'confirmed');
  assert.equal((await (await f.check(c)).json()).status,'expired');
 });
+
+test('SBP, Lava and app Telegram challenges cannot claim one another’s login', async () => {
+  const f = fixture();
+  f.env.__SBP_CHECKOUT = true;
+  const c = await f.start();
+  await f.confirm(c.nonce);
+  f.env.__SBP_CHECKOUT = false;
+  assert.equal((await (await f.check(c)).json()).status, 'expired');
+  f.env.__LAVA_LOGIN = true;
+  assert.equal((await (await f.check(c)).json()).status, 'expired');
+  f.env.__LAVA_LOGIN = false;
+  f.env.__SBP_CHECKOUT = true;
+  assert.equal((await (await f.check(c)).json()).status, 'confirmed');
+});

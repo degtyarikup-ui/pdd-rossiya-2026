@@ -130,7 +130,8 @@ export async function verifyIdentity(body, env) {
 const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64url = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((text.length + 3) % 4)), c => c.charCodeAt(0));
 async function hmacHex(env, data) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const secret = env.__SBP_CHECKOUT ? 'pdd-sbp-v1:' + env.SESSION_SECRET : env.SESSION_SECRET;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data)));
   return [...sig].map(b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -158,7 +159,7 @@ export async function readSession(request, env, { includeProfile = false } = {})
   if (raw.startsWith('v1.')) {
     entry = await readSignedSession(env, raw);
   } else {
-    if (!/^[a-f0-9]{64}$/.test(raw)) return null;
+    if (env.__SBP_CHECKOUT || !/^[a-f0-9]{64}$/.test(raw)) return null;
     key = 'auth_session:' + sessionTokenHash;
     try { entry = JSON.parse(await env.INSTALLS.get(key)); } catch { return null; }
   }
@@ -183,7 +184,7 @@ export async function sessionAccountId(request, env) {
   if (!raw) return null;
   let entry;
   if (raw.startsWith('v1.')) entry = await readSignedSession(env, raw);
-  else if (/^[a-f0-9]{64}$/.test(raw)) {
+  else if (!env.__SBP_CHECKOUT && /^[a-f0-9]{64}$/.test(raw)) {
     try { entry = JSON.parse(await env.INSTALLS.get('auth_session:' + await tokenHash(raw))); } catch { return null; }
   }
   return entry?.user?.id && Number.isFinite(entry.expiresAt) && entry.expiresAt > Date.now() ? entry.user.id : null;
@@ -247,7 +248,7 @@ export async function handleAuth(request, env, verify = verifyIdentity, onFailur
     }
     try { await retainAppleAuthorization(env, user, body); }
     catch { return finish({ error: 'provider unavailable' }, 503, 'apple_authorization_unavailable'); }
-    const expiresAt = Date.now() + (env.__LAVA_LOGIN ? 3600 : SESSION_SECONDS) * 1000;
+    const expiresAt = Date.now() + (env.__LAVA_LOGIN || env.__SBP_CHECKOUT ? 3600 : SESSION_SECONDS) * 1000;
     try {
       const generation = await loginGeneration(env, user.id) || '';
       // Stateless signed session: issuing it needs no KV write, so sign-in keeps

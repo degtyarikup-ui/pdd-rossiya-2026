@@ -11,7 +11,7 @@ export { RankedRuns } from './ranked_runs.js';
 import { purgeSupport } from './support_access.js';
 import { israelLoginPage, issueIsraelLogin, revokeIsraelLogin, proxyIsraelAdmin } from './admin_israel.js';
 import { adminLogin, verifyAdminAuth, adminCookieToken, adminCsrfToken, ADMIN_SECURITY_CLIENT_JS } from './admin_security.js';
-import { HttpFailure, boundedJson } from './request_security.js';
+import { HttpFailure, boundedJson, abuseBudget } from './request_security.js';
 export { SecurityState } from './request_security.js';
 import { acceptNoticeMetrics, noticeMetricsForAdmin } from './notice_metrics.js';
 import { storeProducts, isTrialProduct } from './store_products.js';
@@ -156,7 +156,7 @@ const FLAGS = { ru: '🇷🇺', by: '🇧🇾', rs: '🇷🇸' };
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-install-secret, authorization, x-support-secret, x-admin-csrf',
+  'Access-Control-Allow-Headers': 'content-type, x-install-secret, authorization, x-support-secret, x-admin-csrf, x-pdd-checkout',
   'Access-Control-Expose-Headers': 'Retry-After, x-auth-diagnostic-id',
   'Access-Control-Max-Age': '86400',
 };
@@ -3281,9 +3281,66 @@ async function refreshRatingProfile(env, updatedUser, rating) {
   }
 }
 
+// Browser checkout has its own one-hour session. The origin is a browser
+// boundary only. Identity, revocation and payment ownership are still verified
+// by the regular handlers, including inside the serialized account request.
+const checkoutRoutes = new Set([
+  'POST /api/auth/session', 'POST /api/auth/logout',
+  'POST /api/auth/telegram/request', 'POST /api/auth/telegram/check',
+  'POST /api/user/sync', 'GET /api/user/status',
+  'POST /api/user/pay-intent', 'POST /api/user/pay-check',
+]);
+
+function checkoutScope(request, env) {
+  if (request.headers.get('x-pdd-checkout') !== 'sbp' || request.method === 'OPTIONS') return env;
+  const path = new URL(request.url).pathname;
+  if (!checkoutRoutes.has(request.method + ' ' + path) ||
+      !['https://pdd-drive.app', 'https://pdd-drive.ru'].includes(request.headers.get('origin')) ||
+      (request.method === 'POST' && !/^application\/json\b/i.test(request.headers.get('content-type') || '')) ||
+      !env.SESSION_SECRET || !env.SHARED_SECRET) return null;
+  return { ...env, __SBP_CHECKOUT: true };
+}
+
+async function checkoutRequest(request, env, route) {
+  if (request.method === 'GET' || route === '/api/auth/logout') return request;
+  const login = route.startsWith('/api/auth/') && route !== '/api/auth/logout';
+  if (login) {
+    const polling = route.endsWith('/check');
+    await abuseBudget(request, env, polling ? 'sbp-tg-check' : 'sbp-login',
+      { limit: polling ? 180 : 20, globalLimit: polling ? 18000 : 1200, windowMs: 300000 });
+  }
+  const data = await boundedJson(request, route === '/api/auth/session' ? 24576 : 8192);
+  let body = data;
+  if (route === '/api/auth/session') {
+    if (!['google', 'apple', 'yandex'].includes(data.provider)) throw new HttpFailure(400, 'invalid provider');
+    body = { provider: data.provider, credential: data.credential, authorizationCode: data.authorizationCode, platform: 'web' };
+  } else if (route === '/api/auth/telegram/request') {
+    body = { protocolVersion: 2 };
+  } else if (route === '/api/auth/telegram/check') {
+    if (!/^auth_[a-f0-9]{32}$/.test(data.nonce) || !/^[a-f0-9]{64}$/.test(data.verifier)) throw new HttpFailure(400, 'invalid');
+    body = { nonce: data.nonce, verifier: data.verifier };
+  } else if (route === '/api/user/sync') {
+    body = { id: data.id, platform: 'web', app: 'ru', country: 'ru' };
+  } else if (route === '/api/user/pay-intent') {
+    if (typeof data.tier !== 'string' || !Object.hasOwn(WEB_TARIFFS, data.tier) || data.catalogVersion !== 1) throw new HttpFailure(400, 'invalid quote');
+    body = { ...data, client: 'web', checkout: 'sbp' };
+  }
+  const headers = new Headers(request.headers);
+  headers.delete('content-length');
+  headers.set('x-install-secret', env.SHARED_SECRET);
+  return new Request(request.url, { method: 'POST', headers, body: JSON.stringify(body) });
+}
+
 const workerHandlers = {
   async fetch(request, env, ctx, trace = {}) {
     const route = new URL(request.url).pathname;
+    if (env.__SBP_CHECKOUT) {
+      try { request = await checkoutRequest(request, env, route); }
+      catch (error) {
+        if (error instanceof HttpFailure) return error.response();
+        throw error;
+      }
+    }
     if (request.method === 'GET' && ['/api/lava/return/android', '/api/lava/return/ios'].includes(route)) {
       const { mobileReturn } = await import('./lava_mobile.js');
       return mobileReturn(route.endsWith('/android'));
@@ -5218,6 +5275,8 @@ export async function handleAccountRating(path, request, env) {
 
 // Only invoked over the private Durable Object binding after account routing.
 export async function handleAccountHttp(request, env) {
+  env = checkoutScope(request, env);
+  if (!env) return jsonResponse({ error: 'forbidden' }, 403);
   return workerHandlers.fetch(request, env, { waitUntil: () => {
     // Account effects must be persisted in the primary transaction. Starting a
     // storage repair in this event (even via waitUntil) can break its output gate.
@@ -5318,6 +5377,8 @@ export async function handleAccountMaintenance(path, request, env) {
 export default {
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
+    env = checkoutScope(request, env);
+    if (!env) return jsonResponse({ error: 'forbidden' }, 403);
     const operation = /^\/api\/[a-z/-]{1,100}$/.test(path) ? path.slice(1).replaceAll('/', '.') : 'worker.request';
     const notify = async (status, code, context = {}) => {
       if (path === '/api/diagnostics') return;
