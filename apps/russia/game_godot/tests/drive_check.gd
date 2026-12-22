@@ -235,6 +235,19 @@ func _test_drive_hud() -> void:
 	hud.update_effect("magnet", 0)
 	for i in 4: await process_frame
 	assert_true(not hud.buff_bar.visible and hud.btn_brake.get_global_rect() == brake, "No empty slots or moving pedals after expiry")
+	hud.update_vice_banner(true, 0.0, 0.0, "chase", 2.5)
+	hud.spawn_popup(Ui.t("driveSlowed"), GameConfig.RED)
+	for i in 5: await process_frame
+	var notice: Control = hud._active_popups[0].node
+	var message: Label = notice.get_child(0).get_child(1)
+	assert_true(message.get_line_count() == 1 and notice.size.y <= 44, "Roadblock warning stays on one line under the chase banner")
+	assert_true(absf(notice.get_global_rect().get_center().x - root.get_visible_rect().get_center().x) <= 1.0, "Roadblock warning is centered")
+	hud.spawn_popup(Ui.t("driveSlowed").repeat(3), GameConfig.GREEN, 13, 120)
+	for i in 5: await process_frame
+	notice = hud._active_popups[0].node
+	message = notice.get_child(0).get_child(1)
+	assert_true(message.get_line_count() > 1 and notice.size.y < 110, "Long notices wrap with room for the reward")
+	assert_true(notice.get_global_rect().end.x <= root.get_visible_rect().end.x - 16 and notice.global_position.x >= 16, "Notices stay inside both HUD margins")
 	hud.free()
 
 

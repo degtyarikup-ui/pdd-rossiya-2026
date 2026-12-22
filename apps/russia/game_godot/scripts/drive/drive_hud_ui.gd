@@ -777,6 +777,7 @@ func _layout_play(ti: int, bi: int) -> void:
 	for margin in [_play_top_m, _ride_bottom]:
 		margin.add_theme_constant_override("margin_left", side)
 		margin.add_theme_constant_override("margin_right", side)
+	_fit_popup()
 	_play_top_m.add_theme_constant_override("margin_top", 12 + ti)
 	# Flutter's scaffold may include its floating menu in the reported inset.
 	# Allow a small drop on Android without entering the native gesture area.
@@ -2009,7 +2010,7 @@ func show_hint(text: String, duration: float = 2.8) -> void:
 	lbl_hint.text = text
 	_hint_t = duration
 	hint_banner.modulate.a = 1.0
-	hint_banner.visible = not event_banner.visible
+	_update_notices()
 
 
 func _ride_bar_value(bar: ProgressBar, ratio: float, color: Color) -> void:
@@ -2225,6 +2226,14 @@ func _update_notices() -> void:
 		popup.node.visible = free_slot
 
 
+func _fit_popup() -> void:
+	if _active_popups.is_empty():
+		return
+	var popup := _active_popups[0]
+	var available := get_viewport().get_visible_rect().size.x - 2 * _play_top_m.get_theme_constant("margin_left")
+	popup.node.custom_minimum_size.x = minf(popup.width, available)
+
+
 func spawn_popup(text: String, color: Color = GameConfig.ACCENT, _font_size: int = 13, mission_stars := 0) -> void:
 	if question_panel.visible or not play_hud.visible:
 		return
@@ -2243,12 +2252,17 @@ func spawn_popup(text: String, color: Color = GameConfig.ACCENT, _font_size: int
 	elif color == GameConfig.GOLD:
 		icon = MiniGameHud.ICON_STAR
 	row.add_child(_symbol(icon, 18, color))
-	var label := Ui.label(text, 14, 600, Ui.c("text"), true)
+	var label := Ui.label(text, 14, 600, Ui.c("text"))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
 	if mission_stars > 0:
 		_add_star_amount(row, mission_stars)
+	# A wrapping label reports a one-pixel minimum. Measure the complete row first.
+	var width := notice.get_combined_minimum_size().x
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pass_steering(notice)
-	_active_popups.append({"node": notice, "t": 0.0, "dur": 1.35, "mission": mission_stars})
+	_active_popups.append({"node": notice, "width": width, "t": 0.0, "dur": 1.35, "mission": mission_stars})
+	_fit_popup()
 	_update_notices()
 
 
