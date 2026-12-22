@@ -175,6 +175,33 @@ void main() {
     expect(auth.currentUser!.email, 'dev_tester_1@example.com');
   });
 
+  testWidgets(
+    'a profile without photos defaults to the cone without saving an edit',
+    (tester) async {
+      final user = auth.currentUser!;
+      expect(user.photo, isNull);
+      expect(user.avatarUrl, isNull);
+      expect(user.useDefaultAvatar, isFalse);
+      await tester.pumpWidget(app(UserAvatar.profile(user)));
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(
+        (image.image as ResizeImage).imageProvider,
+        const AssetImage('assets/images/default_avatar.webp'),
+      );
+
+      await tester.pumpWidget(app(ProfileModalSheet(profile: user)));
+      await tester.pumpAndSettle();
+      final cone = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == appL10n.avatarCone,
+      );
+      expect(tester.widget<Semantics>(cone).properties.selected, isTrue);
+      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+      expect(find.text(appL10n.profileSave), findsNothing);
+    },
+  );
+
   testWidgets('cancelled picker preserves preview and only Save commits it', (
     tester,
   ) async {
