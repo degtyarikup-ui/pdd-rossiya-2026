@@ -1,4 +1,4 @@
-import { sanitizeDiagnosticContext, diagnosticOs } from './diagnostic_context.js';
+import { incidentContext, sanitizeDiagnosticContext, diagnosticOs } from './diagnostic_context.js';
 import { readSession, tokenHash, accountLookupCode } from './user_auth.js';
 import { incidentCopy, incidentGuide, providerLabel, platformLabel, storeLabel } from './incident_copy.js';
 import { isCloudflareInternalError } from './durable_request.js';
@@ -58,7 +58,7 @@ function incidentTimeLines(event) {
   return ['🕒 ' + stamp(event.ts)];
 }
 export function buildIncidentMessage(event, repeats = 0, overflow = 0, { headings, relatedEvents } = {}) {
-  event = { ...event, context: sanitizeDiagnosticContext(event.context) };
+  event = { ...event, context: incidentContext(event) };
   const lavaError = event.origin === 'server' && event.code?.startsWith('lava_provider_unavailable:');
   if (lavaError) {
     // Keep technical alerts searchable without publishing the raw billing identity.
@@ -101,6 +101,7 @@ export function buildIncidentMessage(event, repeats = 0, overflow = 0, { heading
     event.os ? 'ОС: ' + escape(event.os) : null,
     event.context?.phase ? 'Загрузка: ' + ({ background: 'в фоне', paywall: 'экран оплаты', purchase: 'попытка покупки', store_action: 'покупка или восстановление' })[event.context.phase] : null,
     event.context?.stage ? 'Этап: ' + escape(event.context.stage) + (event.context.attempt ? ' · попытка ' + event.context.attempt : '') : null,
+    event.context?.lavaReason ? 'Lava.top · ' + (event.context.lavaStatus ? 'HTTP ' + event.context.lavaStatus : event.context.lavaReason) : null,
     event.context?.supportStage && !details ? 'Этап чтения поддержки: ' + event.context.supportStage : null,
     event.context?.upstreamStatus && !details ? 'HTTP хранилища поддержки: ' + event.context.upstreamStatus : null,
     typeof event.context?.retryable === 'boolean' || typeof event.context?.overloaded === 'boolean'
@@ -162,7 +163,7 @@ export async function reportIncident(env, incident) {
       appVersion: typeof (incident.appVersion || user?.appVersion) === 'string' && /^[\d.+-]{1,32}$/.test(incident.appVersion || user?.appVersion) ? incident.appVersion || user.appVersion : null,
       device: text(incident.device || user?.device, 100),
       os: diagnosticOs(incident.os),
-      context: sanitizeDiagnosticContext(incident.context),
+      context: incidentContext(incident),
       userId,
       userName: text(user?.name, 120), userEmail: text(user?.email, 160),
       country: /^[A-Z]{2}$/.test(String(user?.ipCountry ?? '')) ? user.ipCountry : null,

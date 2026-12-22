@@ -49,10 +49,27 @@ test('CSV: BOM, разделитель «;», кавычки для спецси
   assert.ok(csv.startsWith('﻿'));
   const [header, row] = csv.slice(1).trim().split('\r\n');
   assert.match(header, /^Время \(МСК\);Срочность;Ушло в чат;/);
-  assert.equal(header.split(';').length, 44);
+  assert.equal(header.split(';').length, 46);
   assert.match(row, /^11\.10\.2026 09:57:04;Важно;да;приложение;auth;auth\.provider;timeout;Google;Android;2\.2\.3\+59;realme RMX5303;;RU;/);
   assert.ok(row.includes('"\'=HYPERLINK(""https://x"",""k"")"'), 'формула экранирована и кавычки удвоены');
   assert.ok(row.includes('"a;b""c@mail.ru"'), 'точка с запятой внутри ячейки заключена в кавычки');
+});
+
+test('CSV separates server Lava reasons from Platega, support and untrusted client context', () => {
+  const meta = { ts: Date.now(), sent: true, level: 'Важно' };
+  const incident = { origin: 'server', code: 'lava_provider_unavailable:checkout', status: 502,
+    operation: 'api.user.lava', context: { stage: 'lava_catalog', lavaReason: 'http', lavaStatus: 403 } };
+  const log = errorLogRecord(incident, meta);
+  const csv = buildErrorCsv([log, { ...log, origin: 'client' },
+    { ...log, context: { stage: 'lava_catalog', lavaReason: 'PRIVATE', lavaStatus: 800 } }]);
+  const [header, record, client, invalid] = csv.slice(1).trim().split('\r\n').map(line => line.split(';'));
+  assert.deepEqual(header.slice(44), ['Причина Lava', 'HTTP Lava']);
+  assert.deepEqual(record.slice(44), ['http', '403']);
+  assert.equal(record[16], '502');
+  assert.equal(record[25] + record[40], '');
+  assert.deepEqual(client.slice(44), ['', '']);
+  assert.deepEqual(invalid.slice(44), ['invalid_response', '']);
+  assert.ok(!csv.includes('PRIVATE'));
 });
 
 test('CSV appends sanitized support diagnostics and preserves explicit false platform flags', () => {
@@ -347,7 +364,7 @@ test('ownership grouping requires the specific client and server reason for the 
   assert.deepEqual(compactErrorLog([server, client, second]).visible, [server, second]);
 });
 
-test('compact and full exports share time boundaries, permissions and original 44 CSV columns', async () => {
+test('compact and full exports share time boundaries, permissions and all 46 CSV columns', async () => {
   const { queue } = exportSetup();
   const now = Date.now();
   const docs = [], messages = [];
@@ -372,7 +389,7 @@ test('compact and full exports share time boundaries, permissions and original 4
   assert.deepEqual(docs.map(d => d.csv.trim().split('\r\n').length - 1), [1, 3, 2, 4]);
   for (const doc of docs) {
     assert.equal(doc.thread, 7);
-    assert.equal(doc.csv.split('\r\n')[0].split(';').length, 44);
+    assert.equal(doc.csv.split('\r\n')[0].split(';').length, 46);
     assert.match(doc.csv, /premium.verify;http_403/);
   }
   assert.match(docs[0].caption, /export_day_full/);

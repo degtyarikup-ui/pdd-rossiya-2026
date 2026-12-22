@@ -203,6 +203,25 @@ class SupportChatService {
     ErrorReporter.report(ErrorCategory.app, 'support.send', code: code);
   }
 
+  /// Только известные ответы воркера. Текст чата и ошибки прокси в отчёт
+  /// не попадают. При сбое сохранения Telegram уже мог принять сообщение.
+  @visibleForTesting
+  static String sendFailureCode(http.Response response) {
+    final status = 'http_${response.statusCode}';
+    if (response.statusCode != 503 || response.bodyBytes.length > 256) {
+      return status;
+    }
+    try {
+      return switch (jsonDecode(utf8.decode(response.bodyBytes))) {
+        {'error': 'support delivery unavailable'} => 'http_503:delivery',
+        {'error': 'support storage unavailable'} => 'http_503:storage',
+        _ => status,
+      };
+    } on FormatException {
+      return status;
+    }
+  }
+
   /// Отправить сообщение в поддержку (с опциональным изображением)
   Future<SupportChatMessage?> sendMessage(
     String text, {
@@ -254,7 +273,7 @@ class SupportChatService {
       );
 
       if (response.statusCode != 200) {
-        _reportSendFailure('http_${response.statusCode}');
+        _reportSendFailure(sendFailureCode(response));
         return null;
       }
       final body = jsonDecode(response.body) as Map<String, dynamic>?;

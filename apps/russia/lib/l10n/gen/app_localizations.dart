@@ -2830,6 +2830,12 @@ abstract class AppLocalizations {
   /// **'Вход через Google недоступен. Проверьте сервисы Google Play.'**
   String get authErrorGoogleServices;
 
+  /// No description provided for @authErrorGooglePopup.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось открыть окно Google. Разрешите всплывающие окна для этого сайта и повторите вход.'**
+  String get authErrorGooglePopup;
+
   /// No description provided for @authErrorNetwork.
   ///
   /// In ru, this message translates to:

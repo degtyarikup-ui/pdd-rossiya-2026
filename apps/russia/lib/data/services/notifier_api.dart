@@ -61,11 +61,12 @@ class NotifierApi {
   }
 
   /// Store receipt checks wait for Apple/Google inside the account's queue;
-  /// the server ends them with 503 after 25 seconds. A shorter wait abandoned
-  /// work the server still finished and queued the retry behind it.
+  /// the server ends them with 503 after 25 seconds. Either address gets
+  /// up to 40 s, but both together must fit into the same minute.
+  static const storeVerificationTimeout = Duration(minutes: 1);
   static const storeVerificationAttempts = [
     Duration(seconds: 40),
-    Duration(seconds: 20),
+    Duration(seconds: 40),
   ];
 
   static Future<http.Response> post(
@@ -73,6 +74,7 @@ class NotifierApi {
     required bool idempotent,
     Map<String, String>? headers,
     String? body,
+    bool Function()? stillWanted,
     List<Duration> attempts = const [
       Duration(seconds: 15),
       Duration(seconds: 15),
@@ -82,14 +84,17 @@ class NotifierApi {
       return DevMockEndpoint.handlePost(path, headers: headers, body: body);
     }
     if (!idempotent) return postOnce(path, headers: headers, body: body);
+    final receipt = path == '/api/user/purchase';
     return sendWithRetry(
       (host) =>
           http.post(Uri.parse('$host$path'), headers: headers, body: body),
       hosts: BackendConfig.notifierHosts,
       attempts: attempts,
+      stillWanted: stillWanted,
       // Both hosts verify the exact same receipt. A late confirmation can
       // finish the check while the fallback is still waiting for a response.
-      acceptLateSuccess: path == '/api/user/purchase',
+      acceptLateSuccess: receipt,
+      totalTimeout: receipt ? storeVerificationTimeout : null,
       pause: Duration.zero,
     );
   }

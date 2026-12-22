@@ -35,6 +35,7 @@ enum AuthFailure {
 
   /// Android without working Google Play services: Google sign-in cannot run.
   googleServices,
+  googlePopup,
   network,
   timeout,
   appKey,
@@ -366,6 +367,8 @@ class AuthService extends ChangeNotifier {
         errorCode == 'network_error' || errorCode == 'sign_in_failed:7';
     lastFailure = error is SignInWithAppleAuthorizationException
         ? AuthFailure.appleProvider
+        : errorCode == 'google_popup_failed_to_open'
+        ? AuthFailure.googlePopup
         : error is TimeoutException
         ? AuthFailure.timeout
         : isRetryableNetworkError(error) || providerNetwork
@@ -765,8 +768,8 @@ class AuthService extends ChangeNotifier {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       // A sheet may start while iOS is returning from another system window.
       // Only present Apple authorization from an active app, once per tap.
-      final state = WidgetsBinding.instance.lifecycleState;
-      if (state != null && state != AppLifecycleState.resumed) {
+      // At startup the first lifecycle notification may not have arrived yet.
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         final resumed = Completer<void>();
         final listener = AppLifecycleListener(
           onResume: () {

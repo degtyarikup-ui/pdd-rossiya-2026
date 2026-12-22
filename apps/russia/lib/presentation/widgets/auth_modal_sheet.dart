@@ -91,6 +91,7 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
       AuthFailure.appleProvider => appL10n.authErrorApple,
       AuthFailure.provider => appL10n.authErrorProvider,
       AuthFailure.googleServices => appL10n.authErrorGoogleServices,
+      AuthFailure.googlePopup => appL10n.authErrorGooglePopup,
       AuthFailure.network => appL10n.authErrorNetwork,
       AuthFailure.timeout => appL10n.authErrorTimeout,
       AuthFailure.appKey => appL10n.authErrorAppKey,

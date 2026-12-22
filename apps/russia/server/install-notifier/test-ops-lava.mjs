@@ -52,9 +52,15 @@ test('Lava catalog only reads plans, alerts once per outage and recovers without
   await tick(3); await tick(4);
   assert.equal(sent.length, 1);
   assert.match(sent[0].text, /доступ к каталогу/);
+  const outage = () => env.INSTALLS.get('pdd:lava:monitor:v1', 'json');
+  const since = (await outage()).since;
+  assert.match((await outage()).failure, /доступ к каталогу/);
   api = () => catalog(['RUB']);
   await tick(5);
   assert.equal(sent.length, 1, 'missing USD for active mobile checkout is not a recovery');
+  assert.equal((await outage()).since, since);
+  assert.match((await outage()).failure, /долларовых/);
+  assert.doesNotMatch(JSON.stringify(await outage()), /PRIVATE/);
   api = () => catalog(['USD', 'RUB']);
   await tick(6); await tick(7);
   assert.equal(sent.length, 2);
@@ -113,6 +119,9 @@ test('a failed cancellation has one urgent incident and no internal headers in t
   assert.equal(logs.length, 1);
   assert.equal(logs[0].category, 'purchase');
   assert.equal(logs[0].code, 'lava_provider_unavailable:cancel');
+  assert.equal(logs[0].context.stage, 'lava_verify');
+  assert.equal(logs[0].context.lavaStatus, 403);
+  assert.equal(r.headers.get('x-pdd-lava-status'), null);
   assert.equal(incidentGuide(logs[0]).level, 'critical');
   const message = buildIncidentMessage(logs[0]);
   assert.match(message, /Lava.top/);
@@ -153,12 +162,17 @@ test('checkout and notification failures keep only the server stage in diagnosti
   const ctx = { waitUntil: task => pending.push(task) };
   const response = await worker.fetch(request('/api/user/lava', {
     action: 'checkout', platform: 'android', userId: id,
-  }, await session(env), { 'x-pdd-lava-stage': 'lava_verify' }), env, ctx);
+  }, await session(env), { 'x-pdd-lava-stage': 'lava_verify', 'x-pdd-lava-status': '500', 'x-pdd-lava-reason': 'PRIVATE' }), env, ctx);
   while (pending.length) await Promise.all(pending.splice(0));
   assert.equal(response.status, 502);
   assert.equal(response.headers.get('x-pdd-lava-stage'), null);
   assert.equal(logs[0].code, 'lava_provider_unavailable:checkout');
   assert.equal(logs[0].context.stage, 'lava_catalog');
+  assert.equal(logs[0].context.lavaStatus, 403);
+  assert.equal(logs[0].context.lavaReason, 'http');
+  assert.match(buildIncidentMessage(logs[0]), /Lava.top · HTTP 403/);
+  assert.equal(response.headers.get('x-pdd-lava-status'), null);
+  assert.equal(response.headers.get('x-pdd-lava-reason'), null);
   env.NOTIFICATIONS = { idFromName: () => 'feed', get: () => ({
     fetch: async () => { throw new Error('PRIVATE'); },
   }) };

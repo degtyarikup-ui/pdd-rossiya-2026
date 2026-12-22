@@ -387,6 +387,21 @@ void main() {
     expect(ErrorReporter.sdkCode(null), 'sdk_error');
   });
 
+  test('Google Web only keeps fixed, non-sensitive diagnostic codes', () {
+    for (final code in [
+      'google_popup_failed_to_open',
+      'google_popup_unknown',
+      'google_sdk_unavailable',
+      'google_oauth_failed',
+      'google_oauth_invalid_response',
+    ]) {
+      final error = PlatformException(code: code, message: 'private-message');
+      expect(ErrorReporter.codeFor(error), code);
+      expect(ErrorReporter.contextFor(error: error), isEmpty);
+    }
+    expect(ErrorReporter.sdkCode('google_popup_private'), 'sdk_error');
+  });
+
   test('Google sign-in keeps the ApiException number but never its text', () {
     expect(
       ErrorReporter.codeFor(

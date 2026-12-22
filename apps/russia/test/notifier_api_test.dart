@@ -11,6 +11,122 @@ import 'package:pdd_app/data/services/notifier_api.dart';
 void main() {
   setUp(NotifierRoute.reset);
 
+  testWidgets(
+    'a failed TLS handshake leaves time for store verification on the other route',
+    (tester) async {
+      final calls = <http.Request>[];
+      final verified = Completer<http.Response>();
+      final check = http.runWithClient(
+        () => NotifierApi.post(
+          '/api/user/purchase',
+          idempotent: true,
+          body: 'same-receipt',
+          attempts: NotifierApi.storeVerificationAttempts,
+        ),
+        () => MockClient((request) async {
+          calls.add(request);
+          if (calls.length == 1) throw const HandshakeException('TLS');
+          return verified.future;
+        }),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 27));
+      verified.complete(http.Response('confirmed', 200));
+      await tester.pump();
+      expect((await check).body, 'confirmed');
+      expect(calls.map((r) => r.url.origin), BackendConfig.notifierHosts);
+      expect(calls.map((r) => r.body), ['same-receipt', 'same-receipt']);
+      expect(NotifierRoute.preferredIndex(BackendConfig.notifierHosts), 1);
+    },
+  );
+
+  testWidgets(
+    'TLS failure on fallback does not lose the first receipt confirmation',
+    (tester) async {
+      final primary = Completer<http.Response>();
+      var calls = 0;
+      final check = http.runWithClient(
+        () => NotifierApi.post(
+          '/api/user/purchase',
+          idempotent: true,
+          attempts: NotifierApi.storeVerificationAttempts,
+        ),
+        () => MockClient((_) async {
+          if (++calls == 1) return primary.future;
+          throw const HandshakeException('TLS');
+        }),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 40));
+      expect(calls, 2);
+      await tester.pump(const Duration(seconds: 4));
+      primary.complete(http.Response('confirmed', 200));
+      await tester.pump();
+      expect((await check).body, 'confirmed');
+      expect(NotifierRoute.preferredIndex(BackendConfig.notifierHosts), 0);
+    },
+  );
+
+  test(
+    'an account change stops receipt failover with stale credentials',
+    () async {
+      var active = true;
+      var calls = 0;
+      await expectLater(
+        http.runWithClient(
+          () => NotifierApi.post(
+            '/api/user/purchase',
+            idempotent: true,
+            stillWanted: () => active,
+            attempts: NotifierApi.storeVerificationAttempts,
+          ),
+          () => MockClient((_) async {
+            calls++;
+            active = false;
+            throw const HandshakeException('TLS');
+          }),
+        ),
+        throwsA(isA<HandshakeException>()),
+      );
+      expect(calls, 1);
+    },
+  );
+
+  testWidgets(
+    'two stalled routes share one minute and ignore confirmations after expiry',
+    (tester) async {
+      final replies = <Completer<http.Response>>[];
+      final check = http.runWithClient(
+        () => NotifierApi.post(
+          '/api/user/purchase',
+          idempotent: true,
+          attempts: NotifierApi.storeVerificationAttempts,
+        ),
+        () => MockClient((_) {
+          final reply = Completer<http.Response>();
+          replies.add(reply);
+          return reply.future;
+        }),
+      );
+      var timedOut = false;
+      final result = expectLater(
+        check,
+        throwsA(isA<TimeoutException>()),
+      ).then((_) => timedOut = true);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 59));
+      expect(replies, hasLength(2));
+      expect(timedOut, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(timedOut, isTrue);
+      await result;
+      replies.last.complete(http.Response('too late', 200));
+      replies.first.complete(http.Response('too late', 200));
+      await tester.pump();
+      expect(NotifierRoute.preferredIndex(BackendConfig.notifierHosts), 0);
+    },
+  );
+
   test(
     'late receipt confirmation finishes the pending fallback check',
     () async {

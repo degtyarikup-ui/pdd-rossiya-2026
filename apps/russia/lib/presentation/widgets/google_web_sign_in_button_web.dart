@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_identity_services_web/oauth2.dart' as google;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
-import 'package:pdd_app/data/services/web_oauth_state.dart';
+import 'package:pdd_app/data/services/google_web_token.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/auth_provider_button.dart';
 
@@ -59,58 +58,8 @@ class _GoogleWebSignInButtonState extends State<GoogleWebSignInButton> {
     }
   }
 
-  Future<String> _requestToken() {
-    final result = Completer<String>();
-    final state = newWebOAuthState();
-    void fail(String code) {
-      if (!result.isCompleted) {
-        result.completeError(PlatformException(code: code));
-      }
-    }
-
-    final client = google.oauth2.initTokenClient(
-      google.TokenClientConfig(
-        client_id: AuthService.googleWebClientId,
-        scope: ['openid', 'email', 'profile'],
-        include_granted_scopes: false,
-        prompt: 'select_account',
-        state: state,
-        callback: (response) {
-          if (result.isCompleted) return;
-          final token = response.access_token;
-          if (response.error != null) {
-            fail(
-              response.error == 'access_denied'
-                  ? 'sign_in_cancelled'
-                  : 'google_oauth_failed',
-            );
-          } else if (response.state != state ||
-              token == null ||
-              token.isEmpty) {
-            fail('google_oauth_invalid_response');
-          } else {
-            result.complete(token);
-          }
-        },
-        error_callback: (error) => fail(
-          error?.type == google.GoogleIdentityServicesErrorType.popup_closed
-              ? 'sign_in_cancelled'
-              : 'google_popup_unavailable',
-        ),
-      ),
-    );
-    // No await before this call: iOS must retain the original tap gesture.
-    client.requestAccessToken();
-    return result.future.timeout(
-      const Duration(minutes: 5),
-      onTimeout: () {
-        if (!result.isCompleted) {
-          result.completeError(TimeoutException('Google'));
-        }
-        throw TimeoutException('Google sign-in timed out');
-      },
-    );
-  }
+  Future<String> _requestToken() =>
+      requestGoogleWebToken(clientId: AuthService.googleWebClientId);
 
   @override
   Widget build(BuildContext context) => AuthProviderButton(

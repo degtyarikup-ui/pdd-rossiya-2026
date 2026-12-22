@@ -6,6 +6,7 @@ import { handleAuth, readSession, sessionAccountId, tokenHash } from './user_aut
 import { handleTelegramAuthRequest, handleTelegramAuthCheck } from './telegram_auth.js';
 import { abuseBudget, boundedJson, HttpFailure } from './request_security.js';
 import { lavaAction, lavaPlans } from './lava.js';
+import { forwardLavaHeaders, lavaFailure } from './diagnostic_context.js';
 
 const ORIGIN = 'https://pdd-drive.app';
 const COOKIE = '__Host-pdd-lava';
@@ -79,7 +80,7 @@ async function dispatch(request, env, action) {
   await abuseBudget(request, env, 'lava-' + action, { identity: userId, limit: action === 'status' ? 60 : 8, globalLimit: 12000, windowMs: 300000 });
   const res = await accountRpc(env, userId, '/_account/lava', { token, action, data });
   if (res.status === 401) return json({ state: 'signed_out' }, 200, '');
-  return json(await res.json(), res.status);
+  return forwardLavaHeaders(res, json(await res.json(), res.status));
 }
 function cookie(request) {
   return request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-pdd-lava=(v1\.[\w-]{1,3900}\.[a-f0-9]{64})(?:;|$)/)?.[1];
@@ -106,7 +107,7 @@ export async function lavaAccount(request, env) {
     }
   }
   const res = await lavaAction(env, session.user, action, data);
-  return json({ ...await res.json(), account: { provider, name, email }, session: await sessionId(token) }, res.status);
+  return forwardLavaHeaders(res, json({ ...await res.json(), account: { provider, name, email }, session: await sessionId(token) }, res.status));
 }
 
 const availability = new WeakMap();
@@ -115,7 +116,11 @@ export async function lavaAvailability(env) {
   let cached = availability.get(env);
   if (!env.LAVA_API_KEY?.trim()) return json({ available: false });
   if (!cached || cached.until < Date.now()) {
-    cached = { until: Date.now() + 60000, result: lavaPlans(env).then(p => p.length > 0, () => false) };
+    const result = lavaPlans(env).then(p => p.length > 0, error => {
+      console.warn('lava_catalog_unavailable', lavaFailure(error?.reason, error?.code));
+      return false;
+    });
+    cached = { until: Date.now() + 60000, result };
     availability.set(env, cached);
   }
   return json({ available: await cached.result });

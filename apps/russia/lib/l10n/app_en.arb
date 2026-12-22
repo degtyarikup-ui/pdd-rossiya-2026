@@ -561,6 +561,7 @@
   "authErrorApple": "Apple sign-in failed. Check your Apple Account in Settings.",
   "authErrorProvider": "Sign-in failed. Try again.",
   "authErrorGoogleServices": "Google sign-in is unavailable. Check Google Play services.",
+  "authErrorGooglePopup": "Couldn’t open the Google sign-in window. Allow pop-ups for this site and try again.",
   "authErrorNetwork": "No connection, try another network",
   "authErrorTimeout": "Sign-in took too long. Try again.",
   "authErrorAppKey": "This version of the app is out of date. Update it in the store and sign in again.",

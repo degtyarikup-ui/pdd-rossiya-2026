@@ -50,6 +50,9 @@ Future<http.Response> sendWithRetry(
   // Session exchange may accept a late HTTP 200 from the same credential
   // while another route is pending. Other callers keep sequential semantics.
   bool acceptLateSuccess = false,
+  // Idempotent receipt checks share a deadline across both routes. A fast
+  // connection failure leaves enough time for the other server-side check.
+  Duration? totalTimeout,
 }) async {
   assert(hosts.isNotEmpty);
   final start = NotifierRoute.preferredIndex(hosts);
@@ -58,6 +61,7 @@ Future<http.Response> sendWithRetry(
   var finished = false;
   final lateResponse = Completer<_RoutedResponse>();
   _RoutedResponse? terminalResponse;
+  Future<_RoutedResponse>? unfinished;
 
   bool wanted() => !finished && (stillWanted?.call() ?? true);
 
@@ -85,23 +89,24 @@ Future<http.Response> sendWithRetry(
     return result.response;
   }
 
-  try {
+  Future<http.Response> run() async {
     for (var i = 0; i < attempts.length; i++) {
       if (i > 0) {
-        if (stillWanted != null && !stillWanted()) break;
+        if (!wanted()) break;
         final delay = Future<void>.delayed(nextPause);
         if (acceptLateSuccess) {
           final recovered = await Future.any<_RoutedResponse?>([
             delay.then((_) => null),
             lateResponse.future,
           ]);
-          if (stillWanted != null && !stillWanted()) break;
+          if (!wanted()) break;
           if (recovered != null) return finish(recovered);
         } else {
           await delay;
         }
-        if (stillWanted != null && !stillWanted()) break;
+        if (!wanted()) break;
       }
+      final timeout = attempts[i];
       final host = hosts[(start + i) % hosts.length];
       stats?.attempts = i + 1;
       try {
@@ -125,19 +130,25 @@ Future<http.Response> sendWithRetry(
             }, onError: (Object _, StackTrace _) {}),
           );
         }
-        final current = pending
-            .then((response) => (host: host, response: response))
-            .timeout(
-              attempts[i],
-              onTimeout: () {
-                timedOut = true;
-                throw TimeoutException('request timed out', attempts[i]);
-              },
-            );
+        final request = pending.then(
+          (response) => (host: host, response: response),
+        );
+        final current = request.timeout(
+          timeout,
+          onTimeout: () {
+            timedOut = true;
+            if (totalTimeout != null &&
+                acceptLateSuccess &&
+                i + 1 < attempts.length) {
+              unfinished = request;
+            }
+            throw TimeoutException('request timed out', timeout);
+          },
+        );
         final routed = acceptLateSuccess
             ? await Future.any([current, lateResponse.future])
             : await current;
-        if (acceptLateSuccess && !wanted()) break;
+        if (finished || (acceptLateSuccess && !wanted())) break;
         final result = terminalResponse ?? routed;
         final response = result.response;
         if (retryStatusCodes.contains(response.statusCode)) {
@@ -168,7 +179,17 @@ Future<http.Response> sendWithRetry(
         nextPause = pause;
       }
     }
+    // Future.timeout leaves the first request running. If the second route
+    // fails at TLS or drops the connection, its failure must not discard an
+    // in-flight verification. An actual HTTP rejection already returned above.
+    final previous = unfinished;
+    if (previous != null && wanted()) return finish(await previous);
     throw lastError ?? TimeoutException('request not sent');
+  }
+
+  try {
+    final result = run();
+    return await (totalTimeout == null ? result : result.timeout(totalTimeout));
   } finally {
     finished = true;
   }

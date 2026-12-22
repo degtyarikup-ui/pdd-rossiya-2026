@@ -1649,6 +1649,10 @@ class AppLocalizationsKk extends AppLocalizations {
       'Google арқылы кіру қолжетімсіз. Google Play қызметтерін тексеріңіз.';
 
   @override
+  String get authErrorGooglePopup =>
+      'Google терезесі ашылмады. Осы сайтта қалқымалы терезелерге рұқсат беріп, қайта кіріп көріңіз.';
+
+  @override
   String get authErrorNetwork => 'Байланыс жоқ, басқа желіге қосылып көріңіз';
 
   @override

@@ -1654,6 +1654,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Google sign-in is unavailable. Check Google Play services.';
 
   @override
+  String get authErrorGooglePopup =>
+      'Couldn’t open the Google sign-in window. Allow pop-ups for this site and try again.';
+
+  @override
   String get authErrorNetwork => 'No connection, try another network';
 
   @override
