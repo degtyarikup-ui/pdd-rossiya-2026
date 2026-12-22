@@ -53,9 +53,7 @@ Map<String, String>? takeWebOAuthReturn() {
   final fragment = web.window.location.hash;
   if (!fragment.startsWith(webOAuthFragmentPrefix)) return null;
   // Remove credentials before Flutter routing, analytics or diagnostics start.
-  web.window.history.replaceState(
-    null,
-    '',
+  replaceBrowserAddress(
     '${web.window.location.pathname}${web.window.location.search}',
   );
   try {
@@ -80,13 +78,11 @@ Map<String, String>? takeWebOAuthReturn() {
           'school_state': school.state,
         },
       );
-      web.window.history.replaceState(null, '', address.toString());
+      replaceBrowserAddress(address.toString());
     }
     if (SchoolGroupRoute.parse(result['school_group'])
         case final String group) {
-      web.window.history.replaceState(
-        null,
-        '',
+      replaceBrowserAddress(
         Uri(path: '/app/', queryParameters: {'school_group': group}).toString(),
       );
     }

@@ -72,6 +72,13 @@ Map<String, String> browserAcquisitionFields() {
   return first;
 }
 
+/// Flutter needs its history state when Navigator takes over the first route.
+/// Updating only the URL must preserve that entry, including during sign-in.
+void replaceBrowserAddress(String address) {
+  final history = web.window.history;
+  history.replaceState(history.state, '', address);
+}
+
 /// Возврат с формы оплаты на сайте: `?pay=done|failed&order=<id>`.
 /// Параметры сразу убираются из адреса, чтобы перезагрузка страницы не
 /// показывала итог оплаты повторно.
@@ -85,7 +92,7 @@ Map<String, String> browserAcquisitionFields() {
     ..remove('order');
   final query = rest.isEmpty ? '' : '?${Uri(queryParameters: rest).query}';
   final fragment = base.hasFragment ? '#${base.fragment}' : '';
-  web.window.history.replaceState(null, '', '${base.path}$query$fragment');
+  replaceBrowserAddress('${base.path}$query$fragment');
   return (result: result, order: order);
 }
 
@@ -121,14 +128,10 @@ String? takeReferralParam() {
       ? ''
       : '?${Uri(queryParameters: query).query}';
   final hash = fragment.isEmpty ? '' : '#$fragment';
-  web.window.history.replaceState(null, '', '${base.path}$remaining$hash');
+  replaceBrowserAddress('${base.path}$remaining$hash');
   return directCode?.isNotEmpty == true ? directCode : fragmentCode;
 }
 
 void setWebCheckoutAddress(WebCheckoutRoute checkout) {
-  web.window.history.replaceState(
-    null,
-    '',
-    checkout.addressFor(Uri.base).toString(),
-  );
+  replaceBrowserAddress(checkout.addressFor(Uri.base).toString());
 }
