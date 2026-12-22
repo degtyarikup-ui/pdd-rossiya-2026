@@ -1015,6 +1015,10 @@ func _layout_garage(ti: int, bi: int) -> void:
 	_garage_drag_area.offset_bottom = _garage_sheet.offset_top
 
 
+func garage_view_bounds() -> Vector2:
+	return Vector2(_garage_top_m.get_global_rect().end.y, _garage_drag_area.get_global_rect().end.y)
+
+
 func _rotate_car(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		_garage_dragging = event.pressed

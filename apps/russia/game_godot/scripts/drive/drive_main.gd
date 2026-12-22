@@ -397,13 +397,32 @@ func _setup_scene_nodes() -> void:
 	add_child(world_env)
 
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-64.0, 28.0, 0.0)
-	sun.shadow_enabled = true
+	sun.rotation_degrees = Vector3(-41, 58, 0)
+	var mobile := OS.has_feature("android") or OS.has_feature("ios")
+	var tier := Quality.initial(RenderingServer.get_video_adapter_name(), mobile)
+	for arg in Host.user_args():
+		if arg.begins_with("--quality=") and arg.trim_prefix("--quality=") in Quality.PROFILES:
+			tier = arg.trim_prefix("--quality=")
+	var profile: Dictionary = Quality.PROFILES[tier]
+	var viewport := get_viewport()
+	var prev_scale := viewport.scaling_3d_scale
+	var prev_msaa := viewport.msaa_3d
+	viewport.scaling_3d_scale = profile.scale
+	viewport.msaa_3d = profile.msaa
+	tree_exiting.connect(func():
+		viewport.scaling_3d_scale = prev_scale
+		viewport.msaa_3d = prev_msaa
+	)
+	sun.shadow_enabled = profile.shadows
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_split_1 = 0.45
-	sun.directional_shadow_max_distance = 110.0
+	sun.directional_shadow_split_1 = 0.34
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_fade_start = 0.80
+	sun.directional_shadow_max_distance = 86.0
 	sun.shadow_blur = 1.25
-	sun.shadow_bias = 0.025
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 1.5
+	sun.shadow_opacity = 0.72
 	add_child(sun)
 
 	camera = Camera3D.new()
@@ -518,7 +537,7 @@ func _connect_signals() -> void:
 			_debug_biome_override = bid
 			road_world.set_forced_biome(bid)
 			if bid.is_empty():
-				road_world.set_biome("summer", true)
+				road_world.set_biome(road_world.biome_for(player.position.z), true)
 		)
 		hud.debug_panel.weather_selected.connect(func(wid: String):
 			road_world.set_forced_weather(wid)
@@ -539,8 +558,6 @@ func _connect_signals() -> void:
 		hud.debug_panel.scenario_requested.connect(_launch_debug_scenario)
 		hud.debug_panel.zone_selected.connect(func(zid: String):
 			road_world.set_forced_zone(zid)
-			if zid.is_empty():
-				road_world.set_zone("city", true)
 		)
 
 	# Player
@@ -1894,7 +1911,8 @@ func _update_camera(dt: float) -> void:
 	)
 
 	if in_garage and showroom != null:
-		var fr := showroom.get_camera_framing()
+		var bounds := hud.garage_view_bounds()
+		var fr := showroom.get_camera_framing(bounds.x, bounds.y)
 		camera.position = fr.pos
 		camera.look_at(fr.target, Vector3.UP)
 		camera.fov = float(fr.fov)

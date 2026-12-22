@@ -86,16 +86,21 @@ func _run() -> void:
 
 func _test_drive_assets_complete() -> void:
 	var drive_shaders := [
+		"car_finish.gdshader",
 		"drive_scenery.gdshader",
 		"drive_sky.gdshader",
 		"glitch_overlay.gdshader",
 		"hologram_beam.gdshader",
 		"magnet_field.gdshader",
+		"precipitation.gdshader",
 		"puddle.gdshader",
 		"shield_dome.gdshader",
 		"smoke_puff.gdshader",
 		"spark_streak.gdshader",
 		"stop_glow.gdshader",
+		"street_light.gdshader",
+		"studio_backdrop.gdshader",
+		"studio_plinth.gdshader",
 		"vice_ocean.gdshader",
 	]
 	for s in drive_shaders:
@@ -612,6 +617,16 @@ func _test_v2_features() -> void:
 	assert_true(car_node.has_node("TailGlow"), "Traffic car must have night TailGlow")
 	assert_true(car_node.has_node("HeadLights"), "Traffic car must have HeadLights")
 	assert_true(car_node.has_node("HeadPool"), "Traffic car must have night HeadPool")
+	var car: Dictionary = tg.vehicles[0]
+	var lens: MeshInstance3D = car.stop_lamps.get_child(0)
+	tg._set_traffic_lights(car, true, false)
+	assert_true(car.stop_lamps.visible and car.tail_glow.visible and lens.material_override == tg._tail_marker, "Night traffic lights the lenses as well as the road")
+	tg._set_traffic_lights(car, true, true)
+	assert_true(lens.get_active_material(0) == tg._stop_glow and car.body_mat.get_shader_parameter("braking"), "Brake lights brighten over the running lights")
+	tg._set_traffic_lights(car, true, false)
+	assert_true(lens.material_override == tg._tail_marker, "Releasing the brake restores night markers")
+	tg._set_traffic_lights(car, false, false)
+	assert_true(not car.stop_lamps.visible and not car.tail_glow.visible, "Daylight clears both tail lights and the road reflection")
 	tg._spawn_portal(2, 80.0)
 	assert_true(tg.portals.size() == 1, "Vice City portal should spawn")
 	tg.free()
@@ -643,16 +658,23 @@ func _test_v2_features() -> void:
 
 
 func _test_v4_features() -> void:
-	# 1. Exact flush traffic light bounds (no floating lights on bus/truck/tanker/moto!)
+	# 1. The motorcycle's tyre extends behind its single brake lens.
 	var tg = _TrafficAndGates.new()
 	add_child(tg)
 	for kind in ["bus", "truck", "tanker", "motorcycle"]:
-		var zb: Vector2 = GameConfig.TRAFFIC_Z_BOUNDS[kind]
 		tg._spawn_traffic_car(1, 50.0, kind)
 		var vnode: Node3D = tg.vehicles[-1].node
 		var tails := vnode.get_node("TailLights")
-		var tl0: Node3D = tails.get_child(0)
-		assert_true(absf(tl0.position.z - (zb.x - 0.02)) < 0.05, "%s taillight Z mismatch: %.2f vs %.2f" % [kind, tl0.position.z, zb.x])
+		var data: Array = vnode.get_node("body").mesh.surface_get_arrays(0)
+		var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var lens_z := INF
+		for i in tags.size():
+			if tags[i].x < 0.5 and is_equal_approx(tags[i].y, 2.0):
+				lens_z = minf(lens_z, points[i].z)
+		assert_true(tails.get_child_count() == (1 if kind == "motorcycle" else 2), kind + " has the correct stop lamp count")
+		for stop: Node3D in tails.get_children():
+			assert_true(absf(stop.position.z - lens_z) < 0.025, kind + " stop glow stays attached to the rear lens")
 	tg.free()
 
 	# 2. Safe Gate Corridor: predictive natural flow adjusts speed calmly without teleport warp
@@ -1164,9 +1186,30 @@ func _test_v9_tunnel_and_vice_heli() -> void:
 	assert_true(rw.is_in_tunnel(), "is_in_tunnel() must return true in tunnel zone")
 	assert_true(not rw.rain_mesh.visible and not rw.snow_mesh.visible and not rw.leaf_mesh.visible, "Tunnel must block ALL rain, snow, and leaves!")
 
+	# Stream both sides before the player crosses a portal.
+	rw.set_forced_zone("")
+	assert_true(rw.rain_mesh.visible and not rw.zone_tunnel_nodes[0].visible, "Clearing a tunnel override must restore the city immediately")
+	var entrance := GameConfig.ZONE_DISTANCE * 3.0
+	rw.tick(0.1, entrance - 10.0, entrance - 10.0)
+	var portal: int = floori(entrance / rw.CHUNK_LEN) % rw.TOTAL_CHUNKS
+	assert_true(rw.zone_tunnel_nodes[portal].visible and rw.zone_bridge_nodes[portal - 1].visible, "Bridge leads directly into the tunnel")
+	assert_true(rw.rain_mesh.visible and not rw.is_in_tunnel(), "A portal ahead must not switch off rain")
+	rw.tick(0.1, entrance + 1.0, entrance + 1.0)
+	assert_true(rw.is_in_tunnel() and not rw.rain_mesh.visible, "Rain stops when the car enters the tunnel")
+	var outdoors := entrance + GameConfig.ZONE_DISTANCE + 1.0
+	rw.tick(0.1, outdoors, outdoors)
+	assert_true(rw.current_zone == "city" and rw.rain_mesh.visible, "Rain resumes on exiting the tunnel")
+	assert_true(rw.current_biome == "summer" and rw.biome_for(outdoors + 300.0) == "autumn", "Roadside foliage should anticipate the season change")
+	for prop in rw.prop_pools:
+		var total := 0
+		for count in rw.prop_counts[prop]:
+			total += count
+		assert_true(rw.prop_pools[prop].multi.visible_instance_count == total, "Draw only active instances of %s" % prop)
+
 	# 2. Vice City Police Helicopter MUST be hidden in Slalom/Festival and visible ONLY in Chase!
 	rw.set_forced_zone("city")
 	rw.set_forced_biome("vice_city")
+	assert_true(not rw.rain_mesh.visible and is_zero_approx(rw._cur_wetness), "Entering Vice City clears rain and wet asphalt")
 	rw.set_vice_chase_active(false)
 	rw.tick(0.1, 0.0, 0.0)
 	assert_true(not rw._vice_heli.visible, "Police helicopter must be HIDDEN in Vice City Festival/Slalom")
@@ -1298,10 +1341,11 @@ func _test_v11_palms_bridge_detour_seasons() -> void:
 	rw.set_forced_biome("neon_rain")
 	rw.rebuild_around(0.0)
 	var ng_c := 0
-	var ng_w := 0
+	var halo_count := 0
 	for c: int in rw._night_cone_counts: ng_c += c
-	for c: int in rw._night_window_counts: ng_w += c
-	assert_true(ng_c > 0 and ng_w > 0, "Night biome must populate streetlamp cones & lit skyscraper windows")
+	for c: int in rw._lamp_counts: halo_count += c
+	assert_true(ng_c > 0 and ng_c == halo_count, "Night lighting pairs a diffuser and road pool at each street lamp")
+	assert_true(rw.scenery_mat.get_shader_parameter("window_layer") == rw._scenery.layer_of("window") and rw.scenery_mat.get_shader_parameter("lamps") == 1.0, "Night lights use the authored glass layer")
 
 	# 4. Detour uses yellow directional chevron arrow (no green rectangle DetourBeacon)
 	var tg = _TrafficAndGates.new()
@@ -1436,7 +1480,12 @@ func _test_v13_ramps_tunnel_pdd_signs_debug() -> void:
 	rw.setup(env, sun)
 	add_child(rw)
 	assert_true(not rw.zone_tunnel_nodes.is_empty(), "Tunnel zone nodes must exist")
-	assert_true(rw.zone_tunnel_nodes[0].get_child_count() >= 40, "Modern tunnel chunk must have rich detail (ribs, curbs, turbines, LED lane boards, exits), got %d" % rw.zone_tunnel_nodes[0].get_child_count())
+	var tunnel: Node3D = rw.zone_tunnel_nodes[0]
+	var faces := 0
+	for batch: MeshInstance3D in tunnel.get_children():
+		faces += batch.mesh.surface_get_array_index_len(0) / 3
+	assert_true(faces >= 900 and tunnel.get_child_count() <= 10, "Tunnel geometry and equipment retained in material batches (%d triangles)" % faces)
+	assert_true(tunnel.get_child(0).mesh == rw.zone_tunnel_nodes[2].get_child(0).mesh, "Tunnel slots reuse geometry")
 	assert_true(rw._winter_aurora != null and rw._winter_aurora.material_override is ShaderMaterial, "Winter aurora must use feathered ShaderMaterial (no flat rectangle)")
 
 	# 3. 3-digit speed limit signs shrink font to fit inside circular ring

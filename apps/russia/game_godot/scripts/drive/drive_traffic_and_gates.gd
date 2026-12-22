@@ -50,8 +50,15 @@ var _burst_pool: Array[Dictionary] = []
 var _burst_root: Node3D
 var _holo_mat: ShaderMaterial
 var _glow_tex: GradientTexture2D
+var _traffic_optics := {}
+var _stop_glow := ShaderMaterial.new()
+var _tail_marker := ShaderMaterial.new()
+var _head_pool_mat: StandardMaterial3D
+var _tail_pool_mat: StandardMaterial3D
 var _star_mesh: ArrayMesh
 var _star_mat: StandardMaterial3D
+var _star_clock := 0.0
+var _reduce_motion := Host.user_args().has("--reduce-motion")
 var _heart_mesh: ArrayMesh
 var _shield_mesh: ArrayMesh
 var _nitro_mesh: ArrayMesh
@@ -126,14 +133,19 @@ func _ready() -> void:
 	_glow_tex.fill_to = Vector2(0.5, 0.0)
 	_glow_tex.width = 64
 	_glow_tex.height = 64
+	_stop_glow.shader = preload("res://shaders/drive/stop_glow.gdshader")
+	_tail_marker.shader = _stop_glow.shader
+	_tail_marker.set_shader_parameter("strength", 0.34)
+	_head_pool_mat = _pool_material(Color(1.0, 0.94, 0.78, 0.26))
+	_tail_pool_mat = _pool_material(Color(1.0, 0.14, 0.10, 0.3))
 	_star_mesh = _create_star_mesh()
 	_star_mat = StandardMaterial3D.new()
 	_star_mat.albedo_color = Color("#FFC02E")
 	_star_mat.emission_enabled = true
 	_star_mat.emission = Color("#FFA000")
 	_star_mat.emission_energy_multiplier = 0.72
-	_star_mat.metallic = 0.65
-	_star_mat.roughness = 0.25
+	_star_mat.metallic = 0.36
+	_star_mat.roughness = 0.42
 	_star_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_heart_mesh = _create_heart_mesh()
 	_shield_mesh = _create_shield_mesh()
@@ -499,7 +511,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			continue
 
 		# Smart Traffic AI: avoid roadwork obstacles, ramps, blocked gate lanes, emergency vehicles, police roadblocks & red lights!
-		_update_traffic_ai(v, delta, pz)
+		_update_traffic_ai(v, delta, pz, night_strength > 0.22)
 
 		# Natural Predictive Gate Flow (NO rocket acceleration or position teleport!)
 		if has_active_question():
@@ -511,20 +523,6 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 				if pred_z > gz - 28.0 and pred_z < gz + 24.0:
 					var desired := float(v.cruise_speed) * 0.80 if vz < pz + 105.0 else float(v.cruise_speed) + 5.5
 					v.speed = lerpf(float(v.speed), desired, clampf(delta * 1.8, 0.0, 1.0))
-
-		# Night visibility lights (crisp glowing red taillights + headlight pools!)
-		var t_mat: StandardMaterial3D = v.get("tail_mat")
-		if t_mat != null:
-			t_mat.emission_energy_multiplier = lerpf(1.4, 6.8, night_strength)
-		var tg_node: Node3D = v.get("tail_glow")
-		if is_instance_valid(tg_node):
-			tg_node.visible = night_strength > 0.18
-		var h_mat: StandardMaterial3D = v.get("head_mat")
-		if h_mat != null:
-			h_mat.emission_energy_multiplier = lerpf(1.0, 5.2, night_strength)
-		var hp_node: Node3D = v.get("head_pool")
-		if is_instance_valid(hp_node):
-			hp_node.visible = night_strength > 0.22
 
 		# Collision & near-miss check
 		var v_dims: Vector2 = v.dims
@@ -605,6 +603,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 		i += 1
 
 	# Update 3D Stars (with active Magnet OR passive car perk magnet pull!)
+	_star_clock = fmod(_star_clock + delta * 2.8, TAU)
 	var mag_radius := 18.0 if player.has_magnet() else player.get_passive_magnet_radius()
 	i = 0
 	while i < coins.size():
@@ -613,7 +612,13 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 		if not is_instance_valid(n):
 			coins.remove_at(i)
 			continue
-		n.rotation.y += delta * 3.8
+		# Stagger a small glint down each trail. The pickup and magnet centre stay fixed.
+		if not _reduce_motion:
+			var star: Node3D = n.get_child(0)
+			var phase := _star_clock + float(c.phase)
+			star.rotation.y = sin(phase) * 0.46
+			star.rotation.z = cos(phase) * 0.085
+			star.position.y = sin(phase) * 0.085
 		if mag_radius > 0.1:
 			var to_p := Vector3(px, py + 0.9, pz) - n.position
 			if to_p.length() < mag_radius:
@@ -729,6 +734,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 	if not active_gate.is_empty():
 		var gz: float = float(active_gate.z)
 		if not bool(active_gate.resolved):
+			_focus_gate(player.lane, delta)
 			var rem_dist := gz - pz
 			var est_time := maxf(0.0, rem_dist / maxf(10.0, player.speed))
 			if est_time <= 3.0 and est_time > 0.05:
@@ -740,9 +746,13 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 				_resolve_gate(player.lane)
 		elif pz > gz + 45.0:
 			_clear_active_gate()
+		elif pz > gz + 3.0:
+			# Hide the gantry as soon as the rear bumper clears it, before the
+			# chase camera passes through. Keep the existing spawn reservation.
+			active_gate.root.hide()
 
 
-func _update_traffic_ai(v: Dictionary, delta: float, player_z: float) -> void:
+func _update_traffic_ai(v: Dictionary, delta: float, player_z: float, night := false) -> void:
 	var n: Node3D = v.node
 	var vx := n.position.x
 	var vz := n.position.z
@@ -892,19 +902,16 @@ func _update_traffic_ai(v: Dictionary, delta: float, player_z: float) -> void:
 			v.urgent_dodge = true
 
 	# 4. Animate blinkers & perform lane shift
-	var blk_l: MeshInstance3D = v.get("blinker_l")
-	var blk_r: MeshInstance3D = v.get("blinker_r")
+	var signal_side := 0
 	if bool(v.get("wants_shift", false)):
 		var target_l: int = int(v.shift_target)
 		var shift_dir: int = int(sign(target_l - cur_lane))
 		if shift_dir == 0:
 			shift_dir = int(v.get("shift_dir", 1))
 		v.blinker_t = float(v.blinker_t) + delta
-		var blink_on := fmod(float(v.blinker_t) * 6.0, 1.0) > 0.42
-		if blk_l != null:
-			blk_l.visible = blink_on and shift_dir < 0
-		if blk_r != null:
-			blk_r.visible = blink_on and shift_dir > 0
+		# The first pulse precedes the lane change, including urgent evasive moves.
+		if fmod(float(v.blinker_t), 0.64) < 0.34:
+			signal_side = shift_dir
 		var wait_time := 0.28 if bool(v.get("urgent_dodge", false)) else 0.75
 		if float(v.blinker_t) >= wait_time:
 			var tx := GameConfig.lane_x(target_l)
@@ -920,11 +927,8 @@ func _update_traffic_ai(v: Dictionary, delta: float, player_z: float) -> void:
 				v.urgent_dodge = false
 				v.shifts_done = int(v.get("shifts_done", 0)) + 1
 				v.shift_cooldown = 4.0
-				if blk_l != null: blk_l.visible = false
-				if blk_r != null: blk_r.visible = false
+				signal_side = 0
 	else:
-		if blk_l != null: blk_l.visible = false
-		if blk_r != null: blk_r.visible = false
 		n.rotation.y = lerpf(n.rotation.y, 0.0, clampf(delta * 7.0, 0.0, 1.0))
 
 	# 5. Smooth accel/brake + hard no-clip clamp against obstacle/car ahead
@@ -942,9 +946,31 @@ func _update_traffic_ai(v: Dictionary, delta: float, player_z: float) -> void:
 	n.position.z = next_z
 	v.speed = cur_spd
 
-	var brake_node: MeshInstance3D = v.get("brake_node")
-	if brake_node != null:
-		brake_node.visible = braking or cur_spd < 0.8
+	var mat: ShaderMaterial = v.body_mat
+	mat.set_shader_parameter("wheel_distance", next_z)
+	if signal_side != v.signal_side:
+		v.signal_side = signal_side
+		mat.set_shader_parameter("left_on", signal_side < 0)
+		mat.set_shader_parameter("right_on", signal_side > 0)
+		if v.kind == "tractor":
+			v.indicators[0].visible = signal_side < 0
+			v.indicators[1].visible = signal_side > 0
+	_set_traffic_lights(v, night, braking or cur_spd < 0.8)
+
+
+func _set_traffic_lights(v: Dictionary, night: bool, stop: bool) -> void:
+	if v.head_pool.visible == night and v.braking == stop:
+		return
+	v.head_pool.visible = night
+	v.head_lights.visible = night
+	v.tail_glow.visible = night
+	v.body_mat.set_shader_parameter("headlamps_on", night)
+	v.braking = stop
+	v.body_mat.set_shader_parameter("braking", stop)
+	# Share one pair of lenses between running lights and the brighter stop lights.
+	v.stop_lamps.visible = night or stop
+	for lens: MeshInstance3D in v.stop_lamps.get_children():
+		lens.material_override = null if stop else _tail_marker
 
 
 func _is_adjacent_lane_safe_for_ai(self_v: Dictionary, lane_idx: int, vz: float) -> bool:
@@ -1127,10 +1153,14 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 	while _next_coin_z < horizon:
 		var c_lane := _rng.randi_range(0, GameConfig.LANE_COUNT - 1)
 		var gate_safe := active_gate.is_empty() or absf(_next_coin_z - float(active_gate.z)) > 16.0
-		if gate_safe and not _is_inside_bus_lane(c_lane, _next_coin_z) and _is_lane_clear_for_spawn(c_lane, _next_coin_z, 8.0, 18.0):
-			var c_cnt := 7 if (vice_city_mode and vice_scenario == "festival") else 4
+		var c_cnt := 7 if (vice_city_mode and vice_scenario == "festival") else 4
+		# Reserve the entire trail so it cannot point into a closed answer lane.
+		var row_z := _next_coin_z
+		if has_active_question() and active_gate.lane_to_answer[c_lane] < 0 and row_z < float(active_gate.z):
+			row_z = minf(row_z, float(active_gate.z) - 16.0 - float(c_cnt - 1) * 4.2)
+		if gate_safe and not _is_inside_bus_lane(c_lane, row_z) and _is_lane_clear_for_spawn(c_lane, row_z, 8.0, 18.0):
 			for k in c_cnt:
-				_spawn_coin(GameConfig.lane_x(c_lane), 0.9, _next_coin_z + float(k) * 4.2)
+				_spawn_coin(GameConfig.lane_x(c_lane), 0.9, row_z + float(k) * 4.2)
 		if vice_city_mode and vice_scenario == "festival":
 			_next_coin_z += _rng.randf_range(16.0, 24.0)
 		elif vice_city_mode:
@@ -1318,6 +1348,72 @@ func _compute_camera_limit(player: PlayerController) -> int:
 	return clampi(int(round((base_kmh * 0.72) / 5.0)) * 5, 65, 130)
 
 
+# Read Live City's baked head/stop lens tags once per model. Wheels can carry
+# the same UV2.y value but have UV2.x set. The bike has one central lamp.
+func _traffic_lamp_layout(kind: String, mesh: Mesh) -> Dictionary:
+	if _traffic_optics.has(kind):
+		return _traffic_optics[kind]
+	var bins := {}
+	for surface in mesh.get_surface_count():
+		var data := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		for i in tags.size():
+			var role := roundi(tags[i].y)
+			if tags[i].x > 0.5 or role < 1 or role > 2:
+				continue
+			var point := vertices[i]
+			var key := role if kind == "motorcycle" or point.x > 0.0 else -role
+			var box: AABB = bins.get(key, AABB(point, Vector3.ZERO))
+			bins[key] = box.expand(point)
+	var stops: Array[Vector3] = []
+	var heads: Array[Vector3] = []
+	var quad := QuadMesh.new()
+	quad.material = _stop_glow
+	for key: int in bins:
+		var bounds: AABB = bins[key]
+		if absi(key) == 1:
+			heads.append(bounds.get_center())
+		else:
+			var rear := bounds.get_center()
+			rear.z = bounds.position.z
+			stops.append(rear)
+			quad.size = Vector2.ONE + Vector2(bounds.size.x, bounds.size.y)
+	# The tractor has no rear lens tags. Use its two rear mudguards.
+	if stops.is_empty():
+		var back: float = GameConfig.TRAFFIC_Z_BOUNDS[kind].x
+		for side in [-1.0, 1.0]:
+			stops.append(Vector3(side * 0.8, 0.95, back))
+		quad.size = Vector2(1.2, 1.14)
+	_traffic_optics[kind] = {"stops": stops, "heads": heads, "quad": quad}
+	return _traffic_optics[kind]
+
+
+func _pool_material(colour: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour
+	mat.albedo_texture = _glow_tex
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	return mat
+
+
+func _road_pool(parent: Node3D, id: String, mat: Material, extent: Vector2, z: float) -> MeshInstance3D:
+	var pool := MeshInstance3D.new()
+	pool.name = id
+	var plane := PlaneMesh.new()
+	plane.size = extent
+	plane.material = mat
+	pool.mesh = plane
+	pool.position = Vector3(0.0, 0.06, z)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.visible = false
+	parent.add_child(pool)
+	return pool
+
+
 func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> void:
 	var kind := forced_kind
 	var paint: Color
@@ -1336,151 +1432,43 @@ func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> vo
 	var zb: Vector2 = GameConfig.TRAFFIC_Z_BOUNDS.get(kind, Vector2(-dims.y, dims.y))
 	var z_back := zb.x
 	var z_front := zb.y
-	var is_moto := kind == "motorcycle"
-	var is_heavy := kind in ["bus", "truck", "tanker"]
-	var light_y := 0.78 if is_heavy else 0.68
 	var spd_rng: Vector2 = GameConfig.TRAFFIC_SPEEDS.get(kind, Vector2(10.0, 15.0))
 	var spd := _rng.randf_range(spd_rng.x, spd_rng.y)
-
-	# Every traffic vehicle gets left/right amber blinkers + bright red brake light bar (flush to exact GLB Z bounds!)
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#FFB300")
-	bmat.emission_enabled = true
-	bmat.emission = Color("#FFB300")
-	bmat.emission_energy_multiplier = 4.2
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.22, 0.20, 0.36)
-
-	var blinker_l := MeshInstance3D.new()
-	blinker_l.mesh = bm
-	blinker_l.material_override = bmat
-	blinker_l.position = Vector3(dims.x + 0.03, light_y, z_back + 0.25)
-	blinker_l.visible = false
-	node.add_child(blinker_l)
-
-	var blinker_r := MeshInstance3D.new()
-	blinker_r.mesh = bm
-	blinker_r.material_override = bmat
-	blinker_r.position = Vector3(-(dims.x + 0.03), light_y, z_back + 0.25)
-	blinker_r.visible = false
-	node.add_child(blinker_r)
-
-	var brake_mat := StandardMaterial3D.new()
-	brake_mat.albedo_color = Color("#FF2B1A")
-	brake_mat.emission_enabled = true
-	brake_mat.emission = Color("#FF1E0F")
-	brake_mat.emission_energy_multiplier = 4.5
-	brake_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var br_m := BoxMesh.new()
-	br_m.size = Vector3(maxf(0.28, dims.x * 1.35), 0.16, 0.10)
-	var brake_node := MeshInstance3D.new()
-	brake_node.mesh = br_m
-	brake_node.material_override = brake_mat
-	brake_node.position = Vector3(0.0, light_y + 0.04, z_back - 0.02)
-	brake_node.visible = false
-	node.add_child(brake_node)
-
-	# Permanent red taillights flush to exact rear bumper!
-	var tail_mat := StandardMaterial3D.new()
-	tail_mat.albedo_color = Color("#FF2A1C")
-	tail_mat.emission_enabled = true
-	tail_mat.emission = Color("#FF2418")
-	tail_mat.emission_energy_multiplier = 1.6
-	tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var tail_m := BoxMesh.new()
-	tail_m.size = Vector3(0.22 if is_moto else maxf(0.26, dims.x * 0.34), 0.18, 0.10)
-	var tail_root := Node3D.new()
-	tail_root.name = "TailLights"
-	if is_moto:
-		var tl_m := MeshInstance3D.new()
-		tl_m.mesh = tail_m
-		tl_m.material_override = tail_mat
-		tl_m.position = Vector3(0.0, light_y, z_back - 0.02)
-		tl_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tail_root.add_child(tl_m)
-	else:
-		for sx: float in [-1.0, 1.0]:
-			var tl := MeshInstance3D.new()
-			tl.mesh = tail_m
-			tl.material_override = tail_mat
-			tl.position = Vector3(sx * dims.x * 0.60, light_y, z_back - 0.02)
-			tl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			tail_root.add_child(tl)
-	node.add_child(tail_root)
-
-	# Soft radial red rear asphalt glow pool tucked right behind rear bumper
-	var tail_glow := MeshInstance3D.new()
-	tail_glow.name = "TailGlow"
-	var tgm := PlaneMesh.new()
-	tgm.size = Vector2(maxf(1.2, dims.x * 2.2), 3.0)
-	tail_glow.mesh = tgm
-	var tg_mat := StandardMaterial3D.new()
-	tg_mat.albedo_color = Color(1.0, 0.14, 0.10, 0.42)
-	tg_mat.albedo_texture = _glow_tex
-	tg_mat.emission_enabled = true
-	tg_mat.emission = Color("#FF1E10")
-	tg_mat.emission_energy_multiplier = 2.0
-	tg_mat.emission_texture = _glow_tex
-	tg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tg_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	tg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tg_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	tail_glow.material_override = tg_mat
-	tail_glow.position = Vector3(0.0, 0.06, z_back - 1.25)
-	tail_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tail_glow.visible = false
-	node.add_child(tail_glow)
-
-	# Warm-white front headlights flush to exact front bumper!
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color("#FFF4D2")
-	head_mat.emission_enabled = true
-	head_mat.emission = Color("#FFEAB0")
-	head_mat.emission_energy_multiplier = 1.0
-	head_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var head_m := BoxMesh.new()
-	head_m.size = Vector3(0.20 if is_moto else maxf(0.22, dims.x * 0.30), 0.16, 0.08)
-	var head_root := Node3D.new()
-	head_root.name = "HeadLights"
-	if is_moto:
-		var hl_m := MeshInstance3D.new()
-		hl_m.mesh = head_m
-		hl_m.material_override = head_mat
-		hl_m.position = Vector3(0.0, light_y, z_front + 0.02)
-		hl_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		head_root.add_child(hl_m)
-	else:
-		for sx: float in [-1.0, 1.0]:
-			var hl := MeshInstance3D.new()
-			hl.mesh = head_m
-			hl.material_override = head_mat
-			hl.position = Vector3(sx * dims.x * 0.60, light_y - 0.04, z_front + 0.02)
-			hl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			head_root.add_child(hl)
-	node.add_child(head_root)
-
-	var head_pool := MeshInstance3D.new()
-	head_pool.name = "HeadPool"
-	var hpm := PlaneMesh.new()
-	hpm.size = Vector2(maxf(1.2, dims.x * 2.0), 5.6)
-	head_pool.mesh = hpm
-	var hp_mat := StandardMaterial3D.new()
-	hp_mat.albedo_color = Color(1.0, 0.94, 0.78, 0.26)
-	hp_mat.albedo_texture = _glow_tex
-	hp_mat.emission_enabled = true
-	hp_mat.emission = Color("#FFEAB0")
-	hp_mat.emission_energy_multiplier = 1.2
-	hp_mat.emission_texture = _glow_tex
-	hp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hp_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	hp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hp_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	head_pool.material_override = hp_mat
-	head_pool.position = Vector3(0.0, 0.06, z_front + 2.8)
-	head_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	head_pool.visible = false
-	node.add_child(head_pool)
+	var body := node.get_node("body") as MeshInstance3D
+	var body_mat := body.material_override as ShaderMaterial
+	body_mat.set_shader_parameter("wheel_distance", z)
+	var lamps := _traffic_lamp_layout(kind, body.mesh)
+	var tails := Node3D.new()
+	tails.name = "TailLights"
+	tails.visible = false
+	node.add_child(tails)
+	var heads := Node3D.new()
+	heads.name = "HeadLights"
+	heads.visible = false
+	node.add_child(heads)
+	for pos: Vector3 in lamps.stops:
+		var stop := MeshInstance3D.new()
+		stop.mesh = lamps.quad
+		stop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stop.position = pos - Vector3(0, 0, 0.012)
+		stop.rotation.y = PI
+		tails.add_child(stop)
+	var indicators: Array[MeshInstance3D] = []
+	if kind == "tractor":
+		# The tractor also lacks tagged turn signals.
+		for side in [1.0, -1.0]:
+			var indicator := Glow.halo(Color("#FFB300"), 0.84, true)
+			indicator.position = Vector3(side * 0.8, 1.14, z_back - 0.02)
+			indicator.rotation.y = PI
+			indicator.visible = false
+			indicators.append(indicator)
+			node.add_child(indicator)
+	for pos: Vector3 in lamps.heads:
+		var glow := Glow.halo(Color("#FFF4D2"), 0.82, true)
+		glow.position = pos
+		heads.add_child(glow)
+	var tail_glow := _road_pool(node, "TailGlow", _tail_pool_mat, Vector2(maxf(1.2, dims.x * 2.2), 3.0), z_back - 1.25)
+	var head_pool := _road_pool(node, "HeadPool", _head_pool_mat, Vector2(maxf(1.2, dims.x * 2.0), 5.6), z_front + 2.8)
 
 	# Traffic holds its lane unless dodging an actual obstacle/ramp (zero random weaving!)
 	vehicles.append({
@@ -1501,12 +1489,13 @@ func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> vo
 		"shift_cooldown": 0.0,
 		"urgent_dodge": false,
 		"blinker_t": 0.0,
-		"blinker_l": blinker_l,
-		"blinker_r": blinker_r,
-		"brake_node": brake_node,
-		"tail_mat": tail_mat,
+		"body_mat": body_mat,
+		"signal_side": 0,
+		"indicators": indicators,
+		"stop_lamps": tails,
+		"braking": false,
+		"head_lights": heads,
 		"tail_glow": tail_glow,
-		"head_mat": head_mat,
 		"head_pool": head_pool,
 	})
 
@@ -1570,7 +1559,7 @@ func _spawn_roadwork(lane_idx: int, z: float) -> void:
 		cone.position = cp
 		root.add_child(cone)
 
-	# 4. Authentic PDD 1.25 «Дорожные работы» yellow warning triangle with red border
+	# The same roadworks sign and vector mask as Live City.
 	var post := MeshInstance3D.new()
 	var psm := CylinderMesh.new(); psm.top_radius = 0.045; psm.bottom_radius = 0.045; psm.height = 2.05
 	post.mesh = psm
@@ -1579,55 +1568,9 @@ func _spawn_roadwork(lane_idx: int, z: float) -> void:
 	post.position = Vector3(-1.05, 1.02, -0.55)
 	root.add_child(post)
 
-	var sign_red := MeshInstance3D.new()
-	var srm := PrismMesh.new(); srm.size = Vector3(1.06, 0.94, 0.07)
-	sign_red.mesh = srm
-	var sr_mat := StandardMaterial3D.new(); sr_mat.albedo_color = GameConfig.RED; sr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sign_red.material_override = sr_mat
-	sign_red.position = Vector3(-1.05, 2.22, -0.55)
-	root.add_child(sign_red)
-
-	var sign_yel := MeshInstance3D.new()
-	var sym := PrismMesh.new(); sym.size = Vector3(0.80, 0.70, 0.085)
-	sign_yel.mesh = sym
-	var sy_mat := StandardMaterial3D.new(); sy_mat.albedo_color = Color("#FFD600"); sy_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sign_yel.material_override = sy_mat
-	sign_yel.position = Vector3(-1.05, 2.18, -0.55)
-	root.add_child(sign_yel)
-
-	var sb_mat := StandardMaterial3D.new(); sb_mat.albedo_color = Color("#1A1D24"); sb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	# Minimalist PDD 1.25 silhouette: worker head + torso + legs + shovel + gravel pile (facing -Z)
-	var wk_head := MeshInstance3D.new()
-	var whm := SphereMesh.new(); whm.radius = 0.055; whm.height = 0.11; whm.radial_segments = 8; whm.rings = 4
-	wk_head.mesh = whm; wk_head.material_override = sb_mat
-	wk_head.position = Vector3(-1.00, 2.27, -0.55)
-	root.add_child(wk_head)
-
-	var wk_body := MeshInstance3D.new()
-	var wbm := BoxMesh.new(); wbm.size = Vector3(0.085, 0.17, 0.10)
-	wk_body.mesh = wbm; wk_body.material_override = sb_mat
-	wk_body.position = Vector3(-1.04, 2.13, -0.55)
-	wk_body.rotation.z = -0.35
-	root.add_child(wk_body)
-
-	var wk_legs := MeshInstance3D.new()
-	var wlm := BoxMesh.new(); wlm.size = Vector3(0.11, 0.12, 0.10)
-	wk_legs.mesh = wlm; wk_legs.material_override = sb_mat
-	wk_legs.position = Vector3(-1.06, 2.00, -0.55)
-	root.add_child(wk_legs)
-
-	var shovel := MeshInstance3D.new()
-	var shm := BoxMesh.new(); shm.size = Vector3(0.032, 0.30, 0.10)
-	shovel.mesh = shm; shovel.material_override = sb_mat
-	shovel.position = Vector3(-1.12, 2.08, -0.55)
-	shovel.rotation.z = 0.58
-	root.add_child(shovel)
-
-	var mound := MeshInstance3D.new()
-	var mm := PrismMesh.new(); mm.size = Vector3(0.24, 0.13, 0.10)
-	mound.mesh = mm; mound.material_override = sb_mat
-	mound.position = Vector3(-1.20, 2.00, -0.55)
-	root.add_child(mound)
+	var sign_tex := SignFace.texture("1.25")
+	var face := SignFace.picture(sign_tex, Vector3(-1.05, 2.22, -0.62), SignFace.legacy_size("1.25", 1.24))
+	root.add_child(face)
 
 	add_child(root)
 	obstacles.append({
@@ -1730,25 +1673,12 @@ func _spawn_ramp(lane_idx: int, z: float) -> void:
 
 
 func _create_star_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var r_out := 0.56
-	var r_in := 0.25
-	var depth := 0.16
-	var pts: Array[Vector2] = []
+	# +Y is up in the 3D world. Give the star a solid bevel like the other pickups.
+	var points: Array[Vector2] = []
 	for k in 10:
-		var a := -PI * 0.5 + float(k) * PI * 0.2
-		var r := r_out if k % 2 == 0 else r_in
-		pts.append(Vector2(cos(a) * r, sin(a) * r))
-	var f_center := Vector3(0.0, 0.0, depth)
-	var b_center := Vector3(0.0, 0.0, -depth)
-	for k in 10:
-		var p0 := pts[k]
-		var p1 := pts[(k + 1) % 10]
-		st.add_vertex(f_center); st.add_vertex(Vector3(p0.x, p0.y, 0.0)); st.add_vertex(Vector3(p1.x, p1.y, 0.0))
-		st.add_vertex(b_center); st.add_vertex(Vector3(p1.x, p1.y, 0.0)); st.add_vertex(Vector3(p0.x, p0.y, 0.0))
-	st.generate_normals()
-	return st.commit()
+		var angle := PI * 0.5 + float(k) * PI * 0.2
+		points.append(Vector2.from_angle(angle) * (0.55 if k % 2 == 0 else 0.278))
+	return _extrude_polygon_2d(points, 0.14)
 
 
 func _spawn_coin(x: float, y: float, z: float) -> void:
@@ -1761,7 +1691,7 @@ func _spawn_coin(x: float, y: float, z: float) -> void:
 	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(star)
 	add_child(root)
-	coins.append({"node": root})
+	coins.append({"node": root, "phase": fmod(z * 0.19, TAU)})
 
 
 func _extrude_polygon_2d(pts: Array[Vector2], depth: float) -> ArrayMesh:
@@ -2205,7 +2135,7 @@ func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q
 		root.add_child(blbl)
 
 	if ans_count == 2:
-		# 2 huge double-width gates (lanes 0-1 and lanes 2-3)
+		# 2 double-width gates (lanes 0-1 and lanes 2-3)
 		for a_idx in 2:
 			var cx := (GameConfig.lane_x(a_idx * 2) + GameConfig.lane_x(a_idx * 2 + 1)) * 0.5
 			var panel := _make_gate_panel(cx, GameConfig.LANE_WIDTH * 1.94, a_idx, GameConfig.ACCENT, str(a_idx + 1))
@@ -2220,7 +2150,7 @@ func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q
 				var wall := Node3D.new()
 				wall.position = Vector3(cx, 0.0, 0.0)
 				var rmat := StandardMaterial3D.new()
-				rmat.albedo_color = Color(0.93, 0.27, 0.13, 0.55)
+				rmat.albedo_color = Color(0.93, 0.23, 0.13, 0.3)
 				rmat.emission_enabled = true
 				rmat.emission = GameConfig.RED
 				rmat.emission_energy_multiplier = 2.2
@@ -2238,13 +2168,13 @@ func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q
 				var barr := ModelFactory.build_parking_prop("roadworks_barrier")
 				wall.add_child(barr)
 				var lbl := Label3D.new()
-				lbl.text = "✕"
+				lbl.text = "×"
 				lbl.font = _font_bold
-				lbl.font_size = 96
+				lbl.font_size = 118
 				lbl.pixel_size = 0.02
 				lbl.modulate = Color.WHITE
-				lbl.outline_modulate = GameConfig.RED
-				lbl.outline_size = 10
+				lbl.outline_modulate = Color("#A92724")
+				lbl.outline_size = 14
 				lbl.position = Vector3(0.0, 3.6, -0.3)
 				lbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 				wall.add_child(lbl)
@@ -2290,7 +2220,7 @@ func _make_gate_panel(cx: float, width: float, ans_idx: int, col: Color, label_t
 	sheet.position = Vector3(0.0, 2.75, 0.0)
 	n.add_child(sheet)
 
-	# Glowing vertical side pillars
+	# Narrow supports leave the view through the gantry clear.
 	var pillar_mat := StandardMaterial3D.new()
 	pillar_mat.albedo_color = col
 	pillar_mat.emission_enabled = true
@@ -2298,37 +2228,66 @@ func _make_gate_panel(cx: float, width: float, ans_idx: int, col: Color, label_t
 	pillar_mat.emission_energy_multiplier = 3.0
 	pillar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var pill_m := BoxMesh.new()
-	pill_m.size = Vector3(0.24, 6.2, 0.42)
+	pill_m.size = Vector3(0.13, 6.2, 0.34)
 	for side: float in [-1.0, 1.0]:
 		var pill := MeshInstance3D.new()
 		pill.mesh = pill_m
 		pill.material_override = pillar_mat
-		pill.position = Vector3(side * (width * 0.5 - 0.12), 3.1, 0.0)
+		pill.position = Vector3(side * (width * 0.5 - 0.065), 3.1, 0.0)
 		n.add_child(pill)
 
-	# Huge crisp number facing camera (camera looks along +Z, so label faces -Z!)
+	# Numbered plates sit on the same gantry as the fork panels.
+	var numbered := label_txt.is_valid_int()
+	if numbered:
+		var plate := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 1.23
+		disc.bottom_radius = 1.23
+		disc.height = 0.08
+		disc.radial_segments = 36
+		plate.mesh = disc
+		plate.material_override = pillar_mat
+		plate.rotation.x = PI * 0.5
+		plate.position = Vector3(0.0, 3.65, -0.24)
+		plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(plate)
 	var lbl := Label3D.new()
 	lbl.text = label_txt
 	lbl.font = _font_bold
 	lbl.font_size = label_font_size
-	lbl.pixel_size = label_pixel_size
+	lbl.pixel_size = 0.0175 if numbered else label_pixel_size
 	lbl.modulate = Color.WHITE
 	lbl.outline_modulate = col.darkened(0.55)
-	lbl.outline_size = 12
+	lbl.outline_size = 0 if numbered else 12
 	lbl.position = Vector3(0.0, 3.65, -0.35)
 	lbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	n.add_child(lbl)
 
-	# Floor chevron glow strip for instant lane alignment readability
+	# A short threshold uses the same colour as the corresponding plate.
 	var floor_m := BoxMesh.new()
-	floor_m.size = Vector3(width * 0.88, 0.06, 2.4)
+	floor_m.size = Vector3(width * 0.92, 0.03, 0.44)
 	var floor_strip := MeshInstance3D.new()
 	floor_strip.mesh = floor_m
-	floor_strip.material_override = pmat
-	floor_strip.position = Vector3(0.0, 0.06, -1.6)
+	floor_strip.material_override = pillar_mat
+	floor_strip.position = Vector3(0.0, 0.06, -0.35)
 	n.add_child(floor_strip)
 
-	return {"node": n, "ans_idx": ans_idx, "mat": pmat, "pillar_mat": pillar_mat, "sheet": sheet}
+	return {"node": n, "ans_idx": ans_idx, "mat": pmat, "pillar_mat": pillar_mat, "sheet": sheet, "focus": -1.0}
+
+
+func _focus_gate(lane: int, delta: float) -> void:
+	var chosen: int = active_gate.lane_to_answer[lane] if lane >= 0 and lane < active_gate.lane_to_answer.size() else -1
+	for panel: Dictionary in active_gate.panels:
+		var target := 1.0 if panel.ans_idx == chosen else 0.0
+		if panel.focus == target:
+			continue
+		var focus := target if _reduce_motion or panel.focus < 0.0 else move_toward(float(panel.focus), target, delta * 7.5)
+		panel.focus = focus
+		var plate: StandardMaterial3D = panel.pillar_mat
+		plate.albedo_color = Color("#20324C").lerp(GameConfig.ACCENT, focus)
+		plate.emission = plate.albedo_color
+		var sheet: StandardMaterial3D = panel.mat
+		sheet.albedo_color.a = lerpf(0.055, 0.30, focus)
 
 
 static func evaluate_gate_lane(lane_idx: int, lane_to_answer: Array[int], correct_idx: int) -> Dictionary:

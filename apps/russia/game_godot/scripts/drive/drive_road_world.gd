@@ -19,13 +19,14 @@ const HOME_COLORS := ["#F3E3C3", "#E8CFA8", "#D9B99B", "#C8D9C0", "#E9D5CC"]
 const BLOCK_COLORS := ["#F5F6FA", "#E9ECF2", "#DDE1EA", "#C6CCD8", "#B5675A", "#A9B4C2"]
 const VICE_COLORS := ["#FF94C8", "#7AE8E0", "#FFF0D6", "#FFB58A", "#C49BFF", "#8EE6FF"]
 
-var scenery_index: Dictionary = {}
-var layers: Array[String] = []
-var kinds: Dictionary = {}
+var _scenery: Scenery
 var scenery_mat: ShaderMaterial
 var curb_glow_mat: StandardMaterial3D
 var curb_glow_mat_alt: StandardMaterial3D
-var lamp_glow_mat: StandardMaterial3D
+var _street_glow_mat: ShaderMaterial
+var _lamp_glows: MultiMeshInstance3D
+var _lamp_pools: MultiMeshInstance3D
+var _lamp_pool_mat: StandardMaterial3D
 var _palm_multi: MultiMesh
 var _palm_counts: Array[int] = []
 const PALM_PER_CHUNK := 18
@@ -60,9 +61,15 @@ const WINTER_FESTIVE_PER_CHUNK := 2
 var _night_cone_multi: MultiMesh
 var _night_cone_counts: Array[int] = []
 const NIGHT_CONE_PER_CHUNK := 6
-var _night_window_multi: MultiMesh
-var _night_window_counts: Array[int] = []
-const NIGHT_WINDOW_PER_CHUNK := 14
+var _lamp_halos: MultiMesh
+var _lamp_counts: Array[int] = []
+var _decorations: Array[Array] = []
+var _blocks: MultiMesh
+var _block_counts: Array[int] = []
+const BLOCKS_PER_CHUNK := 12
+var _contacts: MultiMesh
+var _contact_counts: Array[int] = []
+const CONTACTS_PER_CHUNK := 24
 var _bridge_embankment_mat: StandardMaterial3D
 var _debug_bridge_min_x := INF
 var _vice_ocean_node: MeshInstance3D
@@ -111,7 +118,7 @@ var chunk_nodes: Array[MeshInstance3D] = []
 var curb_glow_nodes: Array[Node3D] = []
 var chunk_slots: Array[int] = [] # world chunk index in each slot
 
-var prop_pools: Dictionary = {} # prop_name -> { multi, per_chunk }
+var prop_pools: Dictionary = {} # MultiMesh and placements grouped by road chunk
 var prop_counts: Dictionary = {} # prop_name -> Array[int] per slot
 
 # Weather layers
@@ -122,7 +129,7 @@ var snow_mesh: MultiMeshInstance3D
 var snow_mat: ShaderMaterial
 var leaf_mesh: MultiMeshInstance3D
 var leaf_mat: ShaderMaterial
-var _weather_clock := 0.0
+var _fall := Vector3.ZERO
 
 var current_biome := "summer"
 var current_weather := "clear"
@@ -133,7 +140,10 @@ var _cur_wetness := 0.0
 var _cur_rain := 0.0
 var _cur_snow_fx := 0.0
 var _cur_leaves_fx := 0.0
-var _biome_blend := 1.0
+var _dusk := 0.0
+var _night := 0.0
+var _under_cover := 0.0
+var _still := Host.user_args().has("--reduce-motion")
 var _cur_zenith := Color("#1457AD")
 var _cur_horizon := Color("#88BCE8")
 var _cur_cloud := 0.45
@@ -153,14 +163,12 @@ var _lightning_flash := 0.0
 var _lightning_timer := 0.0
 
 var _season_palettes: Dictionary = {}
-var _current_tree_palette: Array[Color] = []
 var _last_center_chunk := -999999
 
 
 func setup(env: Environment, dir_light: DirectionalLight3D, initial_biome: String = "summer") -> void:
 	environment = env
 	sun = dir_light
-	_load_scenery_index()
 	_build_materials()
 	_build_sky()
 	_build_ground()
@@ -168,73 +176,24 @@ func setup(env: Environment, dir_light: DirectionalLight3D, initial_biome: Strin
 	_build_chunks()
 	_build_weather()
 	_build_ambient_life()
+	if initial_biome != "summer":
+		_forced_biome = initial_biome
 	set_biome(initial_biome, true)
 	rebuild_around(0.0)
 
 
-func _load_scenery_index() -> void:
-	var text := FileAccess.get_file_as_string("res://scenery/index.json")
-	var parsed = JSON.parse_string(text)
-	if parsed is Dictionary:
-		scenery_index = parsed
-	_season_palettes = scenery_index.get("seasons", {})
-
-
 func _build_materials() -> void:
-	var images: Array[Image] = []
-	var macro := PackedFloat32Array()
-	var macro_scale := PackedFloat32Array()
-	var gains := PackedFloat32Array()
-	var periods := PackedFloat32Array()
-	var detail_texels := PackedFloat32Array()
-	for t: Dictionary in scenery_index.get("textures", []):
-		var kind := String(t.get("kind", ""))
-		layers.append(kind)
-		kinds[kind] = t
-		periods.append(float(t.get("period", 1.0)))
-		detail_texels.append(16.0 if kind in ["window", "door"] else 256.0)
-		gains.append(float(t.get("gain", 1.3)))
-		var tex_path := "res://textures/detail/%s.png" % kind
-		var tex := load(tex_path) as Texture2D
-		var img: Image
-		if tex != null:
-			img = tex.get_image()
-			if img.is_compressed():
-				img.decompress()
-			img.convert(Image.FORMAT_RGBA8)
-			img.generate_mipmaps()
-		else:
-			img = Image.create(4, 4, false, Image.FORMAT_RGBA8)
-			img.fill(Color(0.5, 0.5, 0.5, 1.0))
-		images.append(img)
-		macro.append(float(t.get("macro", 0.03)))
-		macro_scale.append(float(t.get("macroScale", 0.1)))
-
-	while macro.size() < 24:
-		macro.append(0.0)
-		macro_scale.append(1.0)
-		gains.append(1.0)
-		periods.append(1.0)
-		detail_texels.append(256.0)
-
-	var tex_array := Texture2DArray.new()
-	if not images.is_empty():
-		tex_array.create_from_images(images)
-
+	# Use the same atlas, grain, texture periods and seasonal palettes as Live City.
+	_scenery = Scenery.new("summer")
+	_season_palettes = _scenery.index.seasons
 	scenery_mat = ShaderMaterial.new()
-	scenery_mat.shader = load("res://shaders/drive/drive_scenery.gdshader")
-	scenery_mat.set_shader_parameter("detail", tex_array)
-	scenery_mat.set_shader_parameter("foliage_layer", float(_layer_of("leaves")))
-	scenery_mat.set_shader_parameter("grass_layer", float(_layer_of("grass")))
-	scenery_mat.set_shader_parameter("vice_sand", 0.0)
-	scenery_mat.set_shader_parameter("macro", macro)
-	scenery_mat.set_shader_parameter("macro_scale", macro_scale)
-	scenery_mat.set_shader_parameter("gain", gains)
-	scenery_mat.set_shader_parameter("texture_periods", periods)
-	scenery_mat.set_shader_parameter("detail_texels", detail_texels)
-	scenery_mat.set_shader_parameter("plain_snow", 0.0)
-	var snow_c := Color("#A4B0BA")
-	scenery_mat.set_shader_parameter("snow_color", Vector3(snow_c.r, snow_c.g, snow_c.b))
+	scenery_mat.shader = preload("res://shaders/drive/drive_scenery.gdshader")
+	for key in ["detail", "foliage_layer", "macro", "macro_scale", "gain", "texture_periods", "detail_texels"]:
+		scenery_mat.set_shader_parameter(key, _scenery.material.get_shader_parameter(key))
+	for kind in ["asphalt", "window", "grass", "pavement"]:
+		scenery_mat.set_shader_parameter(kind + "_layer", float(_scenery.layer_of(kind)))
+	scenery_mat.set_shader_parameter("road_half", GameConfig.ROAD_HALF)
+	scenery_mat.set_shader_parameter("snow_color", Vector3(0.74, 0.81, 0.88))
 
 	curb_glow_mat = StandardMaterial3D.new()
 	curb_glow_mat.albedo_color = Color("#00F0FF")
@@ -252,27 +211,6 @@ func _build_materials() -> void:
 	curb_glow_mat_alt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	curb_glow_mat_alt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-	lamp_glow_mat = StandardMaterial3D.new()
-	lamp_glow_mat.albedo_color = Color("#FFEAB5")
-	lamp_glow_mat.emission_enabled = true
-	lamp_glow_mat.emission = Color("#FFEAB5")
-	lamp_glow_mat.emission_energy_multiplier = 0.0
-	lamp_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-
-func _layer_of(kind: String) -> int:
-	return layers.find(kind) + 1
-
-
-func _season_color(season_name: String, key: String, fallback: Color = Color.WHITE) -> Color:
-	var s: Dictionary = _season_palettes.get(season_name, _season_palettes.get("summer", {}))
-	var v = s.get(key, null)
-	if v is Array and not v.is_empty():
-		return Color(String(v[0]))
-	if v is String:
-		return Color(v)
-	return fallback
-
 
 func _build_sky() -> void:
 	sky_mat = ShaderMaterial.new()
@@ -287,6 +225,7 @@ func _build_sky() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.0
+	environment.fog_density = MiniGameLighting.HAZE_DENSITY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_sky_contribution = 0.0
 	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
@@ -302,7 +241,7 @@ func _build_ground() -> void:
 	gmat.albedo_color = Color("#5F8D4E")
 	gmat.roughness = 0.95
 	ground_node.material_override = gmat
-	ground_node.position = Vector3(0.0, -0.18, 200.0)
+	ground_node.position = Vector3(0.0, -0.85, 200.0)
 	ground_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground_node)
 
@@ -328,6 +267,7 @@ func _build_pools() -> void:
 	all_props.append_array(TOWERS)
 	all_props.append_array(TREES)
 	all_props.append_array(KIOSKS)
+	all_props.append_array(["parking/bench", "parking/bin", "parking/flower_pot"])
 	all_props.append("street/bush")
 	all_props.append("street/lamp")
 
@@ -344,7 +284,7 @@ func _build_pools() -> void:
 		elif prop == "street/lamp":
 			cap = 8
 		elif prop.begins_with("buildings/"):
-			cap = 8
+			cap = BLOCKS_PER_CHUNK
 
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -352,20 +292,20 @@ func _build_pools() -> void:
 		multi.use_custom_data = true
 		multi.mesh = mesh
 		multi.instance_count = TOTAL_CHUNKS * cap
-		var hidden := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
-		for i in multi.instance_count:
-			multi.set_instance_color(i, Color.WHITE)
-			multi.set_instance_transform(i, hidden)
-			multi.set_instance_custom_data(i, Color.WHITE)
+		var placements: Array[Array] = []
+		for slot in TOTAL_CHUNKS:
+			placements.append([])
+		multi.visible_instance_count = 0
 
 		var node := MultiMeshInstance3D.new()
 		node.name = "Pool_%s" % prop.replace("/", "_")
 		node.multimesh = multi
 		node.material_override = scenery_mat
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.extra_cull_margin = 350.0
+		# Facades use simple shadow casters instead of rendering all window triangles.
+		if prop.begins_with("buildings/"):
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
-		prop_pools[prop] = {"multi": multi, "per_chunk": cap, "node": node}
+		prop_pools[prop] = {"multi": multi, "placements": placements, "node": node}
 		var counts: Array[int] = []
 		counts.resize(TOTAL_CHUNKS)
 		counts.fill(0)
@@ -389,7 +329,6 @@ func _build_pools() -> void:
 	pmat.roughness = 0.78
 	pmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	palm_node.material_override = pmat
-	palm_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	palm_node.extra_cull_margin = 350.0
 	add_child(palm_node)
 	_palm_counts.resize(TOTAL_CHUNKS)
@@ -412,7 +351,6 @@ func _build_pools() -> void:
 	lgmat.roughness = 0.68
 	lgmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	lg_node.material_override = lgmat
-	lg_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lg_node.extra_cull_margin = 350.0
 	add_child(lg_node)
 	_lifeguard_counts.resize(TOTAL_CHUNKS)
@@ -441,6 +379,9 @@ func _build_pools() -> void:
 	add_child(ns_node)
 	_neon_sign_counts.resize(TOTAL_CHUNKS)
 	_neon_sign_counts.fill(0)
+	_decorations.append([palm_node, _palm_counts])
+	_decorations.append([lg_node, _lifeguard_counts])
+	_decorations.append([ns_node, _neon_sign_counts])
 
 	# Seasonal roadside pools (Summer flowers/umbrellas, Autumn leaf piles/benches, Winter snowmen/drifts/spruces, Night lamp cones/lit windows)
 	var vcol_mat := StandardMaterial3D.new()
@@ -469,7 +410,9 @@ func _build_pools() -> void:
 		var cnt: Array[int] = []
 		cnt.resize(TOTAL_CHUNKS)
 		cnt.fill(0)
-		return {"multi": mm, "counts": cnt}
+		if pname != "StreetLights" and pname != "Pool_NightLampPools":
+			_decorations.append([mmi, cnt])
+		return {"multi": mm, "counts": cnt, "node": mmi}
 
 	var sf: Dictionary = make_pool.call("Pool_SummerFlowers", _create_summer_flower_mesh(), SUMMER_FLOWER_PER_CHUNK, vcol_mat)
 	_summer_flower_multi = sf.multi; _summer_flower_counts = sf.counts
@@ -488,9 +431,9 @@ func _build_pools() -> void:
 
 	# Soft radial warm pools flat on road/sidewalk under staggered night streetlamps (zero harsh triangle cones!)
 	var pool_mesh := PlaneMesh.new()
-	pool_mesh.size = Vector2(5.4, 5.4)
+	pool_mesh.size = Vector2(8.5, 13.5)
 	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(1.0, 0.85, 0.52, 0.34), Color(1.0, 0.85, 0.52, 0.0)])
+	grad.colors = PackedColorArray([Color(1.0, 0.68, 0.35, 0.27), Color(1.0, 0.85, 0.52, 0.0)])
 	var gtex := GradientTexture2D.new()
 	gtex.gradient = grad
 	gtex.fill = GradientTexture2D.FILL_RADIAL
@@ -506,16 +449,24 @@ func _build_pools() -> void:
 	var nc: Dictionary = make_pool.call("Pool_NightLampPools", pool_mesh, NIGHT_CONE_PER_CHUNK, pool_mat, false)
 	_night_cone_multi = nc.multi; _night_cone_counts = nc.counts
 
-	var win_mesh := BoxMesh.new()
-	win_mesh.size = Vector3(0.18, 0.62, 3.8)
-	var win_mat := StandardMaterial3D.new()
-	win_mat.vertex_color_use_as_albedo = true
-	win_mat.emission_enabled = true
-	win_mat.emission = Color("#FFD67A")
-	win_mat.emission_energy_multiplier = 2.2
-	win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var nw: Dictionary = make_pool.call("Pool_NightWindows", win_mesh, NIGHT_WINDOW_PER_CHUNK, win_mat, true)
-	_night_window_multi = nw.multi; _night_window_counts = nw.counts
+	_lamp_pool_mat = pool_mat
+	_street_glow_mat = ShaderMaterial.new()
+	_street_glow_mat.shader = preload("res://shaders/drive/street_light.gdshader")
+	var halo_mesh := QuadMesh.new()
+	halo_mesh.size = Vector2(2.8, 2.8)
+	var halos: Dictionary = make_pool.call("StreetLights", halo_mesh, NIGHT_CONE_PER_CHUNK, _street_glow_mat, false)
+	_lamp_glows = halos.node
+	_lamp_pools = nc.node
+	_lamp_halos = halos.multi
+	_lamp_counts = halos.counts
+
+	var blocks: Dictionary = make_pool.call("FacadeShadows", BoxMesh.new(), BLOCKS_PER_CHUNK, null, false)
+	_blocks = blocks.multi
+	_block_counts = blocks.counts
+	blocks.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	var contacts: Dictionary = make_pool.call("TreeShadows", Models.contact_mesh(), CONTACTS_PER_CHUNK, Models.contact_material(), false)
+	_contacts = contacts.multi
+	_contact_counts = contacts.counts
 
 
 func _create_palm_mesh() -> ArrayMesh:
@@ -859,6 +810,26 @@ func _put_neon(slot: int, xf: Transform3D, col: Color) -> void:
 	_neon_sign_counts[slot] = used + 1
 
 
+# Bake the static local pieces once per material. Alternate two templates for
+# the service doors and share their meshes across the scrolling road slots.
+func _batch_structure(root: Node3D) -> void:
+	var groups := {}
+	for piece: MeshInstance3D in root.get_children():
+		var material := piece.material_override
+		if not groups.has(material):
+			var surface := SurfaceTool.new()
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[material] = surface
+		groups[material].append_from(piece.mesh, 0, piece.transform)
+		piece.free()
+	for material: Material in groups:
+		var batch := MeshInstance3D.new()
+		batch.mesh = groups[material].commit()
+		batch.material_override = material
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(batch)
+
+
 func _build_chunks() -> void:
 	chunk_slots.resize(TOTAL_CHUNKS)
 	chunk_slots.fill(-999999)
@@ -889,25 +860,17 @@ func _build_chunks() -> void:
 			s.position = Vector3(side * (GameConfig.ROAD_HALF + 0.08), 0.19, CHUNK_LEN * 0.5)
 			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			strip_root.add_child(s)
-		# Street lamp glow bulbs for night neon
-		var lamp_bulb_m := SphereMesh.new()
-		lamp_bulb_m.radius = 0.15
-		lamp_bulb_m.height = 0.30
-		for side: float in [-1.0, 1.0]:
-			var bz := 10.0
-			var b_row := 0
-			while bz < CHUNK_LEN:
-				if (side < 0.0 and b_row % 2 == 0) or (side > 0.0 and b_row % 2 == 1):
-					var bulb := MeshInstance3D.new()
-					bulb.mesh = lamp_bulb_m
-					bulb.material_override = lamp_glow_mat
-					bulb.position = Vector3(side * (GameConfig.ROAD_HALF - 0.15), 4.95, bz)
-					bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					strip_root.add_child(bulb)
-				bz += ROW_SPACING
-				b_row += 1
 		mi.add_child(strip_root)
 		curb_glow_nodes.append(strip_root)
+
+		if slot >= 2:
+			var bridge := zone_bridge_nodes[0].duplicate(0) as Node3D
+			var tunnel := zone_tunnel_nodes[slot % 2].duplicate(0) as Node3D
+			mi.add_child(bridge)
+			mi.add_child(tunnel)
+			zone_bridge_nodes.append(bridge)
+			zone_tunnel_nodes.append(tunnel)
+			continue
 
 		# Zone: Bridge railings, white-blue pylons & waterfront span
 		var bridge_root := Node3D.new()
@@ -1027,6 +990,7 @@ func _build_chunks() -> void:
 				pier.position = Vector3(px_v, -1.25, pz_v)
 				pier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				bridge_root.add_child(pier)
+		_batch_structure(bridge_root)
 		mi.add_child(bridge_root)
 		zone_bridge_nodes.append(bridge_root)
 
@@ -1164,6 +1128,7 @@ func _build_chunks() -> void:
 				ex_sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(ex_sign)
 			az += 15.0
 			rib_i += 1
+		_batch_structure(tunnel_root)
 		mi.add_child(tunnel_root)
 		zone_tunnel_nodes.append(tunnel_root)
 
@@ -1222,8 +1187,8 @@ func _create_road_mesh(with_verge: bool = true) -> ArrayMesh:
 
 
 func _add_quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float, col: Color, kind: String) -> void:
-	var layer := float(_layer_of(kind)) if not kind.is_empty() else 0.0
-	var period := float(kinds.get(kind, {}).get("period", 6.0)) if layer > 0.0 else 1.0
+	var layer := float(_scenery.layer_of(kind)) if not kind.is_empty() else 0.0
+	var period := float(_scenery.kinds[kind].period) if layer > 0.0 else 1.0
 	var uv2 := Vector2(layer, 0.0)
 	# Alpha 0.5 marks seasonal snow-capped surfaces (grass verge turns snowy in winter)
 	var v_alpha := 0.5 if kind == "grass" else 0.0
@@ -1267,92 +1232,35 @@ func _build_weather() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 
-	# Rain streaks using PDD Rossia's rain.gdshader
 	rain_mat = ShaderMaterial.new()
-	rain_mat.shader = load("res://shaders/rain.gdshader")
-	rain_mat.set_shader_parameter("area", Vector4(-16.0, -8.0, 16.0, 48.0))
-	rain_mat.set_shader_parameter("fall_speed", 24.0)
-	rain_mat.set_shader_parameter("column", 18.0)
-	rain_mat.set_shader_parameter("amount", 0.0)
-	rain_mat.set_shader_parameter("colour", Color(0.65, 0.85, 1.0, 0.55))
-
-	var r_quad := QuadMesh.new()
-	r_quad.size = Vector2(0.04, 1.15)
-	var r_mm := MultiMesh.new()
-	r_mm.transform_format = MultiMesh.TRANSFORM_3D
-	r_mm.use_colors = true
-	r_mm.use_custom_data = true
-	r_mm.mesh = r_quad
-	r_mm.instance_count = 160
-	for i in 160:
-		r_mm.set_instance_transform(i, Transform3D.IDENTITY)
-		r_mm.set_instance_color(i, Color.WHITE)
-		r_mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
-	rain_mesh = MultiMeshInstance3D.new()
-	rain_mesh.multimesh = r_mm
-	rain_mesh.material_override = rain_mat
-	rain_mesh.extra_cull_margin = 120.0
-	rain_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rain_mesh.visible = false
-	weather_root.add_child(rain_mesh)
-
-	# Snowflakes using same GPU shader
 	snow_mat = ShaderMaterial.new()
-	snow_mat.shader = load("res://shaders/rain.gdshader")
-	snow_mat.set_shader_parameter("area", Vector4(-18.0, -8.0, 18.0, 48.0))
-	snow_mat.set_shader_parameter("fall_speed", 4.2)
-	snow_mat.set_shader_parameter("column", 16.0)
-	snow_mat.set_shader_parameter("amount", 0.0)
-	snow_mat.set_shader_parameter("colour", Color(0.95, 0.98, 1.0, 0.85))
-
-	var s_quad := QuadMesh.new()
-	s_quad.size = Vector2(0.18, 0.18)
-	var s_mm := MultiMesh.new()
-	s_mm.transform_format = MultiMesh.TRANSFORM_3D
-	s_mm.use_colors = true
-	s_mm.use_custom_data = true
-	s_mm.mesh = s_quad
-	s_mm.instance_count = 160
-	for i in 160:
-		s_mm.set_instance_transform(i, Transform3D.IDENTITY)
-		s_mm.set_instance_color(i, Color.WHITE)
-		s_mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
-	snow_mesh = MultiMeshInstance3D.new()
-	snow_mesh.multimesh = s_mm
-	snow_mesh.material_override = snow_mat
-	snow_mesh.extra_cull_margin = 120.0
-	snow_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	snow_mesh.visible = false
-	weather_root.add_child(snow_mesh)
-
-	# Autumn leaves using same GPU shader
 	leaf_mat = ShaderMaterial.new()
-	leaf_mat.shader = load("res://shaders/rain.gdshader")
-	leaf_mat.set_shader_parameter("area", Vector4(-16.0, -8.0, 16.0, 42.0))
-	leaf_mat.set_shader_parameter("fall_speed", 3.6)
-	leaf_mat.set_shader_parameter("column", 14.0)
-	leaf_mat.set_shader_parameter("amount", 0.0)
-	leaf_mat.set_shader_parameter("colour", Color(0.96, 0.56, 0.14, 0.9))
+	rain_mesh = _weather_layer(rng, rain_mat, 0, 340, Vector2(0.038, 0.86))
+	snow_mesh = _weather_layer(rng, snow_mat, 1, 240, Vector2(0.125, 0.125))
+	leaf_mesh = _weather_layer(rng, leaf_mat, 2, 72, Vector2(0.19, 0.32))
 
-	var l_quad := QuadMesh.new()
-	l_quad.size = Vector2(0.28, 0.22)
-	var l_mm := MultiMesh.new()
-	l_mm.transform_format = MultiMesh.TRANSFORM_3D
-	l_mm.use_colors = true
-	l_mm.use_custom_data = true
-	l_mm.mesh = l_quad
-	l_mm.instance_count = 80
-	for i in 80:
-		l_mm.set_instance_transform(i, Transform3D.IDENTITY)
-		l_mm.set_instance_color(i, Color.WHITE)
-		l_mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
-	leaf_mesh = MultiMeshInstance3D.new()
-	leaf_mesh.multimesh = l_mm
-	leaf_mesh.material_override = leaf_mat
-	leaf_mesh.extra_cull_margin = 120.0
-	leaf_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	leaf_mesh.visible = false
-	weather_root.add_child(leaf_mesh)
+
+func _weather_layer(rng: RandomNumberGenerator, mat: ShaderMaterial, kind: int, count: int, size: Vector2) -> MultiMeshInstance3D:
+	mat.shader = preload("res://shaders/drive/precipitation.gdshader")
+	mat.set_shader_parameter("kind", kind)
+	var quad := QuadMesh.new()
+	quad.size = size
+	var drops := MultiMesh.new()
+	drops.transform_format = MultiMesh.TRANSFORM_3D
+	drops.use_custom_data = true
+	drops.mesh = quad
+	drops.instance_count = count
+	for i in count:
+		drops.set_instance_transform(i, Transform3D.IDENTITY)
+		drops.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
+	var layer := MultiMeshInstance3D.new()
+	layer.multimesh = drops
+	layer.material_override = mat
+	layer.custom_aabb = AABB(Vector3(-19, -1, -8), Vector3(38, 20, 63))
+	layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	layer.visible = false
+	weather_root.add_child(layer)
+	return layer
 
 
 func _reset_slot_props(slot: int) -> void:
@@ -1381,7 +1289,9 @@ func _reset_slot_props(slot: int) -> void:
 		[_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK],
 		[_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK],
 		[_night_cone_multi, _night_cone_counts, NIGHT_CONE_PER_CHUNK],
-		[_night_window_multi, _night_window_counts, NIGHT_WINDOW_PER_CHUNK],
+		[_lamp_halos, _lamp_counts, NIGHT_CONE_PER_CHUNK],
+		[_blocks, _block_counts, BLOCKS_PER_CHUNK],
+		[_contacts, _contact_counts, CONTACTS_PER_CHUNK],
 	]:
 		var mm: MultiMesh = pair[0]
 		var cnts: Array[int] = pair[1]
@@ -1392,29 +1302,44 @@ func _reset_slot_props(slot: int) -> void:
 				mm.set_instance_transform(st_i + k, hidden)
 			cnts[slot] = 0
 	for prop: String in prop_pools:
-		var info: Dictionary = prop_pools[prop]
-		var multi: MultiMesh = info.multi
-		var cap: int = info.per_chunk
-		var start := slot * cap
-		for i in cap:
-			multi.set_instance_transform(start + i, hidden)
+		prop_pools[prop].placements[slot].clear()
 		prop_counts[prop][slot] = 0
+
+
+# Repack only on a chunk boundary. Off-screen reserve slots must not submit
+# hundreds of hidden trees and buildings to both directional shadow cascades.
+func _upload_props() -> void:
+	for entry: Array in _decorations:
+		var counts: Array = entry[1]
+		entry[0].visible = counts.any(func(count: int): return count > 0)
+	for info: Dictionary in prop_pools.values():
+		var multi: MultiMesh = info.multi
+		var index := 0
+		for placements: Array in info.placements:
+			for item: Array in placements:
+				multi.set_instance_transform(index, item[0])
+				multi.set_instance_color(index, Color.WHITE)
+				multi.set_instance_custom_data(index, item[1])
+				index += 1
+		multi.visible_instance_count = index
+		info.node.visible = index > 0
 
 
 func _put_prop(prop: String, slot: int, xf: Transform3D, tint: Color, snow_amt: float = 0.0) -> void:
 	if not prop_pools.has(prop):
 		return
 	var info: Dictionary = prop_pools[prop]
-	var multi: MultiMesh = info.multi
-	var cap: int = info.per_chunk
-	var used: int = prop_counts[prop][slot]
-	if used >= cap:
-		return
-	var idx := slot * cap + used
-	multi.set_instance_transform(idx, xf)
-	multi.set_instance_color(idx, Color.WHITE)
-	multi.set_instance_custom_data(idx, Color(tint.r, tint.g, tint.b, snow_amt))
-	prop_counts[prop][slot] = used + 1
+	if prop.begins_with("buildings/"):
+		var bounds: AABB = info.multi.mesh.get_aabb()
+		var box := Transform3D(Basis.from_scale(bounds.size * 0.96), bounds.get_center())
+		_put_season_prop(_blocks, _block_counts, BLOCKS_PER_CHUNK, slot, xf * box)
+	elif prop.begins_with("trees/") or prop == "street/bush":
+		var size := _scenery.size_of(prop).x * xf.basis.get_scale().x * 0.82
+		var shadow := Transform3D(Basis.from_scale(Vector3(size, 1.0, size)), xf.origin)
+		shadow.origin.y = -0.035
+		_put_season_prop(_contacts, _contact_counts, CONTACTS_PER_CHUNK, slot, shadow)
+	info.placements[slot].append([xf, Color(tint.r, tint.g, tint.b, snow_amt)])
+	prop_counts[prop][slot] += 1
 
 
 func _pick_palette_color(val: Variant, rng: RandomNumberGenerator, fallback: Color = Color("#4E8B3D")) -> Color:
@@ -1436,10 +1361,13 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 	rng.seed = hash(chunk_idx * 7919 + 1337)
 	var district := posmod(int(floor(float(chunk_idx) / 2.0)), 4)
 
-	var season_name := String(GameConfig.BIOME_CONFIG.get(current_biome, {}).get("scenery_season", "summer"))
-	var is_winter := current_biome == "winter"
-	var is_vice := current_biome == "vice_city"
-	var zone := "city" if is_vice else current_zone
+	# Chunks spawn hundreds of metres ahead. Dress them for their own
+	# season so the roadside changes together with the sky at the boundary.
+	var biome := biome_for(z0 + CHUNK_LEN * 0.5)
+	var season_name := String(GameConfig.BIOME_CONFIG.get(biome, {}).get("scenery_season", "summer"))
+	var is_winter := biome == "winter"
+	var is_vice := biome == "vice_city"
+	var zone := "city" if is_vice else _zone_for(z0)
 	if slot < chunk_nodes.size() and _road_mesh_default != null and _road_mesh_bridge != null:
 		chunk_nodes[slot].mesh = _road_mesh_bridge if zone == "bridge" else _road_mesh_default
 	if slot < zone_bridge_nodes.size():
@@ -1465,11 +1393,23 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 			if zone == "bridge" and side < 0.0:
 				continue
 			# Staggered street lamps every 2nd row (~30m spacing) so night road feels clean & airy
-			var has_lamp := (side < 0.0 and row_i % 2 == 0) or (side > 0.0 and row_i % 2 == 1)
+			var has_lamp := (side < 0.0) == (posmod(chunk_idx * 3 + row_i, 2) == 0)
 			if has_lamp:
 				var lamp_x := side * (GameConfig.ROAD_HALF + 0.9)
-				var lamp_rot := 0.0 if side < 0.0 else PI
+				var lamp_rot := PI if side < 0.0 else 0.0
 				_put_prop("street/lamp", slot, Transform3D(Basis(Vector3.UP, lamp_rot), Vector3(lamp_x, 0.16, z)), Color("#C8D0DC"), snow_a)
+				# The diffuser in street/lamp sits 1.23 m in from its pole.
+				var lamp := Vector3(lamp_x - side * 1.23, 5.15, z)
+				_put_season_prop(_lamp_halos, _lamp_counts, NIGHT_CONE_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, lamp))
+				_put_season_prop(_night_cone_multi, _night_cone_counts, NIGHT_CONE_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, Vector3(lamp.x, 0.045, z)))
+
+			# Furniture from Parking sits on the outer edge, clear of driveways and lamps.
+			if not is_vice and zone != "bridge" and (posmod(chunk_idx * 3 + row_i, 3) == (0 if side > 0 else 1)):
+				var facing := Basis(Vector3.UP, side * -PI * 0.5)
+				var seat := Vector3(side * (edge_x - 0.6), 0.16, z + 7.0)
+				_put_prop("parking/bench", slot, Transform3D(facing, seat), Color.WHITE, snow_a)
+				var prop := "parking/flower_pot" if biome == "summer" else "parking/bin"
+				_put_prop(prop, slot, Transform3D(facing, seat + Vector3(0, 0, 1.95)), Color.WHITE, snow_a)
 
 			# Park zone: dense lush trees & bushes, rare kiosks, no high-rises!
 			if zone == "park" and not is_vice:
@@ -1489,7 +1429,7 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 				_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3(pb_s, pb_s, pb_s)), Vector3(side * (edge_x + rng.randf_range(1.3, 2.8)), -0.05, z + rng.randf_range(-5.0, 5.0))), pb_col, snow_a)
 				if rng.randf() < 0.25:
 					_put_prop(KIOSKS[rng.randi() % KIOSKS.size()], slot, Transform3D(Basis(Vector3.UP, PI * 0.5 if side < 0.0 else -PI * 0.5), Vector3(side * (edge_x + 7.2), -0.05, z)), Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()]), snow_a)
-				_place_seasonal_props(slot, current_biome, side, edge_x, z, rng, false, row_i, 0)
+				_place_seasonal_props(slot, biome, side, edge_x, z, rng, false, row_i, 0)
 				continue
 
 			# Bridge left embankment: trees & skyline strictly ON solid granite embankment shore (x >= 30.8)!
@@ -1503,7 +1443,7 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 				var tw_x := rng.randf_range(39.0, 48.5)
 				_debug_bridge_min_x = minf(_debug_bridge_min_x, tw_x)
 				_put_prop(b_tower, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(tw_x, -0.05, z + rng.randf_range(-3.0, 3.0))), Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()]), snow_a)
-				_place_seasonal_props(slot, current_biome, 1.0, edge_x, z, rng, true, row_i, district)
+				_place_seasonal_props(slot, biome, 1.0, edge_x, z, rng, true, row_i, district)
 				continue
 
 			# Trees / bushes along boulevard (tropical palms in Vice City!)
@@ -1520,14 +1460,14 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 						_put_lifeguard(slot, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.18, 0.18)), Vector3(-16.2 + rng.randf_range(-0.8, 0.6), 0.0, z)), lg_cols[rng.randi() % lg_cols.size()])
 				else:
 					# LEFT (+X): Ocean Drive Art Deco pastel hotels + prominent glowing neon trim bars!
-					var vh_id: String = BLOCKS[rng.randi() % BLOCKS.size()] if rng.randf() < 0.72 else HOMES[rng.randi() % HOMES.size()]
+					var vh_id: String = BLOCKS[rng.randi() % BLOCKS.size()]
 					var vh_col := Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()])
 					var vh_x := edge_x + rng.randf_range(11.5, 14.0)
 					_put_prop(vh_id, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(vh_x, -0.05, z)), vh_col, snow_a)
 					# Prominent glowing Art Deco neon facade bars facing the road
 					var neon_cols := [Color("#FF4FA3"), Color("#00F0E0"), Color("#FFD166")]
 					var nc: Color = neon_cols[rng.randi() % neon_cols.size()]
-					var nx := edge_x + 5.6
+					var nx := vh_x - _scenery.size_of(vh_id).z * 0.5 - 0.04
 					_put_neon(slot, Transform3D(Basis.IDENTITY, Vector3(nx, rng.randf_range(4.6, 8.2), z)), nc)
 					_put_neon(slot, Transform3D(Basis.from_scale(Vector3(1.0, 3.2, 0.16)), Vector3(nx, rng.randf_range(3.8, 6.2), z + rng.randf_range(-2.2, 2.2))), neon_cols[(rng.randi() + 1) % neon_cols.size()])
 					# 2nd-row pastel Art Deco skyline
@@ -1594,12 +1534,12 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 			var bg_dist := rng.randf_range(29.0, 42.0)
 			var bg_rot := PI * 0.5 if side < 0.0 else -PI * 0.5
 			_put_prop(bg_id, slot, Transform3D(Basis(Vector3.UP, bg_rot), Vector3(side * (edge_x + bg_dist), -0.05, z + rng.randf_range(-5.0, 5.0))), bg_col, snow_a)
-			_place_seasonal_props(slot, current_biome, side, edge_x, z, rng, false, row_i, district)
+			_place_seasonal_props(slot, biome, side, edge_x, z, rng, false, row_i, district)
 		z += ROW_SPACING
 		row_i += 1
 
 
-func _place_seasonal_props(slot: int, biome: String, side: float, edge_x: float, z: float, rng: RandomNumberGenerator, on_bridge: bool, row_i: int = 0, district: int = 0) -> void:
+func _place_seasonal_props(slot: int, biome: String, side: float, edge_x: float, z: float, rng: RandomNumberGenerator, on_bridge: bool, _row_i: int = 0, district: int = 0) -> void:
 	var base_x := (31.5 if on_bridge else (edge_x + 2.0)) * side
 	match biome:
 		"summer":
@@ -1621,17 +1561,20 @@ func _place_seasonal_props(slot: int, biome: String, side: float, edge_x: float,
 				_put_season_prop(_winter_snowman_multi, _winter_snowman_counts, WINTER_SNOWMAN_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(side * (32.8 if on_bridge else (edge_x + 3.2)), -0.05, z + rng.randf_range(-3.5, 3.5))))
 			if not on_bridge and rng.randf() < 0.22:
 				_put_season_prop(_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(side * (edge_x + 6.4), -0.05, z + rng.randf_range(-3.0, 3.0))))
-		"neon_rain":
-			# Soft warm light pools flat on road/sidewalk ONLY under staggered streetlamps + lit skyscraper windows
-			var has_lamp := (side < 0.0 and row_i % 2 == 0) or (side > 0.0 and row_i % 2 == 1)
-			if not on_bridge and has_lamp:
-				var lamp_x := side * (GameConfig.ROAD_HALF - 0.85)
-				_put_season_prop(_night_cone_multi, _night_cone_counts, NIGHT_CONE_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, Vector3(lamp_x, 0.045, z)))
-			var w_cols := [Color("#FFE08A"), Color("#A5F3FC"), Color("#FFD1A6")]
-			var wc: Color = w_cols[rng.randi() % w_cols.size()]
-			var wx := side * (36.8 if on_bridge else (edge_x + 9.2))
-			for wy_i in 2:
-				_put_season_prop(_night_window_multi, _night_window_counts, NIGHT_WINDOW_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, Vector3(wx, 4.8 + float(wy_i) * 4.4 + rng.randf_range(-0.6, 0.8), z + rng.randf_range(-2.2, 2.2))), wc)
+
+
+func biome_for(distance_m: float) -> String:
+	if not _forced_biome.is_empty():
+		return current_biome
+	var index := floori(maxf(0.0, distance_m) / GameConfig.BIOME_DISTANCE)
+	return GameConfig.BIOMES[index % GameConfig.BIOMES.size()]
+
+
+func _zone_for(distance_m: float) -> String:
+	if not _forced_zone.is_empty():
+		return _forced_zone
+	var index := floori(maxf(0.0, distance_m) / GameConfig.ZONE_DISTANCE)
+	return GameConfig.ROAD_ZONES[index % GameConfig.ROAD_ZONES.size()]
 
 
 func rebuild_around(player_z: float) -> void:
@@ -1641,7 +1584,6 @@ func rebuild_around(player_z: float) -> void:
 
 func update_for_player(player_z: float) -> void:
 	ground_node.position.z = player_z + 210.0
-	ground_node.visible = (current_zone != "bridge" or current_biome == "vice_city")
 	if _vice_ocean_node != null:
 		_vice_ocean_node.position.z = player_z + 210.0
 	weather_root.position.z = player_z
@@ -1656,6 +1598,7 @@ func update_for_player(player_z: float) -> void:
 		var slot := posmod(c, TOTAL_CHUNKS)
 		if chunk_slots[slot] != c:
 			_populate_chunk(slot, c)
+	_upload_props()
 
 
 func set_biome(biome_id: String, instant: bool = false) -> void:
@@ -1663,40 +1606,22 @@ func set_biome(biome_id: String, instant: bool = false) -> void:
 		biome_id = "summer"
 	var changed := biome_id != current_biome
 	current_biome = biome_id
-	if instant:
-		var cfg: Dictionary = GameConfig.BIOME_CONFIG[biome_id]
-		_cur_zenith = cfg.zenith
-		_cur_horizon = cfg.horizon
-		_cur_cloud = float(cfg.cloud_coverage)
-		_cur_sun_col = cfg.sun_color
-		_cur_sun_energy = float(cfg.sun_energy)
-		_cur_amb_col = cfg.ambient_color
-		_cur_amb_energy = float(cfg.ambient_energy)
-		_cur_fog_col = cfg.fog_color
-		_cur_fog_begin = float(cfg.get("fog_begin", 110.0))
-		_cur_fog_end = float(cfg.get("fog_end", 280.0))
-		_cur_snow = float(cfg.snow)
-		_cur_glow = float(cfg.curb_glow)
-		_cur_curb_col = cfg.curb_color
-		_cur_exposure = float(cfg.tonemap_exposure)
-		_cur_vice = float(cfg.get("vice_sun", 0.0))
-		_cur_mid_sky = cfg.get("mid_sky", Color("#F05A98"))
-		_apply_atmosphere()
-	if instant:
-		if not chunk_slots.is_empty():
-			for slot in TOTAL_CHUNKS:
-				if chunk_slots[slot] != -999999:
-					_populate_chunk(slot, chunk_slots[slot])
-	if changed and not instant:
-		if _forced_weather.is_empty() and GameConfig.SEASON_WEATHERS.has(biome_id):
-			var wlist: Array = GameConfig.SEASON_WEATHERS[biome_id]
-			current_weather = String(wlist[0])
-			_weather_timer = randf_range(46.0, 66.0)
-		biome_changed.emit(biome_id, String(GameConfig.BIOME_TITLES.get(biome_id, biome_id)))
-	elif instant and _forced_weather.is_empty() and GameConfig.SEASON_WEATHERS.has(biome_id):
-		var wlist2: Array = GameConfig.SEASON_WEATHERS[biome_id]
-		current_weather = String(wlist2[0])
+	if (changed or instant) and _forced_weather.is_empty():
+		current_weather = String(GameConfig.SEASON_WEATHERS.get(biome_id, ["clear"])[0])
 		_weather_timer = randf_range(46.0, 66.0)
+	if instant:
+		_refresh_scenery()
+	elif changed:
+		biome_changed.emit(biome_id, String(GameConfig.BIOME_TITLES.get(biome_id, biome_id)))
+
+
+func _refresh_scenery() -> void:
+	_update_atmosphere(0.0, true)
+	_update_weather(0.0)
+	for slot in chunk_slots.size():
+		if chunk_slots[slot] != -999999:
+			_populate_chunk(slot, chunk_slots[slot])
+	_upload_props()
 
 
 func set_weather(weather_id: String, instant: bool = false) -> void:
@@ -1705,20 +1630,19 @@ func set_weather(weather_id: String, instant: bool = false) -> void:
 	var changed := weather_id != current_weather
 	current_weather = weather_id
 	if instant:
-		var wc: Dictionary = GameConfig.WEATHER_CONFIG[weather_id]
-		_cur_rain = float(wc.rain)
-		_cur_snow_fx = float(wc.snow)
-		_cur_leaves_fx = float(wc.leaves)
-		_cur_wetness = float(wc.wetness)
-		_apply_atmosphere()
+		_update_atmosphere(0.0, true)
+		_update_weather(0.0)
 	if changed and not instant:
 		weather_changed.emit(weather_id, String(GameConfig.WEATHER_CONFIG[weather_id].get("title_ru", weather_id)))
 
 
 func set_forced_weather(weather_id: String) -> void:
-	_forced_weather = weather_id
-	if not weather_id.is_empty():
+	if weather_id.is_empty() and not _forced_weather.is_empty():
+		set_weather(GameConfig.SEASON_WEATHERS.get(current_biome, ["clear"])[0], true)
+		_weather_timer = randf_range(46.0, 66.0)
+	elif not weather_id.is_empty():
 		set_weather(weather_id, true)
+	_forced_weather = weather_id
 
 
 func set_forced_biome(biome_id: String) -> void:
@@ -1732,18 +1656,17 @@ func set_zone(zone_id: String, instant: bool = false) -> void:
 		zone_id = "city"
 	var changed := zone_id != current_zone
 	current_zone = zone_id
-	if instant and not chunk_slots.is_empty():
-		for slot in TOTAL_CHUNKS:
-			if chunk_slots[slot] != -999999:
-				_populate_chunk(slot, chunk_slots[slot])
+	if instant:
+		_refresh_scenery()
 	if changed and not instant and current_biome != "vice_city":
 		zone_changed.emit(zone_id, String(GameConfig.ZONE_TITLES.get(zone_id, zone_id)))
 
 
 func set_forced_zone(zone_id: String) -> void:
+	if zone_id == _forced_zone:
+		return
 	_forced_zone = zone_id
-	if not zone_id.is_empty():
-		set_zone(zone_id, true)
+	set_zone(_zone_for(_last_center_chunk * CHUNK_LEN), true)
 
 
 func set_showroom_mode(active: bool) -> void:
@@ -1751,6 +1674,8 @@ func set_showroom_mode(active: bool) -> void:
 	if weather_root != null:
 		weather_root.visible = not active
 	if active:
+		if ambient_root != null:
+			ambient_root.hide()
 		if environment != null:
 			environment.fog_enabled = false
 			environment.ambient_light_color = Color("#F5F8FD")
@@ -1776,7 +1701,7 @@ func trigger_lightning() -> void:
 
 
 func get_lightning_flash() -> float:
-	return _lightning_flash
+	return 0.0 if _still else _lightning_flash
 
 
 func get_headlight_strength() -> float:
@@ -1799,19 +1724,16 @@ func tick(delta: float, player_z: float, distance_m: float) -> void:
 	if ambient_root != null:
 		ambient_root.visible = true
 	update_for_player(player_z)
-	_tick_ambient_life(delta, player_z)
 
 	# Auto-cycle architectural zones every 900m unless forced (or Vice City)
 	if _forced_zone.is_empty() and current_biome != "vice_city":
-		var z_idx := posmod(int(floor(distance_m / GameConfig.ZONE_DISTANCE)), GameConfig.ROAD_ZONES.size())
-		var target_zone: String = GameConfig.ROAD_ZONES[z_idx]
+		var target_zone := _zone_for(distance_m)
 		if target_zone != current_zone:
 			set_zone(target_zone, false)
 
 	# Auto-cycle biome every 3800m unless forced
 	if _forced_biome.is_empty():
-		var idx := posmod(int(floor(distance_m / GameConfig.BIOME_DISTANCE)), GameConfig.BIOMES.size())
-		var target_biome: String = GameConfig.BIOMES[idx]
+		var target_biome := biome_for(distance_m)
 		if target_biome != current_biome:
 			set_biome(target_biome, false)
 
@@ -1826,10 +1748,19 @@ func tick(delta: float, player_z: float, distance_m: float) -> void:
 				set_weather(next_w, false)
 			_weather_timer = randf_range(46.0, 66.0)
 
+	_tick_ambient_life(delta, player_z)
+	_update_atmosphere(delta)
+	_update_weather(delta)
+
+
+func _update_atmosphere(delta: float, instant := false) -> void:
 	var cfg: Dictionary = GameConfig.BIOME_CONFIG.get(current_biome, GameConfig.BIOME_CONFIG.summer)
 	var wc: Dictionary = GameConfig.WEATHER_CONFIG.get("clear" if current_biome == "vice_city" else current_weather, GameConfig.WEATHER_CONFIG.clear)
-	var k := clampf(delta * 0.25, 0.0, 1.0) # smooth ~6-8s crossfade!
-	var storm_k := clampf(delta * 4.2, 0.0, 1.0)
+	var k := 1.0 if instant else 1.0 - exp(-delta * 0.38)
+	var storm_k := 1.0 if instant else 1.0 - exp(-delta * 4.2)
+	_night = lerpf(_night, float(current_biome == "neon_rain"), k)
+	_dusk = lerpf(_dusk, float(current_weather == "golden_sunset" and current_biome != "vice_city"), k)
+	_under_cover = lerpf(_under_cover, float(is_in_tunnel()), storm_k)
 	_lightning_flash = maxf(0.0, _lightning_flash - delta * 3.8)
 	if _storm_active:
 		_lightning_timer -= delta
@@ -1873,50 +1804,70 @@ func tick(delta: float, player_z: float, distance_m: float) -> void:
 	_cur_leaves_fx = lerpf(_cur_leaves_fx, 0.0 if _storm_active else float(wc.get("leaves", 0.0)), k)
 	_apply_atmosphere()
 
-	# Weather GPU clock (independent rain, snow & autumn leaves layers — disabled inside roofed tunnel!)
-	_weather_clock += delta
-	var in_tunnel := is_in_tunnel()
-	var rain_on := _cur_rain > 0.05 and not in_tunnel
-	var snow_on := _cur_snow_fx > 0.05 and not in_tunnel
-	var leaf_on := _cur_leaves_fx > 0.05 and not in_tunnel
-	rain_mesh.visible = rain_on
-	snow_mesh.visible = snow_on
-	leaf_mesh.visible = leaf_on
-	if rain_on:
-		rain_mat.set_shader_parameter("clock", _weather_clock)
-		rain_mat.set_shader_parameter("amount", _cur_rain)
-		rain_mat.set_shader_parameter("fall_speed", 36.0 if _storm_active else lerpf(18.0, 28.0, clampf(_cur_rain, 0.0, 1.0)))
-	if snow_on:
-		snow_mat.set_shader_parameter("clock", _weather_clock)
-		snow_mat.set_shader_parameter("amount", _cur_snow_fx)
-		snow_mat.set_shader_parameter("fall_speed", 7.8 if _cur_snow_fx > 0.9 else 4.0)
-	if leaf_on:
-		leaf_mat.set_shader_parameter("clock", _weather_clock)
-		leaf_mat.set_shader_parameter("amount", _cur_leaves_fx)
+
+
+func _update_weather(delta: float) -> void:
+	if rain_mesh == null:
+		return
+	var exposed := not is_in_tunnel()
+	var rain_speed := 36.0 if _storm_active else lerpf(18.0, 28.0, minf(_cur_rain, 1.0))
+	_fall += Vector3(rain_speed, 3.2 + _cur_snow_fx * 2.8, 2.9) * delta
+	rain_mesh.visible = exposed and _cur_rain > 0.05
+	snow_mesh.visible = exposed and _cur_snow_fx > 0.05
+	leaf_mesh.visible = exposed and _cur_leaves_fx > 0.05
+	if rain_mesh.visible:
+		_set_precipitation(rain_mat, _fall.x, _cur_rain)
+	if snow_mesh.visible:
+		_set_precipitation(snow_mat, _fall.y, _cur_snow_fx)
+	if leaf_mesh.visible:
+		_set_precipitation(leaf_mat, _fall.z, _cur_leaves_fx)
+
+
+func _set_precipitation(mat: ShaderMaterial, fall: float, amount: float) -> void:
+	mat.set_shader_parameter("fall", fall)
+	mat.set_shader_parameter("amount", amount * (0.42 if _still else 1.0))
+	mat.set_shader_parameter("clock", _ambient_clock)
 
 
 func _apply_atmosphere() -> void:
-	var flash := _lightning_flash
+	if _showroom_mode:
+		return
+	var flash := 0.0 if _still else _lightning_flash
+	var lamps := maxf(_night, maxf(_dusk * 0.68, _cur_vice * 0.55))
+	var sky_warmth := maxf(_dusk, _cur_vice * 0.6)
+	var haze := _cur_fog_col.lerp(Color("#FFC48E"), _dusk * 0.70).lerp(Color("#45546E"), _under_cover)
+	var direct := _cur_sun_col.lerp(Color("#FFAE6A"), sky_warmth).lerp(Color("#CFDCFA"), _under_cover)
+	var fill := _cur_amb_col.lerp(Color("#C5BADF"), _dusk).lerp(Color("#B4C9DF"), _under_cover)
 	if sky_mat != null:
 		sky_mat.set_shader_parameter("zenith_color", _cur_zenith.lerp(Color.WHITE, flash * 0.45))
 		sky_mat.set_shader_parameter("horizon_color", _cur_horizon.lerp(Color("#DDE9FF"), flash * 0.55))
 		sky_mat.set_shader_parameter("mid_sky_color", _cur_mid_sky)
 		sky_mat.set_shader_parameter("vice_sun", _cur_vice)
 		sky_mat.set_shader_parameter("cloud_coverage", _cur_cloud)
+		sky_mat.set_shader_parameter("twilight", _dusk)
+		sky_mat.set_shader_parameter("night", _night)
+		sky_mat.set_shader_parameter("overcast", clampf(_cur_rain + 0.42 * _cur_snow_fx, 0.0, 1.0))
+		sky_mat.set_shader_parameter("clock", 0.0 if _still else _ambient_clock)
 	if sun != null:
-		sun.light_color = _cur_sun_col.lerp(Color.WHITE, flash * 0.8)
-		sun.light_energy = _cur_sun_energy + flash * 1.1
+		sun.light_color = direct.lerp(Color.WHITE, flash * 0.8)
+		sun.light_energy = (lerpf(_cur_sun_energy, 0.22, _under_cover) + flash * 1.1) * (1.0 if sun.shadow_enabled else Quality.NO_SHADOW_SUN)
 	if environment != null:
-		environment.ambient_light_color = _cur_amb_col.lerp(Color("#DCE8FF"), flash * 0.6)
-		environment.ambient_light_energy = _cur_amb_energy + flash * 0.75
-		environment.fog_light_color = _cur_fog_col.lerp(Color("#DCE8FF"), flash * 0.55)
+		environment.ambient_light_color = fill.lerp(Color("#DCE8FF"), flash * 0.6)
+		environment.ambient_light_energy = (lerpf(_cur_amb_energy, 0.58, _under_cover) + flash * 0.75) * (Quality.NO_SHADOW_AMBIENT if sun != null and not sun.shadow_enabled else 1.0)
+		environment.fog_light_color = haze.lerp(Color("#DCE8FF"), flash * 0.55)
 		environment.fog_depth_begin = _cur_fog_begin
 		environment.fog_depth_end = _cur_fog_end
 		environment.tonemap_exposure = _cur_exposure
 	if scenery_mat != null:
 		scenery_mat.set_shader_parameter("plain_snow", _cur_snow)
 		scenery_mat.set_shader_parameter("vice_sand", _cur_vice)
-		scenery_mat.set_shader_parameter("wetness", _cur_wetness)
+		scenery_mat.set_shader_parameter("wetness", _cur_wetness * (1.0 - _under_cover))
+		scenery_mat.set_shader_parameter("night", _night)
+		scenery_mat.set_shader_parameter("lamps", lamps)
+		scenery_mat.set_shader_parameter("twilight", _dusk)
+		scenery_mat.set_shader_parameter("tunnel", _under_cover)
+		scenery_mat.set_shader_parameter("sky_tint", haze)
+		scenery_mat.set_shader_parameter("clock", 0.0 if _still else _ambient_clock)
 	if _vice_ocean_node != null:
 		_vice_ocean_node.visible = _cur_vice > 0.05
 	if curb_glow_mat != null:
@@ -1928,13 +1879,13 @@ func _apply_atmosphere() -> void:
 		curb_glow_mat_alt.albedo_color = Color(alt_c.r, alt_c.g, alt_c.b, clampf(_cur_glow * 0.9, 0.0, 0.9))
 		curb_glow_mat_alt.emission = alt_c
 		curb_glow_mat_alt.emission_energy_multiplier = _cur_glow * 3.5
-	if lamp_glow_mat != null:
-		var lc := Color("#FF8DC7") if current_biome == "vice_city" else Color("#FFEAB5")
-		lamp_glow_mat.albedo_color = lc
-		lamp_glow_mat.emission = lc
-		lamp_glow_mat.emission_energy_multiplier = _cur_glow * 4.0
-	for sn in curb_glow_nodes:
-		sn.visible = _cur_glow > 0.05
+	if _street_glow_mat != null:
+		_lamp_glows.visible = lamps > 0.01
+		_lamp_pools.visible = lamps > 0.01
+		_street_glow_mat.set_shader_parameter("intensity", lamps)
+		_lamp_pool_mat.albedo_color.a = lamps
+	for i in curb_glow_nodes.size():
+		curb_glow_nodes[i].visible = _cur_glow > 0.05 and not zone_tunnel_nodes[i].visible
 	if ground_node != null and ground_node.material_override is StandardMaterial3D:
 		var gm := ground_node.material_override as StandardMaterial3D
 		var target_ground := Color("#466838")
@@ -2336,7 +2287,8 @@ void fragment() {
 
 
 func _tick_ambient_life(delta: float, player_z: float) -> void:
-	_ambient_clock += delta
+	if not _still:
+		_ambient_clock += delta
 	var is_vice := current_biome == "vice_city"
 	var z := current_zone
 
@@ -2372,14 +2324,14 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 		if _park_ferris.visible:
 			_park_ferris.position = Vector3(52.0, 0.0, player_z + 180.0)
 			if _park_ferris_wheel != null:
-				_park_ferris_wheel.rotation.x += delta * 0.25
+				_park_ferris_wheel.rotation.x = _ambient_clock * 0.25
 
 	if _city_crane != null:
 		_city_crane.visible = not is_vice and z == "city"
 		if _city_crane.visible:
 			_city_crane.position = Vector3(46.0, 0.0, player_z + 195.0)
 			if _city_crane_beacon != null:
-				_city_crane_beacon.visible = fmod(_ambient_clock * 1.4, 1.0) > 0.45
+				_city_crane_beacon.visible = _still or fmod(_ambient_clock * 1.4, 1.0) > 0.45
 
 	# Unique Vice City Ambient Objects (Police Helicopter ONLY visible during Police Chase!)
 	if _vice_heli != null:
@@ -2393,8 +2345,8 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 				_vice_heli_rotor.rotation.y += delta * 26.0
 			if _vice_heli_tail_rotor != null:
 				_vice_heli_tail_rotor.rotation.x += delta * 32.0
-			var flip := fmod(_ambient_clock * 6.5, 1.0) > 0.5
-			if _vice_heli_strobe_r != null: _vice_heli_strobe_r.visible = flip
+			var flip := fmod(_ambient_clock * 2.0, 1.0) > 0.5
+			if _vice_heli_strobe_r != null: _vice_heli_strobe_r.visible = _still or flip
 			if _vice_heli_strobe_b != null: _vice_heli_strobe_b.visible = not flip
 
 	if _vice_blimp != null:

@@ -50,6 +50,12 @@ var is_airborne := false
 var body_pivot: Node3D
 var car_model: Node3D
 var wheels: Array[Node3D] = []
+var _front_axles: Array[Node3D] = []
+var _wheel_radius := 0.32
+var _ground_fx: Node3D
+var _contact: MeshInstance3D
+var _light_strength := 0.0
+var _body_shader: ShaderMaterial
 var shield_dome: MeshInstance3D
 var shield_rim: MeshInstance3D
 var _shield_base_scale := Vector3.ONE
@@ -380,6 +386,9 @@ void fragment() {
 		else:
 			_nitro_right = mount
 
+	# These effects belong to the road, not the flipping/squashing chassis.
+	_ground_fx = Node3D.new()
+	add_child(_ground_fx)
 	# Soft radial ground reflection cast onto asphalt behind the exhausts
 	_nitro_ground_glow = MeshInstance3D.new()
 	var ngm := PlaneMesh.new()
@@ -400,38 +409,27 @@ void fragment() {
 	_nitro_ground_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_nitro_ground_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_nitro_ground_glow.material_override = _nitro_ground_mat
-	_nitro_ground_glow.position = Vector3(0.0, -0.29, -2.1)
+	_nitro_ground_glow.visible = false
 	_nitro_ground_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	nitro_flames.add_child(_nitro_ground_glow)
+	_ground_fx.add_child(_nitro_ground_glow)
 
 	nitro_flames.visible = false
 	body_pivot.add_child(nitro_flames)
 
-	# Soft headlight cones for Neon Rain biome (forward along +Z)
+	# Parking's dipped headlights, without extra shadow maps on mobile.
 	headlight_beams = Node3D.new()
-	headlight_beams.position = Vector3(0.0, 0.35, 2.0)
-	var b_mat := StandardMaterial3D.new()
-	b_mat.albedo_color = Color(0.85, 0.96, 1.0, 0.075)
-	b_mat.emission_enabled = true
-	b_mat.emission = Color(0.75, 0.92, 1.0)
-	b_mat.emission_energy_multiplier = 0.95
-	b_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	b_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	b_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	var beam := CylinderMesh.new()
-	beam.top_radius = 1.55
-	beam.bottom_radius = 0.22
-	beam.height = 10.5
-	beam.radial_segments = 12
-	for sx: float in [-0.60, 0.60]:
-		var bm := MeshInstance3D.new()
-		bm.mesh = beam
-		bm.material_override = b_mat
-		bm.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		bm.scale = Vector3(1.0, 1.0, 0.06)
-		bm.position = Vector3(sx, -0.26, 5.25)
-		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		headlight_beams.add_child(bm)
+	headlight_beams.name = "DippedLights"
+	for side: float in [-1.0, 1.0]:
+		var light := SpotLight3D.new()
+		light.position.x = side * 0.64
+		light.basis = Basis.looking_at(Vector3(side * 0.035, -0.14, 1.0).normalized())
+		light.light_color = ParkingLighting.HEAD_COLOUR
+		light.spot_range = 21.0
+		light.spot_angle = 19.0
+		light.spot_angle_attenuation = 1.6
+		light.spot_attenuation = 0.5
+		light.shadow_enabled = false
+		headlight_beams.add_child(light)
 	headlight_beams.visible = false
 	body_pivot.add_child(headlight_beams)
 
@@ -643,6 +641,9 @@ func reset_run() -> void:
 	_yaw = 0.0
 	_evolve_anim = 0.0
 	_landing_squash = 0.0
+	_ground_fx.transform = Transform3D.IDENTITY
+	set_headlights(0.0)
+	_nitro_ground_glow.visible = false
 	peak_tier = start_tier
 	position = Vector3(GameConfig.lane_x(lane), 0.0, 0.0)
 	body_pivot.position = Vector3.ZERO
@@ -657,7 +658,19 @@ func reset_run() -> void:
 
 
 func set_headlights(strength: float) -> void:
-	headlight_beams.visible = strength > 0.1
+	if is_equal_approx(_light_strength, strength):
+		return
+	_light_strength = strength
+	_update_headlights()
+	_set_stop_lamps(is_driving and is_braking())
+
+
+func _update_headlights() -> void:
+	headlight_beams.visible = _light_strength > 0.01
+	for light: SpotLight3D in headlight_beams.get_children():
+		light.light_energy = _light_strength * 6.0
+	if _body_shader != null:
+		_body_shader.set_shader_parameter("headlamps_on", headlight_beams.visible)
 
 
 func apply_skin(skin: Dictionary) -> void:
@@ -694,10 +707,12 @@ func _mount_stop_lamps() -> void:
 
 
 func _set_stop_lamps(lit: bool) -> void:
-	_stop_material.albedo_color = STOP_RED if lit else TAIL_RED
+	_stop_material.albedo_color = STOP_RED if lit else TAIL_RED.lerp(Color("#DD3023"), _light_strength)
 	_stop_material.emission_enabled = lit
+	var glow_strength := 1.0 if lit else 0.3 * _light_strength
+	_stop_glow_material.set_shader_parameter("strength", glow_strength)
 	for glow in _stop_glows:
-		glow.visible = lit
+		glow.visible = glow_strength > 0.01
 
 
 func set_tier(new_tier: int, animate: bool = true) -> void:
@@ -711,15 +726,27 @@ func set_tier(new_tier: int, animate: bool = true) -> void:
 		car_model.queue_free()
 		car_model = null
 	wheels.clear()
+	_front_axles.clear()
+	if _contact != null:
+		_contact.queue_free()
 
 	var car_id := GameConfig.get_car_id(car_tier)
 	car_model = ModelFactory.build_player_car(car_id, _skin_color, _skin_leopard)
 	body_pivot.add_child(car_model)
 
-	for child in car_model.find_children("*", "Node3D", true, false):
-		var nm := String(child.name).to_lower()
-		if nm.begins_with("wheel_") or nm.begins_with("axle_"):
-			wheels.append(child as Node3D)
+	_contact = car_model.get_node("ContactShadow")
+	_contact.reparent(_ground_fx, false)
+	# As in Live City, pivot only the front axles and spin each wheel root
+	# exactly once. Cyber also has three separate child meshes per wheel.
+	for axle: Node3D in car_model.find_children("axle_*", "Node3D", true, false):
+		if axle.name.begins_with("axle_front_"):
+			_front_axles.append(axle)
+		var wheel := axle.find_child("wheel_*", false, false) as Node3D
+		if wheel != null:
+			wheels.append(wheel)
+			_wheel_radius = maxf(axle.position.y, 0.1)
+	var body := car_model.find_child("body", true, false) as MeshInstance3D
+	_body_shader = body.get_active_material(0) as ShaderMaterial if body != null else null
 
 	var dims := GameConfig.get_car_dims(car_tier)
 	var exhaust_sx := clampf(dims.x * 0.42, 0.34, 0.48)
@@ -728,7 +755,9 @@ func set_tier(new_tier: int, animate: bool = true) -> void:
 		_nitro_left.position.x = -exhaust_sx
 	if _nitro_right != null:
 		_nitro_right.position.x = exhaust_sx
-	headlight_beams.position = Vector3(0.0, 0.38, dims.y)
+	_nitro_ground_glow.position = Vector3(0, 0.05, -dims.y - 2.06)
+	headlight_beams.position = Vector3(0.0, 0.69, dims.y + 0.07)
+	_update_headlights()
 	_mount_stop_lamps()
 	_shield_base_scale = Vector3(dims.x * 1.48, 1.02, dims.y * 1.24)
 	if shield_dome != null:
@@ -1136,7 +1165,12 @@ func tick(delta: float) -> void:
 	if not is_driving:
 		# Subtle idle breathing on title screen
 		position.x = lerpf(position.x, GameConfig.lane_x(lane), clampf(delta * 6.0, 0.0, 1.0))
-		body_pivot.position.y = sin(_bob_clock * 2.4) * 0.03
+		position.y = 0.0
+		_ground_fx.transform = Transform3D.IDENTITY
+		_nitro_ground_glow.visible = false
+		body_pivot.position.y = 0.0
+		body_pivot.scale = Vector3.ONE
+		body_pivot.visible = true
 		body_pivot.rotation = Vector3.ZERO
 		shield_dome.visible = false
 		if shield_rim != null:
@@ -1299,11 +1333,13 @@ func tick(delta: float) -> void:
 
 	_tick_flat_tire_vfx(delta)
 
-	# Wheel spin
-	_wheel_angle += speed * delta * 2.2
-	for w in wheels:
-		if is_instance_valid(w):
-			w.rotation.x = _wheel_angle
+	_ground_fx.position.y = -pos_y
+	_ground_fx.rotation.y = _yaw
+	_wheel_angle = fposmod(_wheel_angle + dz / _wheel_radius, TAU)
+	for wheel in wheels:
+		wheel.rotation.x = _wheel_angle
+	for axle in _front_axles:
+		axle.rotation.y = lerpf(axle.rotation.y, clampf(dx * 0.16, -0.38, 0.38), clampf(delta * 16.0, 0.0, 1.0))
 
 	# Squash & stretch on landing / evolution
 	_landing_squash = maxf(0.0, _landing_squash - delta * 4.5)
@@ -1368,6 +1404,7 @@ func tick(delta: float) -> void:
 						break
 
 	nitro_flames.visible = nitro_time > 0.0 or turbo_time > 0.0
+	_nitro_ground_glow.visible = nitro_flames.visible and not is_airborne and body_pivot.visible
 	var target_mix := 1.0 if turbo_time > 0.0 else 0.0
 	_nitro_turbo_mix = lerpf(_nitro_turbo_mix, target_mix, clampf(delta * 8.0, 0.0, 1.0))
 	if nitro_flames.visible:
