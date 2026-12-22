@@ -280,6 +280,10 @@ new_sqlite_classes = [${classes.map(JSON.stringify).join(', ')}]
       platform: 'android', appVersion: 'runtime-smoke', app: 'ru' } });
     assert.equal(profile.user.id, userId);
     assert.equal(profile.isPremium, false);
+    const edited = await api('/api/user/profile', { token, body: {
+      id: userId, nickname: 'Водитель 🚗', avatar: 'cone',
+    } });
+    assert.equal(edited.profile.nickname, 'Водитель 🚗');
     assert.equal((await api('/api/user/status', { token })).user.id, userId);
     assert.deepEqual(await repairState(),{blocked:true,flushCalls:0,listCalls:0});
     assert.equal((await api('/__runtime_fixture/kv?key=user:' + userId, { fixture: true })).value,null);
@@ -370,6 +374,8 @@ new_sqlite_classes = [${classes.map(JSON.stringify).join(', ')}]
     const rankedRetry = await api('/api/game/score', { token, body: { runId: 'runtime-ranked-run', score: 20 } });
     assert.equal(rankedRetry.weekScore, 20);
     assert.equal(rankedRetry.credited, 0);
+    const synced = await api('/api/user/sync', { token, body: { id: userId, knownAvatarId: null, useDefaultAvatar: false } });
+    assert.deepEqual(synced.profile, edited.profile);
     t.diagnostic('process restart preserved profile, large Unicode progress and support initialization');
 
     await api('/api/admin/promocodes', {token:credential,body:{operation:'create',code:'RUNTIMEPROMO',days:2}});

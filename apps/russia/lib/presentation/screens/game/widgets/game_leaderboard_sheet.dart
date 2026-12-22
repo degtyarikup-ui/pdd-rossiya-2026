@@ -344,7 +344,10 @@ class GameLeaderboardRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 9),
-          UserAvatar(url: entry.avatarUrl, size: 38),
+          if (entry.isMe && AuthService.instance.currentUser != null)
+            UserAvatar.profile(AuthService.instance.currentUser!, size: 38)
+          else
+            UserAvatar(url: entry.avatarUrl, size: 38),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -354,7 +357,10 @@ class GameLeaderboardRow extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        entry.name,
+                        entry.isMe
+                            ? AuthService.instance.currentUser?.name ??
+                                  entry.name
+                            : entry.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

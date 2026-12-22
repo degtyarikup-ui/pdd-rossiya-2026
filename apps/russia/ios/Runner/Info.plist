@@ -55,7 +55,7 @@
 		</dict>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Приложению требуется доступ к галерее для отправки изображений и скриншотов в техподдержку.</string>
+	<string>Доступ к галерее нужен, чтобы выбрать фото профиля или отправить изображение в поддержку.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Приложению требуется доступ к камере для отправки фотографий в техподдержку.</string>
 	<key>LSRequiresIPhoneOS</key>

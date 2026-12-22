@@ -4348,6 +4348,34 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get profileNickname => 'Никнейм';
+
+  @override
+  String get profileNicknameError =>
+      'Введите никнейм от 1 до 30 символов без знаков < и >';
+
+  @override
+  String get profilePhotoPick => 'Выбрать фото';
+
+  @override
+  String get profilePhotoProvider => 'Фото аккаунта';
+
+  @override
+  String get profilePhotoError =>
+      'Не удалось открыть фото. Выберите другое изображение.';
+
+  @override
+  String get profileVisibility =>
+      'Никнейм и аватар видны другим игрокам в рейтинге.';
+
+  @override
+  String get profileSave => 'Сохранить';
+
+  @override
+  String get profileSaveError =>
+      'Не удалось сохранить профиль. Попробуйте ещё раз.';
+
+  @override
   String get avatarChoiceTitle => 'Аватар';
 
   @override

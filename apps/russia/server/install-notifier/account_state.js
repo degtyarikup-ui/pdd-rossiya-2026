@@ -4,7 +4,7 @@
 // all local documents commit in one storage transaction after the handler ends.
 import { durableRequest } from './durable_request.js';
 const ACCOUNT_PREFIXES = ['retention:', 'lava:', 'user:', 'user_progress:', 'user_rating:', 'user_admin:', 'pay_intent:', 'auth_generation:', 'account_deleted:', 'apple_auth:', 'referral_used:'];
-const scoped = (key, id) => ACCOUNT_PREFIXES.some(prefix => key === prefix + id) || key.startsWith('pay_order:') || key.startsWith('payment_ledger:') || key.startsWith('pay_tx:') || key.startsWith('notified_purch:') || key.startsWith('revoked_session:' + id + ':') || key.startsWith('referral_receipt:' + id + ':') || key.startsWith('promo_receipt:' + id + ':');
+const scoped = (key, id) => ACCOUNT_PREFIXES.some(prefix => key === prefix + id) || key.startsWith('avatar:') || key.startsWith('pay_order:') || key.startsWith('payment_ledger:') || key.startsWith('pay_tx:') || key.startsWith('notified_purch:') || key.startsWith('revoked_session:' + id + ':') || key.startsWith('referral_receipt:' + id + ':') || key.startsWith('promo_receipt:' + id + ':');
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const parse = raw => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 const noProjection = key => key.startsWith('retention:') || key.startsWith('lava:') || key.startsWith('apple_auth:') || key.startsWith('user_rating:') || key.startsWith('referral_receipt:') || key.startsWith('referral_used:') || key.startsWith('promo_receipt:');
@@ -257,6 +257,12 @@ export class AccountState {
           await this.state.storage.delete(key);
           continue;
         }
+        // A delayed refresh must use the latest committed identity, even
+        // when another edit or account deletion overtakes the alarm.
+        if (effect.kind === 'rating-profile') {
+          effect.user = parse((await this.loadRecord('user:' + effect.userId))?.value);
+          effect.rating = parse((await this.loadRecord('user_rating:' + effect.userId))?.value);
+        }
         const effectResult = await executeAccountEffect(effect, this.env);
         if (effect.kind === 'rating-award' && effectResult?.cohortId) {
           const rec = await this.loadRecord('user_rating:' + effect.userId);
@@ -310,6 +316,7 @@ export class AccountState {
         if (!record || stale(this.env, record)) { await this.state.storage.delete(key); continue; }
         if (record.value == null) await this.env.INSTALLS.delete(record.key);
         else await this.env.INSTALLS.put(record.key, record.value, record.options);
+        if (record.key.startsWith('avatar:') && record.value == null) await this.state.storage.delete('doc:' + record.key);
         await this.state.storage.delete(key);
       } catch (error) { if (localSqliteMemoryFailure(error)) throw error; pendingWork = true; break; }
     }

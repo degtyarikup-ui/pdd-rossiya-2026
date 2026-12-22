@@ -1045,8 +1045,8 @@ class AuthService extends ChangeNotifier {
     }
     _sessionToken = token;
     _sessionExpiresAt = expiresAt;
-    _currentUser = user.withAvatarChoice(
-      avatarPrefs.getBool('default_avatar_${user.id}') ?? false,
+    _currentUser = user.withProfile(
+      useDefault: avatarPrefs.getBool('default_avatar_${user.id}') ?? false,
     );
     sessionIsTemporary = temporarySession;
     lastFailure = null;
@@ -1314,6 +1314,7 @@ class AuthService extends ChangeNotifier {
         try {
           final prefs = await SharedPreferences.getInstance();
           await PremiumService.instance.forgetDeletedAccount(prefs, user.id);
+          await prefs.remove('default_avatar_${user.id}');
           await prefs.remove('rating_overview_cache_v1:${user.id}');
           await prefs.remove('rating_overview_v1:${user.id}');
         } catch (_) {}
@@ -1337,26 +1338,88 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<void> setDefaultAvatar(bool useDefault) async {
+  Future<bool> editProfile({
+    required String owner,
+    required int accountRevision,
+    String? name,
+    String? avatar,
+    Uint8List? photo,
+  }) async {
     final user = _currentUser;
-    if (user == null || user.avatarUrl?.isNotEmpty != true) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('default_avatar_${user.id}', useDefault);
-    if (_currentUser?.id != user.id) return;
-    _currentUser = user.withAvatarChoice(useDefault);
-    await _saveUser();
-    notifyListeners();
-    if (hasServerSession && BackendConfig.hasNotifier) {
-      try {
-        await http
-            .post(
-              NotifierApi.uri('/api/user/sync'),
-              headers: serverHeaders,
-              body: jsonEncode(_currentUser!.toMap()),
-            )
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {}
+    if (user == null ||
+        user.id != owner ||
+        accountRevision != _accountRevision ||
+        !hasServerSession) {
+      return false;
     }
+    try {
+      final response = await NotifierApi.post(
+        '/api/user/profile',
+        idempotent: false,
+        headers: serverHeaders,
+        body: jsonEncode({
+          'id': owner,
+          if (name != null) 'nickname': name == user.providerName ? null : name,
+          'avatar': ?avatar,
+          if (avatar == 'photo' && photo != null) 'photo': base64Encode(photo),
+        }),
+      );
+      if (response.statusCode != 200) return false;
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      return data['ok'] == true &&
+          await applyProfileSettings(data['profile'], accountRevision);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Profile edits and the background account sync can finish out of order.
+  Future<bool> applyProfileSettings(
+    Object? settings,
+    int accountRevision,
+  ) async {
+    final user = _currentUser;
+    if (user == null ||
+        accountRevision != _accountRevision ||
+        settings is! Map<String, dynamic> ||
+        settings['id'] != user.id) {
+      return false;
+    }
+    final revision = settings['revision'];
+    if (revision is! int || revision < 1 || revision < user.profileRevision) {
+      return false;
+    }
+    if (revision == user.profileRevision) return true;
+    final avatarId = settings['avatarId'];
+    final nickname = settings['nickname'];
+    if ((avatarId != null && avatarId is! String) ||
+        (nickname != null && nickname is! String)) {
+      return false;
+    }
+    Uint8List? bytes;
+    if (avatarId != null) {
+      final photo = settings['photo'];
+      if (photo is String) {
+        try {
+          bytes = base64Decode(photo);
+        } on FormatException {
+          return false;
+        }
+      } else if (avatarId == user.avatarId) {
+        bytes = user.photo;
+      }
+      if (bytes == null || bytes.isEmpty) return false;
+    }
+    _currentUser = user.withProfile(
+      nickname: nickname as String?,
+      useDefault: settings['useDefaultAvatar'] == true,
+      avatarId: avatarId as String?,
+      photo: bytes,
+      revision: revision,
+    );
+    notifyListeners();
+    await _saveUser();
+    return accountRevision == _accountRevision && _currentUser?.id == user.id;
   }
 
   Future<void> _saveUser() async {

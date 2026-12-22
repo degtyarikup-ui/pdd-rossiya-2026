@@ -318,10 +318,7 @@ class _UserProfileCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            UserAvatar(
-              url: profile.avatarUrl,
-              useDefault: profile.useDefaultAvatar,
-            ),
+            UserAvatar.profile(profile),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -329,6 +326,8 @@ class _UserProfileCard extends StatelessWidget {
                 children: [
                   Text(
                     profile.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -339,6 +338,8 @@ class _UserProfileCard extends StatelessWidget {
                     const SizedBox(height: 1),
                     Text(
                       profile.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
                         color: colors.secondaryText,

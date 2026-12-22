@@ -4323,6 +4323,33 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get profileNickname => 'Nickname';
+
+  @override
+  String get profileNicknameError => 'Enter 1–30 characters without < or >';
+
+  @override
+  String get profilePhotoPick => 'Choose photo';
+
+  @override
+  String get profilePhotoProvider => 'Account photo';
+
+  @override
+  String get profilePhotoError =>
+      'Couldn’t open this photo. Choose another image.';
+
+  @override
+  String get profileVisibility =>
+      'Other players can see your nickname and avatar on the leaderboard.';
+
+  @override
+  String get profileSave => 'Save';
+
+  @override
+  String get profileSaveError =>
+      'Couldn’t save your profile. Please try again.';
+
+  @override
   String get avatarChoiceTitle => 'Avatar';
 
   @override

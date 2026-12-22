@@ -1994,6 +1994,14 @@
       }
     }
   },
+  "profileNickname": "Никнейм",
+  "profileNicknameError": "Введите никнейм от 1 до 30 символов без знаков < и >",
+  "profilePhotoPick": "Выбрать фото",
+  "profilePhotoProvider": "Фото аккаунта",
+  "profilePhotoError": "Не удалось открыть фото. Выберите другое изображение.",
+  "profileVisibility": "Никнейм и аватар видны другим игрокам в рейтинге.",
+  "profileSave": "Сохранить",
+  "profileSaveError": "Не удалось сохранить профиль. Попробуйте ещё раз.",
   "avatarChoiceTitle": "Аватар",
   "avatarOwnPhoto": "Моё фото",
   "avatarCone": "Дорожный конус",

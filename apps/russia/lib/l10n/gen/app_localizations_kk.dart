@@ -4325,6 +4325,34 @@ class AppLocalizationsKk extends AppLocalizations {
   }
 
   @override
+  String get profileNickname => 'Лақап ат';
+
+  @override
+  String get profileNicknameError =>
+      '1–30 таңба енгізіңіз. < және > белгілерін қолданбаңыз';
+
+  @override
+  String get profilePhotoPick => 'Фото таңдау';
+
+  @override
+  String get profilePhotoProvider => 'Аккаунт фотосы';
+
+  @override
+  String get profilePhotoError =>
+      'Фотоны ашу мүмкін болмады. Басқа сурет таңдаңыз.';
+
+  @override
+  String get profileVisibility =>
+      'Рейтингте лақап атыңыз бен аватарыңыз басқа ойыншыларға көрінеді.';
+
+  @override
+  String get profileSave => 'Сақтау';
+
+  @override
+  String get profileSaveError =>
+      'Профильді сақтау мүмкін болмады. Қайталап көріңіз.';
+
+  @override
   String get avatarChoiceTitle => 'Аватар';
 
   @override

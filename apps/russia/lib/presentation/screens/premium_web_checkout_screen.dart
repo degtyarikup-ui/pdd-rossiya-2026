@@ -624,10 +624,10 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               ExcludeSemantics(
-                                child: UserAvatar(
+                                child: UserAvatar.profile(
+                                  user!,
                                   key: const ValueKey('checkout-avatar'),
-                                  url: user!.avatarUrl,
-                                  useDefault: user.useDefaultAvatar,
+
                                   size: 48,
                                 ),
                               ),

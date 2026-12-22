@@ -388,8 +388,9 @@ class PremiumService extends ChangeNotifier {
         ...await InstallReporter.clientMetadata(),
         'id': user.id,
         'email': user.email,
-        'name': user.name,
+        'name': user.providerName,
         'avatarUrl': user.avatarUrl,
+        'knownAvatarId': user.avatarId,
         'provider': user.provider.name,
         'country': CountryConfig.current.code,
         'app': CountryConfig.current.code,
@@ -420,6 +421,14 @@ class PremiumService extends ChangeNotifier {
           entitlementRevision == _entitlementRevision) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
         if (!_hasValidPremiumState(data)) return;
+        if (data['profile'] != null) {
+          unawaited(
+            AuthService.instance.applyProfileSettings(
+              data['profile'],
+              revision,
+            ),
+          );
+        }
         final serverIsPremium = data['isPremium'] == true;
         final serverExpStr = data['premiumExpiresAt'] as String?;
         final serverExpiresAt = serverExpStr != null
