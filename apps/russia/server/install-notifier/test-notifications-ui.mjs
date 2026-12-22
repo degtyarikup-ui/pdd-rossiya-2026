@@ -495,11 +495,12 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
     await page.click('#pb-lava-reset');
     await page.selectOption('#pb-lava-action','platega');
     assert.equal(await page.inputValue('#pb-lava'), 'Оформить подписку в РФ');
+    assert.equal(await page.textContent('#pb-legacy-provider'), 'Platega · СБП');
     assert.equal(await page.textContent('#pb-legacy-label'), ' · «Оформить подписку в РФ»');
     await page.click('#pb-save');
     await page.waitForSelector('#pb-status:has-text("Сохранено")');
     const legacy = await (await page.request.get(app.url+'/api/paywall-buttons')).json();
-    assert.equal(legacy.lava.action, 'lava');
+    assert.equal(legacy.lava.action, 'platega');
     assert.equal(legacy.lava.label, await page.inputValue('#pb-lava'));
     const apple = await (await page.request.get(app.url+'/api/paywall-buttons?store=appstore')).json();
     assert.equal(apple.lava.action, 'platega');
@@ -507,8 +508,13 @@ if (!process.argv.includes('--serve')) test('payment buttons are independent of 
     assert.equal(apple.standard.label, await page.inputValue('#pb-standard'));
     await snap('buttons-wide');
     await page.selectOption('#pb-lava-action','lava');
+    assert.equal(await page.textContent('#pb-legacy-provider'), 'Lava.top');
     await page.click('#pb-save');
     await page.waitForSelector('#pb-status:has-text("Сохранено")');
+    const restored = await (await page.request.get(app.url+'/api/paywall-buttons')).json();
+    assert.equal(restored.lava.action, 'lava');
+    assert.equal(restored.lava.label, legacy.lava.label);
+    assert.ok(restored.revision > legacy.revision);
     await page.fill('#pb-lava','Подписка в РФ');
     assert.equal(await page.isDisabled('[name=standardStores][value=rustore]'), true);
     await page.check('[name=standardIcon][value=star]');
@@ -681,6 +687,7 @@ if (!process.argv.includes('--serve')) test('reserve preview keeps admin choices
     }
     await page.setViewportSize({width:1800,height:990});
     await page.selectOption('#pb-mode','up');
+    assert.equal(await page.textContent('#pb-legacy-provider'),'Lava.top');
     assert.deepEqual(await captions('googleplay'),['Оформить через Platega','Оформить с картой РФ']);
     await page.selectOption('#pb-lava-fallback','');
     assert.equal(await page.isVisible('#pb-mode'),false);
@@ -689,6 +696,9 @@ if (!process.argv.includes('--serve')) test('reserve preview keeps admin choices
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForSelector('#pb-lava:enabled');
     assert.equal(await page.inputValue('#pb-lava-fallback'),'');
+    await page.selectOption('#pb-lava-action','plans');
+    assert.equal(await page.textContent('#pb-legacy-provider'),'Platega · СБП');
+    assert.equal(await page.textContent('#pb-legacy-label'),' · «Оформить через Platega»');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); await app.close(); }
 });

@@ -413,7 +413,7 @@ for (const platform of ['android', 'ios']) {
   });
 }
 
-test('old Android and iOS can use the single Lava button independently of new store visibility', async t => {
+test('old Android and iOS keep Lava compatibility when there are no explicit provider buttons', async t => {
   const { env, mock } = setup(t);
   const edit = await worker.fetch(request('/api/admin/paywall-buttons', {
     revision:0,
@@ -433,6 +433,36 @@ test('old Android and iOS can use the single Lava button independently of new st
   }
   assert.equal(mock.calls.filter(call => call.method === 'POST').length, 2);
 });
+
+for (const platform of ['android', 'ios']) {
+  test('legacy ' + platform + ' blocks stale Lava creation after switching to Platega and settles existing orders', async t => {
+    const { env, mock } = setup(t);
+    const owner = platform === 'ios' ? 'apple_manual' : 'google_manual';
+    await env.INSTALLS.put('user:' + owner, JSON.stringify(identity(owner)));
+    const token = await session(env, owner);
+    const change = async (revision, action) => {
+      const saved = await worker.fetch(request('/api/admin/paywall-buttons', {
+        revision, standard:{enabled:true, action:'plans', label:'В магазине'},
+        lava:{enabled:true, action, label:'Оформить подписку в РФ'},
+      }, 'fixture-admin'), env);
+      assert.equal(saved.status, 200);
+    };
+    const send = action => worker.fetch(request('/api/user/lava', {
+      userId:owner, action, platform, attempt:crypto.randomUUID().replaceAll('-', '').repeat(2),
+      consent:true, email, period, amount, currency,
+    }, token), env);
+    await change(0, 'platega');
+    assert.equal((await send('create')).status, 409);
+    assert.equal(mock.calls.length, 0);
+    await change(1, 'lava');
+    assert.equal((await (await send('create')).json()).created, true);
+    await change(2, 'platega');
+    assert.equal((await send('create')).status, 409);
+    mock.bill.status = 'COMPLETED';
+    assert.equal((await (await send('checkout')).json()).state, 'paid');
+    assert.equal(mock.calls.filter(call => call.method === 'POST').length, 1);
+  });
+}
 
 for (const slot of ['standard', 'lava']) {
   test('store checkout follows the selected admin action in ' + slot, async t => {

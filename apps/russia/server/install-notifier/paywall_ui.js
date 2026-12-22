@@ -1,5 +1,5 @@
 import { BRAND_ICON_PATHS, BRAND_SVGS } from './brand_icons.js';
-import { paywallLabels } from './premium_offers.js';
+import { legacyPayment, paywallLabels } from './premium_offers.js';
 import { preview } from './paywall_preview.js';
 
 const icon = path => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -224,7 +224,7 @@ export const PAYWALL_VIEW = `
       ${stores.map(([key, title]) => `<label><input type="radio" name="pb-preview-store" value="${key}" ${key === 'googleplay' ? 'checked' : ''}><span>${storeLogo(key)}${title}</span></label>`).join('')}
     </div>
     ${stores.map(device).join('')}
-    <div class="pb-legacy">Старые версии · <span id="pb-legacy-provider">Lava.top</span><span id="pb-legacy-label"></span></div>
+    <div class="pb-legacy" hidden>Старые версии · <span id="pb-legacy-provider"></span><span id="pb-legacy-label"></span></div>
   </div>
 </div></section>`;
 
@@ -242,6 +242,7 @@ export const PAYWALL_JS = String.raw`
   }
   const storeOptions = key => form.elements[key+'Stores'];
   const initial = {standard:'plans',lava:'lava'};
+  const legacyPayment = ${legacyPayment.toString()};
   function destination(key) {
     const action = el(key+'-action').value, input = el(key), url = el(key+'-url');
     el(key+'-reserve').hidden = action !== 'lava';
@@ -326,9 +327,9 @@ export const PAYWALL_JS = String.raw`
       }
       el(key+'-reset').hidden = input.value === input.defaultValue;
     }
-    const source = value.lava.enabled ? value.lava : value.standard;
-    const legacy = outage && source.fallback || source;
-    el('legacy-provider').textContent = legacy === source ? 'Lava.top' : 'Platega · СБП';
+    const legacy = legacyPayment(value, outage);
+    el('legacy-provider').parentElement.hidden = !saved;
+    el('legacy-provider').textContent = legacy.action === 'platega' ? 'Platega · СБП' : 'Lava.top';
     el('legacy-label').textContent = legacy.label ? ' · «' + legacy.label + '»' : '';
     const invalid = keys.find(key => !/[\p{L}\p{N}]/u.test(value[key].label));
     const invalidReserve = keys.find(k => value[k].fallback && !/[\p{L}\p{N}]/u.test(value[k].fallback.label));
