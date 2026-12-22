@@ -126,6 +126,43 @@ function escapeHtml(s) {
     .replaceAll('"', '&quot;');
 }
 
+// Apply limits before HTML escaping. Keep the full question and trim only the
+// sender's name, without cutting a UTF-16 surrogate pair at the boundary.
+function clipped(value, limit) {
+  return value.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
+}
+
+async function telegramCall(env, method, payload) {
+  const upload = payload instanceof FormData;
+  const timeoutMs = upload ? 20000 : 10000;
+  const deadline = Date.now() + timeoutMs;
+  const options = {
+    method: 'POST',
+    ...(upload ? { body: payload } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }),
+    // Both attempts share the original time budget.
+    signal: AbortSignal.timeout(timeoutMs),
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let response, data;
+    try {
+      response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, options);
+      data = await response.json();
+    } catch { /* An unreadable response might follow a successful delivery. */ }
+    if (response?.ok && data?.ok === true) return data;
+    // Only Telegram's explicit flood-control rejection proves that the POST
+    // did not go through. Never replay a timeout, a 5xx or a malformed reply.
+    const seconds = data?.parameters?.retry_after;
+    if (attempt === 0 && response?.status === 429 && data?.ok === false && data.error_code === 429
+        && Number.isInteger(seconds) && seconds > 0 && seconds <= 3
+        && !options.signal.aborted && Date.now() + seconds * 1000 < deadline) {
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+      continue;
+    }
+    console.warn(JSON.stringify({ event: 'support_telegram_unavailable', method, status: response?.status || 0 }));
+    return null;
+  }
+}
+
 async function sendToTelegram(env, text, threadId = null, required = false) {
   const chatId = telegramChatId(env);
   if (!env.BOT_TOKEN || !chatId) {
@@ -141,20 +178,9 @@ async function sendToTelegram(env, text, threadId = null, required = false) {
   if (threadId) {
     payload.message_thread_id = Number(threadId);
   }
-  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(10000),
-  }).catch((err) => {
-    console.warn('support text delivery unavailable');
-    return null;
-  });
-  if (required) {
-    const data = response?.ok ? await response.json().catch(() => null) : null;
-    if (data?.ok !== true) throw new HttpFailure(503, 'support delivery unavailable');
-  }
-  return response;
+  const data = await telegramCall(env, 'sendMessage', payload);
+  if (required && !data) throw new HttpFailure(503, 'support delivery unavailable');
+  return data;
 }
 
 async function sendPhotoToTelegram(env, base64Data, mimeType, caption = '', threadId = null) {
@@ -178,21 +204,12 @@ async function sendPhotoToTelegram(env, base64Data, mimeType, caption = '', thre
     }
     formData.append('photo', blob, `photo.${ext}`);
     if (caption) {
-      formData.append('caption', caption.slice(0, 1024));
+      formData.append('caption', caption);
       formData.append('parse_mode', 'HTML');
     }
 
-    const resp = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, {
-      method: 'POST',
-      body: formData,
-      signal: AbortSignal.timeout(20000),
-    });
-    const data = await resp.json().catch(() => null);
-    if (resp.ok && data?.ok && data.result) {
-      return data.result;
-    }
-    console.warn('support photo delivery unavailable');
-    return null;
+    const data = await telegramCall(env, 'sendPhoto', formData);
+    return data?.result || null;
   } catch (err) {
     console.warn('support photo delivery unavailable');
     return null;
@@ -202,18 +219,6 @@ async function sendPhotoToTelegram(env, base64Data, mimeType, caption = '', thre
 // /close (или /close@ИмяБота) в теме пользователя — обращение завершено.
 const CLOSE_COMMAND = /^\/close(@\w+)?$/i;
 const CLOSED_TEXT = 'Обращение завершено. Если появятся вопросы — просто напишите сюда.';
-
-async function telegramCall(env, method, payload) {
-  return fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(10000),
-  }).catch((err) => {
-    console.error(method + ' error:', err);
-    return null;
-  });
-}
 
 /**
  * Оператор закрыл обращение: пользователь получает служебное сообщение (kind: closed,
@@ -458,9 +463,9 @@ export async function handleSupportSendMessage(request, env) {
   if (imageBase64 && !['image/jpeg', 'image/png', 'image/webp'].includes(imageMimeType)) throw new HttpFailure(400, 'unsupported image type');
 
   const rawName = String(body.userName || '').trim();
-  const displayName = String(identity.session?.user.name || rawName || 'Пользователь').slice(0, 120);
-  const platform = String(body.platform || 'unknown').trim();
-  const appVersion = String(body.appVersion || '').trim();
+  const displayName = clipped(String(identity.session?.user.name || rawName || 'Пользователь'), 120);
+  const platform = clipped(String(body.platform || 'unknown').trim(), 64);
+  const appVersion = clipped(String(body.appVersion || '').trim(), 64);
   const isPremium = Boolean(body.isPremium);
 
   const clientKey = 'support:client:' + clientId;
@@ -474,58 +479,35 @@ export async function handleSupportSendMessage(request, env) {
   const replyPush = body.replyPush === true && Boolean(session?.user?.id) && session.user.id === clientId;
 
   // Если у пользователя ещё нет топика в Telegram — создаём его
-  if (!threadId && env.BOT_TOKEN && telegramChatId(env)) {
+  if (!threadId) {
     const chatId = telegramChatId(env);
+    if (!env.BOT_TOKEN || !chatId || !env.INSTALLS) throw new HttpFailure(503, 'support delivery unavailable');
     const shortId = clientId.length > 8 ? clientId.slice(-6) : clientId;
-    const topicTitle = ('💬 ' + displayName + ' (#' + shortId + ')').slice(0, 128);
+    const suffix = ' (#' + shortId + ')';
+    const topicData = await telegramCall(env, 'createForumTopic', {
+      chat_id: chatId,
+      name: '💬 ' + clipped(displayName, 128 - '💬 '.length - suffix.length) + suffix,
+      icon_color: 0x6FB9F0,
+    });
+    threadId = topicData?.result?.message_thread_id;
+    // Without a mapped topic an operator cannot reply to the sender. Avoid
+    // leaking their question to the default group chat on creation failure.
+    if (!Number.isSafeInteger(threadId) || threadId <= 0) throw new HttpFailure(503, 'support delivery unavailable');
+    client = {
+      threadId, userName: displayName, platform, appVersion, isPremium,
+      createdAt: Date.now(), lastMsgAt: Date.now(), replyPush, language,
+    };
+    // Persist the reply route first. A partial write must not leave a client
+    // pointing to a thread from which no replies can be routed.
+    await env.INSTALLS.put('support:thread:' + threadId, clientId, { expirationTtl: 90 * 86400 });
+    await env.INSTALLS.put(clientKey, JSON.stringify(client), { expirationTtl: 90 * 86400 });
 
-    try {
-      const topicRes = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/createForumTopic`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          name: topicTitle,
-          icon_color: 0x6FB9F0, // Светло-голубой
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
-
-      const topicData = await topicRes.json().catch(() => null);
-      if (topicData?.ok && topicData.result?.message_thread_id) {
-        threadId = topicData.result.message_thread_id;
-      } else {
-        console.warn('createForumTopic failed (group may not have forum enabled):', topicData?.description || topicRes.status);
-      }
-    } catch (e) {
-      console.error('createForumTopic error:', e);
-    }
-
-    if (threadId) {
-      client = {
-        threadId,
-        userName: displayName,
-        platform,
-        appVersion,
-        isPremium,
-        createdAt: Date.now(),
-        lastMsgAt: Date.now(),
-        replyPush,
-        language,
-      };
-      if (env.INSTALLS) {
-        await env.INSTALLS.put(clientKey, JSON.stringify(client), { expirationTtl: 90 * 86400 });
-        await env.INSTALLS.put('support:thread:' + threadId, clientId, { expirationTtl: 90 * 86400 });
-      }
-
-      // Отправляем карточку с информацией о пользователе
-      introduction =
-        `💬 <b>Новое обращение в техподдержку</b>\n` +
-        `👤 <b>Пользователь:</b> ${escapeHtml(displayName)}\n` +
-        `🆔 <b>ID:</b> <code>${escapeHtml(clientId)}</code>\n` +
-        `📱 <b>Платформа:</b> ${escapeHtml(platform)} ${escapeHtml(appVersion ? '(' + appVersion + ')' : '')}\n` +
-        `⭐ <b>Премиум:</b> ${isPremium ? 'Да' : 'Нет'}`;
-    }
+    introduction =
+      `💬 <b>Новое обращение в техподдержку</b>\n` +
+      `👤 <b>Пользователь:</b> ${escapeHtml(displayName)}\n` +
+      `🆔 <b>ID:</b> <code>${escapeHtml(clientId)}</code>\n` +
+      `📱 <b>Платформа:</b> ${escapeHtml(platform)} ${escapeHtml(appVersion ? '(' + appVersion + ')' : '')}\n` +
+      `⭐ <b>Премиум:</b> ${isPremium ? 'Да' : 'Нет'}`;
   }
 
   if (client?.closed && threadId) {
@@ -534,32 +516,25 @@ export async function handleSupportSendMessage(request, env) {
     if (env.BOT_TOKEN) {
       await telegramCall(env, 'reopenForumTopic', { chat_id: telegramChatId(env), message_thread_id: Number(threadId) });
     }
-    if (env.INSTALLS) await env.INSTALLS.put(clientKey, JSON.stringify(client), { expirationTtl: 90 * 86400 });
   }
 
+  const sender = clipped(displayName, 4096 - text.length - 2);
+  const tgUserText = `<b>${escapeHtml(sender)}:</b>\n${escapeHtml(text)}`;
   let imageUrl = null;
   if (imageBase64) {
     if (introduction) await sendToTelegram(env, introduction, threadId);
-    const caption = text
-      ? `<b>${escapeHtml(displayName)}:</b>\n${escapeHtml(text)}`
-      : `<b>${escapeHtml(displayName)}</b>`;
-    // Truncating escaped HTML can cut an entity/tag and make Telegram reject
-    // the entire photo. Send a complete short caption, then the full text.
-    const photoCaption = caption.length > 1024 ? `<b>${escapeHtml(displayName)}</b>` : caption;
+    const separateText = displayName.length + 2 + text.length > 1024;
+    const photoCaption = text && !separateText ? tgUserText : `<b>${escapeHtml(displayName)}</b>`;
     const tgPhotoResult = await sendPhotoToTelegram(env, imageBase64, imageMimeType, photoCaption, threadId);
     if (tgPhotoResult?.photo && Array.isArray(tgPhotoResult.photo) && tgPhotoResult.photo.length > 0) {
       const fileId = tgPhotoResult.photo[tgPhotoResult.photo.length - 1].file_id;
-      imageUrl = `/api/support/file?fileId=${encodeURIComponent(fileId)}`;
+      if (typeof fileId === 'string' && fileId) imageUrl = `/api/support/file?fileId=${encodeURIComponent(fileId)}`;
     }
     if (!imageUrl) throw new HttpFailure(503, 'support delivery unavailable');
     // Если текст длиннее лимита caption в Telegram, досылаем его отдельным сообщением
-    if (text && caption.length > 1024) {
-      const tgUserText = `<b>${escapeHtml(displayName)}:</b>\n${escapeHtml(text)}`;
-      await sendToTelegram(env, tgUserText, threadId, true);
-    }
+    if (separateText) await sendToTelegram(env, tgUserText, threadId, true);
   } else {
     // Отправляем обычный текст пользователя в Telegram
-    const tgUserText = `<b>${escapeHtml(displayName)}:</b>\n${escapeHtml(text)}`;
     const combined = introduction ? introduction + '\n\n' + tgUserText : tgUserText;
     // Most first contacts fit into one message. Avoid a second 10-second
     // Telegram round trip before delivering the user's actual question.
@@ -581,7 +556,9 @@ export async function handleSupportSendMessage(request, env) {
   };
 
   await appendSupportMessage(env, clientId, newMsg);
-  if (env.INSTALLS && client) {
+  // First contact already persisted these fields. KV allows one write per
+  // key per second, including a message that reopens an existing ticket.
+  if (env.INSTALLS && client && !introduction) {
     client.lastMsgAt = Date.now();
     client.replyPush = replyPush;
     client.language = language;

@@ -55,6 +55,11 @@ const ACTIONS = {
 };
 const REASONS = {
   lava_provider_unavailable: 'Сервер не смог подтвердить результат по данным Lava.top.',
+  google_popup_failed_to_open: 'Окно Google не открылось. Разрешите всплывающие окна для сайта и повторите вход.',
+  google_popup_unknown: 'Окно входа Google вернуло неизвестную ошибку.',
+  google_oauth_failed: 'Google не подтвердил вход.',
+  google_oauth_invalid_response: 'В ответе Google не хватает данных для входа.',
+  google_sdk_unavailable: 'Не удалось загрузить компонент входа Google.',
   ...AI_FAILURE_REASONS,
   network: 'Не удалось связаться с сервером или внешним сервисом.',
   gms_unavailable: 'На телефоне нет работающих сервисов Google Play: вход через Google невозможен.',
@@ -335,6 +340,9 @@ export function incidentGuide(event) {
       level = 'critical';
       what.push('Отключение автопродления не подтверждено.');
       steps.push('Сверьте автопродление в Lava.top. Не считайте подписку отменённой до подтверждения.');
+    } else if (event.context?.stage === 'lava_catalog') {
+      what.push('Сервер не получил проверенные тарифы. На этом шаге новый счёт не создавался.');
+      steps.push('Проверьте доступ к каталогу и цены Lava.top. Ранее открытые заказы сверяйте отдельно.');
     } else {
       what.push(({ create: 'Оформление подписки.', checkout: 'Загрузка данных оплаты.', status: 'Проверка состояния подписки.' })[detail] || 'Операция с подпиской.');
       steps.push('Проверьте подписку и последний платёж в Lava.top. При списании не предлагайте платить повторно.');

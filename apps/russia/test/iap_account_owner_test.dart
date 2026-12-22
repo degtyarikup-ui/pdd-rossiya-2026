@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,8 @@ void main() {
       }),
     });
     final verifiedOwners = <String>[];
+    final interrupted = Completer<http.Response>();
+    final started = Completer<void>();
     Future<void> drain() async {
       for (var i = 0; i < 30; i++) {
         await Future<void>.delayed(Duration.zero);
@@ -160,6 +163,34 @@ void main() {
         await drain();
         expect(verifiedOwners, ['apple_first', 'apple_first', 'apple_first']);
         expect(store.completed, ['purchase', 'restore', 'replay']);
+
+        // A session switch during TLS negotiation must neither retry as the
+        // next user nor lose the payment before the original owner returns.
+        store.updates.add([
+          store.payment('interrupted', PurchaseStatus.purchased),
+        ]);
+        await started.future;
+        expect(
+          await auth.completeSignInForTesting(profile('second'), 'token'),
+          isTrue,
+        );
+        interrupted.completeError(const HandshakeException('TLS'));
+        await drain();
+        expect(verifiedOwners, hasLength(4));
+        expect(store.completed, isNot(contains('interrupted')));
+        expect(iap.hasDeliveredProduct(PremiumTier.weekly), isTrue);
+        expect(
+          await auth.completeSignInForTesting(profile('first'), 'token'),
+          isTrue,
+        );
+        await drain();
+        expect(verifiedOwners, List.filled(5, 'apple_first'));
+        expect(store.completed, [
+          'purchase',
+          'restore',
+          'replay',
+          'interrupted',
+        ]);
       },
       () => MockClient((request) async {
         if (request.url.path == '/api/user/store/account-token') {
@@ -184,9 +215,12 @@ void main() {
           return http.Response('{"configured":true}', 200);
         }
         if (request.url.path == '/api/user/purchase') {
-          verifiedOwners.add(
-            (jsonDecode(request.body) as Map)['userId'] as String,
-          );
+          final body = jsonDecode(request.body) as Map;
+          verifiedOwners.add(body['userId'] as String);
+          if (body['transactionId'] == 'interrupted' && !started.isCompleted) {
+            started.complete();
+            return interrupted.future;
+          }
           return http.Response(
             jsonEncode({
               'ok': true,

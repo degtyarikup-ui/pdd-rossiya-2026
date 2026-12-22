@@ -674,11 +674,16 @@ class PremiumService extends ChangeNotifier {
       return false;
     }
     final revision = auth.accountRevision;
+    bool ownsPurchaseSession() =>
+        revision == auth.accountRevision &&
+        auth.hasServerSession &&
+        auth.currentUser?.id == user.id;
     try {
       final response = await NotifierApi.post(
         '/api/user/purchase',
         idempotent: true,
         attempts: NotifierApi.storeVerificationAttempts,
+        stillWanted: ownsPurchaseSession,
         headers: auth.serverHeaders,
         body: jsonEncode({
           'userId': user.id,
@@ -759,6 +764,9 @@ class PremiumService extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (error) {
+      // A revoked or changed session cancels the fallback. Leave this receipt
+      // unfinished for its owner, without reporting a spurious network outage.
+      if (!ownsPurchaseSession()) return false;
       ErrorReporter.report(
         ErrorCategory.purchase,
         'premium.verify',

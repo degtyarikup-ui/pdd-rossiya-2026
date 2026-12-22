@@ -181,6 +181,28 @@ void main() {
     tearDown(NotifierRoute.reset);
 
     test(
+      '503 diagnostics distinguish delivery and storage without sharing the response',
+      () {
+        String code(String error, [int status = 503]) =>
+            SupportChatService.sendFailureCode(
+              http.Response(jsonEncode({'error': error}), status),
+            );
+        expect(code('support delivery unavailable'), 'http_503:delivery');
+        expect(code('support storage unavailable'), 'http_503:storage');
+        expect(code('support delivery unavailable', 504), 'http_504');
+        expect(code('support storage unavailable PRIVATE'), 'http_503');
+        expect(
+          SupportChatService.sendFailureCode(http.Response.bytes([255], 503)),
+          'http_503',
+        );
+        expect(
+          SupportChatService.sendFailureCode(http.Response('PRIVATE', 503)),
+          'http_503',
+        );
+      },
+    );
+
+    test(
       'sending uses the fallback when the primary hostname cannot be reached',
       () async {
         final calls = <Uri>[];

@@ -65,6 +65,7 @@ function setup(t) {
       body: JSON.stringify({ session: tag, ...data }),
     }), env);
     const header = res.headers.get('set-cookie');
+    assert.ok(![...res.headers.keys()].some(key => key.startsWith('x-pdd-lava-')));
     if (header) cookie = header.split(';')[0];
     const payload = await res.json();
     if (payload.session) tag = payload.session;
@@ -109,6 +110,24 @@ test('Lava checkout enforces origin, existing identities, separate short session
   assert.equal((await call('status')).data.state, 'unavailable');
   assert.equal(mock.calls.filter(c => c.method === 'POST').length, 0);
   assert.equal((await (await worker.fetch(request('/api/pay/status'), env)).json()).available, true);
+});
+
+test('web catalog failure keeps provider diagnostics private and never creates an invoice', async t => {
+  const { login, env, call, mock } = setup(t);
+  await login();
+  const logs = [];
+  Object.assign(env, { CHAT_ID: 'test', BOT_TOKEN: 'test', TELEGRAM: { idFromName: id => id,
+    get: () => ({ fetch: async (url, init) => {
+      if (url.endsWith('/incident')) logs.push(JSON.parse(init.body).incident);
+      return Response.json({ ok: true });
+    } }) } });
+  mock.price = -1;
+  const response = await call('status');
+  assert.equal(response.code, 502);
+  assert.equal(response.data.error, 'provider_unavailable');
+  assert.deepEqual(logs[0].context, { stage: 'lava_catalog', lavaReason: 'catalog_price' });
+  assert.ok(!JSON.stringify(response.data).includes('catalog_price'));
+  assert.ok(mock.calls.every(c => c.method === 'GET'));
 });
 
 test('consent, server offer and price, one POST across tabs, URL alone cannot award access', async t => {
@@ -331,6 +350,70 @@ test('Lava reads the RUB subscription from flat and nested products and rejects 
     items = [other];
     await assert.rejects(lavaPlans(env), /Lava unavailable/);
   }
+});
+
+test('a later catalog page must use the seller API, original filters and a decreasing cursor', async t => {
+  const { lavaPlans } = await import('./lava.js');
+  const env = { LAVA_API_KEY: crypto.randomUUID() };
+  const cursor = '2026-12-01T00:00:00.000Z';
+  const nextPage = 'https://gate.lava.top/api/v2/products?beforeCreatedAt=' + cursor + '&extra=PRIVATE';
+  const calls = [];
+  let link = nextPage, found = true;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push(url);
+    assert.equal(init.method, 'GET');
+    const request = new URL(url);
+    assert.equal(request.origin + request.pathname, 'https://gate.lava.top/api/v2/products');
+    assert.equal(request.searchParams.get('productTypes'), 'SUBSCRIPTION');
+    assert.equal(request.searchParams.get('showAllSubscriptionPeriods'), 'true');
+    assert.ok(!request.searchParams.has('extra'));
+    if (found && request.searchParams.get('beforeCreatedAt') === cursor) return Response.json({
+      items: [{ data: { id: product, type: 'SUBSCRIPTION', offers: [
+        { id: offer, prices: [{ currency, amount, periodicity: period }] }] } }],
+    });
+    return Response.json({ items: [], nextPage: link });
+  });
+  assert.deepEqual(await lavaPlans(env), [{ period, amount }]);
+  assert.equal(calls.length, 2);
+  found = false;
+  await assert.rejects(lavaPlans(env), { reason: 'catalog_page' });
+  assert.equal(calls.length, 4);
+  link = nextPage.replace('gate.lava.top', 'untrusted.invalid');
+  await assert.rejects(lavaPlans(env), { reason: 'catalog_page' });
+  assert.equal(calls.length, 5);
+});
+
+test('catalog retries one broken body or expired connection, never invalid JSON or a second timeout', async t => {
+  const { lavaPlans } = await import('./lava.js');
+  const env = { LAVA_API_KEY: crypto.randomUUID() };
+  const deadlines = [], controllers = [];
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    deadlines.push(ms);
+    const controller = new AbortController();
+    controllers.push(controller);
+    return controller.signal;
+  });
+  let failures = ['timeout'], calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls++;
+    assert.equal(init.method, 'GET');
+    switch (failures.shift()) {
+      case 'timeout': controllers.at(-1).abort(); throw new Error('late');
+      case 'broken': return new Response(new ReadableStream({ start(c) { c.error(new TypeError('disconnected')); } }));
+      case 'invalid': return new Response('{');
+      default: return Response.json({ items: [{ id: product, type: 'SUBSCRIPTION',
+        offers: [{ id: offer, prices: [{ currency, amount, periodicity: period }] }] }] });
+    }
+  });
+  assert.deepEqual(await lavaPlans(env), [{ period, amount }]);
+  assert.deepEqual(deadlines, [7500, 3000]);
+  failures = ['broken'];
+  assert.deepEqual(await lavaPlans(env), [{ period, amount }]);
+  failures = ['invalid'];
+  await assert.rejects(lavaPlans(env), { reason: 'invalid_response' });
+  failures = ['timeout', 'timeout'];
+  await assert.rejects(lavaPlans(env), { reason: 'timeout' });
+  assert.equal(calls, 7);
 });
 
 test('Lava availability reads real catalog shape and never follows a merchant-key redirect', async t => {

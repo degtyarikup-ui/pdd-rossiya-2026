@@ -85,6 +85,12 @@ class ErrorReporter {
   static String sdkCode(String? code) {
     const known = {
       'sign_in_failed',
+      // Только наши фиксированные коды Google Web, без данных из ответа GIS.
+      'google_popup_failed_to_open',
+      'google_popup_unknown',
+      'google_sdk_unavailable',
+      'google_oauth_failed',
+      'google_oauth_invalid_response',
       'network_error',
       'sign_in_required',
       'storekit_error',

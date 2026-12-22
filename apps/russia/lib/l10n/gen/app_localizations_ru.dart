@@ -1686,6 +1686,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Вход через Google недоступен. Проверьте сервисы Google Play.';
 
   @override
+  String get authErrorGooglePopup =>
+      'Не удалось открыть окно Google. Разрешите всплывающие окна для этого сайта и повторите вход.';
+
+  @override
   String get authErrorNetwork => 'Нет связи, попробуйте другую сеть';
 
   @override

@@ -178,7 +178,7 @@ test('FCM sender exchanges signed credentials and sends exact audience without u
  const calls=[];
  const result=await sendPush(fcmEnv,validateCampaign(sample({kind:'push',platform:'ios'})),async(url,opts)=>{
    calls.push({url,opts});
-   return Response.json(url.includes('oauth2')?{access_token:'test-token',expires_in:3600}:{name:'projects/test-project/messages/id'});
+   return Response.json(url.includes('oauth2')?{access_token:crypto.randomUUID(),expires_in:3600}:{name:'projects/test-project/messages/id'});
  });
  assert.match(result,/messages\/id$/);assert.equal(calls.length,2);
  assert.equal(calls[0].opts.body.get('assertion').split('.').length,3);
@@ -242,6 +242,54 @@ test('client feed sends each CORS header once so browsers accept it',async()=>{
  assert.equal(r.status,200);assert.equal(r.headers.get('Access-Control-Allow-Origin'),'*');
  assert.equal(r.headers.get('Access-Control-Allow-Methods'),'GET, POST, OPTIONS');assert.equal(r.headers.get('cache-control'),'no-store');
  assert.deepEqual((await r.json()).messages,[]);
+});
+
+test('client feed recovers if a transient error arrives while reading the body', async t => {
+  const events = [];
+  t.mock.method(console, 'log', line => events.push(JSON.parse(line)));
+  const calls = [];
+  const env = { NOTIFICATIONS: {
+    idFromName: id => id,
+    get: () => {
+      const stub = {};
+      stub.fetch = async url => {
+        calls.push({ url, stub });
+        if (calls.length === 1) return new Response(new ReadableStream({
+          start(controller) { controller.error(Object.assign(new Error('PRIVATE'), { retryable: true })); },
+        }));
+        return Response.json({ messages: [{ id: 'restored' }] }, { headers: { 'cache-control': 'no-store' } });
+      };
+      return stub;
+    },
+  } };
+  const result = await worker.fetch(new Request('https://test/api/notifications?app=ru&platform=android'), env);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await result.json(), { messages: [{ id: 'restored' }], pushTopics: [] });
+  assert.equal(calls.length, 2);
+  assert.notEqual(calls[0].stub, calls[1].stub);
+  assert.equal(calls[0].url, calls[1].url);
+  assert.equal(events[0].outcome, 'recovered');
+  assert.equal(events[0].httpStatus, 200);
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
+});
+
+test('client feed keeps overload and HTTP errors visible without replay', async t => {
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'log', () => {});
+  for (const status of [503, 429]) {
+    let attempts = 0;
+    const env = { NOTIFICATIONS: { idFromName: id => id, get: () => ({ fetch: async () => {
+      attempts++;
+      if (status === 429) return new Response(null, { status });
+      return new Response(new ReadableStream({
+        start(controller) { controller.error(Object.assign(new Error('overload'), { retryable: true, overloaded: true })); },
+      }));
+    } }) } };
+    const result = await worker.fetch(new Request('https://test/api/notifications?app=ru&platform=android'), env);
+    assert.equal(result.status, status);
+    assert.equal(attempts, 1);
+  }
 });
 import { buildPushMessage, clientMessage, userTopic } from './notifications.js';
 test('customization: banner limits, https-only images/links, accent format, scheduling',()=>{

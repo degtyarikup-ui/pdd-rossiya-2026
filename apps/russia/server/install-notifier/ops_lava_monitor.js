@@ -19,6 +19,10 @@ async function catalogFailure(env) {
     if (Number.isInteger(error?.code) && error.code >= 300 && error.code <= 599) return 'Каталог вернул HTTP ' + error.code + '.';
     if (error?.reason === 'timeout') return 'Истекло время ожидания каталога.';
     if (error?.reason === 'network') return 'Нет связи с каталогом.';
+    if (error?.reason === 'catalog_missing') return 'В каталоге нет настроенного продукта Premium.';
+    if (error?.reason === 'catalog_offer') return 'Не найдено однозначное предложение Premium с ценами.';
+    if (error?.reason === 'catalog_page') return 'Не удалось прочитать следующую страницу каталога.';
+    if (error?.reason === 'catalog_price') return 'У тарифа неоднозначная или некорректная цена.';
     return 'Не удалось проверить товар, стоимость или периоды подписки.';
   }
 }
@@ -43,9 +47,14 @@ export async function monitorLavaCatalog(env, notify, now) {
   if (alertError) throw alertError; // Never overwrite an unread alert state.
   if (!alerts || duplicate) return;
   if (!failure && !previous) return;
-  if (failure && previous?.alerted) return;
+  if (failure && previous?.alerted) {
+    // Preserve the current safe diagnosis even for outages which started
+    // before this version. Do not re-alert or reset the outage clock.
+    if (previous.failure !== failure) await env.INSTALLS.put(STATE_KEY, JSON.stringify({ ...previous, failure, changedAt: now }));
+    return;
+  }
   if (failure && (!previous || now - previous.since > INTERVAL + 60000)) {
-    await env.INSTALLS.put(STATE_KEY, JSON.stringify({ since: now }));
+    await env.INSTALLS.put(STATE_KEY, JSON.stringify({ since: now, failure }));
     return;
   }
   if (failure || previous.alerted) {
@@ -57,6 +66,6 @@ export async function monitorLavaCatalog(env, notify, now) {
     const result = await notify(text, key, { topic: 'errors' });
     if (!result.ok) throw new Error('Lava catalog notification unavailable');
   }
-  if (failure) await env.INSTALLS.put(STATE_KEY, JSON.stringify({ ...previous, alerted: true }));
+  if (failure) await env.INSTALLS.put(STATE_KEY, JSON.stringify({ ...previous, failure, alerted: true }));
   else await env.INSTALLS.delete(STATE_KEY);
 }

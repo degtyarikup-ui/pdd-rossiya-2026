@@ -58,7 +58,7 @@ test('delayed client event keeps original time and appears in today export with 
     chat: { id: 'test' }, date: RECEIVED / 1000, message_thread_id: 7 }), true);
   assert.match(exported.fileName, /sutki-2026-10-27/);
   const [header, row] = exported.csv.slice(1).trim().split('\r\n').map(line => line.split(';'));
-  assert.equal(header.length, 44);
+  assert.equal(header.length, 46);
   assert.equal(row[0], '26.10.2026 13:37:17');
   assert.equal(header[43], 'Получено сервером (МСК)');
   assert.equal(row[43], '27.10.2026 13:06:00');
@@ -76,7 +76,7 @@ test('first 43 CSV columns remain in the existing order and legacy receipt is bl
   const legacy = errorLogRecord(event(), { ts: OCCURRED, sent: true, level: 'Важно', reason: 'sent' });
   const [header, row] = buildErrorCsv([legacy]).slice(1).trim().split('\r\n').map(line => line.split(';'));
   assert.deepEqual(header.slice(0, 43), expected);
-  assert.equal(row.length, 44);
+  assert.equal(row.length, 46);
   assert.equal(row[43], '');
 });
 

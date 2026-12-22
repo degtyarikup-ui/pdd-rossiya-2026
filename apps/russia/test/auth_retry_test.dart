@@ -227,6 +227,18 @@ void main() {
       writeSession: (_) async {},
       errorReporter: reporter([]),
     );
+    addTearDown(auth.dispose);
+    tester.binding.resetInternalState();
+    expect(tester.binding.lifecycleState, isNull);
+    final startup = auth.signInWithApple();
+    await tester.pump(const Duration(seconds: 4));
+    expect(await startup, isFalse);
+    expect(auth.isSigningIn, isFalse);
+    expect(windows, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(windows, 0, reason: 'expired attempts must not open after resume');
+
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     final first = auth.signInWithApple();
     await tester.pump();
@@ -250,6 +262,51 @@ void main() {
     expect(await abandoned, isFalse);
     expect(windows, 2);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('Google shows popup help only for a failed window opening', (
+    tester,
+  ) async {
+    final events = <Map<String, dynamic>>[];
+    final reports = reporter(events);
+    final auth = AuthService.forTesting(
+      writeSession: (_) async => fail('no account was selected'),
+      errorReporter: reports,
+    );
+    addTearDown(auth.dispose);
+    var windows = 0;
+    Future<bool> open(String code) => auth.signInWithGoogleWeb(() {
+      windows++;
+      throw PlatformException(code: code, message: 'private-message');
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuthModalSheet(
+            authService: auth,
+            embedded: true,
+            initialAction: () => open('google_popup_failed_to_open'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(appL10n.authErrorGooglePopup), findsOneWidget);
+    expect(auth.canRetrySignIn, isFalse);
+    expect(auth.isSigningIn, isFalse);
+    expect(windows, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(await open('google_popup_unknown'), isFalse);
+    expect(auth.lastFailure, AuthFailure.provider);
+    expect(await open('sign_in_cancelled'), isFalse);
+    expect(auth.lastFailure, AuthFailure.cancelled);
+    expect(windows, 3);
+    await reports.flush();
+    expect(events.map((event) => event['code']), [
+      'google_popup_failed_to_open',
+      'google_popup_unknown',
+    ]);
+    expect(jsonEncode(events), isNot(contains('private-message')));
+  });
 
   testWidgets(
     'the sign-in sheet offers one-tap retry only after a lost connection',
