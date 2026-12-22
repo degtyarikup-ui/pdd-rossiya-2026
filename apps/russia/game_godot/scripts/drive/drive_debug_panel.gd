@@ -37,6 +37,7 @@ var _btn_god: Button
 var _btn_auto: Button
 var _btn_tel: Button
 var _lbl_coins: Label
+var _sheet: PanelContainer
 
 
 func _ready() -> void:
@@ -111,6 +112,7 @@ func _build_ui() -> void:
 	veil.offset_bottom = 0.0
 
 	var sheet := PanelContainer.new()
+	_sheet = sheet
 	var sbox := _style(GameConfig.CARD, 20, GameConfig.CHROME_BORDER, 1)
 	sbox.shadow_color = Color(0.05, 0.08, 0.14, 0.22)
 	sbox.shadow_size = 16
@@ -418,3 +420,9 @@ func _refresh() -> void:
 	_set_toggle_style(_btn_tel, _telemetry)
 	if _lbl_coins != null:
 		_lbl_coins.text = "Текущий баланс: %d звёзд" % SaveData.total_coins
+
+
+func apply_insets(top_px: float, bottom_px: float) -> void:
+	if _sheet != null:
+		_sheet.offset_top = 42.0 + maxf(0.0, top_px)
+		_sheet.offset_bottom = -28.0 - maxf(0.0, bottom_px)

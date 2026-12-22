@@ -103,6 +103,23 @@ func get_image(img_hash: Variant) -> Texture2D:
 	return tex
 
 
+func request_image(img_hash: Variant, on_ready: Callable) -> void:
+	var existing := get_image(img_hash)
+	if existing != null:
+		on_ready.call(existing)
+		return
+	if img_hash == null:
+		on_ready.call(null)
+		return
+	var h := String(img_hash)
+	if h.is_empty() or h == "null" or not PackFiles.web():
+		on_ready.call(null)
+		return
+	PackFiles.fetch("res://questions/%s.webp" % h, func(_ok: bool):
+		on_ready.call(get_image(h))
+	)
+
+
 func get_audio(question_id: String) -> AudioStream:
 	if question_id.is_empty():
 		return null

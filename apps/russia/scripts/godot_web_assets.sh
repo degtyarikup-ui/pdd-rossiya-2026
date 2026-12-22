@@ -29,6 +29,9 @@ fi
 if ! godot --headless --path "$STAGE/game_godot" --script res://tests/crossroads_pdd_check.gd >>"$LOG" 2>&1 || grep -Eq '^(SCRIPT ERROR:|ERROR:)' "$LOG"; then
   tail -60 "$LOG"; echo "Ошибка проверки ПДД в Перекрёстке; журнал: $LOG"; exit 1
 fi
+if ! godot --headless --path "$STAGE/game_godot" --script res://tests/drive_check.gd >>"$LOG" 2>&1 || grep -Eq '^(SCRIPT ERROR:|ERROR:)' "$LOG"; then
+  tail -60 "$LOG"; echo "Ошибка проверки Драйва; журнал: $LOG"; exit 1
+fi
 if ! godot --headless --path "$STAGE/game_godot" --export-release "Web" "$PACKAGE/index.html" >>"$LOG" 2>&1 || grep -Eq '^(SCRIPT ERROR:|ERROR:)' "$LOG"; then
   tail -60 "$LOG"; echo "Ошибка экспорта Godot; журнал: $LOG"; exit 1
 fi

@@ -228,8 +228,9 @@ func apply_insets(top_px: float, bottom_px: float) -> void:
 	var bi := roundi(_safe_bottom)
 	if _title_top_m != null:
 		_title_top_m.add_theme_constant_override("margin_top", 14 + ti)
-	if _title_header_c != null:
-		_title_header_c.offset_top = 114 + ti
+	_update_title_header_offset()
+	if debug_panel != null:
+		debug_panel.apply_insets(_safe_top, _safe_bottom)
 	if _title_bot_m != null:
 		_title_bot_m.add_theme_constant_override("margin_bottom", 22 + bi)
 	if _play_top_m != null:
@@ -452,12 +453,19 @@ func _build_debug_panel() -> void:
 	add_child(debug_panel)
 
 
+func _update_title_header_offset() -> void:
+	if _title_header_c != null:
+		var dbg_extra := 34 if (btn_title_debug != null and btn_title_debug.visible) else 0
+		_title_header_c.offset_top = 114 + roundi(_safe_top) + dbg_extra
+
+
 func set_debug_mode_active(active: bool) -> void:
 	_debug_is_unlocked = active
 	if btn_title_debug != null:
 		btn_title_debug.visible = active
 	if debug_mode_badge != null:
 		debug_mode_badge.visible = active
+	_update_title_header_offset()
 
 
 func is_debug_mode_active() -> bool:
@@ -592,7 +600,7 @@ func _build_title_overlay() -> void:
 	btn_title_sound = _make_button("Звук", GameConfig.CARD, GameConfig.TEXT, 11, 90, 34, true)
 	btn_title_sound.custom_minimum_size = Vector2(46, 34)
 	btn_title_sound.pressed.connect(func():
-		var next := not SaveData.sound_enabled
+		var next := not SoundFX.is_sound_active()
 		SoundFX.set_sound_enabled(next)
 		_refresh_title_toggles()
 		sound_toggled.emit(next)
@@ -757,11 +765,12 @@ func _refresh_title_toggles() -> void:
 		lbl_title_coins.text = "%d" % SaveData.total_coins
 	if lbl_title_best != null:
 		lbl_title_best.text = "%d" % SaveData.best_score
-	_style_toggle_pill(btn_title_sound, SaveData.sound_enabled)
+	_style_toggle_pill(btn_title_sound, SoundFX.is_sound_active())
 	_style_toggle_pill(btn_title_voice, SaveData.voice_enabled)
 	_style_toggle_pill(btn_title_reels, _is_reels)
 	if btn_title_debug != null:
 		btn_title_debug.visible = _debug_is_unlocked
+	_update_title_header_offset()
 
 	# Rank progress
 	var r_idx := GameConfig.get_rank_index(SaveData.total_score)
@@ -2417,6 +2426,13 @@ func show_question(q: Dictionary, answer_time: float = 8.0) -> void:
 		q_image_frame.visible = true
 	else:
 		q_image_frame.visible = false
+		if PackFiles.web() and _question_bank_ref != null and q.get("image") != null:
+			var expected_qid := String(q.get("id", ""))
+			_question_bank_ref.request_image(q.get("image"), func(loaded: Texture2D):
+				if loaded != null and question_panel.visible and String(_current_q_data.get("id", "")) == expected_qid:
+					q_image_rect.texture = loaded
+					q_image_frame.visible = true
+			)
 
 	var answers: Array = q.get("answers", [])
 	for i in 4:

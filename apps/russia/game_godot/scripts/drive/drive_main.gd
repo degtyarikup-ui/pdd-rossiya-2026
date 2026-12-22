@@ -103,6 +103,7 @@ var _run_seq := 0
 var _completed_runs: Array[Dictionary] = []
 var _shared_voice: SharedQuestionVoice
 var _voice_clip := ""
+var _voice_question_text := ""
 var _voice_paused := false
 var _record_elapsed := 0.0
 var _shot_elapsed := 0.0
@@ -130,15 +131,12 @@ func _ready() -> void:
 	_connect_signals()
 	if SharedQuestionVoice.supported():
 		_shared_voice = SharedQuestionVoice.new()
+		_shared_voice.acknowledged.connect(_on_shared_voice_ack)
 		add_child(_shared_voice)
 	_apply_safe_insets()
 	Ui.watch_insets(hud, _apply_safe_insets)
 	if _drive_debug:
-		hud._debug_is_unlocked = true
-		if hud.btn_title_debug != null:
-			hud.btn_title_debug.visible = true
-		if hud.debug_mode_badge != null:
-			hud.debug_mode_badge.visible = true
+		hud.set_debug_mode_active(true)
 
 	if _cli_reels:
 		SaveData.reels_mode = true
@@ -280,16 +278,25 @@ func _on_exit() -> void:
 
 
 func _play_question_voice(q: Dictionary) -> void:
-	if _host_muted or not SaveData.voice_enabled or not SaveData.sound_enabled:
+	if not SoundFX.is_sound_active() or not SaveData.voice_enabled:
 		return
 	var qid := String(q.get("id", ""))
+	_voice_question_text = String(q.get("question", ""))
 	if _shared_voice != null and qid.length() == 32:
 		_voice_clip = qid
 		_voice_paused = false
 		_shared_voice.apply(qid, "drive:%s" % _run_seq, false, 1.0)
 	else:
 		var audio := question_bank.get_audio(qid)
-		SoundFX.play_voice(audio, String(q.get("question", "")))
+		SoundFX.play_voice(audio, _voice_question_text)
+
+
+func _on_shared_voice_ack(data: Dictionary) -> void:
+	if _exiting or _voice_clip.is_empty() or _voice_paused or not SoundFX.is_sound_active() or not SaveData.voice_enabled:
+		return
+	if not bool(data.get("ok", false)):
+		var audio := question_bank.get_audio(_voice_clip)
+		SoundFX.play_voice(audio, _voice_question_text)
 
 
 func _stop_question_voice() -> void:
@@ -297,6 +304,7 @@ func _stop_question_voice() -> void:
 		_shared_voice.apply("", "drive:%s" % _run_seq, false, 1.0)
 		_voice_clip = ""
 		_voice_paused = false
+	_voice_question_text = ""
 	SoundFX.stop_voice()
 
 
@@ -360,7 +368,9 @@ func _parse_cli_args(args: Array = []) -> void:
 		elif arg.begins_with("--zone="):
 			_cli_zone = arg.substr(7)
 		elif arg.begins_with("--mode="):
-			_cli_mode = arg.substr(7)
+			var m := arg.substr(7)
+			if m != "drive":
+				_cli_mode = m
 		elif arg == "--shield-demo":
 			_cli_shield = true
 		elif arg == "--magnet-demo":

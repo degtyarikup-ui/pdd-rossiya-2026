@@ -121,7 +121,13 @@ func _exit_tree() -> void:
 	_playback = null
 
 
+func is_sound_active() -> bool:
+	return SaveData.sound_enabled and not _host_muted
+
+
 func set_sound_enabled(val: bool) -> void:
+	if val:
+		_host_muted = false
 	SaveData.sound_enabled = val
 	SaveData.save_data()
 	if not val or _host_muted:

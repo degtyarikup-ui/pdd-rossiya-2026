@@ -1,83 +1,1354 @@
-## Smoke check for integrated "Драйв" mode (res://drive.tscn).
-## Verifies autoloads, QuestionBank, PackFiles WebP decoding, start_run,
-## frame ticking, gameover summary, and safe-area / exit wiring.
+## Complete regression check for integrated "Драйв" mode (res://drive.tscn).
+## Ports all 21 suites from PDD Rossia Road/tests/run_tests.gd plus asset,
+## PackFiles WebP (including verified_ab_*), voice/mute, safe-area inset,
+## and full drive.tscn lifecycle checks.
+## Run: godot --headless --path game_godot --script res://tests/drive_check.gd
 extends SceneTree
 
 var failures: Array[String] = []
+var checks := 0
+var _host: Node
+var _save_data: Node
+var _sound_fx: Node
+var _HudUI: GDScript
+var _TrafficAndGates: GDScript
+var _PlayerController: GDScript
+var _RoadWorld: GDScript
+var _DebugPanel: GDScript
 
 
-func _check(cond: bool, msg: String) -> void:
+func add_child(node: Node) -> void:
+	_host.add_child(node)
+
+
+func assert_true(cond: bool, msg: String) -> void:
+	checks += 1
 	if not cond:
 		failures.append(msg)
-		push_error("FAIL: " + msg)
-	else:
-		print("OK: " + msg)
+		printerr("[FAIL] ", msg)
 
 
 func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	print("=== PDD Rossia Drive Full Tests ===")
+	_host = Node.new()
+	_host.name = "DriveTestHost"
+	root.add_child(_host)
+	_save_data = root.get_node("SaveData")
+	_sound_fx = root.get_node("SoundFX")
+	_HudUI = load("res://scripts/drive/drive_hud_ui.gd")
+	_TrafficAndGates = load("res://scripts/drive/drive_traffic_and_gates.gd")
+	_PlayerController = load("res://scripts/drive/drive_player_controller.gd")
+	_RoadWorld = load("res://scripts/drive/drive_road_world.gd")
+	_DebugPanel = load("res://scripts/drive/drive_debug_panel.gd")
+	_save_data.ensure_loaded()
+
+	_test_question_bank()
+	_test_config_and_lanes()
+	_test_gate_logic()
+	_test_models()
+	_test_player_logic()
+	_test_traffic_avoids_obstacles()
+	_test_traffic_ai_calmness()
+	_test_remaster_contracts()
+	_test_v2_features()
+	_test_v4_features()
+	_test_debug_mode()
+	_test_save_data()
+	_test_v5_progression_and_variety()
+	_test_v7_garage_and_vice_variety()
+	_test_v8_flow_pickups_puddles_chase_branches()
+	_test_v9_tunnel_and_vice_heli()
+	_test_v10_roadworks_heli_beam_and_cancel()
+	_test_v11_palms_bridge_detour_seasons()
+	_test_v12_pdd_rhythm_night_summer()
+	_test_v13_ramps_tunnel_pdd_signs_debug()
+	_test_v14_nitro_and_gantry_deconflict()
+	_test_drive_assets_complete()
+	await _test_integrated_drive_scene()
+
+	_host.queue_free()
+	await process_frame
+
+	print("Checks run: %d | Failures: %d" % [checks, failures.size()])
+	if not failures.is_empty():
+		print("DRIVE CHECK FAILED (%d)" % failures.size())
+		quit(1)
+	else:
+		print("DRIVE CHECK PASSED")
+		quit(0)
+
+
+func _test_drive_assets_complete() -> void:
+	var drive_shaders := [
+		"drive_scenery.gdshader",
+		"drive_sky.gdshader",
+		"glitch_overlay.gdshader",
+		"hologram_beam.gdshader",
+		"magnet_field.gdshader",
+		"puddle.gdshader",
+		"shield_dome.gdshader",
+		"smoke_puff.gdshader",
+		"spark_streak.gdshader",
+		"vice_ocean.gdshader",
+	]
+	for s in drive_shaders:
+		var sh := load("res://shaders/drive/" + s) as Shader
+		assert_true(sh != null, "Drive shader failed to load: " + s)
+
+	var shared_shaders := [
+		"baked.gdshader",
+		"contact.gdshader",
+		"npc_vehicle.gdshader",
+		"rain.gdshader",
+	]
+	for s in shared_shaders:
+		var sh := load("res://shaders/" + s) as Shader
+		assert_true(sh != null, "Shared shader failed to load: " + s)
+
+	var detail_textures := [
+		"asphalt", "ballast", "bark", "brick", "deck", "dirt", "door",
+		"grass", "gravel", "leaves", "metal", "panel", "pavement",
+		"plaster", "roofFlat", "roofTile", "sleeper", "window", "wood",
+	]
+	for k in detail_textures:
+		var tex := load("res://textures/detail/%s.png" % k) as Texture2D
+		assert_true(tex != null and tex.get_width() > 0, "Detail texture failed to load: " + k)
+	var clouds := load("res://textures/clouds.png") as Texture2D
+	assert_true(clouds != null and clouds.get_width() > 0, "clouds.png failed to load")
+
+	for sfx in ["streak.wav", "swipe.wav", "message.wav"]:
+		var stream := load("res://drive_sfx/" + sfx) as AudioStream
+		assert_true(stream != null, "Drive SFX failed to load: " + sfx)
+
+	for icon_name in ["hud_location.svg", "hud_star.svg", "hud_warning.svg", "hud_wheel.svg"]:
+		var ic := load("res://icons/" + icon_name) as Texture2D
+		assert_true(ic != null and ic.get_width() > 0, "HUD icon failed to load: " + icon_name)
+
+	# Verify both a standard 32-hex question image and a verified_ab_* image decode via PackFiles.
+	var qb := QuestionBank.new()
+	var hex_ok := false
+	var verified_ok := false
+	for q: Dictionary in qb.questions:
+		var h = q.get("image")
+		if h == null or String(h).is_empty():
+			continue
+		var hs := String(h)
+		if not verified_ok and hs.begins_with("verified_ab_"):
+			var vt := qb.get_image(hs)
+			verified_ok = vt != null and vt.get_width() > 0
+		elif not hex_ok and hs.length() == 32:
+			var ht := qb.get_image(hs)
+			hex_ok = ht != null and ht.get_width() > 0
+		if hex_ok and verified_ok:
+			break
+	assert_true(hex_ok, "Standard 32-hex question WebP failed to decode via PackFiles")
+	assert_true(verified_ok, "verified_ab_* question WebP failed to decode via PackFiles")
+
+	# Verify SoundFX mute toggle semantics and HUD debug header offset.
+	var prev_sound: bool = _save_data.sound_enabled
+	_sound_fx._host_muted = true
+	_save_data.sound_enabled = true
+	assert_true(not _sound_fx.is_sound_active(), "Host mute should make is_sound_active() false")
+	_sound_fx.set_sound_enabled(true)
+	assert_true(_sound_fx.is_sound_active(), "Explicitly enabling sound inside Drive must clear host mute")
+	_save_data.sound_enabled = prev_sound
+	_sound_fx._host_muted = false
+
+	var hud = _HudUI.new()
+	add_child(hud)
+	hud.apply_insets(44.0, 34.0)
+	var normal_top = hud._title_header_c.offset_top
+	assert_true(is_equal_approx(normal_top, 114.0 + 44.0), "Normal title header offset mismatch: %s" % normal_top)
+	hud.set_debug_mode_active(true)
+	var debug_top = hud._title_header_c.offset_top
+	assert_true(debug_top >= normal_top + 30.0, "Debug mode must push title header down to avoid DEBUG button overlap (%s vs %s)" % [debug_top, normal_top])
+	hud.free()
+
+
+func _test_integrated_drive_scene() -> void:
 	var scene: PackedScene = load("res://drive.tscn")
-	_check(scene != null, "drive.tscn loads")
+	assert_true(scene != null, "drive.tscn loads")
 	if scene == null:
-		_finish()
 		return
 	var drive := scene.instantiate()
-	root.add_child(drive)
+	add_child(drive)
 	await process_frame
 	await process_frame
 
-	_check(drive.question_bank != null, "question_bank initialized")
-	_check(drive.question_bank.size() >= 100, "question_bank has >= 100 questions (got %d)" % drive.question_bank.size())
-
-	var loaded_img := false
-	for q in drive.question_bank.questions:
-		var h: Variant = q.get("image")
-		if h != null and not String(h).is_empty():
-			var tex: Texture2D = drive.question_bank.get_image(h)
-			if tex != null and tex.get_width() > 0:
-				loaded_img = true
-				print("OK: PackFiles decoded question image %s (%dx%d)" % [String(h), tex.get_width(), tex.get_height()])
-				break
-	_check(loaded_img, "at least one question WebP image decoded via PackFiles")
-
-	_check(drive.hud != null, "HUD initialized")
-	_check(drive.hud.btn_title_close != null, "title close button present")
+	assert_true(drive.question_bank != null, "question_bank initialized")
+	assert_true(drive.hud != null and drive.hud.btn_title_close != null, "HUD and close button initialized")
 
 	drive.hud.apply_insets(44.0, 34.0)
-	_check(is_equal_approx(drive.hud._safe_top, 44.0), "safe top inset applied")
-	_check(is_equal_approx(drive.hud._safe_bottom, 34.0), "safe bottom inset applied")
+	assert_true(is_equal_approx(drive.hud._safe_top, 44.0), "safe top inset applied")
+	assert_true(is_equal_approx(drive.hud._safe_bottom, 34.0), "safe bottom inset applied")
 
 	drive.start_run()
-	_check(drive.state == 1, "start_run enters PLAYING state")
-	for _i in 10:
+	assert_true(drive.state == 1, "start_run enters PLAYING state")
+	for _i in 6:
 		await process_frame
 
 	var q_sample: Dictionary = drive.question_bank.next_question()
-	_check(not q_sample.is_empty(), "next_question returns a question")
 	drive._on_capsule_collected(q_sample, 8.0, 50.0)
 	drive._on_question_resolved(true, int(q_sample.get("correct_index", 0)), q_sample)
-	_check(drive.correct_count == 1, "correct answer increments correct_count")
+	assert_true(drive.correct_count == 1, "correct answer increments correct_count")
 
 	drive._complete_run_gameover(0, "Test")
 	var summary: Dictionary = drive._build_summary()
-	_check(summary.get("game", "") == "drive", "summary game == drive")
+	assert_true(summary.get("game", "") == "drive", "summary game == drive")
 	var runs: Array = summary.get("runs", [])
-	_check(runs.size() == 1, "summary contains 1 completed run")
-	if runs.size() == 1:
-		_check(int(runs[0].get("solved", 0)) == 1, "run solved == 1")
-		_check(int(runs[0].get("score", 0)) > 0, "run score > 0")
+	assert_true(runs.size() == 1 and int(runs[0].get("solved", 0)) == 1 and int(runs[0].get("score", 0)) > 0, "summary run recorded")
 
 	drive.go_to_title()
-	_check(drive.state == 0, "go_to_title returns to TITLE")
-
+	assert_true(drive.state == 0, "go_to_title returns to TITLE")
 	drive.queue_free()
 	await process_frame
-	_finish()
 
 
-func _finish() -> void:
-	if failures.is_empty():
-		print("DRIVE CHECK PASSED")
-		quit(0)
-	else:
-		print("DRIVE CHECK FAILED (%d)" % failures.size())
-		quit(1)
+func _test_question_bank() -> void:
+	var qb := QuestionBank.new()
+	assert_true(qb.size() >= 400, "QuestionBank should have >= 400 questions, got %d" % qb.size())
+	var missing_imgs := 0
+	var missing_aud := 0
+	for q: Dictionary in qb.questions:
+		var answers: Array = q.get("answers", [])
+		assert_true(answers.size() >= 2 and answers.size() <= 4, "Question %s answer count %d out of 2..4" % [q.get("id"), answers.size()])
+		var ci := int(q.get("correct_index", -1))
+		assert_true(ci >= 0 and ci < answers.size(), "Question %s invalid correct_index %d" % [q.get("id"), ci])
+		assert_true(bool(answers[ci].get("correct", false)), "Question %s correct_index mismatch" % q.get("id"))
+		var img_h = q.get("image")
+		if img_h != null and not String(img_h).is_empty():
+			var ip := "res://questions/%s.webp" % String(img_h)
+			if not PackFiles.exists(ip):
+				missing_imgs += 1
+		if bool(q.get("has_audio", false)):
+			var ap := "res://question_audio/q_%s.mp3" % String(q.get("id"))
+			if not PackFiles.exists(ap):
+				missing_aud += 1
+	assert_true(missing_imgs == 0, "Missing question image files: %d" % missing_imgs)
+	assert_true(missing_aud == 0, "Missing question audio files: %d" % missing_aud)
+	var sample := qb.next_question()
+	assert_true(not sample.is_empty(), "next_question() returned empty dict")
+
+
+func _test_config_and_lanes() -> void:
+	assert_true(GameConfig.LANE_X.size() == 4, "Should have 4 lanes")
+	# +X is screen-left, -X is screen-right
+	assert_true(GameConfig.lane_x(0) > GameConfig.lane_x(1), "Lane 0 must be left (+X) of Lane 1")
+	assert_true(GameConfig.lane_x(1) > GameConfig.lane_x(2), "Lane 1 must be left (+X) of Lane 2")
+	assert_true(GameConfig.lane_x(2) > GameConfig.lane_x(3), "Lane 2 must be left (+X) of Lane 3")
+	assert_true(GameConfig.CAR_TIERS.size() == 8, "Should have 8 car tiers")
+
+
+func _test_gate_logic() -> void:
+	var l2 = _TrafficAndGates.build_gate_layout(2, 0)
+	assert_true(l2 == [0, 0, 1, 1], "2-answer layout mismatch: %s" % str(l2))
+	var r2_ok = _TrafficAndGates.evaluate_gate_lane(3, l2, 1)
+	assert_true(bool(r2_ok.correct) and int(r2_ok.chosen) == 1, "2-answer lane 3 should match answer 1")
+
+	var l3_a = _TrafficAndGates.build_gate_layout(3, 0)
+	assert_true(l3_a == [0, 1, 2, -1], "3-answer layout 0 mismatch")
+	var r3_wall = _TrafficAndGates.evaluate_gate_lane(3, l3_a, 2)
+	assert_true(not bool(r3_wall.correct) and int(r3_wall.chosen) == -1, "Blocked lane should fail")
+
+	var l3_b = _TrafficAndGates.build_gate_layout(3, 1)
+	assert_true(l3_b == [-1, 0, 1, 2], "3-answer layout 1 mismatch")
+	var r3_ok = _TrafficAndGates.evaluate_gate_lane(2, l3_b, 1)
+	assert_true(bool(r3_ok.correct), "3-answer layout 1 lane 2 should match answer 1")
+
+	var l4 = _TrafficAndGates.build_gate_layout(4, 0)
+	assert_true(l4 == [0, 1, 2, 3], "4-answer layout mismatch")
+
+
+func _test_models() -> void:
+	for cid: String in GameConfig.CAR_TIERS:
+		var c := ModelFactory.build_player_car(cid, Color("#0574F8"), false)
+		var meshes := c.find_children("*", "MeshInstance3D", true, false)
+		assert_true(meshes.size() >= 2, "Player car %s should have mesh + contact shadow" % cid)
+		c.free()
+	for tk: String in _TrafficAndGates.TRAFFIC_POOL_KINDS:
+		var t := ModelFactory.build_traffic_vehicle(tk, Color("#ED4621"))
+		var meshes := t.find_children("*", "MeshInstance3D", true, false)
+		assert_true(meshes.size() >= 2, "Traffic vehicle %s should have mesh + contact shadow" % tk)
+		t.free()
+	var cone := ModelFactory.build_parking_prop("cone")
+	assert_true(cone.find_children("*", "MeshInstance3D", true, false).size() >= 1, "Cone prop should have mesh")
+	cone.free()
+	var barr := ModelFactory.build_parking_prop("roadworks_barrier")
+	assert_true(barr.find_children("*", "MeshInstance3D", true, false).size() >= 1, "Barrier prop should have mesh")
+	barr.free()
+	var mascot := ModelFactory.build_cone_mascot()
+	assert_true(mascot.find_children("*", "MeshInstance3D", true, false).size() >= 1, "Mascot should have mesh")
+	mascot.free()
+
+
+func _test_player_logic() -> void:
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 0
+	p.reset_run()
+	assert_true(p.car_tier == 0, "Should start at tier 0 (mini)")
+	assert_true(p.evolve_up(), "Should evolve from tier 0 to 1")
+	assert_true(p.car_tier == 1, "Should now be tier 1 (hatch)")
+	for i in 10:
+		p.evolve_up()
+	assert_true(p.car_tier == 7, "Car tier should clamp at 7 (cyber)")
+	assert_true(p.devolve_down() and p.car_tier == 6, "Should devolve from 7 to 6")
+
+	p.grant_buff("shield")
+	assert_true(p.has_shield(), "Shield should be active")
+	var out_sh = p.take_collision_hit()
+	assert_true(out_sh == "shield" and not p.has_shield() and p.hp == 3, "Shield should absorb hit cleanly")
+
+	p.invuln_time = 0.0
+	p.grant_buff("nitro_ram")
+	assert_true(p.is_ramming(), "Nitro ram should be active")
+	assert_true(p.take_collision_hit() == "smash", "Nitro ram should smash traffic")
+
+	p.nitro_time = 0.0
+	p.invuln_time = 0.0
+	var out_dmg = p.take_collision_hit()
+	assert_true(out_dmg == "damage" and p.hp == 2, "Unprotected hit should reduce HP to 2")
+	assert_true(p.heal_one() and p.hp == 3, "Heal should restore HP to 3")
+
+	p.lane = 1
+	p.apply_debuff("glitch_invert")
+	p.change_lane(1, true)
+	assert_true(p.lane == 0, "Inverted steering right should move left (1 -> 0)")
+
+	p.apply_debuff("flat_tire")
+	assert_true(p.flat_tire_time > 5.0, "Flat tire debuff should run for >= 5s")
+	p.apply_debuff("heavy_fog")
+	assert_true(p.fog_debuff_time > 5.0, "Heavy fog debuff should run for >= 5s")
+	p.apply_debuff("traffic_surge")
+	assert_true(p.traffic_surge_time >= 5.0, "Traffic surge debuff should run for >= 5s")
+
+	p.free()
+
+
+func _test_traffic_avoids_obstacles() -> void:
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	var dummy_player = _PlayerController.new()
+	add_child(dummy_player)
+	dummy_player.reset_run()
+	dummy_player.position = Vector3(GameConfig.lane_x(0), 0.0, -40.0)
+	dummy_player.invuln_time = 999.0
+
+	# Box a traffic car in lane 2 with a roadwork barrier directly ahead, and cars blocking lanes 1 & 3
+	tg._spawn_roadwork(2, 60.0)
+	tg._spawn_traffic_car(2, 22.0, "sedan")
+	tg._spawn_traffic_car(1, 24.0, "truck")
+	tg._spawn_traffic_car(3, 24.0, "truck")
+
+	var clipped := false
+	for frame in 180:
+		for v: Dictionary in tg.vehicles:
+			tg._update_traffic_ai(v, 1.0 / 60.0, dummy_player.position.z)
+		for v: Dictionary in tg.vehicles:
+			var vn: Node3D = v.node
+			for o: Dictionary in tg.obstacles:
+				if absf(vn.position.x - GameConfig.lane_x(int(o.lane))) < 1.5:
+					var front_z := vn.position.z + float(v.dims.y)
+					if front_z > float(o.z) - 0.5 and vn.position.z - float(v.dims.y) < float(o.z) + 0.5:
+						clipped = true
+	assert_true(not clipped, "Traffic must NEVER clip through roadwork barriers (brake or dodge)")
+
+	tg.free()
+	dummy_player.free()
+
+
+func _test_traffic_ai_calmness() -> void:
+	# 1. Player proximity lock: car 25m ahead (< 48m) MUST NOT start a lane change
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	tg._spawn_roadwork(2, 60.0)
+	tg._spawn_traffic_car(2, 25.0, "sedan")
+	var car: Dictionary = tg.vehicles[0]
+	var orig_lane := int(car.lane)
+	for frame in 60:
+		tg._update_traffic_ai(car, 1.0 / 60.0, 0.0)
+	assert_true(int(car.lane) == orig_lane and not bool(car.get("wants_shift", false)), "Traffic <48m ahead of player must NOT change lanes")
+	tg.free()
+
+	# 2. Single-shift limit: car 100m ahead (> 48m) facing roadwork with free adjacent lane changes ONCE and avoids barrier
+	var tg2 = _TrafficAndGates.new()
+	add_child(tg2)
+	tg2._spawn_roadwork(2, 138.0)
+	tg2._spawn_traffic_car(2, 100.0, "sedan")
+	var car2: Dictionary = tg2.vehicles[0]
+	var clipped := false
+	for frame in 120:
+		tg2._update_traffic_ai(car2, 1.0 / 60.0, 0.0)
+		var vn: Node3D = car2.node
+		for o: Dictionary in tg2.obstacles:
+			if absf(vn.position.x - GameConfig.lane_x(int(o.lane))) < 1.5:
+				var front_z := vn.position.z + float(car2.dims.y)
+				if front_z > float(o.z) - 0.5 and vn.position.z - float(car2.dims.y) < float(o.z) + 0.5:
+					clipped = true
+	assert_true(int(car2.get("shifts_done", 0)) == 1, "Traffic facing roadwork far ahead should change lane exactly once, got %d" % int(car2.get("shifts_done", 0)))
+	assert_true(not clipped, "Traffic changing lane far ahead must avoid roadwork barrier")
+	tg2.free()
+
+
+func _test_v2_features() -> void:
+	# 1. Per-tier speed progression
+	assert_true(GameConfig.CAR_STATS.size() == 8, "Should have 8 car stat entries")
+	var s0 := GameConfig.get_car_stats(0)
+	var s7 := GameConfig.get_car_stats(7)
+	assert_true(float(s7.base_speed) - float(s0.base_speed) >= 15.0, "Cybercar must be >=15 m/s faster than Mini")
+	assert_true(float(s7.lane_speed) > float(s0.lane_speed), "Cybercar must steer faster than Mini")
+
+	# 2. Vice City biome config, ocean shader & procedural palm/lifeguard meshes
+	assert_true(GameConfig.BIOME_CONFIG.has("vice_city"), "vice_city biome config missing")
+	assert_true(not GameConfig.BIOMES.has("vice_city"), "vice_city must be a bonus biome, not in normal rotation")
+	assert_true(ResourceLoader.exists("res://shaders/drive/vice_ocean.gdshader"), "vice_ocean.gdshader missing")
+	var rw = _RoadWorld.new()
+	var pm = rw._create_palm_mesh()
+	assert_true(pm != null and pm.get_surface_count() >= 1, "Procedural palm mesh must build cleanly")
+	var lgm = rw._create_lifeguard_mesh()
+	assert_true(lgm != null and lgm.get_surface_count() >= 1, "Procedural lifeguard tower mesh must build cleanly")
+	rw.free()
+
+	# 3. Night traffic lights & portal spawning
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	tg._spawn_traffic_car(1, 50.0, "sedan")
+	var car_node: Node3D = tg.vehicles[0].node
+	assert_true(car_node.has_node("TailLights"), "Traffic car must have permanent TailLights")
+	assert_true(car_node.has_node("TailGlow"), "Traffic car must have night TailGlow")
+	assert_true(car_node.has_node("HeadLights"), "Traffic car must have HeadLights")
+	assert_true(car_node.has_node("HeadPool"), "Traffic car must have night HeadPool")
+	tg._spawn_portal(2, 80.0)
+	assert_true(tg.portals.size() == 1, "Vice City portal should spawn")
+	tg.free()
+
+	# 4. Nitro ramp stunts
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 0
+	p.reset_run()
+	p.grant_buff("nitro_ram")
+	p.trigger_jump()
+	assert_true(p.is_doing_stunt(), "Jumping with nitro active must start a ramp stunt")
+	p.free()
+
+	# 5. SaveData car ownership & Vice City unlock persistence
+	var tmp := "user://test_pdd_road_v2.json"
+	var sd = load("res://scripts/drive/drive_save_data.gd").new()
+	sd.total_coins = 500
+	assert_true(sd.buy_or_select_car(1), "Should buy tier 1 hatch for 150 stars")
+	assert_true(sd.selected_car_tier == 1 and sd.is_car_unlocked(1), "Tier 1 should be unlocked & selected")
+	sd.unlock_vice_city()
+	assert_true(sd.save_data(tmp), "SaveData v2 write failed")
+	var sd2 = load("res://scripts/drive/drive_save_data.gd").new()
+	sd2.load_data(tmp)
+	assert_true(sd2.selected_car_tier == 1 and sd2.is_car_unlocked(1) and sd2.vice_city_unlocked, "SaveData v2 reload mismatch")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	sd.free()
+	sd2.free()
+
+
+func _test_v4_features() -> void:
+	# 1. Exact flush traffic light bounds (no floating lights on bus/truck/tanker/moto!)
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	for kind in ["bus", "truck", "tanker", "motorcycle"]:
+		var zb: Vector2 = GameConfig.TRAFFIC_Z_BOUNDS[kind]
+		tg._spawn_traffic_car(1, 50.0, kind)
+		var vnode: Node3D = tg.vehicles[-1].node
+		var tails := vnode.get_node("TailLights")
+		var tl0: Node3D = tails.get_child(0)
+		assert_true(absf(tl0.position.z - (zb.x - 0.02)) < 0.05, "%s taillight Z mismatch: %.2f vs %.2f" % [kind, tl0.position.z, zb.x])
+	tg.free()
+
+	# 2. Safe Gate Corridor: predictive natural flow adjusts speed calmly without teleport warp
+	var tg2 = _TrafficAndGates.new()
+	add_child(tg2)
+	var dummy = _PlayerController.new()
+	add_child(dummy)
+	dummy.reset_run()
+	var qb := QuestionBank.new()
+	tg2.trigger_question_now(dummy, qb, 180.0)
+	var gz := float(tg2.active_gate.z)
+	tg2._spawn_traffic_car(1, gz - 35.0, "sedan")
+	var start_z := (tg2.vehicles[0].node as Node3D).position.z
+	for f in 45:
+		tg2.tick(1.0 / 60.0, dummy, qb, 0.0)
+	if not tg2.vehicles.is_empty():
+		var end_z := (tg2.vehicles[0].node as Node3D).position.z
+		assert_true(end_z - start_z > 6.0 and end_z - start_z < 30.0, "Predictive gate flow must move car smoothly without rocket warp, moved %.1fm" % (end_z - start_z))
+	tg2.free()
+	dummy.free()
+
+	# 3. Longer seasons, rarer Vice City & rich dynamic weather
+	assert_true(GameConfig.BIOME_DISTANCE >= 3500.0, "Season distance must be >= 3500m, got %.0f" % GameConfig.BIOME_DISTANCE)
+	assert_true(GameConfig.VICE_STREAK_TRIGGER == 5, "Vice City streak trigger must be 5")
+	assert_true(GameConfig.WEATHER_CONFIG.size() >= 8, "Should have >= 8 dynamic weather presets")
+	var rw = _RoadWorld.new()
+	rw.set_weather("summer_rain", true)
+	assert_true(rw.current_weather == "summer_rain", "_RoadWorld.set_weather failed")
+	rw.free()
+
+	# 4. Higher arcade speed curve, Turbo charge & redesigned Shield/Magnet VFX
+	assert_true(float(GameConfig.get_car_stats(7).base_speed) >= 55.0, "Cybercar base speed should be >= 55 m/s")
+	assert_true(ResourceLoader.exists("res://shaders/drive/shield_dome.gdshader"), "shield_dome.gdshader missing")
+	assert_true(ResourceLoader.exists("res://shaders/drive/magnet_field.gdshader"), "magnet_field.gdshader missing")
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 0
+	p.reset_run()
+	assert_true(p.magnet_rig != null, "Redesigned MagnetRig missing on _PlayerController")
+	p.add_turbo_charge(1.0)
+	assert_true(p.is_turbo_ready() and p.turbo_time == 0.0, "Full turbo charge must wait for manual activation")
+	assert_true(p.try_activate_turbo() and p.turbo_time > 0.0, "try_activate_turbo must start Turbo burst")
+	p.free()
+
+
+func _test_debug_mode() -> void:
+	# 7 taps on stars pill unlock and open _DebugPanel
+	var hud = _HudUI.new()
+	add_child(hud)
+	assert_true(hud.debug_panel != null and not hud.debug_panel.visible, "_DebugPanel should start hidden")
+	for i in 7:
+		hud._handle_stars_tap()
+	assert_true(hud.debug_panel.visible, "7 taps on stars pill must open _DebugPanel")
+	assert_true(hud.btn_title_debug.visible, "Debug button should appear after unlock")
+	hud.free()
+
+
+	# god_mode and debug_start_tier on _PlayerController
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 7
+	p.reset_run()
+	assert_true(p.car_tier == 7, "debug_start_tier=7 must spawn tier 7 (cyber), got %d" % p.car_tier)
+	p.god_mode = true
+	p.invuln_time = 0.0
+	p.take_collision_hit()
+	assert_true(p.hp == _PlayerController.MAX_HP, "god_mode must prevent collision HP loss")
+	p.take_penalty_damage()
+	assert_true(p.hp == _PlayerController.MAX_HP, "god_mode must prevent penalty HP loss")
+	p.free()
+
+	# _save_data.add_coins (restore previous value cleanly)
+	var prev_coins: int = _save_data.total_coins
+	var prev_skins: Array = _save_data.unlocked_skins.duplicate()
+	var prev_sel: String = _save_data.selected_skin
+	var prev_cars: Array = _save_data.unlocked_cars.duplicate()
+	var prev_car_sel: int = _save_data.selected_car_tier
+	var prev_vice: bool = _save_data.vice_city_unlocked
+	_save_data.add_coins(500)
+	assert_true(_save_data.total_coins == prev_coins + 500, "_save_data.add_coins(500) should increment total_coins")
+	_save_data.total_coins = prev_coins
+	_save_data.unlocked_skins = prev_skins
+	_save_data.selected_skin = prev_sel
+	_save_data.unlocked_cars = prev_cars
+	_save_data.selected_car_tier = prev_car_sel
+	_save_data.vice_city_unlocked = prev_vice
+	_save_data.save_data()
+
+
+func _test_remaster_contracts() -> void:
+	assert_true(GameConfig.BIOME_DISTANCE >= 1800.0, "Biome distance should be >= 1800m for calm season pacing")
+	assert_true(ResourceLoader.exists("res://shaders/drive/smoke_puff.gdshader"), "smoke_puff shader missing")
+	assert_true(ResourceLoader.exists("res://shaders/drive/hologram_beam.gdshader"), "hologram_beam shader missing")
+	assert_true(ResourceLoader.exists("res://shaders/drive/spark_streak.gdshader"), "spark_streak shader missing")
+	assert_true(ResourceLoader.exists("res://fonts/MaterialIcons-Regular.otf"), "MaterialIcons font missing")
+
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	var dummy = _PlayerController.new()
+	add_child(dummy)
+	dummy.reset_run()
+
+	# Check compact text-free mascot bonus!
+	tg._spawn_capsule(1, 50.0)
+	assert_true(tg.capsules.size() == 1, "Capsule should spawn")
+	var cap_node: Node3D = tg.capsules[0].node
+	var labels := cap_node.find_children("*", "Label3D", true, false)
+	assert_true(labels.is_empty(), "PDD mascot bonus must have ZERO Label3D text, found %d" % labels.size())
+	var max_h := 0.0
+	for mi in cap_node.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		if m != null:
+			var aabb := m.get_aabb()
+			var top_world := (mi as MeshInstance3D).global_transform * Vector3(0.0, aabb.end.y, 0.0)
+			var top_y := cap_node.to_local(top_world).y
+			max_h = maxf(max_h, top_y)
+	assert_true(max_h < 2.6, "PDD bonus mascot must be compact (<2.6m), got %.2fm" % max_h)
+
+	# Check calm, reduced traffic density (2..6 regular cars ahead in normal mode; +2 buses if bus_lane event spawned)
+	tg.traffic_density_mode = "normal"
+	tg.reset_run(false)
+	tg._spawn_ahead(dummy, 0.0)
+	var normal_count = tg.vehicles.size()
+	var max_allowed := 8 if not tg.bus_lanes.is_empty() else 6
+	assert_true(normal_count >= 2 and normal_count <= max_allowed, "Normal traffic should be comfortable (2..%d cars ahead), got %d" % [max_allowed, normal_count])
+
+	tg.traffic_density_mode = "low"
+	tg.reset_run(false)
+	tg._spawn_ahead(dummy, 0.0)
+	var low_count = tg.vehicles.size()
+
+	tg.traffic_density_mode = "high"
+	tg.reset_run(false)
+	tg._spawn_ahead(dummy, 0.0)
+	var high_count = tg.vehicles.size()
+	assert_true(low_count <= high_count, "Low density (%d) should be <= high density (%d)" % [low_count, high_count])
+
+	# Check HUD glitch layer sits strictly BELOW HUD layer
+	var hud = _HudUI.new()
+	add_child(hud)
+	assert_true(hud.glitch_layer != null and hud.glitch_layer.layer < hud.layer, "Glitch layer must be below HUD layer so question card stays sharp")
+	hud.free()
+
+	tg.free()
+	dummy.free()
+
+
+func _test_save_data() -> void:
+	var tmp := "user://test_pdd_road_save.json"
+	var sd = load("res://scripts/drive/drive_save_data.gd").new()
+	sd.total_coins = 500
+	sd.best_score = 1234
+	assert_true(sd.save_data(tmp), "SaveData should write JSON")
+	var sd2 = load("res://scripts/drive/drive_save_data.gd").new()
+	sd2.load_data(tmp)
+	assert_true(sd2.total_coins == 500 and sd2.best_score == 1234, "SaveData should reload persisted values")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	sd.free()
+	sd2.free()
+
+
+func _test_v5_progression_and_variety() -> void:
+	# 1. Driver ranks & detailed run breakdown (Score trophies -> Stars currency!)
+	assert_true(GameConfig.DRIVER_RANKS.size() == 8, "Should have 8 driver ranks")
+	assert_true(GameConfig.get_rank_index(0) == 0, "Score 0 must be Novice")
+	assert_true(GameConfig.get_rank_index(3000) == 1, "Score 3000 must be Cadet")
+	var sd = load("res://scripts/drive/drive_save_data.gd").new()
+	sd.reset_progress()
+	var bd: Dictionary = sd.record_run_detailed(3000, 1200, 50, 5, 6, 40)
+	assert_true(bool(bd.is_new_record), "First run should be new record")
+	assert_true(int(bd.stars_from_score) == int(3000 / GameConfig.SCORE_PER_BONUS_STAR), "stars_from_score mismatch")
+	assert_true(int(bd.rank_up_stars) == 60, "Rank up to Cadet should grant +60 stars, got %d" % int(bd.rank_up_stars))
+	assert_true(int(bd.total_stars_gained) == 50 + int(bd.stars_from_score) + 60 + 40, "total_stars_gained sum mismatch")
+	assert_true(sd.total_coins == int(bd.total_stars_gained), "total_coins should equal total_stars_gained")
+
+	# 2. Tuning purchases
+	sd.total_coins = 500
+	assert_true(sd.buy_tuning("engine") and sd.get_tuning_level("engine") == 1, "Should buy engine tuning lvl 1")
+	assert_true(sd.buy_tuning("handling") and sd.get_tuning_level("handling") == 1, "Should buy handling tuning lvl 1")
+	assert_true(sd.buy_tuning("luck") and sd.get_tuning_level("luck") == 1, "Should buy luck tuning lvl 1")
+
+	# 3. Mission system
+	sd.ensure_missions()
+	assert_true(sd.active_missions.size() == 3, "Should always have 3 active missions")
+	var m0_type := String(sd.active_missions[0].type)
+	var m0_target := int(sd.active_missions[0].target)
+	var coins_before: int = sd.total_coins
+	var done_arr: Array[Dictionary] = sd.advance_missions(m0_type, m0_target)
+	assert_true(not done_arr.is_empty() and sd.total_coins > coins_before, "Completing mission must reward stars")
+	assert_true(sd.refresh_completed_missions() >= 1, "Should refresh completed missions")
+	sd.free()
+
+	# 4. Car perks: SUV 4 HP, Wagon start shield, Cyber passive magnet, Drive level keeps model!
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 5 # SUV
+	p.reset_run()
+	assert_true(p.max_hp == 4 and p.hp == 4, "SUV perk must grant 4 HP")
+	p.debug_start_tier = 4 # Wagon
+	p.reset_run()
+	assert_true(p.shield_time > 5.0, "Wagon perk must grant starting shield")
+	p.debug_start_tier = 7 # Cyber
+	p.reset_run()
+	assert_true(p.get_passive_magnet_radius() >= 7.0, "Cyber perk must grant >=7m passive magnet")
+	var orig_tier = p.car_tier
+	assert_true(p.upgrade_drive_level() and p.drive_level == 2 and p.car_tier == orig_tier, "upgrade_drive_level must keep selected car model")
+	p.trigger_brake(1.0)
+	assert_true(p.is_braking(), "trigger_brake must activate braking")
+	p.free()
+
+	# 5. Road variety events & direct pickups
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	tg.spawn_debug_event("camera", 0.0, 1)
+	assert_true(tg.speed_cameras.size() == 1, "Speed camera should spawn")
+	tg.spawn_debug_event("emergency", 0.0, 1)
+	tg.spawn_debug_event("bus_lane", 0.0, 1)
+	tg.spawn_debug_event("fork", 0.0, 1)
+	tg.spawn_debug_event("light", 0.0, 1)
+	tg.spawn_debug_event("puddle", 0.0, 1)
+	tg.spawn_debug_event("powerup", 0.0, 1)
+	assert_true(tg.emergency_vehicles.size() == 1, "Emergency vehicle should spawn")
+	assert_true(tg.bus_lanes.size() == 1, "Bus lane should spawn")
+	assert_true(tg.fork_gates.size() == 1, "Fork gate should spawn")
+	assert_true(tg.traffic_lights.size() == 1, "Traffic light should spawn")
+	assert_true(tg.puddles.size() == 1, "Puddle should spawn")
+	assert_true(tg.powerups.size() >= 1, "Road powerup should spawn")
+	tg.free()
+
+	# 6. 3D Showroom Garage instantiation & preview switching
+	var sr := GarageShowroom.new()
+	add_child(sr)
+	sr.set_preview(3, GameConfig.get_skin("cyber_gold"), false)
+	var fr := sr.get_camera_framing()
+	assert_true(fr.has("pos") and fr.has("target") and fr.has("fov"), "Showroom framing dict invalid")
+	sr.rotate_by_drag(40.0)
+	sr.tick(0.05)
+	sr.free()
+
+	# 7. _RoadWorld architectural zones
+	assert_true(GameConfig.ROAD_ZONES.size() == 4, "Should have 4 road zones")
+	assert_true(GameConfig.VICE_SPRINT_DURATION == 60.0, "Vice sprint duration should be 60s")
+
+	# 8. v6 audit fixes: question corridor clears ALL road events, Vice City festival, 3D traffic light, Bus Lane A
+	var tg_v6 = _TrafficAndGates.new()
+	add_child(tg_v6)
+	var p_v6 = _PlayerController.new()
+	add_child(p_v6)
+	p_v6.debug_start_tier = 2
+	p_v6.reset_run()
+	var qb_v6 := QuestionBank.new()
+
+	# Spawn events beyond fog horizon (z >= 180m), then trigger a PDD question — distant overlapping events MUST be cleared!
+	tg_v6.spawn_debug_event("camera", 190.0, 1)
+	tg_v6.spawn_debug_event("light", 210.0, 1)
+	tg_v6.spawn_debug_event("fork", 230.0, 1)
+	tg_v6.spawn_debug_event("bus_lane", 240.0, 1)
+	tg_v6.spawn_debug_event("emergency", 250.0, 1)
+	assert_true(tg_v6.traffic_lights.size() == 1 and tg_v6.bus_lanes.size() == 1, "Events should spawn before question clear")
+	tg_v6.trigger_question_now(p_v6, qb_v6, 260.0)
+	assert_true(tg_v6.speed_cameras.is_empty(), "Question corridor must clear speed cameras beyond fog")
+	assert_true(tg_v6.traffic_lights.is_empty(), "Question corridor must clear traffic lights beyond fog")
+	assert_true(tg_v6.fork_gates.is_empty(), "Question corridor must clear fork gates beyond fog")
+	assert_true(tg_v6.bus_lanes.is_empty(), "Question corridor must clear bus lanes beyond fog")
+	assert_true(tg_v6.emergency_vehicles.is_empty(), "Question corridor must clear emergency vehicles beyond fog")
+
+	# Verify 3D traffic light spawns with phases (red -> yellow -> green)
+	tg_v6.reset_run(false)
+	tg_v6.spawn_debug_event("light", 0.0, 1)
+	assert_true(tg_v6.traffic_lights.size() == 1 and String(tg_v6.traffic_lights[0].phase) == "red", "3D traffic light starts red")
+	assert_true(tg_v6.traffic_lights[0].housings.size() == 2, "3D traffic light must have 2 light housings")
+
+	# Verify Bus Lane A spawns real buses & blocks stars/barriers inside lane 3
+	tg_v6.spawn_debug_event("bus_lane", 0.0, 1)
+	assert_true(tg_v6._is_inside_bus_lane(3, 40.0), "_is_inside_bus_lane must detect lane 3 inside bus zone")
+	var bus_count := 0
+	for v: Dictionary in tg_v6.vehicles:
+		if String(v.kind) == "bus":
+			bus_count += 1
+	assert_true(bus_count >= 2, "Bus Lane A must spawn >=2 real buses, got %d" % bus_count)
+
+	# Verify Vice City speed festival: sports-only traffic, invincible ram, 16m passive magnet!
+	tg_v6.reset_run(false)
+	tg_v6.vice_city_mode = true
+	p_v6.vice_city_boost = true
+	assert_true(p_v6.is_ramming(), "Vice City must enable ramming")
+	assert_true(p_v6.take_collision_hit() == "smash", "Vice City collisions must smash traffic invincibly")
+	assert_true(p_v6.get_passive_magnet_radius() >= 16.0, "Vice City must grant >=16m passive magnet")
+	for k in 12:
+		tg_v6._spawn_traffic_car(k % 4, 50.0 + float(k) * 20.0)
+	var bad_vice := 0
+	for v: Dictionary in tg_v6.vehicles:
+		if not (String(v.kind) in GameConfig.VICE_TRAFFIC_KINDS):
+			bad_vice += 1
+	assert_true(bad_vice == 0, "Vice City traffic must not spawn tractors/trucks/buses, found %d" % bad_vice)
+
+	# Verify lane guide carpet stays disabled
+	p_v6.set_lane_guide(true, GameConfig.ACCENT)
+	assert_true(p_v6._lane_guide_node == null or not p_v6._lane_guide_node.visible, "Colored lane guide carpet must stay hidden")
+
+	tg_v6.free()
+	p_v6.free()
+
+
+func _test_v7_garage_and_vice_variety() -> void:
+	# 1. Dynamic garage camera framing for all 8 cars (Cybertruck > Mini, every car fits portrait 390x844 FOV=46°)
+	var sr := GarageShowroom.new()
+	add_child(sr)
+	sr.set_preview(0, GameConfig.get_skin("pdd_blue"), false)
+	var mini_dist := sr.get_current_cam_dist()
+	var aspect := 390.0 / 844.0
+	for t in GameConfig.CAR_TIERS.size():
+		sr.set_preview(t, GameConfig.get_skin("pdd_blue"), false)
+		var d := sr.get_current_cam_dist()
+		var fr := sr.get_camera_framing()
+		var hfov := 2.0 * atan(tan(deg_to_rad(float(fr.fov)) * 0.5) * aspect)
+		var half_vis_w := d * tan(hfov * 0.5)
+		var car_dims := GameConfig.get_car_dims(t)
+		assert_true(half_vis_w >= car_dims.y * 1.05, "Tier %d (%s) must fit horizontally at 360° (vis_w=%.2f vs half_len=%.2f)" % [t, GameConfig.get_car_id(t), half_vis_w, car_dims.y])
+	sr.set_preview(7, GameConfig.get_skin("pdd_blue"), false)
+	var cyber_dist := sr.get_current_cam_dist()
+	assert_true(cyber_dist > mini_dist, "Cybercar cam dist (%.2f) must be farther than Mini (%.2f)" % [cyber_dist, mini_dist])
+	sr.free()
+
+	# 2. clear_for_vice_city() & player.clear_debuffs()
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 3
+	p.reset_run()
+	p.apply_debuff("heavy_fog")
+	p.apply_debuff("flat_tire")
+	p.apply_debuff("glitch_invert")
+	p.clear_debuffs()
+	assert_true(p.fog_debuff_time == 0.0 and p.flat_tire_time == 0.0 and p.invert_time == 0.0, "clear_debuffs must clear all active debuffs")
+
+	tg._spawn_capsule(1, 30.0)
+	tg.spawn_debug_event("camera", 0.0, 1)
+	tg.spawn_debug_event("light", 20.0, 1)
+	tg.clear_for_vice_city(0.0)
+	assert_true(tg.capsules.is_empty() and tg.speed_cameras.is_empty() and tg.traffic_lights.is_empty(), "clear_for_vice_city must clear all PDD capsules and events")
+
+	# 3. All 3 Vice City scenarios: festival, slalom, chase
+	assert_true(GameConfig.VICE_SCENARIOS.size() == 3, "Must have 3 Vice City scenarios")
+	tg.vice_city_mode = true
+	p.vice_city_boost = true
+	tg.spawn_debug_vice_demo("slalom", p.position.z, p.lane)
+	assert_true(tg.vice_rings.size() >= 2, "Slalom demo must spawn >=2 neon rings")
+	tg.spawn_debug_vice_demo("chase", p.position.z, p.lane)
+	assert_true(tg.police_roadblocks.size() >= 1 and tg.police_pursuers.size() >= 1, "Chase demo must spawn roadblock + pursuer")
+	var hp_before = p.hp
+	var rb_z := float(tg.police_roadblocks[0].z)
+	var blocked_lane: int = int(tg.police_roadblocks[0].blocked_lanes[0])
+	p.position = Vector3(GameConfig.lane_x(blocked_lane), 0.0, rb_z)
+	p.turbo_time = 0.0
+	p.nitro_time = 0.0
+	tg._tick_vice_scenarios(0.016, p)
+	assert_true(p.hp == hp_before, "Chase roadblock bump without Turbo must be non-lethal (no HP loss)")
+
+	# 4. Bus lane clears lane-3 cars before spawning 2 buses
+	tg.reset_run(false)
+	tg._spawn_traffic_car(3, 50.0, "sedan")
+	tg._spawn_bus_lane(24.0)
+	var lane3_non_bus := 0
+	for v: Dictionary in tg.vehicles:
+		if int(v.lane) == 3 and String(v.kind) != "bus":
+			lane3_non_bus += 1
+	assert_true(lane3_non_bus == 0, "Bus lane must clear non-bus traffic from lane 3 before spawning buses, found %d" % lane3_non_bus)
+
+	# 5. AI traffic brakes at red traffic light STOP-line
+	tg.reset_run(false)
+	tg._spawn_traffic_light(80.0)
+	tg._spawn_traffic_car(1, 56.0, "sedan")
+	var car: Dictionary = tg.vehicles[0]
+	for f in 180:
+		tg._update_traffic_ai(car, 1.0 / 60.0, -40.0)
+	var stop_front_z := (car.node as Node3D).position.z + float(car.dims.y)
+	assert_true(stop_front_z <= 75.5, "Traffic car must brake before red light STOP-line (z=74.5), got front_z=%.2f" % stop_front_z)
+	tg.free()
+	p.free()
+
+
+	# 6. _HudUI.show_gameover() clears active popups and FX
+	var hud = _HudUI.new()
+	add_child(hud)
+	hud.spawn_popup("Test popup", GameConfig.GOLD, 13)
+	hud.set_fx_levels(1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+	var empty_mistakes: Array[Dictionary] = []
+	hud.show_gameover(1000, false, 500, 10, 1, 1, 1, "Старт", empty_mistakes, {})
+	assert_true(hud._active_popups.is_empty(), "show_gameover must clear active popups")
+	assert_true(hud._glitch_alpha == 0.0 and hud._speed_lines_alpha == 0.0, "show_gameover must clear screen FX levels")
+	hud.free()
+
+
+func _test_v8_flow_pickups_puddles_chase_branches() -> void:
+	# 1. Sculpted 3D pickups have procedural meshes and ZERO Label3D clutter
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	tg._spawn_heart(0, 40.0)
+	tg._spawn_powerup(1, 40.0, "shield")
+	tg._spawn_powerup(2, 40.0, "nitro_ram")
+	tg._spawn_powerup(3, 40.0, "magnet")
+	assert_true(tg.hearts.size() == 1 and tg.powerups.size() == 3, "All 4 sculpted pickups must spawn")
+	for d: Dictionary in tg.hearts:
+		assert_true((d.node as Node3D).find_children("*", "Label3D", true, false).is_empty(), "Heart pickup must have ZERO Label3D")
+	for d: Dictionary in tg.powerups:
+		assert_true((d.node as Node3D).find_children("*", "Label3D", true, false).is_empty(), "Powerup %s must have ZERO Label3D" % String(d.kind))
+
+	# 2. Weather-gated shader puddles & winter ice
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 2
+	p.reset_run()
+	tg.reset_run(false)
+	tg.set_surface_hazard_mode("")
+	tg._next_puddle_z = 40.0
+	tg._spawn_ahead(p, 0.0)
+	assert_true(tg.puddles.is_empty(), "Dry weather MUST spawn ZERO puddles")
+
+	tg.reset_run(false)
+	tg.set_surface_hazard_mode("puddle")
+	tg._next_traffic_z = 300.0
+	tg._next_puddle_z = 40.0
+	tg._spawn_ahead(p, 0.0)
+	assert_true(not tg.puddles.is_empty() and not bool(tg.puddles[0].is_ice), "Rainy weather must spawn liquid puddles")
+
+	tg.reset_run(false)
+	tg.set_surface_hazard_mode("ice")
+	tg._next_traffic_z = 300.0
+	tg._next_puddle_z = 40.0
+	tg._spawn_ahead(p, 0.0)
+	assert_true(not tg.puddles.is_empty() and bool(tg.puddles[0].is_ice), "Winter weather must spawn ice patches")
+
+	# 3. Zero on-screen pop-out on capsule pickup (cars < 175m ahead remain!)
+	tg.reset_run(false)
+	var qb := QuestionBank.new()
+	tg._spawn_traffic_car(1, 75.0, "sedan")
+	tg.trigger_question_now(p, qb, 140.0, true)
+	assert_true(tg.vehicles.size() == 1, "Visible on-screen vehicle (<175m) must NOT pop out on question pickup")
+	assert_true(bool(tg.active_gate.get("is_branch_question", false)), "Branch question flag must be set on active gate")
+
+	# 4. Varied Police Roadblocks (4 variants) & AI avoidance
+	tg.reset_run(false)
+	tg.vice_city_mode = true
+	tg.set_vice_scenario("chase", 0.0)
+	tg._spawn_police_roadblock(80.0, 1) # SWAT van + barrier + ramp
+	assert_true(tg.police_roadblocks.size() == 1 and int(tg.police_roadblocks[0].variant) == 1, "Variant 1 SWAT roadblock should spawn")
+	var blocked_l: int = int(tg.police_roadblocks[0].blocked_lanes[0])
+	tg._spawn_traffic_car(blocked_l, 48.0, "sedan")
+	var ai_car: Dictionary = tg.vehicles[0]
+	for f in 180:
+		tg._update_traffic_ai(ai_car, 1.0 / 60.0, -40.0)
+	var car_front := (ai_car.node as Node3D).position.z + float(ai_car.dims.y)
+	var still_same_lane := absf((ai_car.node as Node3D).position.x - GameConfig.lane_x(blocked_l)) < 1.5
+	assert_true(not still_same_lane or car_front <= 79.0, "AI traffic must dodge or stop before police roadblock, got front=%.2f" % car_front)
+
+	# 5. Temporary Road Branches
+	tg.reset_run(false)
+	tg.set_road_branch("express", 0.0)
+	assert_true(tg.active_branch == "express" and not tg.branch_markers.is_empty(), "Express branch should spawn golden chevrons")
+	tg.set_road_branch("star_lane", 0.0)
+	assert_true(tg.active_branch == "star_lane" and not tg.powerups.is_empty(), "Star lane branch should spawn guaranteed powerup")
+	tg.set_road_branch("detour", 0.0)
+	assert_true(tg.active_branch == "detour" and not tg.obstacles.is_empty(), "Detour branch should spawn construction barriers")
+
+	# 6. Hydroplaning drag & _RoadWorld living ambience nodes
+	p.speed = 40.0
+	p.apply_skid(1.15, false)
+	assert_true(p.speed < 36.0 and p.skid_time > 0.5, "Puddle hydroplaning must apply speed drag and skid")
+	var rw = _RoadWorld.new()
+	rw._build_ambient_life()
+	assert_true(rw._sky_plane != null and rw._bridge_train != null and rw._park_ferris != null, "Regular world ambient objects missing")
+	assert_true(rw._vice_heli != null and rw._vice_blimp != null and rw._vice_yachts.size() == 3, "Unique Vice City ambient objects missing")
+	rw.free()
+
+	# 7. HUD hides hint_banner when PDD question opens
+	var hud = _HudUI.new()
+	add_child(hud)
+	hud.show_hint("Test hint", 3.0)
+	assert_true(hud.hint_banner.visible, "Hint should be visible before question")
+	hud.show_question(qb.next_question(), 8.0)
+	assert_true(not hud.hint_banner.visible, "hint_banner must hide when PDD question opens")
+	hud.free()
+
+	tg.free()
+	p.free()
+
+
+func _test_v9_tunnel_and_vice_heli() -> void:
+	var env := Environment.new()
+	var sun := DirectionalLight3D.new()
+	add_child(sun)
+	var rw = _RoadWorld.new()
+	add_child(rw)
+	rw.setup(env, sun, "summer")
+
+	# 1. Tunnel MUST block rain, snow & leaves even during summer_rain!
+	rw.set_forced_weather("summer_rain")
+	rw.set_forced_zone("city")
+	rw.tick(0.1, 0.0, 0.0)
+	assert_true(rw.rain_mesh.visible, "Rain must be visible outdoors during summer_rain")
+
+	rw.set_forced_zone("tunnel")
+	rw.tick(0.1, 0.0, 0.0)
+	assert_true(rw.is_in_tunnel(), "is_in_tunnel() must return true in tunnel zone")
+	assert_true(not rw.rain_mesh.visible and not rw.snow_mesh.visible and not rw.leaf_mesh.visible, "Tunnel must block ALL rain, snow, and leaves!")
+
+	# 2. Vice City Police Helicopter MUST be hidden in Slalom/Festival and visible ONLY in Chase!
+	rw.set_forced_zone("city")
+	rw.set_forced_biome("vice_city")
+	rw.set_vice_chase_active(false)
+	rw.tick(0.1, 0.0, 0.0)
+	assert_true(not rw._vice_heli.visible, "Police helicopter must be HIDDEN in Vice City Festival/Slalom")
+	assert_true(rw._vice_blimp.visible, "Neon blimp should remain visible in Vice City Festival/Slalom")
+
+	rw.set_vice_chase_active(true)
+	rw.tick(0.1, 0.0, 0.0)
+	assert_true(rw._vice_heli.visible, "Police helicopter must be VISIBLE during Vice City Chase")
+
+	rw.free()
+	sun.free()
+
+
+func _test_v10_roadworks_heli_beam_and_cancel() -> void:
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 3
+	p.reset_run()
+
+	# 1. Compact roadworks site includes barrier, cones, manhole/patch & blinking beacon
+	tg._spawn_roadwork(1, 50.0)
+	assert_true(tg.obstacles.size() == 1 and tg.obstacles[0].has("beacon") and is_instance_valid(tg.obstacles[0].beacon), "Roadwork site must have blinking amber beacon")
+
+	# 2. _clear_active_gate() emits question_cancelled for unresolved question
+	var cancel_state := {"fired": false}
+	tg.question_cancelled.connect(func(): cancel_state.fired = true)
+	var qb := QuestionBank.new()
+	tg.trigger_question_now(p, qb, 140.0)
+	assert_true(tg.has_active_question(), "Question should be active before cancel")
+	tg._clear_active_gate()
+	assert_true(bool(cancel_state.fired), "_clear_active_gate must emit question_cancelled when unresolved question is cleared")
+
+	# 3. Helicopter-anchored searchlight beam connects nose lamp to ground spot
+	var env := Environment.new()
+	var sun := DirectionalLight3D.new()
+	add_child(sun)
+	var rw = _RoadWorld.new()
+	add_child(rw)
+	rw.setup(env, sun, "vice_city")
+	rw.set_vice_chase_active(true)
+	rw.tick(0.1, 0.0, 0.0)
+	var nose = rw.get_vice_heli_nose_pos()
+	assert_true(nose.y > 10.0, "Helicopter nose lamp must be elevated above road, got y=%.2f" % nose.y)
+	tg.vice_city_mode = true
+	tg.set_vice_scenario("chase", 0.0)
+	tg._tick_heli_spotlight(0.1, p)
+	tg.set_heli_source_pos(nose)
+	var spot_pos = tg._heli_root.global_position + Vector3(0.0, 0.07, 0.0)
+	var beam_top = tg._heli_beam.global_position + tg._heli_beam.global_basis.y * 0.5
+	var beam_bot = tg._heli_beam.global_position - tg._heli_beam.global_basis.y * 0.5
+	assert_true(beam_top.distance_to(nose) < 0.25, "Beam top must anchor directly to helicopter nose lamp (err=%.2fm)" % beam_top.distance_to(nose))
+	assert_true(beam_bot.distance_to(spot_pos) < 0.25, "Beam bottom must anchor directly to asphalt spot (err=%.2fm)" % beam_bot.distance_to(spot_pos))
+
+	# 4. Brake overrides Nitro / Express Corridor so player can always slow down for cameras & red lights!
+	p.grant_buff("nitro_ram")
+	p.express_branch_active = true
+	p.speed = 65.0
+	p.brake_held = true
+	p.trigger_brake(1.0)
+	for f in 90:
+		p.tick(1.0 / 60.0)
+	p.brake_held = false
+	var max_brake_target := float(GameConfig.get_car_stats(p.car_tier).base_speed) * 0.72
+	assert_true(p.speed <= max_brake_target, "Brake must slow car cleanly even during Nitro/Express (spd=%.1f vs limit=%.1f)" % [p.speed, max_brake_target])
+
+	rw.free()
+	sun.free()
+	tg.free()
+	p.free()
+
+
+func _test_v11_palms_bridge_detour_seasons() -> void:
+	var rw = _RoadWorld.new()
+	var env := Environment.new()
+	var sun := DirectionalLight3D.new()
+	rw.setup(env, sun)
+	add_child(rw)
+	rw.rebuild_around(0.0)
+
+	# 1. Watertight Vice City palm crownshaft bridges trunk top & frond stems (no floating gap!)
+	var pm = rw._create_palm_mesh()
+	var arrays = pm.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var collar_verts := 0
+	for v: Vector3 in verts:
+		if v.y >= 6.70 and v.y <= 7.65:
+			collar_verts += 1
+	assert_true(collar_verts >= 24, "Palm mesh must have crownshaft collar vertices bridging trunk & fronds, got %d" % collar_verts)
+
+	# 2. Bridge embankment: ZERO trees or skyscrapers placed over water (x < 29.0 on +X in bridge zone)
+	rw._debug_bridge_min_x = INF
+	rw.set_forced_zone("bridge")
+	rw.set_forced_biome("summer")
+	rw.rebuild_around(0.0)
+	var bridge_props_placed := 0
+	for prop_name: String in rw.prop_pools:
+		if prop_name == "street/lamp":
+			continue
+		for c: int in rw.prop_counts[prop_name]:
+			bridge_props_placed += c
+	assert_true(bridge_props_placed > 0, "Bridge zone must populate embankment trees & buildings")
+	assert_true(rw._debug_bridge_min_x >= 30.0, "Bridge zone must place zero trees/buildings over water (min_x=%.2f)" % rw._debug_bridge_min_x)
+
+	# 3. Seasonal roadside MultiMesh pools populate non-zero instances for EVERY season & reset cleanly
+	rw.set_forced_zone("city")
+	rw.set_forced_biome("summer")
+	rw.rebuild_around(0.0)
+	var sum_f := 0
+	for c: int in rw._summer_flower_counts: sum_f += c
+	assert_true(sum_f > 0, "Summer biome must populate flowerbed planters")
+
+	rw.set_forced_biome("autumn")
+	rw.rebuild_around(0.0)
+	var sum_f_after := 0
+	for c: int in rw._summer_flower_counts: sum_f_after += c
+	var aut_p := 0
+	for c: int in rw._autumn_pile_counts: aut_p += c
+	assert_true(sum_f_after == 0, "Switching from summer to autumn must reset summer flowers")
+	assert_true(aut_p > 0, "Autumn biome must populate fallen leaf piles")
+
+	rw.set_forced_biome("winter")
+	rw.rebuild_around(0.0)
+	var win_s := 0
+	for c: int in rw._winter_drift_counts: win_s += c
+	assert_true(win_s > 0, "Winter biome must populate snowdrifts")
+
+	rw.set_forced_biome("neon_rain")
+	rw.rebuild_around(0.0)
+	var ng_c := 0
+	var ng_w := 0
+	for c: int in rw._night_cone_counts: ng_c += c
+	for c: int in rw._night_window_counts: ng_w += c
+	assert_true(ng_c > 0 and ng_w > 0, "Night biome must populate streetlamp cones & lit skyscraper windows")
+
+	# 4. Detour uses yellow directional chevron arrow (no green rectangle DetourBeacon)
+	var tg = _TrafficAndGates.new()
+	tg._font_bold = load(GameConfig.FONT_BOLD)
+	add_child(tg)
+	tg.reset_run()
+	tg._spawn_detour_barriers(80.0)
+	assert_true(tg.branch_markers.size() == 1, "Detour must spawn directional arrow marker")
+	var arrow: Node3D = tg.branch_markers[0].node
+	assert_true(arrow.name == "DetourArrow" and arrow.get_child_count() == 3, "Detour marker must be 3-piece yellow chevron arrow, got %s (%d children)" % [arrow.name, arrow.get_child_count()])
+
+	# 5. Traffic light & speed camera gantries sit strictly above camera height (6.6m)
+	tg._spawn_traffic_light(140.0)
+	var tl_root: Node3D = tg.traffic_lights[0].node
+	var max_tl_y := 0.0
+	for ch in tl_root.get_children():
+		if ch is MeshInstance3D and ch.position.y > max_tl_y:
+			max_tl_y = ch.position.y
+	assert_true(max_tl_y >= 8.0, "Traffic light gantry must sit strictly above camera (max_y=%.2f)" % max_tl_y)
+
+	tg._spawn_speed_camera(210.0, 70)
+	var sc_root: Node3D = tg.speed_cameras[0].node
+	var max_sc_y := 0.0
+	for ch in sc_root.get_children():
+		if ch is MeshInstance3D and ch.position.y > max_sc_y:
+			max_sc_y = ch.position.y
+	assert_true(max_sc_y >= 8.0, "Speed camera gantry must sit strictly above camera (max_y=%.2f)" % max_sc_y)
+
+	# 6. _is_near_road_event blocks ramps/roadworks inside traffic light & speed camera clearance
+	assert_true(tg._is_near_road_event(135.0), "Position near traffic light crosswalk must be blocked by _is_near_road_event")
+	assert_true(tg._is_near_road_event(205.0), "Position near speed camera must be blocked by _is_near_road_event")
+	assert_true(not tg._is_near_road_event(320.0), "Open road position must be allowed by _is_near_road_event")
+
+	tg.free()
+	rw.free()
+	sun.free()
+
+
+func _test_v12_pdd_rhythm_night_summer() -> void:
+	# 1. Spaced repetition mistake tracking (without polluting user save permanently)
+	var old_mistakes: Array = _save_data.mistake_ids.duplicate()
+	_save_data.mistake_ids.clear()
+	_save_data.record_mistake("test_q_abc")
+	assert_true(_save_data.mistake_ids.has("test_q_abc"), "record_mistake must store ticket id")
+	_save_data.record_mistake("test_q_abc")
+	assert_true(_save_data.mistake_ids.size() == 1, "record_mistake must deduplicate ticket ids")
+	_save_data.clear_mistake("test_q_abc")
+	assert_true(not _save_data.mistake_ids.has("test_q_abc"), "clear_mistake must remove mastered ticket id")
+	_save_data.mistake_ids = old_mistakes
+
+	# 2. QuestionBank spaced repetition & no duplicate tickets within one run
+	var qb := QuestionBank.new()
+	qb.reset_run_history()
+	var seen: Dictionary = {}
+	var target_id := String(qb.questions[0].get("id", ""))
+	var dupes := 0
+	for k in 25:
+		var q := qb.next_question([target_id])
+		var qid := String(q.get("id", ""))
+		if seen.has(qid):
+			dupes += 1
+		seen[qid] = true
+	assert_true(dupes == 0, "QuestionBank must not repeat tickets inside a single run (dupes=%d)" % dupes)
+
+	# 3. _HudUI short rule extractor & mistake feedback banner timer
+	var sample_comment := "Впереди предупреждающий знак 1.11.2. Ничего не запрещает поворот направо. («Дорожные знаки»)."
+	var short_r = _HudUI._extract_short_rule(sample_comment, 122)
+	assert_true(not short_r.is_empty() and short_r.length() <= 125 and not short_r.contains("(«"), "Short rule must trim topic suffix and stay concise, got: %s" % short_r)
+	var abbr_comment := "Выезд с пересечения должен быть выполнен на «свою» сторону, т.е. на правую полосу. Дальше можно перестроиться."
+	var short_abbr = _HudUI._extract_short_rule(abbr_comment, 122)
+	assert_true(short_abbr.contains("на правую полосу"), "Short rule must not truncate at Russian abbreviation 'т.е.', got: %s" % short_abbr)
+	var hud = _HudUI.new()
+	add_child(hud)
+	hud.show_question(qb.questions[0], 8.0)
+	hud.show_question_result(false, 0, int(qb.questions[0].correct_index))
+	assert_true(hud._q_hide_timer >= 2.4, "Mistake result timer must stay readable (>=2.4s), got %.2f" % hud._q_hide_timer)
+	assert_true(hud.q_feedback_label.text.contains("Ошибка"), "Mistake banner must display error text")
+	hud.free()
+
+	# 4. Dry weather clears stale wet puddles immediately
+	var tg = _TrafficAndGates.new()
+	tg._font_bold = load(GameConfig.FONT_BOLD)
+	add_child(tg)
+	tg.reset_run()
+	tg.set_surface_hazard_mode("puddle")
+	tg._spawn_puddle(1, 55.0, false)
+	assert_true(tg.puddles.size() == 1, "Puddle should exist in wet mode")
+	tg.set_surface_hazard_mode("")
+	assert_true(tg.puddles.is_empty(), "Switching to dry weather must immediately clear leftover puddles")
+
+	# 5. Vice City Slalom Ring has NO flat PlaneMesh green rectangle pad
+	tg._spawn_vice_ring(1, 100.0)
+	var vr_root: Node3D = tg.vice_rings[0].node
+	var plane_pads := 0
+	for ch in vr_root.get_children():
+		if ch is MeshInstance3D and (ch as MeshInstance3D).mesh is PlaneMesh:
+			plane_pads += 1
+	assert_true(plane_pads == 0, "ViceSlalomRing must NOT contain flat PlaneMesh green rectangle, got %d" % plane_pads)
+	tg.free()
+
+	# 6. Staggered night lamp pools (<=6/chunk) & reduced summer density (<=2 umbrellas, <=4 flowers/chunk)
+	var rw = _RoadWorld.new()
+	assert_true(rw.NIGHT_CONE_PER_CHUNK <= 6, "Night lamp pools must be thinned to <=6 per chunk")
+	assert_true(rw.SUMMER_UMBRELLA_PER_CHUNK <= 2, "Summer umbrellas must be curated to <=2 per chunk")
+	assert_true(rw.SUMMER_FLOWER_PER_CHUNK <= 4, "Summer flowerbeds must be curated to <=4 per chunk")
+	rw.free()
+
+
+func _test_v13_ramps_tunnel_pdd_signs_debug() -> void:
+	# 1. Ramps: gunmetal steel on regular road, midnight violet/cyan neon in Vice City
+	var tg = _TrafficAndGates.new()
+	tg._font_bold = load(GameConfig.FONT_BOLD)
+	add_child(tg)
+	tg.reset_run()
+	tg.vice_city_mode = false
+	tg._spawn_ramp(1, 80.0)
+	var r_body: MeshInstance3D = tg.ramps[0].node.get_child(0)
+	var r_mat := r_body.material_override as StandardMaterial3D
+	assert_true(r_mat != null and r_mat.albedo_color.b < 0.45, "Regular ramp must be neutral gunmetal steel, not bright blue")
+	tg.vice_city_mode = true
+	tg._spawn_ramp(2, 120.0)
+	var vc_body: MeshInstance3D = tg.ramps[1].node.get_child(0)
+	var vc_mat := vc_body.material_override as StandardMaterial3D
+	assert_true(vc_mat != null and vc_mat.albedo_color.r < 0.25 and vc_mat.albedo_color.b > 0.20, "Vice City ramp must use dark neon violet deck")
+
+	# 2. Modern Urban Tunnel detail richness + Feathered Winter Aurora ShaderMaterial
+	var rw = _RoadWorld.new()
+	var env := Environment.new()
+	var sun := DirectionalLight3D.new()
+	rw.setup(env, sun)
+	add_child(rw)
+	assert_true(not rw.zone_tunnel_nodes.is_empty(), "Tunnel zone nodes must exist")
+	assert_true(rw.zone_tunnel_nodes[0].get_child_count() >= 40, "Modern tunnel chunk must have rich detail (ribs, curbs, turbines, LED lane boards, exits), got %d" % rw.zone_tunnel_nodes[0].get_child_count())
+	assert_true(rw._winter_aurora != null and rw._winter_aurora.material_override is ShaderMaterial, "Winter aurora must use feathered ShaderMaterial (no flat rectangle)")
+
+	# 3. 3-digit speed limit signs shrink font to fit inside circular ring
+	tg.vice_city_mode = false
+	tg._spawn_speed_camera(160.0, 105)
+	var sc_105: Node3D = tg.speed_cameras[0].node
+	var lbl_105: Label3D = null
+	for ch in sc_105.get_children():
+		if ch is Label3D:
+			lbl_105 = ch
+			break
+	assert_true(lbl_105 != null and lbl_105.font_size <= 70, "3-digit speed sign must scale font_size <= 70, got %d" % (lbl_105.font_size if lbl_105 != null else -1))
+	tg._spawn_speed_camera(220.0, 70)
+	var sc_70: Node3D = tg.speed_cameras[1].node
+	var lbl_70: Label3D = null
+	for ch in sc_70.get_children():
+		if ch is Label3D:
+			lbl_70 = ch
+			break
+	assert_true(lbl_70 != null and lbl_70.font_size >= 88, "2-digit speed sign must use crisp large font_size >= 88")
+
+	# 4. Exclusive PDD Mastery multipliers & Green Wave ideal driver mode + penalty speed check
+	assert_true(GameConfig.get_pdd_mastery_mult(0) == 1.0 and GameConfig.get_pdd_mastery_mult(5) == 4.0, "PDD mastery multipliers must scale 1.0 -> 4.0")
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 2
+	p.reset_run()
+	var qb := QuestionBank.new()
+	tg.ideal_driver_mode = true
+	tg._spawn_traffic_light(60.0)
+	tg.tick(0.05, p, qb, 0.0)
+	assert_true(String(tg.traffic_lights[0].phase) == "green", "Ideal driver mode must automatically turn approaching traffic light green")
+	var pen_lim = tg.spawn_penalty_speed_check(p)
+	assert_true(pen_lim >= 65 and pen_lim <= 130, "Penalty speed check must spawn valid camera limit, got %d" % pen_lim)
+
+	# 5. Debug mode persistent badge + correct answer hint inside question card + 3-digit event badge sizing
+	var hud = _HudUI.new()
+	add_child(hud)
+	hud.set_debug_mode_active(true)
+	assert_true(hud.debug_mode_badge.visible and hud.btn_title_debug.visible, "Debug mode must show persistent DEBUG badges")
+	var q := qb.questions[0]
+	var ok_idx := int(q.correct_index)
+	hud.show_question(q, 8.0)
+	assert_true(hud.q_ticket_label.text.contains("DEBUG") and hud.q_answer_labels[ok_idx].text.contains("✓"), "Debug mode must display correct answer indicator inside question card")
+	hud.update_question_progress(0.5, (ok_idx + 1) % q.answers.size())
+	assert_true(hud.q_answer_labels[ok_idx].text.contains("✓"), "Debug correct answer checkmark must persist while switching lanes")
+	hud.show_event_banner("105", GameConfig.RED, "Камера скорости")
+	assert_true(hud.event_badge.custom_minimum_size.x >= 36.0, "3-digit event badge must be widened >= 36px")
+	hud.set_debug_mode_active(false)
+	assert_true(not hud.debug_mode_badge.visible and not hud.is_debug_mode_active(), "Exiting debug mode must hide DEBUG badges")
+
+	hud.free()
+	p.free()
+	tg.free()
+	rw.free()
+	sun.free()
+
+
+func _test_v14_nitro_and_gantry_deconflict() -> void:
+	# 1. Redesigned Plasma Afterburner Nitro / Turbo FX
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 0
+	p.reset_run()
+	assert_true(p._nitro_plume_mat is ShaderMaterial and p._nitro_core_mat is ShaderMaterial, "Nitro plumes must use animated ShaderMaterial")
+	assert_true(p._nitro_ground_glow != null and p._nitro_streaks.size() >= 12, "Nitro must include ground glow pool & >=12 plasma streaks")
+	var mini_sx = p._nitro_right.position.x
+	p.set_tier(7, false) # Cybercar
+	var cyber_sx = p._nitro_right.position.x
+	assert_true(cyber_sx > mini_sx, "Dual exhaust width must adapt dynamically from Mini (%.2f) to Cybercar (%.2f)" % [mini_sx, cyber_sx])
+	p.grant_buff("nitro_ram")
+	for f in 10:
+		p.tick(1.0 / 60.0)
+	assert_true(p.nitro_flames.visible and p._nitro_turbo_mix < 0.25, "Nitro-Ram must keep turbo_mix near 0.0 (cyan-violet)")
+	p.turbo_charge = 1.0
+	p.try_activate_turbo()
+	for f in 35:
+		p.tick(1.0 / 60.0)
+	assert_true(p._nitro_turbo_mix > 0.75, "Turbo Overcharge must blend turbo_mix toward 1.0 (molten-gold)")
+
+	# 2. Overlapping gantry prevention (SpeedCamera + TrafficLight auto-separate >= 45m)
+	var tg = _TrafficAndGates.new()
+	tg._font_bold = load(GameConfig.FONT_BOLD)
+	add_child(tg)
+	tg.reset_run()
+	tg._spawn_speed_camera(100.0, 70)
+	tg._spawn_traffic_light(100.0)
+	var sc_z := float(tg.speed_cameras[0].z)
+	var tl_z := float(tg.traffic_lights[0].z)
+	assert_true(absf(tl_z - sc_z) >= 45.0, "Traffic light and speed camera must never overlap (sep=%.1fm)" % absf(tl_z - sc_z))
+
+	# 3. _is_near_road_event blocks random ramps inside Police Roadblocks & Vice City Slalom Rings
+	tg.vice_city_mode = true
+	tg.set_vice_scenario("chase", 0.0)
+	tg._spawn_police_roadblock(200.0, 1)
+	assert_true(tg._is_near_road_event(190.0), "Random ramp near police roadblock must be blocked")
+	tg.set_vice_scenario("slalom", 0.0)
+	tg._spawn_vice_ring(1, 300.0)
+	assert_true(tg._is_near_road_event(298.0), "Random ramp near slalom ring must be blocked")
+
+	# 4. Switching detour -> express clears leftover roadwork obstacles far ahead
+	tg.vice_city_mode = false
+	tg.reset_run()
+	tg.set_road_branch("detour", 0.0)
+	assert_true(not tg.obstacles.is_empty(), "Detour branch must spawn roadworks")
+	tg.set_road_branch("express", 0.0)
+	assert_true(tg.obstacles.is_empty(), "Switching to Express branch must clear far-ahead detour roadworks")
+
+	tg.free()
+	p.free()
