@@ -1,9 +1,10 @@
+import { archiveMnogoweb, VPS_SNAPSHOT_KEY } from './economy_mnogoweb.js';
 import { boundedJson, equal, HttpFailure } from './request_security.js';
 
 const STATE_KEY = 'pdd:vps:monitor:v1';
 const PUBLIC_API_KEY = 'pdd:vps:public-api:v1';
 const API_STATUS = 'https://api.pdd-drive.app/api/pay/status';
-export const VPS_SNAPSHOT_KEY = 'pdd:vps:snapshot:v1';
+export { VPS_SNAPSHOT_KEY };
 const MAX_AGE = 7 * 60000;
 // A five-minute cron can run a little late. Replaying the same trigger or
 // skipping an entire interval must not turn one observation into two.
@@ -45,8 +46,8 @@ export async function receiveVpsSnapshot(request, env, now = Date.now()) {
     || (billing.balance != null && !validBalance(billing.balance, now)))) {
     return new Response(null, { status: 400 });
   }
-  await env.INSTALLS.put(VPS_SNAPSHOT_KEY, JSON.stringify({
-    updatedAt,
+  const snapshot = {
+    updatedAt, serviceId: env.PDD_MNOGOWEB_SERVICE_ID,
     failures: [...new Set(body.failures)].sort(),
     billing: billing ? {
       updatedAt: billing.updatedAt,
@@ -55,7 +56,9 @@ export async function receiveVpsSnapshot(request, env, now = Date.now()) {
         updatedAt: billing.balance.updatedAt, amount: billing.balance.amount, currency: billing.balance.currency,
       } } : {}),
     } : null,
-  }));
+  };
+  await env.INSTALLS.put(VPS_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  if (snapshot.billing && env.PDD_MNOGOWEB_SERVICE_ID) await archiveMnogoweb(env, snapshot.billing);
   return new Response(null, { status: 204 });
 }
 

@@ -11,6 +11,7 @@ import { economyInUsd } from './economy_usd.js';
 import { monthlyBalances, payoutLedger } from './economy_payouts.js';
 import { profitAllocation, shareScheme, schemeForMonth } from './economy_shares.js';
 import { handlePlategaBalances } from './economy_platega.js';
+import { readMnogoweb, mnogowebExpenses } from './economy_mnogoweb.js';
 import { getCloudflareBilling, cloudflareExpenseLines } from './economy_cloudflare.js';
 import { mapAdminReads } from './admin_reads.js';
 
@@ -327,7 +328,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   const monthStart = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), 1);
   const calendarPeriodStart = selectedMonth ? monthStart : period === '30d' ? calendarNow - 29 * DAY : 0;
   const periodStart = period === 'all' ? 0 : calendarPeriodStart - MOSCOW_OFFSET;
-  const [currentConfig, orderKeys, users, cloudflare, fx, entries, quarterPriceRub, storeTransactions, lavaSales] = await Promise.all([
+  const [currentConfig, orderKeys, users, cloudflare, fx, entries, quarterPriceRub, storeTransactions, lavaSales, vps] = await Promise.all([
     getEconomyConfig(env), listAll(env, 'pay_order:'),
     typeof deps.listUserSummaries === 'function' ? deps.listUserSummaries(env) : [],
     getCloudflareBilling(env, deps), getUsdRate(env, { ...deps, allCurrencies: true, ...(selectedMonth && now < actualNow ? { reportDay: reportDay(now) } : {}) }),
@@ -338,7 +339,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     env.ACCOUNTS
       ? readCatalog(env).then(catalog => catalog.tariffs.threeMonths.priceRub).catch(() => null)
       : WEB_TARIFFS.threeMonths.priceRub,
-    appleTransactions(env, periodStart, now), readLavaSales(env),
+    appleTransactions(env, periodStart, now), readLavaSales(env), readMnogoweb(env, actualNow),
   ]);
   const config = selectedMonth ? { ...currentConfig, profitShares: undefined, ...schemeForMonth(currentConfig, selectedMonth) } : currentConfig;
   const orders = await mapAdminReads(orderKeys, async key => {
@@ -522,6 +523,8 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   withdrawals.sort((a, b) => timestamp(b.date) - timestamp(a.date));
   config.extraExpenses.forEach(expense => remember(expense.date));
   (cloudflare.invoices || []).forEach(invoice => remember(invoice.date));
+  const hosting = mnogowebExpenses(vps, config.extraExpenses, fx, dayString(calendarPeriodStart), reportDay(now));
+  hosting.lines.forEach(line => remember(line.date));
   const budgetStart = period === 'all'
     ? (knownDates.length ? Date.parse(reportDay(Math.min(...knownDates))) : monthStart)
     : calendarPeriodStart;
@@ -542,11 +545,12 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   let extraExpensesRub = 0, oneOffRub = 0, recurringRub = lines.reduce((sum, line) => sum + line.periodRub, 0);
   let monthlyRub = cloudflareMonthlyRub + domainMonthlyRub;
   const imported = cloudflareExpenseLines(cloudflare, config.extraExpenses, config.usdRate, dayString(calendarPeriodStart), reportDay(now));
-  lines.push(...imported.lines);
+  lines.push(...imported.lines, ...hosting.lines);
+  oneOffRub += hosting.lines.reduce((sum, line) => sum + line.periodRub, 0);
   oneOffRub += imported.lines.reduce((sum, line) => sum + line.periodRub, 0);
   monthlyRub += (cloudflare.subscriptions || []).reduce((sum, item) => sum + item.usd * config.usdRate, 0);
   for (const expense of config.extraExpenses) {
-    if (imported.replaced.has(expense.id)) continue;
+    if (imported.replaced.has(expense.id) || hosting.replaced.has(expense.id)) continue;
     const amountRub = expense.amount * (expense.currency === 'USD' ? config.usdRate : 1);
     const count = occurrences(expense, calendarPeriodStart, calendarNow);
     const periodRub = round(amountRub * count);
@@ -575,6 +579,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
   const estimatedStoresRub = round(estimatedReceipts.reduce((sum, receipt) => sum + ((!receipt.isTest || !config.excludeTestOrders) ? receipt.amountRub : 0), 0));
   const result = {
     period, updatedAt: new Date(actualNow).toISOString(), cloudflare,
+    mnogoweb: { configured: vps.configured, updatedAt: vps.updatedAt, stale: vps.stale, balance: vps.balance },
     periodInfo: { from: dayString(budgetStart), to: reportDay(now), timeZone: 'Europe/Moscow',
       budgetMonths: Math.round(multiplier * 10000) / 10000, infrastructureBasis: cloudflare.configured ? 'cloudflare_invoices_and_domain_budget' : 'prorated_monthly_budget',
       allTimeStartBasis: period === 'all' ? 'earliest_known_record' : undefined },
@@ -627,6 +632,7 @@ export async function handleEconomyAdmin(request, env, url, deps = {}) {
     if (!validPeriod(period, deps.now ?? Date.now())) return reply({ error: 'Неизвестный период' }, 400);
     try { return reply({ ok: true, ...await computeEconomyStats(env, period, deps) }); }
     catch (error) {
+      if (error.code === 'mnogoweb_unavailable') return reply({ error: 'Данные Mnogoweb или курс валюты пока недоступны. Обновите отчёт позже.' }, 503);
       if (error.code !== 'economy_billing_unavailable') throw error;
       // Never invent zero expenses when the verified invoice ledger is absent.
       const response = reply({ error: 'Счета Cloudflare временно недоступны. Повторите обновление; предыдущие данные сохранены.' }, 503);
