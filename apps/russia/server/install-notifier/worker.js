@@ -18,6 +18,7 @@ import { storeProducts, isTrialProduct } from './store_products.js';
 import { forwardLavaHeaders, lavaFailure, lavaHeaders, serverErrorContext } from './diagnostic_context.js';
 import { reportSourceLabel, reportQuestionDetails } from './report_questions.js';
 import { mergeProgress } from './progress_merge.js';
+import { editProfile, profileSettings, serveAvatar } from './profile_editor.js';
 import { gameProfile } from './game_profile.js';
 import { awardGameScore, gameDailySummary, validGameRunId } from './game_scoring.js';
 import { notificationRequest, readNotificationFeed, uploadNotificationImage, serveNotificationImage } from './notifications.js';
@@ -3149,7 +3150,11 @@ async function saveUserProfile(env, user) {
     name: user.name || (existing ? existing.name : 'Пользователь'),
     email: user.email || (existing ? existing.email : null),
     avatarUrl: user.avatarUrl !== undefined ? user.avatarUrl : (existing ? existing.avatarUrl : null),
-    useDefaultAvatar: typeof user.useDefaultAvatar === 'boolean' ? user.useDefaultAvatar : existing?.useDefaultAvatar === true,
+    nickname: existing?.nickname,
+    avatarId: existing?.avatarId,
+    profileRevision: existing?.profileRevision,
+    useDefaultAvatar: !existing?.profileRevision && typeof user.useDefaultAvatar === 'boolean'
+      ? user.useDefaultAvatar : existing?.useDefaultAvatar === true,
     provider: user.provider || (existing ? existing.provider : 'guest'),
     country: user.country || (existing ? existing.country : 'RU'),
     app: user.app || (existing ? existing.app : 'ru'),
@@ -3251,6 +3256,29 @@ async function cachedUserSummaries(env) {
   const users = await getAllUsers(env);
   userSummaryCaches.set(env.INSTALLS, { at: Date.now(), users });
   return users;
+}
+
+async function refreshRatingProfile(env, updatedUser, rating) {
+  if (!env.RATING || !updatedUser) return;
+  if (rating === undefined) rating = JSON.parse(await env.INSTALLS.get('user_rating:' + updatedUser.id));
+  if (!rating) return;
+  const now = Date.now();
+  const profile = { name: updatedUser.name || 'Игрок', ...gameProfile(updatedUser, now) };
+  const cw = ratingWeekKey(now);
+  const cs = ratingSeasonKey(now);
+  if (rating.activeWeek === cw && rating.activeCohort) {
+    await ratingRpc(env, 'cohort:' + rating.activeCohort, 'refresh-profile', { userId: updatedUser.id, profile, now });
+  }
+  if (rating.activeSeason === cs) {
+    await ratingRpc(env, 'season:' + cs, 'refresh-profile', { userId: updatedUser.id, profile, league: rating.league, now });
+  }
+  if (rating.schoolGroupId) {
+    await ratingRpc(env, 'school:' + rating.schoolGroupId, 'upsert', {
+      userId: updatedUser.id, profile, league: rating.league,
+      week: cw, weekScore: rating.activeWeek === cw ? (rating.weekScore || 0) : 0,
+      season: cs, seasonScore: rating.activeSeason === cs ? (rating.seasonScore || 0) : 0, now,
+    });
+  }
 }
 
 const workerHandlers = {
@@ -3764,6 +3792,25 @@ const workerHandlers = {
       if (!await appKeyAllowed(request, env)) return jsonResponse({ error: 'forbidden' }, 403, { 'Cache-Control': 'no-store' });
       return (url.pathname === '/api/user/promo/claim' ? handlePromoClaim : handleClaimReferral)(request, env, session.user, jsonResponse);
     }
+    if (url.pathname.startsWith('/api/avatars/') && request.method === 'GET') {
+      return serveAvatar(env, url.pathname);
+    }
+    // Bound the upload before JSON parsing. The general authorization helper
+    // clones POST bodies, so check the session and owner here for this route.
+    if (url.pathname === '/api/user/profile' && request.method === 'POST') {
+      const session = await readSession(request, env);
+      if (!session) return jsonResponse({ error: 'unauthorized' }, 401);
+      if (!await appKeyAllowed(request, env)) return jsonResponse({ error: 'forbidden' }, 403);
+      try {
+        const user = await editProfile(request, env, session.user);
+        if (env.__DURABLE_EFFECTS) env.__DURABLE_EFFECTS.push({ kind: 'rating-profile', userId: user.id });
+        else await refreshRatingProfile(env, user);
+        return jsonResponse({ ok: true, profile: await profileSettings(env, user) }, 200, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        if (error instanceof HttpFailure) return error.response();
+        throw error;
+      }
+    }
     const authorization = await authorizeUserRequest(request, env);
     if (authorization.response) {
       for (const [key, value] of Object.entries(CORS_HEADERS)) authorization.response.headers.set(key, value);
@@ -4269,34 +4316,15 @@ const workerHandlers = {
       body.userAgent = String(request.headers.get('user-agent') || '').slice(0, 200);
       body.suspect = isSuspectRegistration(request, body);
       const updatedUser = await saveUserProfile(env, body);
-      if (env.RATING && updatedUser) {
-        try {
-          const now = Date.now();
-          const rawRating = await env.INSTALLS.get('user_rating:' + updatedUser.id);
-          const rating = rawRating ? JSON.parse(rawRating) : null;
-          if (rating) {
-            const profile = { name: updatedUser.name || 'Игрок', ...gameProfile(updatedUser, now) };
-            const cw = ratingWeekKey(now);
-            const cs = ratingSeasonKey(now);
-            if (rating.activeWeek === cw && rating.activeCohort) {
-              await ratingRpc(env, 'cohort:' + rating.activeCohort, 'refresh-profile', { userId: updatedUser.id, profile, now }).catch(() => {});
-            }
-            if (rating.activeSeason === cs) {
-              await ratingRpc(env, 'season:' + cs, 'refresh-profile', { userId: updatedUser.id, profile, league: rating.league, now }).catch(() => {});
-            }
-            if (rating.schoolGroupId) {
-              await ratingRpc(env, 'school:' + rating.schoolGroupId, 'upsert', {
-                userId: updatedUser.id, profile, league: rating.league,
-                week: cw, weekScore: rating.activeWeek === cw ? (rating.weekScore || 0) : 0,
-                season: cs, seasonScore: rating.activeSeason === cs ? (rating.seasonScore || 0) : 0, now,
-              }).catch(() => {});
-            }
-          }
-        } catch (_) {}
-      }
+      await refreshRatingProfile(env, updatedUser).catch(() => {});
+      // Only capable clients opt in. A missing thumbnail must not block
+      // entitlement sync or enlarge responses for older installations.
+      const profile = Object.hasOwn(body, 'knownAvatarId')
+        ? await profileSettings(env, updatedUser, body.knownAvatarId).catch(() => null) : null;
       return jsonResponse({
         ok: true,
         user: publicUser(updatedUser),
+        ...(profile ? { profile } : {}),
         isPremium: updatedUser ? updatedUser.isPremium : false,
         premiumExpiresAt: updatedUser ? updatedUser.premiumExpiresAt : null,
         premiumSource: updatedUser ? updatedUser.premiumSource : null,
@@ -5034,6 +5062,9 @@ const workerHandlers = {
 };
 
 export async function executeAccountEffect(effect, env) {
+  if (effect.kind === 'rating-profile') {
+    return refreshRatingProfile(env, effect.user, effect.rating);
+  }
   if (effect.kind === 'retention-cleanup') {
     const { userId, week, rating } = effect;
     if (rating) {

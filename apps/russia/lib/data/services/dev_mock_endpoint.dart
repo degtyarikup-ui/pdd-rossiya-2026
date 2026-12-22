@@ -816,12 +816,39 @@ class DevMockEndpoint {
       return _claimSuccess(prefs, userId);
     }
 
-    if (path == '/api/user/sync') {
+    final profileKey = 'dev_mock_profile_$userId';
+    if (path == '/api/user/profile' || path == '/api/user/sync') {
+      final settings =
+          jsonDecode(prefs.getString(profileKey) ?? '{}')
+              as Map<String, dynamic>;
+      if (path == '/api/user/profile') {
+        final patch = jsonDecode(body ?? '{}') as Map<String, dynamic>;
+        if (patch['id'] != userId) return http.Response('{}', 403);
+        settings['id'] = userId;
+        settings['revision'] = (settings['revision'] as int? ?? 0) + 1;
+        if (patch.containsKey('nickname')) {
+          settings['nickname'] = patch['nickname'];
+        }
+        if (patch.containsKey('avatar')) {
+          settings['useDefaultAvatar'] = patch['avatar'] == 'cone';
+          settings['photo'] = patch['photo'];
+          settings['avatarId'] = patch['photo'] == null
+              ? null
+              : 'dev_${settings['revision']}';
+        }
+        await prefs.setString(profileKey, jsonEncode(settings));
+        return http.Response(
+          jsonEncode({'ok': true, 'profile': settings}),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
       final premium = await _getPremiumData(prefs, userId);
       final current = AuthService.instance.currentUser;
       return http.Response(
         jsonEncode({
           'ok': true,
+          if (settings.isNotEmpty) 'profile': settings,
           'user': {
             'id': userId,
             'name': current?.name ?? 'Тестировщик',
@@ -838,6 +865,7 @@ class DevMockEndpoint {
     }
 
     if (path == '/api/user/delete') {
+      await prefs.remove(profileKey);
       await prefs.remove('dev_mock_referrals_$userId');
       await prefs.remove('dev_mock_premium_$userId');
       await prefs.remove('dev_mock_progress_$userId');
@@ -884,6 +912,7 @@ class DevMockEndpoint {
         .getKeys()
         .where(
           (k) =>
+              k.startsWith('dev_mock_profile_') ||
               k.startsWith('dev_mock_referrals_') ||
               k.startsWith('dev_mock_premium_') ||
               k.startsWith('dev_mock_progress_') ||

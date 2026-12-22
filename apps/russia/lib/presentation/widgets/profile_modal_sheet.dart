@@ -1,20 +1,27 @@
-import 'package:pdd_app/l10n/l10n.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pdd_app/data/repositories/providers.dart';
-import 'package:pdd_app/presentation/widgets/user_avatar.dart';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/profile_photo.dart';
+import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
+import 'package:pdd_app/presentation/widgets/user_avatar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class ProfileModalSheet extends ConsumerWidget {
-  final UserProfile profile;
+class ProfileModalSheet extends StatefulWidget {
+  const ProfileModalSheet({
+    super.key,
+    required this.profile,
+    this.pickPhoto = pickProfilePhoto,
+  });
 
-  const ProfileModalSheet({super.key, required this.profile});
+  final UserProfile profile;
+  final Future<Uint8List?> Function() pickPhoto;
 
   static Future<void> show(BuildContext context, UserProfile profile) {
     HapticFeedbackHelper.tap();
@@ -22,9 +29,103 @@ class ProfileModalSheet extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      useSafeArea: true,
       backgroundColor: AppColors.of(context).cardBackground,
       builder: (_) => ProfileModalSheet(profile: profile),
     );
+  }
+
+  @override
+  State<ProfileModalSheet> createState() => _ProfileModalSheetState();
+}
+
+class _ProfileModalSheetState extends State<ProfileModalSheet> {
+  bool _editingName = false;
+  final _account = AuthService.instance.accountRevision;
+  late final _name = TextEditingController(text: widget.profile.name);
+  late final _initial = widget.profile.useDefaultAvatar
+      ? 'cone'
+      : widget.profile.photo != null
+      ? 'photo'
+      : widget.profile.avatarUrl?.isNotEmpty == true
+      ? 'provider'
+      : 'cone';
+  late String _avatar = _initial;
+  Uint8List? _picked;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final bytes = await widget.pickPhoto();
+      if (!mounted || bytes == null) return;
+      _picked = bytes;
+      _avatar = 'photo';
+    } catch (_) {
+      if (mounted) _error = context.l10n.profilePhotoError;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  bool get _newName => _name.text.trim() != widget.profile.name.trim();
+  void _selectAvatar(String value) {
+    FocusScope.of(context).unfocus();
+    HapticFeedbackHelper.tap();
+    setState(() {
+      _avatar = value;
+      _error = null;
+      if (!_invalid) _editingName = false;
+    });
+  }
+
+  bool get _newAvatar =>
+      _avatar != _initial || (_avatar == 'photo' && _picked != null);
+  bool get _invalid {
+    if (!_newName) return false;
+    final name = _name.text.trim();
+    return name.runes.length > 30 ||
+        RegExp(
+          r'[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069<>]',
+          unicode: true,
+        ).hasMatch(name) ||
+        !RegExp(r'[^\s\p{Cf}\p{M}]', unicode: true).hasMatch(name);
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final saved = await AuthService.instance.editProfile(
+      owner: widget.profile.id,
+      accountRevision: _account,
+      name: _newName ? _name.text.trim() : null,
+      avatar: _newAvatar ? _avatar : null,
+      photo: _picked,
+    );
+    if (!mounted) return;
+    if (saved && ModalRoute.of(context)?.isCurrent == true) {
+      HapticFeedbackHelper.success();
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = context.l10n.profileSaveError;
+    });
   }
 
   String _getProviderName(AuthProviderType type) {
@@ -40,7 +141,12 @@ class ProfileModalSheet extends ConsumerWidget {
     }
   }
 
+  bool get _sameAccount =>
+      _account == AuthService.instance.accountRevision &&
+      widget.profile.id == AuthService.instance.currentUser?.id;
+
   Future<void> _handleSignOut(BuildContext context) async {
+    if (!_sameAccount) return;
     HapticFeedbackHelper.tap();
     await AuthService.instance.signOut();
     if (context.mounted) {
@@ -76,7 +182,7 @@ class ProfileModalSheet extends ConsumerWidget {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && _sameAccount) {
       final deleted = await AuthService.instance.deleteAccount();
       final appleUrl = AuthService.instance.appleManualRevocationUrl;
       final applePending = AuthService.instance.appleRevocationPending;
@@ -121,140 +227,328 @@ class ProfileModalSheet extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(currentUserProvider);
-    final profile = current?.id == this.profile.id ? current! : this.profile;
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final profile = widget.profile;
     final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+    final changed = _newName || _newAvatar;
+    final nameStyle = TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      color: colors.primaryText,
+    );
+    final photo = _picked ?? profile.photo;
+    final provider = profile.avatarUrl;
+    final hasPhoto = photo != null || provider?.isNotEmpty == true;
+    Widget circle(
+      String label,
+      Widget child,
+      VoidCallback onTap, {
+      bool? selected,
+    }) => Semantics(
+      label: label,
+      button: true,
+      selected: selected,
+      enabled: !_busy,
+      onTap: _busy ? null : onTap,
+      excludeSemantics: true,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: _busy ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              width: 2.5,
+              color: selected == true ? colors.accent : Colors.transparent,
+            ),
+          ),
+          child: child,
+        ),
       ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
+    );
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppDimensions.screenPadding,
-            12,
+            0,
             AppDimensions.screenPadding,
-            24,
+            20,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 4),
-
-              Center(
-                child: UserAvatar(
-                  url: profile.avatarUrl,
-                  useDefault: profile.useDefaultAvatar,
-                  size: 68,
-                ),
+              const SizedBox(height: 6),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = ((constraints.maxWidth - 65) / 3).clamp(
+                    40.0,
+                    76.0,
+                  );
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      circle(
+                        photo == null
+                            ? strings.profilePhotoProvider
+                            : strings.avatarOwnPhoto,
+                        UserAvatar(
+                          size: size,
+                          photo: photo,
+                          url: provider,
+                          placeholder: ColoredBox(
+                            color: colors.searchFieldFill,
+                            child: Icon(
+                              Icons.person_rounded,
+                              size: size * .55,
+                              color: colors.secondaryText,
+                            ),
+                          ),
+                        ),
+                        hasPhoto
+                            ? () => _selectAvatar(
+                                photo == null ? 'provider' : 'photo',
+                              )
+                            : _pick,
+                        selected: _avatar != 'cone',
+                      ),
+                      const SizedBox(width: 16),
+                      circle(
+                        strings.avatarCone,
+                        UserAvatar(size: size, useDefault: true),
+                        () => _selectAvatar('cone'),
+                        selected: _avatar == 'cone',
+                      ),
+                      const SizedBox(width: 16),
+                      circle(
+                        strings.profilePhotoPick,
+                        CircleAvatar(
+                          radius: size / 2,
+                          backgroundColor: colors.accentSurface10,
+                          child: SvgPicture.asset(
+                            'assets/icons/auth/add_photo.svg',
+                            key: const ValueKey('profile-add-photo'),
+                            width: size * .48,
+                            height: size * .48,
+                            colorFilter: ColorFilter.mode(
+                              colors.accent,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
+                        _pick,
+                      ),
+                    ],
+                  );
+                },
               ),
-              if (profile.avatarUrl?.isNotEmpty == true) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: Text(appL10n.avatarOwnPhoto),
-                      selected: !profile.useDefaultAvatar,
-                      onSelected: (_) =>
-                          AuthService.instance.setDefaultAvatar(false),
+              const SizedBox(height: 12),
+              if (_editingName)
+                TextField(
+                  controller: _name,
+                  enabled: !_busy,
+                  autofocus: true,
+                  textAlign: TextAlign.center,
+                  style: nameStyle,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (_) => setState(() => _error = null),
+                  onSubmitted: (_) {
+                    if (!_invalid) setState(() => _editingName = false);
+                  },
+                  decoration: InputDecoration(
+                    hintText: strings.profileNickname,
+                    errorText: _invalid ? strings.profileNicknameError : null,
+                    errorMaxLines: 3,
+                  ),
+                )
+              else
+                Semantics(
+                  button: true,
+                  label: strings.profileNickname,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(
+                      AppDimensions.smallRadius,
                     ),
-                    ChoiceChip(
-                      label: Text(appL10n.avatarCone),
-                      selected: profile.useDefaultAvatar,
-                      onSelected: (_) =>
-                          AuthService.instance.setDefaultAvatar(true),
+                    onTap: _busy
+                        ? null
+                        : () {
+                            _name.selection = TextSelection(
+                              baseOffset: 0,
+                              extentOffset: _name.text.length,
+                            );
+                            setState(() => _editingName = true);
+                          },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(width: 26),
+                          Flexible(
+                            child: Text(
+                              _name.text.trim(),
+                              style: nameStyle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.edit_outlined,
+                            size: 18,
+                            color: colors.accent,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              SizedBox(height: _editingName ? 12 : 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Google includes a larger white safe area in its sign-in asset.
+                  Transform.scale(
+                    scale: profile.provider == AuthProviderType.google
+                        ? 1.65
+                        : 1,
+                    child: SvgPicture.asset(
+                      'assets/icons/auth/${profile.provider.name}.svg',
+                      semanticsLabel: _getProviderName(profile.provider),
+                      width: 17,
+                      height: 17,
+                      colorMapper: _ProviderColors(
+                        colors.secondaryText,
+                        colors.cardBackground,
+                      ),
+                    ),
+                  ),
+                  if (profile.email.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        profile.email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: colors.secondaryText,
+                        ),
+                      ),
                     ),
                   ],
-                ),
-              ],
-              const SizedBox(height: 12),
-
-              Text(
-                profile.name,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  color: colors.primaryText,
-                ),
+                ],
               ),
-              if (profile.email.isNotEmpty) ...[
-                const SizedBox(height: 2),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
                 Text(
-                  profile.email,
+                  _error!,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13.5, color: colors.secondaryText),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
-              const SizedBox(height: 6),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.searchFieldFill,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _getProviderName(profile.provider),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.secondaryText,
-                    ),
+              const SizedBox(height: 20),
+              if (_editingName || changed) ...[
+                Text(
+                  strings.profileVisibility,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colors.primaryText.withValues(alpha: .66),
                   ),
                 ),
-              ),
-              const SizedBox(height: 24),
-
-              // Actions
-              ListTile(
-                leading: Icon(Icons.logout_rounded, color: colors.primaryText),
-                title: Text(
-                  appL10n.profileSignOutAction,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(height: 14),
+                ElevatedButton(
+                  onPressed: _busy || !changed || _invalid ? null : _save,
+                  child: _busy
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(strings.profileSave),
+                ),
+              ] else ...[
+                Divider(height: 1, color: colors.divider),
+                const SizedBox(height: 6),
+                // Actions
+                ListTile(
+                  leading: Icon(
+                    Icons.logout_rounded,
                     color: colors.primaryText,
                   ),
+                  title: Text(
+                    appL10n.profileSignOutAction,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.primaryText,
+                    ),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  onTap: _busy ? null : () => _handleSignOut(context),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                onTap: () => _handleSignOut(context),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: Color(0xFFED4621),
-                ),
-                title: Text(
-                  appL10n.profileDeleteAccountAction,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
                     color: Color(0xFFED4621),
                   ),
+                  title: Text(
+                    appL10n.profileDeleteAccountAction,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFED4621),
+                    ),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  onTap: _busy ? null : () => _handleDeleteAccount(context),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                onTap: () => _handleDeleteAccount(context),
-              ),
+              ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Tint the existing sign-in SVGs without filling their white cutouts.
+class _ProviderColors extends ColorMapper {
+  const _ProviderColors(this.ink, this.background);
+
+  final Color ink;
+  final Color background;
+
+  @override
+  Color substitute(
+    String? id,
+    String elementName,
+    String attributeName,
+    Color color,
+  ) {
+    if (color == Colors.white) {
+      return elementName == 'rect' ? Colors.transparent : background;
+    }
+    return ink;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ProviderColors &&
+      ink == other.ink &&
+      background == other.background;
+
+  @override
+  int get hashCode => Object.hash(ink, background);
 }

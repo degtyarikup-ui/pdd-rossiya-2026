@@ -7282,6 +7282,54 @@ abstract class AppLocalizations {
   /// **'{count, plural, one{{count} заезд доступен} few{{count} заезда доступны} many{{count} заездов доступны} other{{count} заезда доступны}}'**
   String gamesRunsAvailable(int count);
 
+  /// No description provided for @profileNickname.
+  ///
+  /// In ru, this message translates to:
+  /// **'Никнейм'**
+  String get profileNickname;
+
+  /// No description provided for @profileNicknameError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите никнейм от 1 до 30 символов без знаков < и >'**
+  String get profileNicknameError;
+
+  /// No description provided for @profilePhotoPick.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать фото'**
+  String get profilePhotoPick;
+
+  /// No description provided for @profilePhotoProvider.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фото аккаунта'**
+  String get profilePhotoProvider;
+
+  /// No description provided for @profilePhotoError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось открыть фото. Выберите другое изображение.'**
+  String get profilePhotoError;
+
+  /// No description provided for @profileVisibility.
+  ///
+  /// In ru, this message translates to:
+  /// **'Никнейм и аватар видны другим игрокам в рейтинге.'**
+  String get profileVisibility;
+
+  /// No description provided for @profileSave.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранить'**
+  String get profileSave;
+
+  /// No description provided for @profileSaveError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось сохранить профиль. Попробуйте ещё раз.'**
+  String get profileSaveError;
+
   /// No description provided for @avatarChoiceTitle.
   ///
   /// In ru, this message translates to:

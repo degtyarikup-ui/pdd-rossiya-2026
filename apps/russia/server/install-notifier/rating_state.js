@@ -37,7 +37,7 @@ function sortMembers(members) {
 function sanitizeProfile(profile) {
   const src = profile && typeof profile === 'object' ? profile : {};
   return {
-    name: String(src.name || 'Игрок').trim().slice(0, 40) || 'Игрок',
+    name: Array.from(String(src.name || 'Игрок').trim()).slice(0, 40).join('') || 'Игрок',
     isPremium: src.isPremium === true,
     avatarUrl: typeof src.avatarUrl === 'string' && /^https:\/\//i.test(src.avatarUrl) ? src.avatarUrl : null,
   };

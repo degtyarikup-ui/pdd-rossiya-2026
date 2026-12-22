@@ -277,13 +277,7 @@ class _AccountIdentity extends StatelessWidget {
     final detail = email.isNotEmpty ? email : provider;
     return Row(
       children: [
-        ExcludeSemantics(
-          child: UserAvatar(
-            url: user.avatarUrl,
-            useDefault: user.useDefaultAvatar,
-            size: 48,
-          ),
-        ),
+        ExcludeSemantics(child: UserAvatar.profile(user, size: 48)),
         const SizedBox(width: 14),
         Expanded(
           child: Column(

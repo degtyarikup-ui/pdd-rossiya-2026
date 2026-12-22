@@ -12,6 +12,7 @@ import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/rating_models.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/games/games_hub_screen.dart';
 import 'package:pdd_app/presentation/screens/rating/leagues_screen.dart';
@@ -1248,7 +1249,13 @@ class _RatingRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   if (!compact) ...[
-                    UserAvatar(url: entry.avatarUrl, size: 34),
+                    if (isMe && AuthService.instance.currentUser != null)
+                      UserAvatar.profile(
+                        AuthService.instance.currentUser!,
+                        size: 34,
+                      )
+                    else
+                      UserAvatar(url: entry.avatarUrl, size: 34),
                     const SizedBox(width: 10),
                   ],
                   if (compact)
