@@ -17,7 +17,6 @@ signal garage_dragged(dx: float)
 signal mode_selected(mode_id: String)
 signal turbo_button_pressed()
 signal brake_button_pressed()
-signal reels_toggled(enabled: bool)
 signal sound_toggled(enabled: bool)
 signal voice_toggled(enabled: bool)
 signal debug_unlocked()
@@ -50,9 +49,7 @@ var lbl_title_coins: Label
 var btn_title_missions: Button
 var btn_title_sound: Button
 var btn_title_voice: Button
-var btn_title_reels: Button
 var btn_title_debug: Button
-var debug_mode_badge: Button
 var btn_title_play: Button
 var btn_title_garage: Button
 var btn_settings: Button
@@ -74,7 +71,6 @@ var _sheet_anim: Tween
 
 var _controls: VBoxContainer
 var _modes: VBoxContainer
-var _recording_hint: Label
 const MISSIONS := {
 	"collect_stars": "driveCollectStars", "answer_correct": "driveCorrect",
 	"near_miss": "driveOvertake", "speed_camera": "driveCameras",
@@ -98,17 +94,21 @@ var _ride_top: VBoxContainer
 var _ride_bottom: MarginContainer
 var _ride_streak: HBoxContainer
 var _speed_value: Label
-var _distance_value: Label
+var _exam: Label
+var _turbo_icon: TextureRect
+var _turbo_ring: MeterArc
+var _effects: Dictionary = {}
+var _bonus: PanelContainer
+var _bonus_icon: Label
+var _bonus_points: Label
+var _bonus_left := 0.0
 var _turbo_active := false
 var btn_pause: Button
 var btn_turbo: Button
 var btn_brake: Button
-var prog_turbo_btn: ProgressBar
 var telemetry_pill: PanelContainer
 var lbl_telemetry: Label
-var buff_bar: PanelContainer
-var lbl_buff: Label
-var prog_buff: ProgressBar
+var buff_bar: GridContainer
 var vice_pill: PanelContainer
 var lbl_vice_timer: Label
 var prog_vice_timer: ProgressBar
@@ -136,11 +136,11 @@ var _physical_lane := -1
 var _lane_map: HBoxContainer
 var _lane_cells: Array[Label] = []
 var _lane_answers: Array[int] = []
-var q_timer_bar: ProgressBar
-var q_ticket_label: Label
-var q_seconds_label: Label
+var _lane_prompt: Label
+var _answer_sheet: PanelContainer
+var _answer_motion: Tween
 var q_image_rect: TextureRect
-var q_image_frame: PanelContainer
+var _answer_numbers: Array[Label] = []
 var q_text_label: Label
 var q_answers_box: VBoxContainer
 var q_answer_chips: Array[PanelContainer] = []
@@ -150,7 +150,6 @@ var q_feedback_label: Label
 var _current_q_data: Dictionary = {}
 var _q_hide_timer := 0.0
 var _q_shown_result := false
-var _q_answer_time := 8.0
 
 # 3D Showroom Garage widgets
 var lbl_garage_coins: Label
@@ -188,7 +187,6 @@ var _splash_alpha := 0.0
 var _splash_is_ice := false
 var _fx_clock := 0.0
 var _active_popups: Array[Dictionary] = []
-var _is_reels := false
 var _last_mistakes: Array[Dictionary] = []
 var _question_bank_ref: QuestionBank
 var _safe_top := 0.0
@@ -211,7 +209,6 @@ func _ready() -> void:
 	_f_bold = Ui.font(700)
 	_f_extra = Ui.font(800)
 
-	_is_reels = SaveData.reels_mode
 	_preview_tier = SaveData.selected_car_tier
 	_preview_skin = SaveData.selected_skin
 
@@ -412,7 +409,6 @@ func _build_debug_panel() -> void:
 func set_debug_mode_active(active: bool) -> void:
 	_debug_is_unlocked = active
 	btn_title_debug.visible = active or debug_tools_available
-	debug_mode_badge.visible = active
 
 
 func is_debug_mode_active() -> bool:
@@ -420,7 +416,8 @@ func is_debug_mode_active() -> bool:
 
 
 func open_debug_panel() -> void:
-	_close_sheet()
+	if not pause_overlay.visible:
+		_close_sheet()
 	set_debug_mode_active(true)
 	debug_panel.visible = true
 	debug_panel._refresh()
@@ -588,20 +585,17 @@ func _build_play_hud() -> void:
 	btn_pause = _icon_button(0xf0056, Ui.t("gamePause"), Ui.c("card"), Ui.c("text"))
 	btn_pause.pressed.connect(func(): pause_requested.emit())
 	row.add_child(btn_pause)
-	debug_mode_badge = _icon_button(0xf5f1, Ui.t("driveDebug"), Ui.c("card"), Ui.c("accent"))
-	debug_mode_badge.visible = _debug_is_unlocked
-	debug_mode_badge.pressed.connect(open_debug_panel)
-	row.add_child(debug_mode_badge)
 
 	var stats := _ride_panel(row, 12, 0)
 	stats.custom_minimum_size.y = 44
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var counters := _ride_row(stats, 4)
+	# Each counter starts at a fixed third of the bar. Onest digits are proportional.
 	lbl_score = _ride_counter(counters, 0xf707, Ui.c("accent"))
-	counters.add_child(_space())
 	lbl_stars_run = _ride_counter(counters, MiniGameHud.ICON_STAR, Ui.c("gold"))
-	counters.add_child(_space())
 	var hearts := _ride_row(counters, MiniGameHud.HEART_GAP)
+	hearts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hearts.alignment = BoxContainer.ALIGNMENT_END
 	for i in 4:
 		var heart := _symbol(MiniGameHud.ICON_HEART, MiniGameHud.HEART_SIZE, Ui.c("red"))
 		heart.visible = i < 3
@@ -612,6 +606,9 @@ func _build_play_hud() -> void:
 
 	_ride_streak = _ride_row(_ride_top, 8)
 	_ride_streak.visible = false
+	_exam = _make_label("", _f_bold, 13, Ui.c("text"))
+	_exam.add_theme_stylebox_override("normal", _padded_box(Ui.c("card"), 10, 4))
+	_ride_streak.add_child(_exam)
 	tier_pill = _ride_panel(_ride_streak, 10, 4)
 	var level := _ride_row(tier_pill, 4)
 	level.add_child(_symbol(0xf0254, 16, Ui.c("accent")))
@@ -655,13 +652,44 @@ func _build_play_hud() -> void:
 	lower.add_theme_constant_override("separation", 10)
 	_ride_bottom.add_child(lower)
 
-	buff_bar = _ride_panel(_ride_top, 12, 7)
-	buff_bar.visible = false
-	var buff := _ride_row(buff_bar, 10)
-	lbl_buff = _make_label("", _f_semi, 13, Ui.c("text"))
-	buff.add_child(lbl_buff)
-	prog_buff = _ride_progress(buff)
-	prog_buff.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# This layer grows upwards, never moving either pedal or changing its hit area.
+	lower.alignment = BoxContainer.ALIGNMENT_END
+	var dock := _ride_row(lower, 0)
+	var above_brake := CenterContainer.new()
+	above_brake.custom_minimum_size.x = 76
+	dock.add_child(above_brake)
+	buff_bar = GridContainer.new()
+	buff_bar.columns = 1
+	buff_bar.add_theme_constant_override("h_separation", 5)
+	buff_bar.add_theme_constant_override("v_separation", 6)
+	above_brake.add_child(buff_bar)
+	buff_bar.hide()
+	for id: String in EFFECTS:
+		var spec: Array = EFFECTS[id]
+		var badge := MeterArc.new()
+		badge.custom_minimum_size = Vector2(42, 42)
+		badge.track_color = Ui.c("gray")
+		badge.fill_color = Ui.c("red")
+		badge.background = Ui.c("card")
+		badge.accessibility_name = Ui.t(spec[1])
+		if id == "magnet":
+			badge.magnet = true
+		else:
+			var glyph := _symbol(spec[0], 24, Ui.c("accent" if spec[2] else "text"))
+			badge.add_child(glyph)
+			glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		badge.hide()
+		buff_bar.add_child(badge)
+		_effects[id] = badge
+	dock.add_child(_space())
+	_bonus = _ride_panel(dock, 10, 6)
+	_bonus.size_flags_vertical = Control.SIZE_SHRINK_END
+	var amount := _ride_row(_bonus, 4)
+	_bonus_icon = _symbol(0xf707, 19, Ui.c("accent"))
+	amount.add_child(_bonus_icon)
+	_bonus_points = _make_label("", _f_bold, 15, Ui.c("text"))
+	amount.add_child(_bonus_points)
+	_bonus.hide()
 
 	hint_banner = _ride_panel(_ride_top, 12, 9)
 	hint_banner.visible = false
@@ -669,37 +697,95 @@ func _build_play_hud() -> void:
 	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_banner.add_child(lbl_hint)
 
-	var controls := _ride_row(lower, 10)
-	btn_brake = _menu_button(0xf575, Ui.t("drivePlayBrake"), Ui.c("text"), Ui.c("card"), 54)
-	controls.add_child(btn_brake)
+	var controls := _ride_row(lower, 8)
+	btn_brake = _pedal(controls, false)
 	btn_brake.pressed.connect(func(): brake_button_pressed.emit())
-
-	var dashboard := PanelContainer.new()
-	dashboard.add_theme_stylebox_override("panel", Ui.box(Color(0.06, 0.08, 0.12, 0.75), 12))
-	dashboard.custom_minimum_size = Vector2(100, 54)
-	controls.add_child(dashboard)
-	var gauge := VBoxContainer.new()
-	gauge.alignment = BoxContainer.ALIGNMENT_CENTER
-	gauge.add_theme_constant_override("separation", 0)
-	dashboard.add_child(gauge)
-	var speed := _ride_row(gauge, 3)
-	_speed_value = _make_label("0", _f_extra, 20, Color.WHITE)
-	speed.add_child(_speed_value)
-	speed.add_child(_make_label(Ui.t("gameSpeedUnit"), _f_semi, 12, Color.WHITE))
-	_distance_value = _make_label("", _f_med, 12, Color("#E3E6EC"), HORIZONTAL_ALIGNMENT_CENTER)
-	gauge.add_child(_distance_value)
-
-	btn_turbo = _menu_button(0xf57e, Ui.t("drivePlayTurbo"), Ui.c("text"), Ui.c("card"), 54)
-	controls.add_child(btn_turbo)
+	_speed_value = _make_label("0", _f_extra, 36, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	_speed_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls.add_child(_speed_value)
+	btn_turbo = _pedal(controls, true)
 	btn_turbo.pressed.connect(func(): turbo_button_pressed.emit())
-	prog_turbo_btn = _ride_progress(btn_turbo)
-	prog_turbo_btn.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	prog_turbo_btn.offset_left = 12
-	prog_turbo_btn.offset_right = -12
-	prog_turbo_btn.offset_top = -10
-	prog_turbo_btn.offset_bottom = -6
+	_turbo_ring = MeterArc.new()
+	btn_turbo.add_child(_turbo_ring)
+	_turbo_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_turbo_ring.fill_color = Ui.c("accent")
+	_turbo_ring.track_color = Ui.c("gray")
 	update_turbo(0.0, false)
 	_layout_play(0, 0)
+
+
+# Same artwork and press states as Live City, with a charge ring around turbo.
+func _pedal(parent: Control, turbo: bool) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(76, 76)
+	button.focus_mode = Control.FOCUS_NONE
+	button.accessibility_name = Ui.t("drivePlayTurbo" if turbo else "drivePlayBrake")
+	var radius := 38 if turbo else 18
+	var normal := Ui.c("accent" if turbo else "card")
+	for state in ["normal", "hover", "focus"]:
+		button.add_theme_stylebox_override(state, Ui.box(normal, radius))
+	button.add_theme_stylebox_override("pressed", Ui.box(Ui.c("accent").darkened(0.15) if turbo else Ui.c("red"), radius))
+	button.add_theme_stylebox_override("disabled", Ui.box(Ui.c("card"), radius))
+	var icon := TextureRect.new()
+	icon.texture = preload("res://icons/pedal_gas.svg") if turbo else preload("res://icons/pedal_brake.svg")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	button.add_child(icon)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var inset := 10 if turbo else 16
+	icon.offset_left = inset
+	icon.offset_top = inset
+	icon.offset_right = -inset
+	icon.offset_bottom = -inset
+	icon.modulate = Ui.c("text")
+	if turbo:
+		_turbo_icon = icon
+	else:
+		button.button_down.connect(func(): icon.modulate = Color.WHITE)
+		button.button_up.connect(func(): icon.modulate = Ui.c("text"))
+	parent.add_child(button)
+	return button
+
+
+const EFFECTS := {
+	"shield": [0xf016b, "driveShield", true],
+	"magnet": [0, "driveMagnet", true],
+	"nitro_ram": [0xf0372, "driveNitro", true],
+	"turbo": [0xf5ca, "drivePlayTurbo", true],
+	"glitch_invert": [0xf01fa, "driveReverse", false],
+	"flat_tire": [0xf06d1, "driveFlat", false],
+	"heavy_fog": [0xf650, "driveFog", false],
+	"traffic_surge": [0xf0249, "driveTraffic", false],
+}
+
+
+class MeterArc extends Control:
+	var background := Color.TRANSPARENT
+	var fill_color: Color
+	var track_color: Color
+	var duration := 0.0
+	var magnet := false
+	var fraction := 0.0:
+		set(value):
+			value = clampf(value, 0.0, 1.0)
+			if fraction != value:
+				fraction = value
+				queue_redraw()
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var radius := center.x - 2.0
+		if background.a > 0:
+			draw_circle(center, center.x, background, true, -1, true)
+		draw_arc(center, radius, 0, TAU, 80, track_color, 3.0, true)
+		if fraction > 0:
+			draw_arc(center, radius, -PI * 0.5, TAU * fraction - PI * 0.5, 80, fill_color, 3.0, true)
+		if magnet:
+			var ink := Ui.c("accent")
+			draw_arc(center, 7, 0, PI, 24, ink, 5, true)
+			for x: int in [-7, 7]:
+				draw_line(center + Vector2(x, 0), center + Vector2(x, -6), ink, 5, true)
+				draw_line(center + Vector2(x, -7), center + Vector2(x, -10), Ui.c("text"), 5, true)
 
 
 func _layout_play(ti: int, bi: int) -> void:
@@ -713,14 +799,18 @@ func _layout_play(ti: int, bi: int) -> void:
 	_ride_bottom.add_theme_constant_override("margin_bottom", 16 + bi)
 
 
-func _ride_panel(parent: Control, px: int, py: int) -> PanelContainer:
-	var panel := PanelContainer.new()
-	var style := Ui.box(Ui.c("card"), MiniGameHud.RADIUS)
+func _padded_box(color: Color, px: int, py: int) -> StyleBoxFlat:
+	var style := Ui.box(color, MiniGameHud.RADIUS)
 	style.content_margin_left = px
 	style.content_margin_right = px
 	style.content_margin_top = py
 	style.content_margin_bottom = py
-	panel.add_theme_stylebox_override("panel", style)
+	return style
+
+
+func _ride_panel(parent: Control, px: int, py: int) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _padded_box(Ui.c("card"), px, py))
 	parent.add_child(panel)
 	return panel
 
@@ -735,6 +825,8 @@ func _ride_row(parent: Control, gap: int) -> HBoxContainer:
 
 func _ride_counter(parent: Control, code: int, color: Color) -> Label:
 	var group := _ride_row(parent, 4)
+	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	group.alignment = BoxContainer.ALIGNMENT_BEGIN
 	group.add_child(_symbol(code, MiniGameHud.STAR_SIZE, color))
 	var value := _make_label("0", _f_bold, 16, Ui.c("text"))
 	group.add_child(value)
@@ -763,34 +855,71 @@ func _pass_steering(node: Control) -> void:
 
 
 func _build_question_panel() -> void:
-	question_panel = _ride_panel(_ride_top, 12, 10)
-	question_panel.visible = false
-	var card := VBoxContainer.new()
-	card.add_theme_constant_override("separation", 7)
-	question_panel.add_child(card)
+	question_panel = PanelContainer.new()
+	question_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	question_panel.hide()
+	_ride_top.add_child(question_panel)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 0)
+	question_panel.add_child(stack)
 
-	_lane_header = _ride_row(card, 6)
-	_lane_indicator = _symbol(0xf01fa, 19, Ui.c("accent"))
+	# Match the city's picture mask and preserve the whole source including edge signs.
+	q_image_rect = TextureRect.new()
+	q_image_rect.expand_mode = TextureRect.EXPAND_FIT_HEIGHT_PROPORTIONAL
+	q_image_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	var mask := ShaderMaterial.new()
+	mask.shader = preload("res://shaders/question_picture.gdshader")
+	mask.set_shader_parameter("corner_radius", float(MiniGameHud.RADIUS))
+	q_image_rect.material = mask
+	q_image_rect.resized.connect(func(): mask.set_shader_parameter("image_size", q_image_rect.size))
+	stack.add_child(q_image_rect)
+
+	var reveal := MarginContainer.new()
+	reveal.clip_contents = true
+	stack.add_child(reveal)
+	_answer_sheet = _ride_panel(reveal, 12, 10)
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", 8)
+	_answer_sheet.add_child(card)
+	q_text_label = Ui.label("", 16, 700, Ui.c("text"), true)
+	q_text_label.add_theme_constant_override("line_spacing", 0)
+	card.add_child(q_text_label)
+
+	q_answers_box = VBoxContainer.new()
+	q_answers_box.add_theme_constant_override("separation", 5)
+	card.add_child(q_answers_box)
+	for i in 4:
+		var chip := _ride_panel(q_answers_box, 9, 6)
+		var line := _ride_row(chip, 8)
+		var number := _make_label(str(i + 1), _f_bold, 14, _muted(), HORIZONTAL_ALIGNMENT_CENTER)
+		number.custom_minimum_size.x = 16
+		line.add_child(number)
+		_answer_numbers.append(number)
+		var answer := Ui.label("", 14, 500, Ui.c("text"), true)
+		answer.add_theme_constant_override("line_spacing", 0)
+		line.add_child(answer)
+		var indicator := _symbol(0xf6b3, 19, Ui.c("accent"))
+		line.add_child(indicator)
+		q_answer_chips.append(chip)
+		q_answer_labels.append(answer)
+		_answer_icons.append(indicator)
+
+	_lane_header = _ride_row(card, 5)
+	_lane_indicator = _symbol(0xf01fa, 18, _muted())
 	_lane_header.add_child(_lane_indicator)
-	q_ticket_label = _make_label("", _f_bold, 13, Ui.c("accent"))
-	_lane_header.add_child(q_ticket_label)
+	_lane_prompt = _make_label("", _f_semi, 13, _muted())
+	_lane_header.add_child(_lane_prompt)
 	_lane_header.add_child(_space())
 	_lane_map = _ride_row(_lane_header, 3)
 	for i in GameConfig.LANE_COUNT:
 		var lane := _make_label("", _f_bold, 13, Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER)
-		lane.custom_minimum_size = Vector2(24, 22)
+		lane.custom_minimum_size = Vector2(26, 21)
 		lane.add_theme_stylebox_override("normal", Ui.box(Ui.c("gray"), 6))
 		_lane_map.add_child(lane)
 		_lane_cells.append(lane)
-	_lane_header.add_child(_space())
-	q_seconds_label = _make_label("", _f_semi, 13, Ui.c("text"), HORIZONTAL_ALIGNMENT_RIGHT)
-	q_seconds_label.custom_minimum_size.x = 43
-	_lane_header.add_child(q_seconds_label)
-	q_timer_bar = _ride_progress(card)
-	q_timer_bar.custom_minimum_size.y = 3
 
 	q_feedback_banner = _ride_panel(card, 0, 0)
-	q_feedback_banner.visible = false
+	q_feedback_banner.hide()
 	var feedback := _ride_row(q_feedback_banner, 5)
 	_feedback_icon = _symbol(0xf635, 19, Ui.c("green"))
 	feedback.add_child(_feedback_icon)
@@ -798,45 +927,31 @@ func _build_question_panel() -> void:
 	feedback.add_child(q_feedback_label)
 	feedback.add_child(_space())
 	_question_rewards = _ride_row(feedback, 6)
-
-	var body := _ride_row(card, 10)
-	q_image_frame = _ride_panel(body, 0, 0)
-	q_image_frame.custom_minimum_size = Vector2(138, 69)
-	q_image_rect = TextureRect.new()
-	q_image_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	# Signs on the edges of the illustration matter just as much as the centre.
-	q_image_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	q_image_frame.add_child(q_image_rect)
-	q_text_label = Ui.label("", 15, 600, Ui.c("text"), true)
-	q_text_label.add_theme_constant_override("line_spacing", 0)
-	body.add_child(q_text_label)
-
-	q_answers_box = VBoxContainer.new()
-	q_answers_box.add_theme_constant_override("separation", 2)
-	card.add_child(q_answers_box)
-	for i in 4:
-		var chip := _ride_panel(q_answers_box, 6, 3)
-		var line := _ride_row(chip, 8)
-		var number := PanelContainer.new()
-		number.custom_minimum_size = Vector2(23, 23)
-		number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		number.add_theme_stylebox_override("panel", Ui.box(GameConfig.gate_color(i), 7))
-		var ink := Color("#121212") if i == 1 else Color.WHITE
-		number.add_child(_make_label(str(i + 1), _f_bold, 13, ink, HORIZONTAL_ALIGNMENT_CENTER))
-		line.add_child(number)
-		var answer := Ui.label("", 14, 500, Ui.c("text"), true)
-		answer.add_theme_constant_override("line_spacing", 0)
-		line.add_child(answer)
-		# Reserve the same space in every row so a lane change never reflows text.
-		var indicator := _symbol(0xf6b2, 19, Ui.c("accent"))
-		line.add_child(indicator)
-		q_answer_chips.append(chip)
-		q_answer_labels.append(answer)
-		_answer_icons.append(indicator)
-	# A penalty camera can already be 78 m away when a wrong answer resolves.
-	# Its warning belongs below the feedback, without displacing the answers.
 	_ride_top.move_child(event_banner, -1)
 	_pass_steering(play_hud)
+
+
+func _attach_picture(texture: Texture2D) -> void:
+	q_image_rect.texture = texture
+	q_image_rect.visible = texture != null
+	var style := _answer_sheet.get_theme_stylebox("panel") as StyleBoxFlat
+	style.corner_radius_top_left = 0 if texture != null else MiniGameHud.RADIUS
+	style.corner_radius_top_right = style.corner_radius_top_left
+
+
+func _reveal_answers() -> void:
+	if is_instance_valid(_answer_motion):
+		_answer_motion.kill()
+	_answer_sheet.position.y = 0
+	_answer_sheet.modulate.a = 1
+	if _reduce_motion:
+		return
+	_answer_sheet.modulate.a = 0.0
+	_answer_motion = create_tween()
+	_answer_motion.tween_method(func(t: float):
+		_answer_sheet.position.y = -minf(52, _answer_sheet.size.y) * (1.0 - t)
+		_answer_sheet.modulate.a = t
+	, 0.0, 1.0, 0.19).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _build_garage_overlay() -> void:
@@ -1308,14 +1423,6 @@ func _build_menu_sheet() -> void:
 		voice_toggled.emit(SaveData.voice_enabled)
 		_refresh_audio()
 	)
-	btn_title_reels = _toggle(0xf027e, Ui.t("driveRecording"), func():
-		SaveData.reels_mode = not _is_reels
-		SaveData.save_data()
-		set_reels_mode(SaveData.reels_mode)
-		reels_toggled.emit(_is_reels)
-	)
-	_recording_hint = Ui.label(Ui.t("driveRecordingHint"), 14, 500, _muted(), true)
-	_settings.add_child(_recording_hint)
 	btn_title_debug = _make_button(Ui.t("driveDebug"), Ui.c("gray"), Ui.c("text"))
 	btn_title_debug.pressed.connect(open_debug_panel)
 	btn_title_debug.hide()
@@ -1389,8 +1496,6 @@ func _refresh_audio() -> void:
 	_set_toggle(btn_title_voice, sound and SaveData.voice_enabled)
 	btn_title_voice.disabled = not sound
 	btn_title_voice.modulate.a = 1.0 if sound else 0.46
-	_set_toggle(btn_title_reels, _is_reels)
-	_recording_hint.visible = _is_reels
 
 
 func _layout_menu_sheet() -> void:
@@ -1410,7 +1515,7 @@ func _open_sheet(id: String, heading: String) -> void:
 	_sheet_heading.text = heading
 	_settings.visible = id in ["settings", "pause"]
 	_controls.visible = id == "settings"
-	btn_title_debug.visible = (_debug_is_unlocked or debug_tools_available) and id == "settings"
+	btn_title_debug.visible = _debug_is_unlocked or (debug_tools_available and id == "settings")
 	_modes.visible = id == "modes"
 	missions_list.visible = id == "missions"
 	pause_overlay.visible = id == "pause"
@@ -1567,12 +1672,8 @@ func open_missions() -> void:
 # Shared result screen. Drive uses trophies for score and stars for the garage.
 class DriveResults extends MiniGameResults:
 	var garage_button: Button
-	var _reward_button: Button
 	var _reward_count: Label
-	var _rank: Label
-	var _progress: ProgressBar
-	var _chevron: Label
-	var _details: VBoxContainer
+	var _reward_label: Label
 
 	func _init() -> void:
 		super()
@@ -1618,7 +1719,6 @@ class DriveResults extends MiniGameResults:
 	func hide_results() -> void:
 		super()
 		_reset_button(garage_button)
-		_reset_button(_reward_button)
 
 	func respect_reduced_motion() -> void:
 		for tween: Tween in [_arrival, _reveal, _numbers]:
@@ -1640,9 +1740,9 @@ class DriveResults extends MiniGameResults:
 		var scale_limit := minf(1.5, maxf(1.0, bounds.size.x / 260.0))
 		var caption_scale := clampf(Ui.text_scale(), 0.9, scale_limit)
 		title_label.add_theme_font_size_override("font_size", roundi(20 * caption_scale))
-		_rank.add_theme_font_size_override("font_size", roundi(14 * caption_scale))
-		_reward_count.add_theme_font_size_override("font_size", roundi(18 * caption_scale))
-		cover.custom_minimum_size.y = clampf(bounds.size.y - 436 * caption_scale, 110, 260)
+		_reward_count.add_theme_font_size_override("font_size", stat_values[0].get_theme_font_size("font_size"))
+		_reward_label.add_theme_font_size_override("font_size", stat_captions[0].get_theme_font_size("font_size"))
+		cover.custom_minimum_size.y = clampf(bounds.size.y - 380 * caption_scale, 110, 260)
 		_actions.visible = true
 		restart_button.add_theme_font_size_override("font_size", roundi(16 * caption_scale))
 		var room := minf(bounds.size.x, 520) - _actions.get_theme_constant("h_separation")
@@ -1659,97 +1759,20 @@ class DriveResults extends MiniGameResults:
 			button.custom_minimum_size.y = maxf(52, roundf(32 * caption_scale + 16))
 
 	func _build_rewards() -> void:
-		_reward_button = _button("", false)
-		_reward_button.toggle_mode = true
-		_reward_button.custom_minimum_size.y = maxf(60, 34 + 20 * Ui.text_scale())
-		_reward_button.toggled.connect(_toggle_details)
-		content.add_child(_reward_button)
-		var row := HBoxContainer.new()
-		row.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		row.offset_left = 16
-		row.offset_right = -12
-		row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
-		row.add_theme_constant_override("separation", 6)
-		_reward_button.add_child(row)
-		var rank_box := VBoxContainer.new()
-		rank_box.size_flags_horizontal = SIZE_EXPAND_FILL
-		rank_box.size_flags_vertical = SIZE_SHRINK_CENTER
-		rank_box.add_theme_constant_override("separation", 6)
-		row.add_child(rank_box)
-		_rank = Ui.scaled_label("", 14, 700, Color.WHITE, true)
-		rank_box.add_child(_rank)
-		_progress = ProgressBar.new()
-		_progress.custom_minimum_size.y = 5
-		_progress.show_percentage = false
-		_progress.max_value = 1.0
-		_progress.step = 0.0
-		_progress.add_theme_stylebox_override("background", Ui.box(Color(1, 1, 1, 0.24), 4))
-		_progress.add_theme_stylebox_override("fill", Ui.box(Color.WHITE, 4))
-		rank_box.add_child(_progress)
-		_reward_count = Ui.scaled_label("", 18, 800, Color.WHITE)
-		_reward_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		row.add_child(_reward_count)
-		var star := Ui.icon(MiniGameHud.ICON_STAR, 22, Ui.c("gold"))
-		star.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		row.add_child(star)
-		_chevron = Ui.icon(0xf720, 22, Color.WHITE)
-		_chevron.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		row.add_child(_chevron)
-		_details = VBoxContainer.new()
-		_details.add_theme_constant_override("separation", 8)
-		content.add_child(_details)
-		_details.visible = false
+		# A third value on the same row as accuracy and distance.
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = SIZE_EXPAND_FILL
+		stat_values[1].get_parent().get_parent().add_child(column)
+		_reward_count = Ui.scaled_label("", 24, 800, Color.WHITE, true)
+		_reward_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(_reward_count)
+		_reward_label = Ui.scaled_label(Ui.t("driveStars"), 12, 500, Color(1, 1, 1, 0.65), true)
+		_reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(_reward_label)
 
-	func _toggle_details(expanded: bool) -> void:
-		_chevron.text = char(0xf71f if expanded else 0xf720)
-		_details.visible = expanded
-		if expanded:
-			await get_tree().process_frame
-			if is_visible_in_tree() and _details.visible:
-				scroll.scroll_vertical = roundi(_reward_button.position.y)
-
-	func _detail(caption: String, text: String, stars := false) -> void:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		row.add_child(Ui.scaled_label(caption, 14, 500, Color(1, 1, 1, 0.9), true))
-		var value := Ui.scaled_label(text, 14, 700, Color.WHITE, true)
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(value)
-		if stars:
-			var icon := Ui.icon(MiniGameHud.ICON_STAR, 18, Ui.c("gold"))
-			icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			row.add_child(icon)
-		_details.add_child(row)
-
-	func set_rewards(breakdown: Dictionary, stars_road: int, combo: int, peak_drive: String) -> void:
-		_reward_button.button_pressed = false
-		for child in _details.get_children():
-			_details.remove_child(child)
-			child.queue_free()
-		var total := int(breakdown.get("total_score", SaveData.total_score))
-		var rank := GameConfig.get_rank(total)
-		var next := GameConfig.get_next_rank(total)
-		_rank.text = GameConfig.rank_name(rank)
-		_progress.value = 1.0
-		if not next.is_empty():
-			_progress.value = inverse_lerp(float(rank.min_score), float(next.min_score), float(total))
-			_detail(GameConfig.rank_name(next), "%d / %d" % [total, int(next.min_score)])
-		var awards := {
-			"driveResultRoad": int(breakdown.get("stars_road", stars_road)),
-			"driveResultPoints": int(breakdown.get("stars_from_score", 0)),
-			"driveResultFinish": int(breakdown.get("extra_bonus_stars", 0)),
-			"driveResultRank": int(breakdown.get("rank_up_stars", 0)),
-		}
-		var earned := int(breakdown.get("total_stars_gained", stars_road))
+	func set_rewards(earned: int) -> void:
 		_reward_count.text = "+%d" % earned
-		_reward_button.accessibility_name = Ui.t("driveResultRewards", {"count": earned}) + ", " + _rank.text
-		for key: String in awards:
-			if awards[key] > 0:
-				_detail(Ui.t(key), "+%d" % awards[key], true)
-		if combo > 0:
-			_detail(Ui.t("gameComboLabel"), "×%d" % combo)
-		if not peak_drive.is_empty():
-			_detail(Ui.t("driveResultPeak"), peak_drive)
+		_reward_count.accessibility_name = Ui.t("driveResultRewards", {"count": earned})
 
 
 func _build_gameover_overlay() -> void:
@@ -1867,6 +1890,10 @@ func open_mistakes() -> void:
 
 # --- Public screen transitions & updates ---
 func clear_transient_overlays() -> void:
+	_bonus.hide()
+	_bonus_left = 0.0
+	for id: String in EFFECTS:
+		update_effect(id, 0.0)
 	for p: Dictionary in _active_popups:
 		if is_instance_valid(p.get("node")):
 			(p.node as Node).queue_free()
@@ -1914,17 +1941,6 @@ func show_playing() -> void:
 	event_banner.visible = false
 	if tier_pill != null:
 		tier_pill.visible = true
-	btn_pause.modulate.a = 0.0 if _is_reels else 1.0
-	btn_turbo.visible = not _is_reels
-	btn_brake.visible = not _is_reels
-
-
-func set_reels_mode(enabled: bool) -> void:
-	_is_reels = enabled
-	btn_pause.modulate.a = 0.0 if enabled else 1.0
-	btn_turbo.visible = not enabled
-	btn_brake.visible = not enabled
-	_refresh_title_toggles()
 
 
 func set_telemetry_visible(enabled: bool) -> void:
@@ -1944,7 +1960,7 @@ func show_pause(paused: bool) -> void:
 		_close_sheet()
 
 
-func show_gameover(score: int, is_new_record: bool, dist_m: int, stars_road: int, correct: int, total_q: int, max_combo: int, peak_drive: String, mistakes: Array[Dictionary], breakdown: Dictionary = {}, header_title: String = "") -> void:
+func show_gameover(score: int, is_new_record: bool, dist_m: int, stars_earned: int, correct: int, total_q: int, mistakes: Array[Dictionary], header_title: String = "") -> void:
 	clear_transient_overlays()
 	title_root.hide()
 	play_hud.hide()
@@ -1957,7 +1973,7 @@ func show_gameover(score: int, is_new_record: bool, dist_m: int, stars_road: int
 	_last_mistakes = mistakes.duplicate()
 	_results.set_car()
 	_results.title_label.text = header_title if not header_title.is_empty() else Ui.t("gameOver")
-	_results.show_results(score, correct, maxi(0, total_q - correct), max_combo, is_new_record, SaveData.best_score)
+	_results.show_results(score, correct, maxi(0, total_q - correct), 0, is_new_record, SaveData.best_score)
 	_results.set_distance(dist_m)
 	if _reduce_motion:
 		_results.respect_reduced_motion()
@@ -1967,17 +1983,18 @@ func show_gameover(score: int, is_new_record: bool, dist_m: int, stars_road: int
 	var errors := Ui.t("gameRunMistakesButton", {"count": mistakes.size()})
 	(_results.mistakes_button.get_meta("caption") as Label).text = errors
 	_results.mistakes_button.accessibility_name = errors
-	_results.set_rewards(breakdown, stars_road, max_combo, peak_drive)
+	_results.set_rewards(stars_earned)
 	_layout_results(roundi(_safe_top), roundi(_safe_bottom))
 
 
-func update_stats(score: int, dist_m: int, combo: int, fever: bool, stars_run: int, hp: int, max_hp: int, drive_level: int = 1, speed_kmh: int = 0, exam_info: String = "") -> void:
+func update_stats(score: int, combo: int, fever: bool, stars_run: int, hp: int, max_hp: int, drive_level: int = 1, speed_kmh: int = 0, exam_info: String = "") -> void:
 	lbl_score.text = str(score)
 	lbl_stars_run.text = str(stars_run)
 	_speed_value.text = str(speed_kmh)
-	_distance_value.text = exam_info if not exam_info.is_empty() else "%d %s" % [dist_m, Ui.t("gameMeters")]
+	_exam.text = exam_info
+	_exam.visible = not exam_info.is_empty()
 
-	var compact := lbl_score.text.length() + lbl_stars_run.text.length() > (9 if debug_mode_badge.visible else 13)
+	var compact := lbl_score.text.length() > 7 or lbl_stars_run.text.length() > 6
 	if _ride_hp != hp or _ride_max_hp != max_hp or _health_count.visible != compact:
 		_ride_hp = hp
 		_ride_max_hp = max_hp
@@ -1988,7 +2005,7 @@ func update_stats(score: int, dist_m: int, combo: int, fever: bool, stars_run: i
 
 	tier_pill.visible = drive_level > 1
 	combo_pill.visible = combo >= 2
-	_ride_streak.visible = not question_panel.visible and (tier_pill.visible or combo_pill.visible)
+	_ride_streak.visible = not question_panel.visible and (_exam.visible or tier_pill.visible or combo_pill.visible)
 	if tier_pill.visible:
 		lbl_tier.text = "×%s" % str(GameConfig.get_drive_level_mult(drive_level))
 	if combo_pill.visible:
@@ -2000,25 +2017,16 @@ func update_stats(score: int, dist_m: int, combo: int, fever: bool, stars_run: i
 
 func update_turbo(charge: float, active: bool) -> void:
 	var ready := charge >= 0.999 and not active
-	prog_turbo_btn.value = clampf(charge, 0.0, 1.0)
-	# Update the button chrome only at the boundaries, not every physics frame.
+	_turbo_ring.fraction = charge
 	if _turbo_is_ready == ready and _turbo_active == active and btn_turbo.disabled == (not ready):
 		return
 	_turbo_is_ready = ready
 	_turbo_active = active
 	btn_turbo.disabled = not ready
 	btn_turbo.mouse_filter = Control.MOUSE_FILTER_STOP if ready else Control.MOUSE_FILTER_IGNORE
-	prog_turbo_btn.visible = not ready and not active
-	var ink := Color.WHITE if ready else (Ui.c("accent") if active else Ui.c("text"))
-	var content := btn_turbo.get_child(0) as HBoxContainer
-	var icon := content.get_child(0) as Label
-	icon.text = char(0xf5ca if active else 0xf57e)
-	for label in content.get_children():
-		label.add_theme_color_override("font_color", ink)
-	btn_turbo.add_theme_stylebox_override("normal", Ui.box(Ui.c("accent"), 12))
-	btn_turbo.add_theme_stylebox_override("hover", Ui.box(Ui.c("accent").darkened(0.05), 12))
-	btn_turbo.add_theme_stylebox_override("pressed", Ui.box(Ui.c("accent").darkened(0.12), 12))
-	btn_turbo.add_theme_stylebox_override("disabled", Ui.box(Ui.c("accent_light" if active else "card"), 12))
+	_turbo_ring.visible = not ready and not active
+	_turbo_icon.modulate = Color.WHITE if ready else Ui.c("accent" if active else "secondary")
+	btn_turbo.add_theme_stylebox_override("disabled", Ui.box(Ui.c("accent_light" if active else "card"), 38))
 
 
 func show_event_banner(badge_txt: String, badge_col: Color, body_txt: String, duration: float = 0.65) -> void:
@@ -2039,7 +2047,7 @@ func show_hint(text: String, duration: float = 2.8) -> void:
 	lbl_hint.text = text
 	_hint_t = duration
 	hint_banner.modulate.a = 1.0
-	hint_banner.visible = not buff_bar.visible and not event_banner.visible
+	hint_banner.visible = not event_banner.visible
 
 
 func _ride_bar_value(bar: ProgressBar, ratio: float, color: Color) -> void:
@@ -2072,17 +2080,44 @@ func update_branch_banner(active: bool, time_left: float, total_dur: float, bran
 	_ride_bar_value(prog_vice_timer, time_left / maxf(0.1, total_dur), Color(String(meta.color)))
 
 
-func update_buff_indicator(title: String, ratio: float, color: Color) -> void:
-	buff_bar.visible = not title.is_empty()
-	hint_banner.visible = _hint_t > 0.0 and not buff_bar.visible and not event_banner.visible and not question_panel.visible
-	if buff_bar.visible:
-		lbl_buff.text = title
-		_ride_bar_value(prog_buff, ratio, color)
+# Use the granted duration, including car and tuning modifiers. The remaining
+# time comes from the simulation so pauses, slow motion and early loss agree.
+func begin_effect(id: String, seconds: float) -> void:
+	if _effects.has(id):
+		_effects[id].duration = seconds
 
 
-func show_question(q: Dictionary, answer_time: float = 8.0, lanes: Array = []) -> void:
+func update_effect(id: String, seconds: float) -> void:
+	var badge: MeterArc = _effects[id]
+	var active := seconds > 0.0
+	if badge.visible != active:
+		badge.visible = active
+		var count := 0
+		for item: MeterArc in _effects.values():
+			if item.visible:
+				count += 1
+		buff_bar.columns = 2 if count > 4 else 1
+		buff_bar.visible = count > 0
+	if active:
+		badge.duration = maxf(badge.duration, seconds)
+		badge.fraction = seconds / badge.duration
+	else:
+		badge.duration = 0.0
+
+
+func show_bonus(glyph: int, points: int, caption: String) -> void:
+	if not play_hud.visible:
+		return
+	_bonus_icon.text = char(glyph)
+	_bonus_points.text = "+%d" % points
+	_bonus.accessibility_name = caption + " " + _bonus_points.text
+	_bonus_left = 0.95
+	_bonus.modulate.a = 1.0
+	_bonus.show()
+
+
+func show_question(q: Dictionary, lanes: Array = []) -> void:
 	_current_q_data = q
-	_q_answer_time = answer_time
 	_q_shown_result = false
 	_q_hide_timer = 0.0
 	_mission_stars = 0
@@ -2099,37 +2134,35 @@ func show_question(q: Dictionary, answer_time: float = 8.0, lanes: Array = []) -
 	_update_notices()
 
 	q_text_label.text = String(q.get("question", ""))
-	q_image_rect.texture = null
-	q_image_frame.visible = false
+	_attach_picture(null)
 	if _question_bank_ref != null and q.get("image") != null:
 		var expected_qid := String(q.get("id", ""))
-		_question_bank_ref.request_image(q.get("image"), func(loaded: Texture2D):
+		_question_bank_ref.request_image(q.image, func(loaded: Texture2D):
 			if loaded != null and question_panel.visible and String(_current_q_data.get("id", "")) == expected_qid:
-				q_image_rect.texture = loaded
-				q_image_frame.visible = true
+				_attach_picture(loaded)
 		)
 
 	var answers: Array = q.get("answers", [])
-	var correct := int(q.get("correct_index", -1))
 	var total := 0
 	for i in q_answer_chips.size():
 		q_answer_chips[i].visible = i < answers.size()
 		if i < answers.size():
-			var text := String(answers[i].text)
-			total += text.length()
-			q_answer_labels[i].text = text + ("  ✓" if _debug_is_unlocked and i == correct else "")
-	var dense := total > 132 or (answers.size() == 4 and total > 96)
-	q_text_label.add_theme_font_size_override("font_size", 14 if dense or q_text_label.text.length() > 70 else 15)
-	for answer in q_answer_labels:
-		answer.add_theme_font_size_override("font_size", 13 if dense else 14)
+			q_answer_labels[i].text = String(answers[i].text)
+			total += q_answer_labels[i].text.length()
+	var dense := total > 125 or (answers.size() == 4 and total > 88) or q_text_label.text.length() > 90
+	q_text_label.add_theme_font_size_override("font_size", 15 if dense else 16)
+	for i in q_answer_labels.size():
+		q_answer_labels[i].add_theme_font_size_override("font_size", 13 if dense else 14)
+		var style := q_answer_chips[i].get_theme_stylebox("panel") as StyleBoxFlat
+		style.content_margin_top = 4 if dense else 6
+		style.content_margin_bottom = style.content_margin_top
 	_selected_answer = -2
 	_physical_lane = -1
 	_lane_answers.assign(lanes)
-	_lane_map.visible = _lane_answers.size() == GameConfig.LANE_COUNT and not _debug_is_unlocked
-	q_timer_bar.show()
+	_lane_map.visible = _lane_answers.size() == GameConfig.LANE_COUNT
 	_paint_gate_map()
 	_paint_lane(-2)
-	_update_gate_distance(1.0, -1.0)
+	_reveal_answers()
 
 
 func hide_question() -> void:
@@ -2138,10 +2171,9 @@ func hide_question() -> void:
 	_q_hide_timer = 0.0
 
 
-func update_question_progress(ratio: float, current_answer_idx: int, remaining_m: float = -1.0, lane: int = -1) -> void:
+func update_question_lane(current_answer_idx: int, lane: int) -> void:
 	if not question_panel.visible or _q_shown_result:
 		return
-	_update_gate_distance(clampf(ratio, 0.0, 1.0), remaining_m)
 	if _physical_lane != lane:
 		_physical_lane = lane
 		_paint_gate_map()
@@ -2150,8 +2182,7 @@ func update_question_progress(ratio: float, current_answer_idx: int, remaining_m
 		_paint_lane(current_answer_idx)
 
 
-# The gantry is still beyond the horizon when a question appears. Show its
-# actual layout, including paired answers and the blocked lane on either side.
+# Numbers map choices to the four actual lanes, including duplicated or closed ones.
 func _paint_gate_map() -> void:
 	if not _lane_map.visible:
 		return
@@ -2159,47 +2190,29 @@ func _paint_gate_map() -> void:
 		var answer := _lane_answers[i]
 		var cell := _lane_cells[i]
 		var selected := i == _physical_lane
-		var color := Ui.c("red") if answer < 0 else GameConfig.gate_color(answer)
 		cell.text = "×" if answer < 0 else str(answer + 1)
 		var style := cell.get_theme_stylebox("normal") as StyleBoxFlat
-		style.bg_color = color if selected else Ui.c("red_light" if answer < 0 else "gray")
-		var active_ink := Color.BLACK if answer == 1 else Color.WHITE
-		var normal_ink := Ui.c("red" if answer < 0 else "text")
-		cell.add_theme_color_override("font_color", active_ink if selected else normal_ink)
-
-
-func _update_gate_distance(ratio: float, remaining_m: float) -> void:
-	# Gates resolve on crossing, so braking or accelerating can change the ETA.
-	q_seconds_label.text = ("%d %s" % [ceili(remaining_m), Ui.t("gameMeters")]) if remaining_m >= 0.0 else Ui.t("gameSecondsLeft", {"seconds": ceili(ratio * _q_answer_time)})
-	var color := Ui.c("red" if ratio < 0.30 else "accent")
-	_ride_bar_value(q_timer_bar, ratio, color)
+		style.bg_color = Ui.c("red" if answer < 0 else "accent") if selected else Ui.c("gray")
+		cell.add_theme_color_override("font_color", Color.WHITE if selected else _muted())
 
 
 func _paint_lane(index: int) -> void:
 	var blocked := index == -1
-	var tone := Ui.c("red" if blocked else "accent")
-	var correct := int(_current_q_data.get("correct_index", -1))
+	var tone := Ui.c("red") if blocked else _muted()
 	_lane_indicator.text = char(0xf02a1 if blocked else 0xf01fa)
 	_lane_indicator.add_theme_color_override("font_color", tone)
-	q_ticket_label.text = Ui.t("drivePlayBlocked" if blocked else "drivePlayLane")
-	q_ticket_label.add_theme_color_override("font_color", tone)
-	_lane_indicator.visible = not _lane_map.visible or q_ticket_label.get_combined_minimum_size().x < 140
-	if _debug_is_unlocked and correct >= 0:
-		q_ticket_label.text = "%s %d  ·  DEBUG #%d" % [Ui.t("ticket").capitalize(), int(_current_q_data.get("ticket", 0)), correct + 1]
+	_lane_prompt.text = Ui.t("drivePlayBlocked" if blocked else "drivePlayLane")
+	_lane_prompt.add_theme_color_override("font_color", tone)
 	for i in q_answer_chips.size():
-		var fill := Ui.c("card")
-		var color := GameConfig.gate_color(i)
-		if i == index:
-			fill = fill.lerp(color, 0.20 if Ui.dark else 0.12)
-		elif _debug_is_unlocked and i == correct:
-			fill = Ui.c("green_light")
-		_paint_answer(i, fill, color, 0xf6b2 if i == index else 0)
+		var selected := i == index
+		_paint_answer(i, Ui.c("accent_light" if selected else "field"), Ui.c("accent") if selected else _muted(), 0xf6b3 if selected else 0)
 
 
 func _paint_answer(index: int, fill: Color, ink: Color, icon: int) -> void:
 	var style := q_answer_chips[index].get_theme_stylebox("panel") as StyleBoxFlat
 	style.bg_color = fill
 	var indicator := _answer_icons[index]
+	_answer_numbers[index].add_theme_color_override("font_color", ink)
 	indicator.modulate.a = 0.0 if icon == 0 else 1.0
 	if icon != 0:
 		indicator.text = char(icon)
@@ -2212,7 +2225,6 @@ func show_question_result(correct: bool, chosen_idx: int, correct_idx: int) -> v
 	_q_shown_result = true
 	_q_hide_timer = 1.75 if correct else 2.65
 	_lane_header.visible = false
-	q_timer_bar.hide()
 	q_feedback_banner.visible = true
 	q_feedback_label.text = Ui.t("gameCorrect" if correct else "gameMistake")
 	_feedback_icon.text = char(0xf635 if correct else 0xf616)
@@ -2270,6 +2282,7 @@ func _add_star_amount(row: HBoxContainer, amount: int) -> void:
 # Road safety messages take precedence over transient rewards and scenery.
 func _update_notices() -> void:
 	var free_slot := not question_panel.visible and not event_banner.visible
+	hint_banner.visible = _hint_t > 0.0 and free_slot and _active_popups.is_empty()
 	for popup in _active_popups:
 		popup.node.visible = free_slot
 
@@ -2281,7 +2294,8 @@ func spawn_popup(text: String, color: Color = GameConfig.ACCENT, _font_size: int
 		popup.node.hide()
 		popup.node.queue_free()
 	_active_popups.clear()
-	var notice := _ride_panel(_ride_top, 12, 8)
+	var notice := _ride_panel(_ride_top, 10, 6)
+	notice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var row := _ride_row(notice, 6)
 	var icon := 0xf816
 	if color == GameConfig.GREEN:
@@ -2345,6 +2359,11 @@ func _process(delta: float) -> void:
 
 	if not play_hud.visible:
 		return
+
+	if _bonus_left > 0.0:
+		_bonus_left = maxf(0, _bonus_left - delta)
+		_bonus.modulate.a = minf(1.0, _bonus_left * 4.0)
+		_bonus.visible = _bonus_left > 0.0
 
 	if question_panel.visible and _q_shown_result:
 		_q_hide_timer -= delta

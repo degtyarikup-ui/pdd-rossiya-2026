@@ -68,6 +68,7 @@ func _run() -> void:
 	_test_v13_ramps_tunnel_pdd_signs_debug()
 	_test_v14_nitro_and_gantry_deconflict()
 	_test_drive_assets_complete()
+	await _test_drive_hud()
 	await _test_integrated_drive_scene()
 
 	_host.queue_free()
@@ -169,6 +170,40 @@ func _test_drive_assets_complete() -> void:
 	hud.free()
 
 
+func _test_drive_hud() -> void:
+	var hud = _HudUI.new()
+	add_child(hud)
+	hud.apply_insets(48, 34)
+	hud.show_playing()
+	hud.update_stats(1, 0, false, 0, 3, 3, 1, 101)
+	for i in 5: await process_frame
+	var star: Control = hud.lbl_stars_run.get_parent().get_child(0)
+	var initial_x := star.global_position.x
+	var brake: Rect2 = hud.btn_brake.get_global_rect()
+	assert_true(hud.btn_pause.is_visible_in_tree() and hud.btn_pause.modulate.a == 1.0, "Pause is always visible")
+	assert_true(hud.btn_brake.visible and hud.btn_turbo.visible and hud.btn_brake.text.is_empty() and hud.btn_turbo.text.is_empty(), "Icon-only pedals stay visible")
+	assert_true(hud._speed_value.text == "101" and hud._speed_value.get_parent() is HBoxContainer, "Speed is a bare number")
+	hud.update_turbo(0.5, false)
+	assert_true(hud.btn_turbo.disabled and is_equal_approx(hud._turbo_ring.fraction, 0.5), "Turbo charge is visible before activation")
+	hud.update_turbo(1.0, false)
+	assert_true(not hud.btn_turbo.disabled and not hud._turbo_ring.visible, "Full charge enables turbo")
+	hud.update_stats(987654, 3, true, 1234, 2, 4, 2, 120)
+	hud.begin_effect("shield", 18.0)
+	hud.update_effect("shield", 9.0)
+	hud.update_effect("magnet", 8.0)
+	hud.show_bonus(0xf65d, 160, Ui.t("driveNear"))
+	for i in 5: await process_frame
+	assert_true(is_equal_approx(initial_x, star.global_position.x), "Score and heart widths must not displace the star")
+	assert_true(hud._effects.shield.visible and hud._effects.magnet.visible and is_equal_approx(hud._effects.shield.fraction, 0.5), "Simultaneous rings respect upgrades")
+	assert_true(hud.buff_bar.get_global_rect().end.y < brake.position.y and hud.btn_brake.get_global_rect() == brake, "Effects must sit above a stationary brake")
+	assert_true(hud._bonus.get_global_rect().end.y < hud.btn_turbo.global_position.y and hud._bonus.get_global_rect().end.x <= hud.btn_turbo.get_global_rect().end.x, "Bonus stays inside the right edge above turbo")
+	hud.update_effect("shield", 0)
+	hud.update_effect("magnet", 0)
+	for i in 4: await process_frame
+	assert_true(not hud.buff_bar.visible and hud.btn_brake.get_global_rect() == brake, "No empty slots or moving pedals after expiry")
+	hud.free()
+
+
 func _test_integrated_drive_scene() -> void:
 	var scene: PackedScene = load("res://drive.tscn")
 	assert_true(scene != null, "drive.tscn loads")
@@ -231,17 +266,17 @@ func _test_integrated_drive_scene() -> void:
 
 	var q_sample: Dictionary = drive.question_bank.next_question()
 	drive._on_capsule_collected(q_sample, 8.0, 50.0)
-	hud.show_question(q_sample, 8.0, [0, 0, 1, 1])
-	hud.update_question_progress(0.70, 0, 155.0, 0)
-	hud.update_question_progress(0.60, 0, 145.0, 1)
+	hud.show_question(q_sample, [0, 0, 1, 1])
+	hud.update_question_lane(0, 0)
+	hud.update_question_lane(0, 1)
 	assert_true(hud._physical_lane == 1 and hud._lane_cells[0].text == "1" and hud._lane_cells[1].text == "1", "The car changes lanes even when the same answer spans two lanes")
-	assert_true(hud._lane_cells[1].get_theme_stylebox("normal").bg_color == GameConfig.gate_color(0), "Highlight the current physical lane")
-	assert_true(hud.q_seconds_label.text == "145 " + Ui.t("gameMeters"), "Show remaining distance, independent of speed")
+	assert_true(hud._lane_cells[1].get_theme_stylebox("normal").bg_color == Ui.c("accent"), "Highlight the current physical lane")
+	assert_true(hud._lane_prompt.text == Ui.t("drivePlayLane"), "Prompt contains no ticket, debugging or distance")
 	assert_true(hud._answer_icons[0].modulate.a == 1.0, "The selected lane has a car marker")
-	hud.show_question(q_sample, 8.0, [-1, 0, 1, 2])
-	hud.update_question_progress(0.50, -1, 120.0, 0)
+	hud.show_question(q_sample, [-1, 0, 1, 2])
+	hud.update_question_lane(-1, 0)
 	assert_true(hud._lane_cells[0].text == "×" and hud._lane_cells[3].text == "3", "Reflect the exact placement of the closed lane")
-	assert_true(hud.q_ticket_label.text == Ui.t("drivePlayBlocked"), "A closed lane must prompt a lane change")
+	assert_true(hud._lane_prompt.text == Ui.t("drivePlayBlocked"), "A closed lane must prompt a lane change")
 	drive._on_question_resolved(true, int(q_sample.get("correct_index", 0)), q_sample)
 	assert_true(drive.correct_count == 1, "correct answer increments correct_count")
 
@@ -915,7 +950,8 @@ func _test_v7_garage_and_vice_variety() -> void:
 	assert_true(not hud._active_popups.is_empty(), "In-run notices appear before clearing")
 	hud.set_fx_levels(1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
 	var empty_mistakes: Array[Dictionary] = []
-	hud.show_gameover(1000, false, 500, 10, 1, 1, 1, "Старт", empty_mistakes, {})
+	hud.show_gameover(1000, false, 500, 10, 1, 1, empty_mistakes)
+	assert_true(hud._results._reward_count.text == "+10" and hud._results._reward_count.get_parent() is VBoxContainer, "Result shows the total stars without an expandable breakdown")
 	assert_true(hud._active_popups.is_empty(), "show_gameover must clear active popups")
 	assert_true(hud._glitch_alpha == 0.0 and hud._speed_lines_alpha == 0.0, "show_gameover must clear screen FX levels")
 	hud.free()
@@ -1007,7 +1043,7 @@ func _test_v8_flow_pickups_puddles_chase_branches() -> void:
 	add_child(hud)
 	hud.show_hint("Test hint", 3.0)
 	assert_true(hud.hint_banner.visible, "Hint should be visible before question")
-	hud.show_question(qb.next_question(), 8.0)
+	hud.show_question(qb.next_question())
 	assert_true(not hud.hint_banner.visible, "hint_banner must hide when PDD question opens")
 	hud.free()
 
@@ -1242,9 +1278,9 @@ func _test_v12_pdd_rhythm_night_summer() -> void:
 	var chosen: int = (correct + 1) % sample.answers.size()
 	var hud = _HudUI.new()
 	add_child(hud)
-	hud.show_question(sample, 8.0)
+	hud.show_question(sample)
 	hud.show_question_result(false, chosen, correct)
-	assert_true(hud.q_answer_chips[chosen].visible and hud.q_answer_chips[correct].visible and not hud.q_timer_bar.visible, "Feedback shows both answers and removes the timer")
+	assert_true(hud.q_answer_chips[chosen].visible and hud.q_answer_chips[correct].visible and not hud._lane_header.visible, "Feedback shows both answers and removes the timer")
 	hud._last_mistakes.assign([{"question": sample, "chosen_idx": chosen}])
 	hud.open_mistakes()
 	var explanation: Label = hud.mistakes_list.get_child(0).get_child(0).get_child(-1)
@@ -1342,21 +1378,21 @@ func _test_v13_ramps_tunnel_pdd_signs_debug() -> void:
 	var pen_lim = tg.spawn_penalty_speed_check(p)
 	assert_true(pen_lim >= 65 and pen_lim <= 130, "Penalty speed check must spawn valid camera limit, got %d" % pen_lim)
 
-	# 5. Debug mode persistent badge + correct answer hint inside question card + 3-digit event badge sizing
+	# Developer tools must not reveal the right answer or add metadata to questions.
 	var hud = _HudUI.new()
 	add_child(hud)
 	hud.set_debug_mode_active(true)
-	assert_true(hud.debug_mode_badge.visible and hud.btn_title_debug.visible, "Debug mode must show persistent DEBUG badges")
+	assert_true(hud.is_debug_mode_active() and hud.btn_title_debug.visible, "Debug controls remain accessible in settings")
 	var q := qb.questions[0]
 	var ok_idx := int(q.correct_index)
-	hud.show_question(q, 8.0)
-	assert_true(hud.q_ticket_label.text.contains("DEBUG") and hud.q_answer_labels[ok_idx].text.contains("✓"), "Debug mode must display correct answer indicator inside question card")
-	hud.update_question_progress(0.5, (ok_idx + 1) % q.answers.size())
-	assert_true(hud.q_answer_labels[ok_idx].text.contains("✓"), "Debug correct answer checkmark must persist while switching lanes")
+	hud.show_question(q, [0, 0, 1, 1])
+	assert_true(hud._lane_prompt.text == Ui.t("drivePlayLane") and hud._lane_map.visible, "Developer mode has the same clean question layout")
+	hud.update_question_lane((ok_idx + 1) % q.answers.size(), 1)
+	assert_true(hud.q_answer_labels[ok_idx].text == q.answers[ok_idx].text, "Debug answer hints do not leak into the question")
 	hud.show_event_banner("105", GameConfig.RED, "Камера скорости")
 	assert_true(hud.event_badge.custom_minimum_size.x >= 36.0, "3-digit event badge must be widened >= 36px")
 	hud.set_debug_mode_active(false)
-	assert_true(not hud.debug_mode_badge.visible and not hud.is_debug_mode_active(), "Exiting debug mode must hide DEBUG badges")
+	assert_true(not hud.is_debug_mode_active(), "Developer mode can be turned off")
 
 	hud.free()
 	p.free()

@@ -3838,12 +3838,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get driveVoice => 'Read questions aloud';
 
   @override
-  String get driveRecording => 'Hide controls';
-
-  @override
-  String get driveRecordingHint => 'Tap the top left corner to pause';
-
-  @override
   String get driveGestures => 'Swipe controls';
 
   @override
@@ -4100,24 +4094,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get drivePlayMissionDone => 'Mission complete';
 
   @override
-  String get driveResultRoad => 'Road and quiz';
-
-  @override
-  String get driveResultPoints => 'Score bonus';
-
-  @override
-  String get driveResultFinish => 'Finish bonus';
-
-  @override
-  String get driveResultRank => 'Rank up';
+  String get driveStars => 'Stars';
 
   @override
   String driveResultRewards(int count) {
     return 'Stars earned · $count';
   }
-
-  @override
-  String get driveResultPeak => 'Peak drive level';
 
   @override
   String driveResultQuestion(int ticket, int number) {

@@ -64,7 +64,6 @@ var _cli_shot := ""
 var _cli_wait := 3.0
 var _cli_force_question := false
 var _cli_biome := ""
-var _cli_reels := false
 var _cli_showcase := false
 var _cli_debug_menu := false
 var _cli_show_results := false
@@ -141,9 +140,6 @@ func _ready() -> void:
 	if _drive_debug:
 		hud.debug_tools_available = true
 
-	if _cli_reels:
-		SaveData.reels_mode = true
-		hud.set_reels_mode(true)
 	if not _cli_biome.is_empty():
 		_debug_biome_override = _cli_biome
 		road_world.set_forced_biome(_cli_biome)
@@ -169,11 +165,7 @@ func _ready() -> void:
 		hud.open_missions()
 	elif _cli_show_results:
 		state = GameState.GAMEOVER
-		var demo_bd := {
-			"is_new_record": true, "stars_road": 145, "stars_from_score": 40,
-			"rank_up_stars": 60, "extra_bonus_stars": 0, "total_stars_gained": 245,
-		}
-		hud.show_gameover(4850, true, 1240, 145, 7, 8, 5, GameConfig.get_drive_level_title(4), [], demo_bd)
+		hud.show_gameover(4850, true, 1240, 245, 7, 8, [])
 	elif not _cli_branch.is_empty():
 		start_run()
 		player.god_mode = true
@@ -339,8 +331,6 @@ func _parse_cli_args(args: Array = []) -> void:
 			_cli_auto = true
 		elif arg == "--force-question":
 			_cli_force_question = true
-		elif arg == "--reels":
-			_cli_reels = true
 		elif arg == "--showcase":
 			_cli_showcase = true
 			_cli_auto = true
@@ -561,12 +551,15 @@ func _connect_signals() -> void:
 			_cam_shake = maxf(_cam_shake, 0.75)
 	)
 	player.jump_started.connect(func():
-		score += 150.0 * _score_multiplier()
+		var earned := 150.0 * _score_multiplier()
+		score += earned
 		player.add_turbo_charge(0.25)
 		if not player.is_doing_stunt():
-			hud.spawn_popup(Ui.t("driveJump") + " +150", GameConfig.ACCENT, 13)
+			hud.show_bonus(0xf036e, roundi(earned), Ui.t("driveJump"))
 	)
-	player.turbo_activated.connect(func(_dur: float):
+	player.buff_activated.connect(hud.begin_effect)
+	player.turbo_activated.connect(func(duration: float):
+		hud.begin_effect("turbo", duration)
 		_cam_shake = maxf(_cam_shake, 0.35)
 		_advance_mission("use_turbo", 1)
 	)
@@ -575,15 +568,17 @@ func _connect_signals() -> void:
 	)
 	player.stunt_started.connect(func(sid: String, _title: String, bonus: int):
 		var stunt := Ui.t({"frontflip": "driveFlip", "barrel_roll": "driveRoll"}.get(sid, "driveSpin"))
-		score += float(bonus) * _score_multiplier()
+		var earned := float(bonus) * _score_multiplier()
+		score += earned
 		_stunt_slowmo_t = 0.55
 		_cam_shake = maxf(_cam_shake, 0.32)
-		hud.spawn_popup("%s +%d" % [stunt, bonus], GameConfig.GOLD, 14)
+		hud.show_bonus(0xf0115, roundi(earned), stunt)
 	)
 	player.stunt_landed.connect(func(was_stunt: bool):
 		_cam_shake = maxf(_cam_shake, 0.58 if was_stunt else 0.22)
 	)
-	player.debuff_activated.connect(func(kind: String, _dur: float):
+	player.debuff_activated.connect(func(kind: String, duration: float):
+		hud.begin_effect(kind, duration)
 		if kind == "flat_tire":
 			_cam_shake = maxf(_cam_shake, 0.95)
 		elif kind == "glitch_invert":
@@ -722,26 +717,28 @@ func _connect_signals() -> void:
 	)
 	traffic.heart_collected.connect(func():
 		if player.heal_one():
-			hud.spawn_popup(Ui.t("driveHeart"), GameConfig.GREEN, 13)
+			hud.show_bonus(MiniGameHud.ICON_HEART, 1, Ui.t("driveHeart"))
 		else:
 			score += 200.0
-			hud.spawn_popup("+200", GameConfig.GREEN, 13)
+			hud.show_bonus(MiniGameHud.ICON_HEART, 200, Ui.t("driveHeart"))
 	)
 	traffic.near_miss.connect(func(bonus: int):
-		score += float(bonus) * _score_multiplier()
+		var earned := float(bonus) * _score_multiplier()
+		score += earned
 		player.trigger_near_miss_kick()
-		hud.spawn_popup(Ui.t("driveNear") + " +%d" % bonus, GameConfig.GOLD, 13)
+		hud.show_bonus(0xf65d, roundi(earned), Ui.t("driveNear"))
 		_cam_shake = maxf(_cam_shake, 0.22)
 		_advance_mission("near_miss", 1)
 	)
 	traffic.traffic_smashed.connect(func(bonus: int):
-		score += float(bonus) * _score_multiplier()
+		var earned := float(bonus) * _score_multiplier()
+		score += earned
 		_hitstop = 0.045
 		_cam_shake = maxf(_cam_shake, 0.55)
 		if _is_in_vice_city():
 			coins_run += 5
 		else:
-			hud.spawn_popup(Ui.t("driveRam") + " +%d" % bonus, GameConfig.ACCENT, 13)
+			hud.show_bonus(0xf07eb, roundi(earned), Ui.t("driveRam"))
 	)
 	traffic.capsule_collected.connect(_on_capsule_collected)
 	traffic.question_resolved.connect(_on_question_resolved)
@@ -1039,8 +1036,8 @@ func _score_multiplier() -> float:
 	return base
 
 
-func _on_capsule_collected(q: Dictionary, answer_time: float, _gate_z: float) -> void:
-	hud.show_question(q, answer_time, traffic.get_active_gate_progress().get("lane_to_answer", []))
+func _on_capsule_collected(q: Dictionary, _answer_time: float, _gate_z: float) -> void:
+	hud.show_question(q, traffic.get_active_gate_progress().get("lane_to_answer", []))
 	_play_question_voice(q)
 
 
@@ -1163,13 +1160,10 @@ func _complete_run_gameover(extra_bonus_stars: int, header_title: String) -> voi
 		final_score,
 		bool(breakdown.get("is_new_record", false)),
 		dist_i,
-		coins_run,
+		int(breakdown.get("total_stars_gained", coins_run)),
 		correct_count,
 		answered_count,
-		max_combo,
-		GameConfig.get_drive_level_title(player.peak_drive_level),
 		mistakes_run,
-		breakdown,
 		header_title
 	)
 
@@ -1314,7 +1308,6 @@ func _process(delta: float) -> void:
 
 		hud.update_stats(
 			int(score),
-			int(player.distance_m),
 			combo,
 			player.fever_active,
 			coins_run,
@@ -1326,16 +1319,14 @@ func _process(delta: float) -> void:
 		)
 		hud.update_turbo(player.turbo_charge, player.turbo_time > 0.0)
 
-		# Update distance to the gate, active lane highlight & 3D hood lane guide
+		# The actual lane matters even when two lanes share a single answer.
 		var gate := traffic.get_active_gate_progress()
 		if not gate.is_empty() and not bool(gate.get("resolved", false)):
-			var rem := maxf(0.0, float(gate.z) - player.position.z)
-			var ratio := rem / maxf(1.0, float(gate.total_dist))
 			var l2a: Array[int] = gate.lane_to_answer
 			var cur_ans := l2a[player.lane] if player.lane < l2a.size() else -1
-			hud.update_question_progress(ratio, cur_ans, rem, player.lane)
+			hud.update_question_lane(cur_ans, player.lane)
 			if cur_ans >= 0:
-				player.set_lane_guide(true, GameConfig.gate_color(cur_ans))
+				player.set_lane_guide(true, GameConfig.ACCENT)
 			else:
 				player.set_lane_guide(true, GameConfig.RED)
 		else:
@@ -1387,26 +1378,15 @@ func _process(delta: float) -> void:
 			get_tree().quit(0)
 
 
-# Show the effect that matters most for steering, then any concurrent bonuses.
 func _update_effect_hud() -> void:
-	if player.invert_time > 0.0:
-		hud.update_buff_indicator(Ui.t("driveReverse"), player.invert_time / 5.5, GameConfig.PURPLE)
-	elif player.flat_tire_time > 0.0:
-		hud.update_buff_indicator(Ui.t("driveFlat"), player.flat_tire_time / 5.5, GameConfig.RED)
-	elif player.fog_debuff_time > 0.0:
-		hud.update_buff_indicator(Ui.t("driveFog"), player.fog_debuff_time / 5.5, GameConfig.RED)
-	elif player.traffic_surge_time > 0.0:
-		hud.update_buff_indicator(Ui.t("driveTraffic"), player.traffic_surge_time / 5.0, GameConfig.RED)
-	elif player.nitro_time > 0.0 or player.shield_time > 0.0 or player.magnet_time > 0.0:
-		var effects: Array[String] = []
-		if player.nitro_time > 0.0: effects.append(Ui.t("driveNitro"))
-		if player.shield_time > 0.0: effects.append(Ui.t("driveShield"))
-		if player.magnet_time > 0.0: effects.append(Ui.t("driveMagnet"))
-		var ratio := player.nitro_time / 6.0 if player.nitro_time > 0.0 else (
-			player.shield_time / 12.0 if player.shield_time > 0.0 else player.magnet_time / 10.0)
-		hud.update_buff_indicator(" · ".join(effects), ratio, Ui.c("accent"))
-	else:
-		hud.update_buff_indicator("", 0.0, Color.WHITE)
+	hud.update_effect("shield", player.shield_time)
+	hud.update_effect("magnet", player.magnet_time)
+	hud.update_effect("nitro_ram", player.nitro_time)
+	hud.update_effect("turbo", player.turbo_time)
+	hud.update_effect("glitch_invert", player.invert_time)
+	hud.update_effect("flat_tire", player.flat_tire_time)
+	hud.update_effect("heavy_fog", player.fog_debuff_time)
+	hud.update_effect("traffic_surge", player.traffic_surge_time)
 
 
 func _tick_showcase(dt: float) -> void:
@@ -1948,5 +1928,10 @@ func _update_camera(dt: float) -> void:
 	var cam_y := 6.6 + player.pos_y * 0.52
 	var cam_z := player.position.z - dyn_dist
 	camera.position = Vector3(follow_x, cam_y, cam_z) + shake + speed_vib
-	var look_target := Vector3(player.position.x * 0.45, -0.65 + player.pos_y * 0.35, player.position.z + 24.0)
-	camera.look_at(look_target, Vector3.UP)
+	# Keep the rear bumper near 82% of the screen at every speed. Otherwise a
+	# wider FOV pulls the taller vehicles behind the full-width question photo.
+	var rear_distance := dyn_dist - GameConfig.get_car_dims(player.car_tier).y
+	var rear_angle := atan2(6.45, rear_distance)
+	var pitch := rear_angle - atan(0.64 * tan(deg_to_rad(camera.fov) * 0.5))
+	var look_y := 6.6 - tan(pitch) * (dyn_dist + 24.0) + player.pos_y * 0.35
+	camera.look_at(Vector3(player.position.x * 0.45, look_y, player.position.z + 24.0), Vector3.UP)

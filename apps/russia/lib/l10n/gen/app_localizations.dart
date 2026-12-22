@@ -6376,18 +6376,6 @@ abstract class AppLocalizations {
   /// **'Озвучка вопросов'**
   String get driveVoice;
 
-  /// No description provided for @driveRecording.
-  ///
-  /// In ru, this message translates to:
-  /// **'Скрыть кнопки'**
-  String get driveRecording;
-
-  /// No description provided for @driveRecordingHint.
-  ///
-  /// In ru, this message translates to:
-  /// **'Пауза по нажатию в левом верхнем углу'**
-  String get driveRecordingHint;
-
   /// No description provided for @driveGestures.
   ///
   /// In ru, this message translates to:
@@ -6898,41 +6886,17 @@ abstract class AppLocalizations {
   /// **'Задание выполнено'**
   String get drivePlayMissionDone;
 
-  /// No description provided for @driveResultRoad.
+  /// No description provided for @driveStars.
   ///
   /// In ru, this message translates to:
-  /// **'Трасса и ПДД'**
-  String get driveResultRoad;
-
-  /// No description provided for @driveResultPoints.
-  ///
-  /// In ru, this message translates to:
-  /// **'За очки'**
-  String get driveResultPoints;
-
-  /// No description provided for @driveResultFinish.
-  ///
-  /// In ru, this message translates to:
-  /// **'За финиш'**
-  String get driveResultFinish;
-
-  /// No description provided for @driveResultRank.
-  ///
-  /// In ru, this message translates to:
-  /// **'Новое звание'**
-  String get driveResultRank;
+  /// **'Звёзды'**
+  String get driveStars;
 
   /// No description provided for @driveResultRewards.
   ///
   /// In ru, this message translates to:
   /// **'Звёзды за заезд · {count}'**
   String driveResultRewards(int count);
-
-  /// No description provided for @driveResultPeak.
-  ///
-  /// In ru, this message translates to:
-  /// **'Уровень драйва'**
-  String get driveResultPeak;
 
   /// No description provided for @driveResultQuestion.
   ///

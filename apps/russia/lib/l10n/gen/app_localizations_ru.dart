@@ -3866,12 +3866,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get driveVoice => 'Озвучка вопросов';
 
   @override
-  String get driveRecording => 'Скрыть кнопки';
-
-  @override
-  String get driveRecordingHint => 'Пауза по нажатию в левом верхнем углу';
-
-  @override
   String get driveGestures => 'Управление свайпами';
 
   @override
@@ -4129,24 +4123,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get drivePlayMissionDone => 'Задание выполнено';
 
   @override
-  String get driveResultRoad => 'Трасса и ПДД';
-
-  @override
-  String get driveResultPoints => 'За очки';
-
-  @override
-  String get driveResultFinish => 'За финиш';
-
-  @override
-  String get driveResultRank => 'Новое звание';
+  String get driveStars => 'Звёзды';
 
   @override
   String driveResultRewards(int count) {
     return 'Звёзды за заезд · $count';
   }
-
-  @override
-  String get driveResultPeak => 'Уровень драйва';
 
   @override
   String driveResultQuestion(int ticket, int number) {

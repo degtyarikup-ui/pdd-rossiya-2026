@@ -3839,13 +3839,6 @@ class AppLocalizationsKk extends AppLocalizations {
   String get driveVoice => 'Сұрақтарды дыбыстау';
 
   @override
-  String get driveRecording => 'Батырмаларды жасыру';
-
-  @override
-  String get driveRecordingHint =>
-      'Кідірту үшін сол жақ жоғарғы бұрышты басыңыз';
-
-  @override
   String get driveGestures => 'Сырғытып басқару';
 
   @override
@@ -4101,24 +4094,12 @@ class AppLocalizationsKk extends AppLocalizations {
   String get drivePlayMissionDone => 'Тапсырма орындалды';
 
   @override
-  String get driveResultRoad => 'Жол және ЖҚЕ';
-
-  @override
-  String get driveResultPoints => 'Ұпай бонусы';
-
-  @override
-  String get driveResultFinish => 'Мәреге жеткені үшін';
-
-  @override
-  String get driveResultRank => 'Жаңа атақ';
+  String get driveStars => 'Жұлдыздар';
 
   @override
   String driveResultRewards(int count) {
     return 'Жүрістегі жұлдыздар · $count';
   }
-
-  @override
-  String get driveResultPeak => 'Ең жоғары драйв деңгейі';
 
   @override
   String driveResultQuestion(int ticket, int number) {

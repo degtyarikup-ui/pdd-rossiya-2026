@@ -19,7 +19,6 @@ var selected_mode: String = "classic"
 var vice_city_unlocked: bool = false
 var sound_enabled: bool = true
 var voice_enabled: bool = true
-var reels_mode: bool = false
 var total_correct: int = 0
 var total_answered: int = 0
 var mistake_ids: Array[String] = []
@@ -68,7 +67,6 @@ func load_data(path: String = SAVE_PATH) -> void:
 	vice_city_unlocked = bool(d.get("vice_city_unlocked", false))
 	sound_enabled = bool(d.get("sound_enabled", true))
 	voice_enabled = bool(d.get("voice_enabled", true))
-	reels_mode = bool(d.get("reels_mode", false))
 	total_correct = int(d.get("total_correct", 0))
 	total_answered = int(d.get("total_answered", 0))
 	completed_missions_count = int(d.get("completed_missions_count", 0))
@@ -156,7 +154,6 @@ func save_data(path: String = SAVE_PATH) -> bool:
 		"vice_city_unlocked": vice_city_unlocked,
 		"sound_enabled": sound_enabled,
 		"voice_enabled": voice_enabled,
-		"reels_mode": reels_mode,
 		"total_correct": total_correct,
 		"total_answered": total_answered,
 		"mistake_ids": mistake_ids,

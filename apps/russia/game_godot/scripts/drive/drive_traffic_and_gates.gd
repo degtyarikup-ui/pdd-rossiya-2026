@@ -2208,7 +2208,7 @@ func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q
 		# 2 huge double-width gates (lanes 0-1 and lanes 2-3)
 		for a_idx in 2:
 			var cx := (GameConfig.lane_x(a_idx * 2) + GameConfig.lane_x(a_idx * 2 + 1)) * 0.5
-			var panel := _make_gate_panel(cx, GameConfig.LANE_WIDTH * 1.94, a_idx, GameConfig.gate_color(a_idx), str(a_idx + 1))
+			var panel := _make_gate_panel(cx, GameConfig.LANE_WIDTH * 1.94, a_idx, GameConfig.ACCENT, str(a_idx + 1))
 			root.add_child(panel.node)
 			gate_panels.append(panel)
 	else:
@@ -2250,7 +2250,7 @@ func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q
 				wall.add_child(lbl)
 				root.add_child(wall)
 			else:
-				var panel := _make_gate_panel(cx, GameConfig.LANE_WIDTH * 0.94, a_idx, GameConfig.gate_color(a_idx), str(a_idx + 1))
+				var panel := _make_gate_panel(cx, GameConfig.LANE_WIDTH * 0.94, a_idx, GameConfig.ACCENT, str(a_idx + 1))
 				root.add_child(panel.node)
 				gate_panels.append(panel)
 

@@ -178,15 +178,6 @@ const DARK_CARD := Color("#1C1D22")
 const LIGHT_TEXT := Color("#F2F3F7")
 const SUB_TEXT := Color("#A1A6B7")
 
-## Harmonious color-matched 3D gate & answer chip colors (1..4)
-## Green is strictly reserved for "correct answer" feedback.
-const GATE_COLORS: Array[Color] = [
-	Color("#0574F8"), # 1 - PDD Blue
-	Color("#FFA53C"), # 2 - PDD Gold
-	Color("#5856D6"), # 3 - Indigo
-	Color("#0097A7"), # 4 - Teal
-]
-
 ## 8-tier car evolution ladder (all 8 models from PDD Rossia)
 const CAR_TIERS: Array[String] = [
 	"mini", "hatch", "sedan", "coupe", "wagon", "suv", "pickup", "cyber"
@@ -495,10 +486,6 @@ static func get_car_dims(tier: int) -> Vector2:
 
 static func get_car_stats(tier: int) -> Dictionary:
 	return CAR_STATS[clampi(tier, 0, CAR_STATS.size() - 1)]
-
-
-static func gate_color(index: int) -> Color:
-	return GATE_COLORS[posmod(index, GATE_COLORS.size())]
 
 
 static func rank_name(rank: Dictionary) -> String:
