@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.js';
+import { storeProducts } from './store_products.js';
 import { fixture, request, session } from './fixture-account.mjs';
 import { accountRead } from './account_state.js';
 
@@ -100,6 +101,23 @@ test('checkout binds the quoted price, legacy protocol and in-flight orders to d
     const newDiscounted = await (await pay(token, quote(290))).json();
     assert.ok(newDiscounted.url);
     assert.deepEqual([...payments.values()].map(tx => tx.paymentDetails.amount), [290,370,290]);
+    for (const [tier, rub, days, suffix] of [['monthly', 145, 30, '1month'], ['sixMonths', 690, 180, '6months']]) {
+      assert.equal(storeProducts.googleplay['ru.pdd.pddapp.sub.' + suffix], tier);
+      assert.equal(storeProducts.appstore['ru.pdd.pddApp.sub.' + suffix], tier);
+      const id = 'google_' + tier;
+      const buyer = await session(env, id);
+      assert.equal((await pay(buyer, {tier})).status, 400);
+      assert.equal((await pay(buyer, {tier, ...quote(99)})).status, 409);
+      const created = await (await pay(buyer, {tier, ...quote(rub)})).json();
+      assert.ok(created.url);
+      const payment = [...payments.values()].at(-1);
+      assert.equal(payment.paymentDetails.amount, rub);
+      payment.status = 'CONFIRMED';
+      const result = await worker.fetch(request('/api/user/pay-check', {catalogVersion:1, current:true}, buyer), env);
+      assert.equal((await result.json()).status, 'confirmed');
+      const record = JSON.parse(await accountRead(env, id, 'payment_ledger:' + created.order));
+      assert.deepEqual([record.tier, record.days, record.amount], [tier, days, rub]);
+    }
   } finally { globalThis.fetch = original; }
 });
 

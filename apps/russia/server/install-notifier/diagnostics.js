@@ -22,7 +22,7 @@ function paymentContext(value) {
   return {
     orderId: typeof value.orderId === 'string' && /^[0-9a-f-]{36}$/.test(value.orderId) ? value.orderId : null,
     txId: typeof value.txId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value.txId) ? value.txId : null,
-    tier: ['weekly', 'threeMonths'].includes(value.tier) ? value.tier : null,
+    tier: ['weekly', 'monthly', 'threeMonths', 'sixMonths'].includes(value.tier) ? value.tier : null,
     amountRub: Number.isFinite(value.amountRub) && value.amountRub > 0 && value.amountRub <= 1000000 ? value.amountRub : null,
     method: value.method === 'sbp' ? 'sbp' : null,
     client: ['android', 'web'].includes(value.client) ? value.client : null,
@@ -82,7 +82,7 @@ export function buildIncidentMessage(event, repeats = 0, overflow = 0, { heading
       ? 'Форма оплаты не выдана: человек не смог начать оплату.'
       : 'Подтверждение оплаты не завершено. Если человек уже оплатил, повторно платить не нужно.') : null,
     event.payment ? '💳 ' + [event.payment.method === 'sbp' ? 'СБП' : null, event.payment.amountRub ? event.payment.amountRub + ' ₽' : null,
-      ({ weekly: '1 неделя', threeMonths: '3 месяца' })[event.payment.tier]].filter(Boolean).join(' · ') : null,
+      ({ weekly: '1 неделя', monthly: '1 месяц', threeMonths: '3 месяца', sixMonths: '6 месяцев' })[event.payment.tier]].filter(Boolean).join(' · ') : null,
     event.payment?.client ? '🌐 Оплата из: ' + (event.payment.client === 'android' ? 'приложения Android' : 'веб-версии') : null,
     event.payment?.providerOperation ? 'Запрос Platega: ' + (event.payment.providerOperation === 'create' ? 'POST /transaction/process' : 'GET /transaction/{id}') +
       (event.payment.providerStatus ? ' · HTTP ' + event.payment.providerStatus : '') : null,

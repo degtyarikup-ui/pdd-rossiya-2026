@@ -2,6 +2,8 @@ import { accountRpc } from './account_state.js';
 
 export const WEB_TARIFFS = {
   weekly: { days: 7, priceRub: 99, title: '1 неделя' },
+  monthly: { days: 30, priceRub: 145, title: '1 месяц' },
+  sixMonths: { days: 180, priceRub: 690, title: '6 месяцев' },
   threeMonths: { days: 90, priceRub: 290, title: '3 месяца' },
 };
 
@@ -17,7 +19,7 @@ const defaults = {
 function catalog(settings) {
   const priceRub = { legacy: WEB_TARIFFS.threeMonths.priceRub, standard: STANDARD_QUARTER,
     promotion: settings.promotionPriceRub }[settings.sbpMode];
-  return { version: 1, tariffs: { weekly: WEB_TARIFFS.weekly,
+  return { version: 1, tariffs: { ...WEB_TARIFFS,
     threeMonths: { ...WEB_TARIFFS.threeMonths, priceRub } },
     nativeQuarter: settings.nativeQuarter, storeTrials: settings.storeTrials };
 }
@@ -314,6 +316,9 @@ export async function checkSbpTrial(request, env) {
 // consume the rotating catalog, even after an operator activates a new price.
 export async function quotedWebTariff(env, body, jsonResponse) {
   if (!Object.hasOwn(body, 'catalogVersion') && !Object.hasOwn(body, 'expectedPriceRub')) {
+    if (!['weekly', 'threeMonths'].includes(body.tier)) {
+      return { error: jsonResponse({ error: 'invalid_quote' }, 400) };
+    }
     return { tariff: WEB_TARIFFS[body.tier] };
   }
   if (body.catalogVersion !== 1 || !Number.isSafeInteger(body.expectedPriceRub)) {

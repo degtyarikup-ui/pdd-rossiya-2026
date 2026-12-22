@@ -75,11 +75,12 @@ export const OFFERS_VIEW = `
 @media(max-width:420px){.of-sub{display:block;margin:1px 0 4px}#offers-view .of-head{align-items:flex-start}.of-tools{align-items:flex-start}#offers-state{max-width:120px}}
 </style>
 <div class="card">
-  <div class="of-head"><h2 class="card-title">Премиум на 3 месяца</h2><div class="of-tools"><span id="offers-state" role="status"></span><button id="offers-refresh" type="button" class="btn-action" aria-label="Обновить" title="Обновить">${refreshIcon}</button></div></div>
+  <div class="of-head"><h2 class="card-title">Премиум</h2><div class="of-tools"><span id="offers-state" role="status"></span><button id="offers-refresh" type="button" class="btn-action" aria-label="Обновить" title="Обновить">${refreshIcon}</button></div></div>
+  <div aria-label="Тарифы СБП" id="offers-terms" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px"></div>
   <fieldset id="offers-controls" disabled aria-label="Настройки тарифов">
     <table class="of-table" aria-label="Тарифы для новых покупок">
       <colgroup><col class="of-channel-col"><col class="of-rate-col"><col><col class="of-action-col"></colgroup>
-      <thead><tr><th scope="col">Способ оплаты</th><th scope="col">Тариф</th><th scope="col">Пробный период</th><th scope="col" aria-label="Редактирование"></th></tr></thead>
+      <thead><tr><th scope="col">Способ оплаты</th><th scope="col">3 месяца</th><th scope="col">Пробный период</th><th scope="col" aria-label="Редактирование"></th></tr></thead>
       <tbody>${channels.map(([key, name, term]) => `<tr>
         <th scope="row" class="of-channel">${name}<span class="of-sub">${term}</span></th>
         <td class="of-rate"><span class="of-mobile-label">Тариф · </span><span id="offers-${key}-current">—</span></td>
@@ -130,6 +131,13 @@ export const OFFERS_JS = `
   }
   function render() {
     const s = data.settings;
+    const tariffs = data.catalog.tariffs;
+    el('terms').replaceChildren(...['monthly','threeMonths','sixMonths'].filter(key => tariffs[key]).map(key => {
+      const item = document.createElement('span');
+      item.style.cssText = 'background:var(--bg,#f3f5f7);padding:9px 13px;border-radius:10px;font-size:13px;font-weight:600';
+      item.textContent = tariffs[key].title + ' · ' + rub(tariffs[key].priceRub);
+      return item;
+    }));
     el('sbp-current').textContent = rub(data.catalog.tariffs.threeMonths.priceRub) + (s.sbpMode === 'promotion' ? ' по акции' : '');
     el('draft-price').textContent = rub(s.draftPriceRub);
     for (const key of ['appstore','googleplay']) {
