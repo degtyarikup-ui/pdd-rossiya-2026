@@ -48,7 +48,7 @@ const VICE_TRAFFIC_KINDS: Array[String] = ["coupe", "sedan", "hatch", "suv"]
 const SCORE_PER_BONUS_STAR := 120
 const EXAM_QUESTIONS_TARGET := 10
 const DRIVE_LEVEL_MAX := 6
-const DRIVE_LEVEL_TITLES: Array[String] = ["Старт", "Темп", "Драйв", "Форсаж", "Профи", "Легенда"]
+const DRIVE_LEVEL_TITLES: Array[String] = ["driveStart", "drivePace", "gamesDriveTitle", "driveBoost", "drivePro", "driveLegend"]
 const DRIVE_LEVEL_MULTS: Array[float] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
 const PDD_MASTERY_MULTS: Array[float] = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0]
 
@@ -90,11 +90,11 @@ const TUNING_SPECS: Array[Dictionary] = [
 ]
 
 ## Game modes
-const GAME_MODES: Array[Dictionary] = [
-	{"id": "classic", "title": "Свободный", "button": "Новый заезд"},
-	{"id": "exam", "title": "Экзамен 10", "button": "Начать экзамен"},
-	{"id": "vice", "title": "Vice 60с", "button": "Заезд Vice City (60 с)"},
-]
+const GAME_MODES := {
+	"classic": {"title": "driveFree", "hint": "driveFreeHint", "icon": 0xf0377},
+	"exam": {"title": "driveExam", "hint": "driveExamHint", "icon": 0xf012e},
+	"vice": {"title": "driveSprint", "hint": "driveSprintHint", "icon": 0xf023c},
+}
 
 ## Temporary unique road branches triggered by special PDD answers
 const ROAD_BRANCH_META: Dictionary = {
@@ -501,6 +501,18 @@ static func gate_color(index: int) -> Color:
 	return GATE_COLORS[posmod(index, GATE_COLORS.size())]
 
 
+static func rank_name(rank: Dictionary) -> String:
+	return Ui.t("driveRank" + String(rank.id).capitalize())
+
+
+static func branch_name(branch_id: String) -> String:
+	return Ui.t({"express": "driveExpress", "star_lane": "driveStarLane"}.get(branch_id, "driveDetour"))
+
+
+static func vice_name(scenario: String) -> String:
+	return Ui.t({"slalom": "driveSlalom", "chase": "driveChase"}.get(scenario, "driveFestival"))
+
+
 static func get_rank_index(total_score: int) -> int:
 	var idx := 0
 	for i in DRIVER_RANKS.size():
@@ -528,7 +540,7 @@ static func get_tuning_spec(key: String) -> Dictionary:
 
 
 static func get_drive_level_title(level: int) -> String:
-	return DRIVE_LEVEL_TITLES[clampi(level - 1, 0, DRIVE_LEVEL_TITLES.size() - 1)]
+	return Ui.t(DRIVE_LEVEL_TITLES[clampi(level - 1, 0, DRIVE_LEVEL_TITLES.size() - 1)])
 
 
 static func get_drive_level_mult(level: int) -> float:

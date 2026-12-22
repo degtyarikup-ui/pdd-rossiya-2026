@@ -6304,6 +6304,864 @@ abstract class AppLocalizations {
   /// **'Парковка'**
   String get gamesParkingTitle;
 
+  /// No description provided for @driveMode.
+  ///
+  /// In ru, this message translates to:
+  /// **'Режим заезда'**
+  String get driveMode;
+
+  /// No description provided for @driveFree.
+  ///
+  /// In ru, this message translates to:
+  /// **'Свободный заезд'**
+  String get driveFree;
+
+  /// No description provided for @driveExam.
+  ///
+  /// In ru, this message translates to:
+  /// **'Экзамен'**
+  String get driveExam;
+
+  /// No description provided for @driveSprint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Vice City'**
+  String get driveSprint;
+
+  /// No description provided for @driveFreeHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Набирайте очки, пока есть жизни'**
+  String get driveFreeHint;
+
+  /// No description provided for @driveExamHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответьте на {count} вопросов ПДД'**
+  String driveExamHint(int count);
+
+  /// No description provided for @driveSprintHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спринт на {seconds} с без вопросов'**
+  String driveSprintHint(int seconds);
+
+  /// No description provided for @driveLocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответьте верно {streak} раз подряд'**
+  String driveLocked(int streak);
+
+  /// No description provided for @driveStartExam.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начать экзамен'**
+  String get driveStartExam;
+
+  /// No description provided for @driveMissions.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задания'**
+  String get driveMissions;
+
+  /// No description provided for @driveNewMissions.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заменить выполненные'**
+  String get driveNewMissions;
+
+  /// No description provided for @driveVoice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Озвучка вопросов'**
+  String get driveVoice;
+
+  /// No description provided for @driveRecording.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скрыть кнопки'**
+  String get driveRecording;
+
+  /// No description provided for @driveRecordingHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пауза по нажатию в левом верхнем углу'**
+  String get driveRecordingHint;
+
+  /// No description provided for @driveGestures.
+  ///
+  /// In ru, this message translates to:
+  /// **'Управление свайпами'**
+  String get driveGestures;
+
+  /// No description provided for @driveChangeLane.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить полосу'**
+  String get driveChangeLane;
+
+  /// No description provided for @driveEnabled.
+  ///
+  /// In ru, this message translates to:
+  /// **'Включено'**
+  String get driveEnabled;
+
+  /// No description provided for @driveDisabled.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключено'**
+  String get driveDisabled;
+
+  /// No description provided for @driveDebug.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отладка'**
+  String get driveDebug;
+
+  /// No description provided for @driveCollectStars.
+  ///
+  /// In ru, this message translates to:
+  /// **'Соберите звёзды'**
+  String get driveCollectStars;
+
+  /// No description provided for @driveCorrect.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дайте верные ответы'**
+  String get driveCorrect;
+
+  /// No description provided for @driveOvertake.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обгоны с малым интервалом'**
+  String get driveOvertake;
+
+  /// No description provided for @driveCameras.
+  ///
+  /// In ru, this message translates to:
+  /// **'Соблюдайте скорость у камер'**
+  String get driveCameras;
+
+  /// No description provided for @driveYield.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уступите спецтранспорту'**
+  String get driveYield;
+
+  /// No description provided for @driveGreen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проедьте на зелёный'**
+  String get driveGreen;
+
+  /// No description provided for @driveUseTurbo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Включите турбо'**
+  String get driveUseTurbo;
+
+  /// No description provided for @driveTravel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Общая дистанция, м'**
+  String get driveTravel;
+
+  /// No description provided for @driveFork.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите путь на развилках'**
+  String get driveFork;
+
+  /// No description provided for @driveBus.
+  ///
+  /// In ru, this message translates to:
+  /// **'Оставьте полосу А свободной'**
+  String get driveBus;
+
+  /// No description provided for @driveRankNovice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новичок'**
+  String get driveRankNovice;
+
+  /// No description provided for @driveRankCadet.
+  ///
+  /// In ru, this message translates to:
+  /// **'Курсант'**
+  String get driveRankCadet;
+
+  /// No description provided for @driveRankDriver.
+  ///
+  /// In ru, this message translates to:
+  /// **'Водитель'**
+  String get driveRankDriver;
+
+  /// No description provided for @driveRankExperienced.
+  ///
+  /// In ru, this message translates to:
+  /// **'Опытный'**
+  String get driveRankExperienced;
+
+  /// No description provided for @driveRankPro.
+  ///
+  /// In ru, this message translates to:
+  /// **'Профи'**
+  String get driveRankPro;
+
+  /// No description provided for @driveRankInstructor.
+  ///
+  /// In ru, this message translates to:
+  /// **'Инструктор'**
+  String get driveRankInstructor;
+
+  /// No description provided for @driveRankExpert.
+  ///
+  /// In ru, this message translates to:
+  /// **'Эксперт ПДД'**
+  String get driveRankExpert;
+
+  /// No description provided for @driveRankMaster.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мастер ПДД'**
+  String get driveRankMaster;
+
+  /// No description provided for @driveStart.
+  ///
+  /// In ru, this message translates to:
+  /// **'Старт'**
+  String get driveStart;
+
+  /// No description provided for @drivePace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Темп'**
+  String get drivePace;
+
+  /// No description provided for @driveBoost.
+  ///
+  /// In ru, this message translates to:
+  /// **'Форсаж'**
+  String get driveBoost;
+
+  /// No description provided for @drivePro.
+  ///
+  /// In ru, this message translates to:
+  /// **'Профи'**
+  String get drivePro;
+
+  /// No description provided for @driveLegend.
+  ///
+  /// In ru, this message translates to:
+  /// **'Легенда'**
+  String get driveLegend;
+
+  /// No description provided for @driveExpress.
+  ///
+  /// In ru, this message translates to:
+  /// **'Экспресс'**
+  String get driveExpress;
+
+  /// No description provided for @driveStarLane.
+  ///
+  /// In ru, this message translates to:
+  /// **'Звёзды ×2'**
+  String get driveStarLane;
+
+  /// No description provided for @driveDetour.
+  ///
+  /// In ru, this message translates to:
+  /// **'Объезд'**
+  String get driveDetour;
+
+  /// No description provided for @driveSlalom.
+  ///
+  /// In ru, this message translates to:
+  /// **'Слалом'**
+  String get driveSlalom;
+
+  /// No description provided for @driveChase.
+  ///
+  /// In ru, this message translates to:
+  /// **'Погоня'**
+  String get driveChase;
+
+  /// No description provided for @driveFestival.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фестиваль'**
+  String get driveFestival;
+
+  /// No description provided for @driveGarageTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Гараж'**
+  String get driveGarageTitle;
+
+  /// No description provided for @driveGarageCars.
+  ///
+  /// In ru, this message translates to:
+  /// **'Машины'**
+  String get driveGarageCars;
+
+  /// No description provided for @driveGaragePaint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цвета'**
+  String get driveGaragePaint;
+
+  /// No description provided for @driveGarageTuning.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тюнинг'**
+  String get driveGarageTuning;
+
+  /// No description provided for @driveGarageBack.
+  ///
+  /// In ru, this message translates to:
+  /// **'Назад'**
+  String get driveGarageBack;
+
+  /// No description provided for @driveGaragePrev.
+  ///
+  /// In ru, this message translates to:
+  /// **'Предыдущая машина'**
+  String get driveGaragePrev;
+
+  /// No description provided for @driveGarageNext.
+  ///
+  /// In ru, this message translates to:
+  /// **'Следующая машина'**
+  String get driveGarageNext;
+
+  /// No description provided for @driveGarageRotate.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повернуть машину'**
+  String get driveGarageRotate;
+
+  /// No description provided for @driveGarageChoose.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать'**
+  String get driveGarageChoose;
+
+  /// No description provided for @driveGarageApply.
+  ///
+  /// In ru, this message translates to:
+  /// **'Применить'**
+  String get driveGarageApply;
+
+  /// No description provided for @driveGarageBuy.
+  ///
+  /// In ru, this message translates to:
+  /// **'Купить за'**
+  String get driveGarageBuy;
+
+  /// No description provided for @driveGarageDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Готово'**
+  String get driveGarageDone;
+
+  /// No description provided for @driveGarageAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Для всех машин'**
+  String get driveGarageAll;
+
+  /// No description provided for @driveGarageMax.
+  ///
+  /// In ru, this message translates to:
+  /// **'Макс.'**
+  String get driveGarageMax;
+
+  /// No description provided for @driveGarageSpeed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скорость'**
+  String get driveGarageSpeed;
+
+  /// No description provided for @driveGarageControl.
+  ///
+  /// In ru, this message translates to:
+  /// **'Управление'**
+  String get driveGarageControl;
+
+  /// No description provided for @driveGarageBonus.
+  ///
+  /// In ru, this message translates to:
+  /// **'Бонусы'**
+  String get driveGarageBonus;
+
+  /// No description provided for @driveGarageEngine.
+  ///
+  /// In ru, this message translates to:
+  /// **'Двигатель'**
+  String get driveGarageEngine;
+
+  /// No description provided for @driveGarageSuspension.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подвеска'**
+  String get driveGarageSuspension;
+
+  /// No description provided for @driveGarageEngineInfo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скорость +4%, время турбо +15%'**
+  String get driveGarageEngineInfo;
+
+  /// No description provided for @driveGarageSuspensionInfo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Управление +10%, занос короче на 14%'**
+  String get driveGarageSuspensionInfo;
+
+  /// No description provided for @driveGarageBonusInfo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Звёзды +15%, время бонусов +18%'**
+  String get driveGarageBonusInfo;
+
+  /// No description provided for @driveGarageMini.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мини'**
+  String get driveGarageMini;
+
+  /// No description provided for @driveGarageHatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Хэтчбек'**
+  String get driveGarageHatch;
+
+  /// No description provided for @driveGarageSedan.
+  ///
+  /// In ru, this message translates to:
+  /// **'Седан'**
+  String get driveGarageSedan;
+
+  /// No description provided for @driveGarageCoupe.
+  ///
+  /// In ru, this message translates to:
+  /// **'Купе'**
+  String get driveGarageCoupe;
+
+  /// No description provided for @driveGarageWagon.
+  ///
+  /// In ru, this message translates to:
+  /// **'Универсал'**
+  String get driveGarageWagon;
+
+  /// No description provided for @driveGarageSuv.
+  ///
+  /// In ru, this message translates to:
+  /// **'Кроссовер'**
+  String get driveGarageSuv;
+
+  /// No description provided for @driveGaragePickup.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пикап'**
+  String get driveGaragePickup;
+
+  /// No description provided for @driveGarageCyber.
+  ///
+  /// In ru, this message translates to:
+  /// **'Киберкар'**
+  String get driveGarageCyber;
+
+  /// No description provided for @driveGarageMiniPerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Турбо заряжается на 15% быстрее'**
+  String get driveGarageMiniPerk;
+
+  /// No description provided for @driveGarageHatchPerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'На 20% больше звёзд на трассе'**
+  String get driveGarageHatchPerk;
+
+  /// No description provided for @driveGarageSedanPerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'На 35% больше звёзд за верные ответы'**
+  String get driveGarageSedanPerk;
+
+  /// No description provided for @driveGarageCoupePerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Турбо заряжается на 35% быстрее'**
+  String get driveGarageCoupePerk;
+
+  /// No description provided for @driveGarageWagonPerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Защитный щит на старте'**
+  String get driveGarageWagonPerk;
+
+  /// No description provided for @driveGarageSuvPerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Четыре жизни вместо трёх'**
+  String get driveGarageSuvPerk;
+
+  /// No description provided for @driveGaragePickupPerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Турбо и бонусы действуют на 40% дольше'**
+  String get driveGaragePickupPerk;
+
+  /// No description provided for @driveGarageCyberPerk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магнит на 7 м и на 25% больше звёзд на трассе'**
+  String get driveGarageCyberPerk;
+
+  /// No description provided for @driveGaragePddBlue.
+  ///
+  /// In ru, this message translates to:
+  /// **'Синий'**
+  String get driveGaragePddBlue;
+
+  /// No description provided for @driveGarageRacingRed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Красный'**
+  String get driveGarageRacingRed;
+
+  /// No description provided for @driveGarageNeonLime.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лайм'**
+  String get driveGarageNeonLime;
+
+  /// No description provided for @driveGarageEmerald.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изумрудный'**
+  String get driveGarageEmerald;
+
+  /// No description provided for @driveGarageCyberGold.
+  ///
+  /// In ru, this message translates to:
+  /// **'Золотой'**
+  String get driveGarageCyberGold;
+
+  /// No description provided for @driveGarageHotPink.
+  ///
+  /// In ru, this message translates to:
+  /// **'Розовый'**
+  String get driveGarageHotPink;
+
+  /// No description provided for @driveGarageStealthBlack.
+  ///
+  /// In ru, this message translates to:
+  /// **'Чёрный'**
+  String get driveGarageStealthBlack;
+
+  /// No description provided for @driveGarageLeopard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Леопард'**
+  String get driveGarageLeopard;
+
+  /// No description provided for @drivePlayBrake.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тормоз'**
+  String get drivePlayBrake;
+
+  /// No description provided for @drivePlayTurbo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Турбо'**
+  String get drivePlayTurbo;
+
+  /// No description provided for @drivePlayLane.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите полосу'**
+  String get drivePlayLane;
+
+  /// No description provided for @drivePlayBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Смените полосу'**
+  String get drivePlayBlocked;
+
+  /// No description provided for @drivePlayMissionDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задание выполнено'**
+  String get drivePlayMissionDone;
+
+  /// No description provided for @driveResultRoad.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трасса и ПДД'**
+  String get driveResultRoad;
+
+  /// No description provided for @driveResultPoints.
+  ///
+  /// In ru, this message translates to:
+  /// **'За очки'**
+  String get driveResultPoints;
+
+  /// No description provided for @driveResultFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'За финиш'**
+  String get driveResultFinish;
+
+  /// No description provided for @driveResultRank.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новое звание'**
+  String get driveResultRank;
+
+  /// No description provided for @driveResultRewards.
+  ///
+  /// In ru, this message translates to:
+  /// **'Звёзды за заезд · {count}'**
+  String driveResultRewards(int count);
+
+  /// No description provided for @driveResultPeak.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уровень драйва'**
+  String get driveResultPeak;
+
+  /// No description provided for @driveResultQuestion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Билет {ticket} · Вопрос {number}'**
+  String driveResultQuestion(int ticket, int number);
+
+  /// No description provided for @driveResultClosedLane.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закрытая полоса'**
+  String get driveResultClosedLane;
+
+  /// No description provided for @driveSteer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Смахните вбок, чтобы сменить полосу'**
+  String get driveSteer;
+
+  /// No description provided for @driveTurboReady.
+  ///
+  /// In ru, this message translates to:
+  /// **'Турбо готово. Смахните вверх'**
+  String get driveTurboReady;
+
+  /// No description provided for @driveJump.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прыжок'**
+  String get driveJump;
+
+  /// No description provided for @driveFlip.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сальто'**
+  String get driveFlip;
+
+  /// No description provided for @driveRoll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Бочка'**
+  String get driveRoll;
+
+  /// No description provided for @driveSpin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разворот 360°'**
+  String get driveSpin;
+
+  /// No description provided for @driveSlow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Снизьте скорость'**
+  String get driveSlow;
+
+  /// No description provided for @driveSpeedOK.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скорость в норме'**
+  String get driveSpeedOK;
+
+  /// No description provided for @driveSpeeding.
+  ///
+  /// In ru, this message translates to:
+  /// **'Превышение скорости'**
+  String get driveSpeeding;
+
+  /// No description provided for @driveLaneClear.
+  ///
+  /// In ru, this message translates to:
+  /// **'Полоса свободна'**
+  String get driveLaneClear;
+
+  /// No description provided for @driveMoveLeft.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перестройтесь влево'**
+  String get driveMoveLeft;
+
+  /// No description provided for @driveIce.
+  ///
+  /// In ru, this message translates to:
+  /// **'Гололёд'**
+  String get driveIce;
+
+  /// No description provided for @driveWater.
+  ///
+  /// In ru, this message translates to:
+  /// **'Аквапланирование'**
+  String get driveWater;
+
+  /// No description provided for @driveBrakeNow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Красный свет. Тормозите'**
+  String get driveBrakeNow;
+
+  /// No description provided for @driveWaitGreen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дождитесь зелёного'**
+  String get driveWaitGreen;
+
+  /// No description provided for @driveGo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Можно ехать'**
+  String get driveGo;
+
+  /// No description provided for @driveRed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Красный свет'**
+  String get driveRed;
+
+  /// No description provided for @driveSlowed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Блокпост. Скорость снижена'**
+  String get driveSlowed;
+
+  /// No description provided for @driveHeart.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ещё одна жизнь'**
+  String get driveHeart;
+
+  /// No description provided for @driveNear.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обгон'**
+  String get driveNear;
+
+  /// No description provided for @driveRam.
+  ///
+  /// In ru, this message translates to:
+  /// **'Таран'**
+  String get driveRam;
+
+  /// No description provided for @driveFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заезд завершён'**
+  String get driveFinish;
+
+  /// No description provided for @driveSprintFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спринт завершён'**
+  String get driveSprintFinish;
+
+  /// No description provided for @driveExamFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'Экзамен сдан'**
+  String get driveExamFinish;
+
+  /// No description provided for @driveGold.
+  ///
+  /// In ru, this message translates to:
+  /// **'Экзамен на золото'**
+  String get driveGold;
+
+  /// No description provided for @driveSilver.
+  ///
+  /// In ru, this message translates to:
+  /// **'Экзамен на серебро'**
+  String get driveSilver;
+
+  /// No description provided for @driveReverse.
+  ///
+  /// In ru, this message translates to:
+  /// **'Руль наоборот'**
+  String get driveReverse;
+
+  /// No description provided for @driveFlat.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прокол колеса'**
+  String get driveFlat;
+
+  /// No description provided for @driveFog.
+  ///
+  /// In ru, this message translates to:
+  /// **'Туман'**
+  String get driveFog;
+
+  /// No description provided for @driveTraffic.
+  ///
+  /// In ru, this message translates to:
+  /// **'Плотный поток'**
+  String get driveTraffic;
+
+  /// No description provided for @driveShield.
+  ///
+  /// In ru, this message translates to:
+  /// **'Щит'**
+  String get driveShield;
+
+  /// No description provided for @driveNitro.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нитро'**
+  String get driveNitro;
+
+  /// No description provided for @driveMagnet.
+  ///
+  /// In ru, this message translates to:
+  /// **'Магнит'**
+  String get driveMagnet;
+
+  /// No description provided for @driveRings.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проезжайте сквозь кольца'**
+  String get driveRings;
+
+  /// No description provided for @driveEscape.
+  ///
+  /// In ru, this message translates to:
+  /// **'Объезжайте блокпосты'**
+  String get driveEscape;
+
+  /// No description provided for @driveWave.
+  ///
+  /// In ru, this message translates to:
+  /// **'Собирайте звёзды'**
+  String get driveWave;
+
   /// No description provided for @gamesDriveTitle.
   ///
   /// In ru, this message translates to:

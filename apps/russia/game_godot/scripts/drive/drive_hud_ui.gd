@@ -15,7 +15,6 @@ signal garage_closed()
 signal garage_preview_changed(tier: int, skin_id: String)
 signal garage_dragged(dx: float)
 signal mode_selected(mode_id: String)
-signal vice_mode_requested()
 signal turbo_button_pressed()
 signal brake_button_pressed()
 signal reels_toggled(enabled: bool)
@@ -26,13 +25,10 @@ signal debug_unlocked()
 const DEBUG_TAP_COUNT := 7
 const DEBUG_TAP_GAP_MSEC := 3000
 
-var _f_reg: Font
 var _f_med: Font
 var _f_semi: Font
 var _f_bold: Font
 var _f_extra: Font
-var _tex_star: Texture2D
-var _tex_loc: Texture2D
 
 # Root overlays
 var glitch_layer: CanvasLayer
@@ -41,19 +37,16 @@ var title_root: Control
 var play_hud: Control
 var question_panel: PanelContainer
 var garage_overlay: Control
-var missions_overlay: Control
+var menu_overlay: Control
 var pause_overlay: Control
 var gameover_overlay: Control
 var mistakes_overlay: Control
 var fx_layer: Control
-var popups_root: Control
 
-# Title widgets
+# Title and sheets
+var _reduce_motion := Host.user_args().has("--reduce-motion")
+var _text_scale := Ui.text_scale()
 var lbl_title_coins: Label
-var lbl_title_best: Label
-var lbl_rank_title: Label
-var lbl_rank_reward: Label
-var prog_rank: ProgressBar
 var btn_title_missions: Button
 var btn_title_sound: Button
 var btn_title_voice: Button
@@ -62,10 +55,33 @@ var btn_title_debug: Button
 var debug_mode_badge: Button
 var btn_title_play: Button
 var btn_title_garage: Button
-var _mode_btns: Dictionary = {}
+var btn_settings: Button
+var btn_mode: Button
+var lbl_mode: Label
+var _mission_dot: Panel
 var _debug_tap_count := 0
 var _debug_last_tap_msec := -1
 var _debug_is_unlocked := false
+var debug_tools_available := false
+var _sheet: PanelContainer
+var _sheet_padding: MarginContainer
+var _sheet_heading: Label
+var _sheet_scroll: ScrollContainer
+var _sheet_content: VBoxContainer
+var _settings: VBoxContainer
+var _sheet_id := ""
+var _sheet_anim: Tween
+
+var _controls: VBoxContainer
+var _modes: VBoxContainer
+var _recording_hint: Label
+const MISSIONS := {
+	"collect_stars": "driveCollectStars", "answer_correct": "driveCorrect",
+	"near_miss": "driveOvertake", "speed_camera": "driveCameras",
+	"yield_emergency": "driveYield", "green_wave": "driveGreen",
+	"use_turbo": "driveUseTurbo", "distance_run": "driveTravel",
+	"fork_choose": "driveFork", "bus_lane_clean": "driveBus",
+}
 
 # Play HUD widgets
 var lbl_score: Label
@@ -74,7 +90,16 @@ var lbl_tier: Label
 var lbl_combo: Label
 var tier_pill: PanelContainer
 var combo_pill: PanelContainer
-var hp_icons: Array[VectorIcon] = []
+var hp_icons: Array[Label] = []
+var _health_count: Label
+var _ride_hp := -1
+var _ride_max_hp := -1
+var _ride_top: VBoxContainer
+var _ride_bottom: MarginContainer
+var _ride_streak: HBoxContainer
+var _speed_value: Label
+var _distance_value: Label
+var _turbo_active := false
 var btn_pause: Button
 var btn_turbo: Button
 var btn_brake: Button
@@ -91,8 +116,6 @@ var event_banner: PanelContainer
 var event_badge: PanelContainer
 var lbl_event_badge: Label
 var lbl_event_text: Label
-var biome_toast: PanelContainer
-var lbl_biome_toast: Label
 var hint_banner: PanelContainer
 var lbl_hint: Label
 var _hint_t := 0.0
@@ -100,6 +123,19 @@ var _event_t := 0.0
 var _turbo_is_ready := false
 
 # Question widgets
+var _lane_header: HBoxContainer
+var _lane_indicator: Label
+var _feedback_icon: Label
+var _question_rewards: HBoxContainer
+var _mission_stars := 0
+var _question_stars := 0
+var _question_healed := false
+var _answer_icons: Array[Label] = []
+var _selected_answer := -2
+var _physical_lane := -1
+var _lane_map: HBoxContainer
+var _lane_cells: Array[Label] = []
+var _lane_answers: Array[int] = []
 var q_timer_bar: ProgressBar
 var q_ticket_label: Label
 var q_seconds_label: Label
@@ -118,36 +154,24 @@ var _q_answer_time := 8.0
 
 # 3D Showroom Garage widgets
 var lbl_garage_coins: Label
-var lbl_garage_car_title: Label
-var lbl_garage_hint: PanelContainer
-var btn_tab_cars: Button
-var btn_tab_skins: Button
-var btn_tab_tuning: Button
 var garage_body: VBoxContainer
 var _garage_tab := "cars"
+var _garage_tabs: Dictionary = {}
+var _garage_return_to_results := false
 var _preview_tier := 0
 var _preview_skin := "pdd_blue"
 var _garage_dragging := false
 var _garage_last_x := 0.0
+var _garage_rotate_hint: Label
+var _garage_swipe_start := Vector2.ZERO
+
 
 # Missions widgets
 var missions_list: VBoxContainer
-var btn_missions_refresh: Button
 
 # Game Over widgets
-var lbl_go_header: Label
-var lbl_go_score: Label
-var lbl_go_stars: Label
-var lbl_go_badge: Label
-var lbl_go_breakdown: Label
-var lbl_go_rank: Label
-var prog_go_rank: ProgressBar
-var lbl_go_dist: Label
-var lbl_go_correct: Label
-var lbl_go_combo: Label
-var lbl_go_car: Label
-var btn_go_mistakes: Button
-var btn_go_garage: Button
+var _results: DriveResults
+var _mistake_scroll: ScrollContainer
 var mistakes_list: VBoxContainer
 
 # FX state
@@ -163,7 +187,6 @@ var _lightning_alpha := 0.0
 var _splash_alpha := 0.0
 var _splash_is_ice := false
 var _fx_clock := 0.0
-var _biome_toast_t := 0.0
 var _active_popups: Array[Dictionary] = []
 var _is_reels := false
 var _last_mistakes: Array[Dictionary] = []
@@ -171,32 +194,22 @@ var _question_bank_ref: QuestionBank
 var _safe_top := 0.0
 var _safe_bottom := 0.0
 var _title_top_m: MarginContainer
-var _title_header_c: CenterContainer
 var _title_bot_m: MarginContainer
 var _play_top_m: MarginContainer
 var _garage_top_m: MarginContainer
 var _garage_drag_area: Control
-var _garage_hint_c: CenterContainer
 var _garage_sheet: PanelContainer
 var _garage_sheet_m: MarginContainer
-var _missions_sheet: PanelContainer
-var _missions_m: MarginContainer
-var _gameover_m: MarginContainer
 var _mistakes_m: MarginContainer
 var btn_title_close: Button
 
 
 func _ready() -> void:
 	layer = 10
-	_f_reg = load(GameConfig.FONT_REGULAR)
-	_f_med = load(GameConfig.FONT_MEDIUM)
-	_f_semi = load(GameConfig.FONT_SEMIBOLD)
-	_f_bold = load(GameConfig.FONT_BOLD)
-	_f_extra = load(GameConfig.FONT_EXTRABOLD)
-	if ResourceLoader.exists("res://icons/hud_star.svg"):
-		_tex_star = load("res://icons/hud_star.svg")
-	if ResourceLoader.exists("res://icons/hud_location.svg"):
-		_tex_loc = load("res://icons/hud_location.svg")
+	_f_med = Ui.font(500)
+	_f_semi = Ui.font(600)
+	_f_bold = Ui.font(700)
+	_f_extra = Ui.font(800)
 
 	_is_reels = SaveData.reels_mode
 	_preview_tier = SaveData.selected_car_tier
@@ -207,17 +220,13 @@ func _ready() -> void:
 	_build_play_hud()
 	_build_question_panel()
 	_build_garage_overlay()
-	_build_missions_overlay()
-	_build_pause_overlay()
+	_build_menu_sheet()
 	_build_gameover_overlay()
 	_build_mistakes_overlay()
 	_build_debug_panel()
 
-	popups_root = Control.new()
-	popups_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	popups_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(popups_root)
-
+	get_viewport().size_changed.connect(func(): apply_insets(_safe_top, _safe_bottom))
+	apply_insets(0, 0)
 	show_title()
 
 
@@ -226,98 +235,29 @@ func apply_insets(top_px: float, bottom_px: float) -> void:
 	_safe_bottom = maxf(0.0, bottom_px)
 	var ti := roundi(_safe_top)
 	var bi := roundi(_safe_bottom)
-	if _title_top_m != null:
-		_title_top_m.add_theme_constant_override("margin_top", 14 + ti)
-	_update_title_header_offset()
+	var gutter := _menu_gutter()
+	_title_top_m.add_theme_constant_override("margin_top", 12 + ti)
+	for side in ["left", "right"]:
+		_title_top_m.add_theme_constant_override("margin_" + side, gutter + 20)
+		_title_bot_m.add_theme_constant_override("margin_" + side, gutter + 20)
+	_title_bot_m.add_theme_constant_override("margin_bottom", 16 + bi)
 	if debug_panel != null:
 		debug_panel.apply_insets(_safe_top, _safe_bottom)
-	if _title_bot_m != null:
-		_title_bot_m.add_theme_constant_override("margin_bottom", 22 + bi)
-	if _play_top_m != null:
-		_play_top_m.add_theme_constant_override("margin_top", 12 + ti)
-	if vice_pill != null:
-		vice_pill.offset_top = 86 + ti
-		vice_pill.offset_bottom = 118 + ti
-	if event_banner != null:
-		event_banner.offset_top = 86 + ti
-		event_banner.offset_bottom = 128 + ti
-	if biome_toast != null:
-		biome_toast.offset_top = 136 + ti
-		biome_toast.offset_bottom = 166 + ti
-	if question_panel != null:
-		question_panel.offset_top = 60 + ti
-		question_panel.offset_bottom = 286 + ti
-	if btn_brake != null:
-		btn_brake.offset_top = -66 - bi
-		btn_brake.offset_bottom = -20 - bi
-	if btn_turbo != null:
-		btn_turbo.offset_top = -66 - bi
-		btn_turbo.offset_bottom = -20 - bi
-	if buff_bar != null:
-		buff_bar.offset_top = -122 - bi
-		buff_bar.offset_bottom = -78 - bi
-	if hint_banner != null:
-		var stack_above := buff_bar != null and buff_bar.visible
-		hint_banner.offset_top = (-168 if stack_above else -114) - bi
-		hint_banner.offset_bottom = (-132 if stack_above else -78) - bi
-	if _garage_top_m != null:
-		_garage_top_m.add_theme_constant_override("margin_top", 16 + ti)
-	if _garage_drag_area != null:
-		_garage_drag_area.offset_bottom = -396 - bi
-	if _garage_hint_c != null:
-		_garage_hint_c.offset_top = -432 - bi
-		_garage_hint_c.offset_bottom = -402 - bi
-	if _garage_sheet != null:
-		_garage_sheet.offset_top = -396 - bi
-	if _garage_sheet_m != null:
-		_garage_sheet_m.add_theme_constant_override("margin_bottom", 18 + bi)
-	if _missions_sheet != null:
-		_missions_sheet.offset_top = -380 - bi
-	if _missions_m != null:
-		_missions_m.add_theme_constant_override("margin_bottom", 22 + bi)
-	if _gameover_m != null:
-		_gameover_m.add_theme_constant_override("margin_top", 44 + ti)
-		_gameover_m.add_theme_constant_override("margin_bottom", 26 + bi)
-	if _mistakes_m != null:
-		_mistakes_m.add_theme_constant_override("margin_top", 24 + ti)
-		_mistakes_m.add_theme_constant_override("margin_bottom", 18 + bi)
+	_layout_menu_sheet()
+	_layout_play(ti, bi)
+	_layout_garage(ti, bi)
+	_layout_results(ti, bi)
 
 
 func set_question_bank(qb: QuestionBank) -> void:
 	_question_bank_ref = qb
 
 
-# --- PDD Rossia UI primitives ---
 func _box(color: Color, radius: int = 12, border_col: Color = Color.TRANSPARENT, border_w: int = 0) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = color
-	s.set_corner_radius_all(radius)
+	var s := Ui.box(color, radius)
 	if border_w > 0:
 		s.set_border_width_all(border_w)
 		s.border_color = border_col
-	s.anti_aliasing = true
-	return s
-
-
-func _elevate(s: StyleBoxFlat, hairline: bool = true) -> StyleBoxFlat:
-	s.shadow_color = Color(0.05, 0.08, 0.14, 0.14)
-	s.shadow_size = 10
-	s.shadow_offset = Vector2(0, 2)
-	if hairline:
-		s.set_border_width_all(1)
-		s.border_color = GameConfig.CHROME_BORDER
-	return s
-
-
-func _elevate_sheet(s: StyleBoxFlat) -> StyleBoxFlat:
-	s.shadow_color = Color(0.05, 0.08, 0.14, 0.18)
-	s.shadow_size = 16
-	s.shadow_offset = Vector2(0, -3)
-	s.border_width_left = 1
-	s.border_width_top = 1
-	s.border_width_right = 1
-	s.border_width_bottom = 0
-	s.border_color = GameConfig.CHROME_BORDER
 	return s
 
 
@@ -325,47 +265,63 @@ func _make_label(text: String, font: Font, size: int, color: Color = GameConfig.
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
 
 
-func _make_button(text: String, bg: Color, text_col: Color, font_size: int = 15, radius: int = 12, min_h: int = 46, elevated: bool = false) -> Button:
+func _make_button(text: String, bg: Color, text_col: Color, font_size: int = 15, radius: int = 12, min_h: int = 46) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, min_h)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", _f_bold if font_size >= 14 else _f_semi)
 	b.add_theme_font_size_override("font_size", font_size)
-	b.add_theme_color_override("font_color", text_col)
-	b.add_theme_color_override("font_hover_color", text_col)
-	b.add_theme_color_override("font_pressed_color", text_col)
-	var norm := _box(bg, radius)
-	var hov := _box(bg.darkened(0.05), radius)
-	var prs := _box(bg.darkened(0.10), radius)
-	if elevated:
-		_elevate(norm, true)
-		_elevate(hov, true)
-		_elevate(prs, true)
-	b.add_theme_stylebox_override("normal", norm)
-	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("pressed", prs)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var ink := text_col if state != "disabled" else Ui.c("secondary")
+		var tone := bg
+		if state != "normal" and state != "disabled":
+			var amount := 0.045 if state == "hover" else 0.1
+			tone = bg.lerp(text_col, amount) if bg.a > 0.0 else Color(text_col, amount)
+		b.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", ink)
+		b.add_theme_stylebox_override(state, Ui.box(tone, radius))
+	if radius > 0 and not _reduce_motion:
+		MiniGameResults._connect_button_feedback(b)
 	return b
 
 
-func _icon_tex(tex: Texture2D, fallback_kind: VectorIcon.Kind, size: float, color: Color) -> Control:
-	if tex != null:
-		var tr := TextureRect.new()
-		tr.texture = tex
-		tr.custom_minimum_size = Vector2(size, size)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tr.modulate = color
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		return tr
-	return VectorIcon.new(fallback_kind, color, Vector2(size, size))
+func _icon_button(code: int, title: String, bg: Color, fg: Color, side: int = 44) -> Button:
+	var button := MiniGameResults.chrome_button(code, title, fg, bg, side, 24)
+	button.focus_mode = Control.FOCUS_NONE
+	return button
+
+
+func _balance_pill(amount: Label) -> PanelContainer:
+	var pill := PanelContainer.new()
+	var box := Ui.box(Ui.c("card"), MiniGameHud.RADIUS)
+	box.content_margin_left = 10
+	box.content_margin_right = 14
+	pill.add_theme_stylebox_override("panel", box)
+	pill.custom_minimum_size.y = 44
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 4)
+	row.add_child(_symbol(MiniGameHud.ICON_STAR, 22, Ui.c("gold")))
+	row.add_child(amount)
+	pill.add_child(row)
+	return pill
+
+
+func _symbol(code: int, size: int, color: Color) -> Label:
+	var glyph := Ui.icon(code, size, color)
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return glyph
 
 
 # --- Restrained screen-space FX layer ---
@@ -453,19 +409,10 @@ func _build_debug_panel() -> void:
 	add_child(debug_panel)
 
 
-func _update_title_header_offset() -> void:
-	if _title_header_c != null:
-		var dbg_extra := 34 if (btn_title_debug != null and btn_title_debug.visible) else 0
-		_title_header_c.offset_top = 114 + roundi(_safe_top) + dbg_extra
-
-
 func set_debug_mode_active(active: bool) -> void:
 	_debug_is_unlocked = active
-	if btn_title_debug != null:
-		btn_title_debug.visible = active
-	if debug_mode_badge != null:
-		debug_mode_badge.visible = active
-	_update_title_header_offset()
+	btn_title_debug.visible = active or debug_tools_available
+	debug_mode_badge.visible = active
 
 
 func is_debug_mode_active() -> bool:
@@ -473,942 +420,532 @@ func is_debug_mode_active() -> bool:
 
 
 func open_debug_panel() -> void:
+	_close_sheet()
 	set_debug_mode_active(true)
-	if debug_panel != null:
-		debug_panel.visible = true
-		debug_panel._refresh()
+	debug_panel.visible = true
+	debug_panel._refresh()
 
 
 func _handle_stars_tap() -> void:
 	var now := Time.get_ticks_msec()
 	if _debug_last_tap_msec < 0 or now - _debug_last_tap_msec > DEBUG_TAP_GAP_MSEC:
-		_debug_tap_count = 1
-	else:
-		_debug_tap_count += 1
+		_debug_tap_count = 0
 	_debug_last_tap_msec = now
-
+	_debug_tap_count += 1
 	if _debug_tap_count >= DEBUG_TAP_COUNT:
 		_debug_tap_count = 0
-		_debug_is_unlocked = true
 		SoundFX.play_event("correct", 1.15)
 		open_debug_panel()
 		debug_unlocked.emit()
-	elif _debug_tap_count >= 5:
-		var left := DEBUG_TAP_COUNT - _debug_tap_count
-		spawn_popup("Отладка: ещё %d" % left, GameConfig.ACCENT, 14)
 
 
-# --- Authentic PDD Rossia Title Lobby (Clear Stars vs Score + Rank + Missions + Modes) ---
+func _menu_gutter() -> int:
+	return maxi(0, roundi((get_viewport().get_visible_rect().size.x - 520) * 0.5))
+
+
+func _space() -> Control:
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return spacer
+
+
+func _menu_button(code: int, caption: String, color: Color, bg: Color, height := 48) -> Button:
+	var b := _make_button("", bg, color, 16, 12, height)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.accessibility_name = caption
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 7)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.add_child(_symbol(code, 22, color))
+	row.add_child(_make_label(caption, _f_bold, _menu_size(15), color))
+	return b
+
+
+func _menu_size(base: int) -> int:
+	# Keep action labels on a single row at the narrowest canvas width (390).
+	return roundi(base * clampf(_text_scale, 0.95, 1.2))
+
+
 func _build_title_overlay() -> void:
 	title_root = Control.new()
-	title_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title_root)
+	title_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var top_m := MarginContainer.new()
-	_title_top_m = top_m
-	top_m.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_m.add_theme_constant_override("margin_left", 14)
-	top_m.add_theme_constant_override("margin_right", 14)
-	top_m.add_theme_constant_override("margin_top", 14)
-	title_root.add_child(top_m)
-
-	var top_stack := VBoxContainer.new()
-	top_stack.add_theme_constant_override("separation", 8)
-	top_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_m.add_child(top_stack)
-
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 6)
-	top_stack.add_child(top_row)
-
-	btn_title_close = _make_button("✕", GameConfig.CARD, GameConfig.TEXT, 14, 90, 36, true)
-	btn_title_close.custom_minimum_size = Vector2(36, 36)
-	btn_title_close.tooltip_text = "Закрыть"
+	_title_top_m = MarginContainer.new()
+	title_root.add_child(_title_top_m)
+	_title_top_m.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	_title_top_m.add_child(header)
+	btn_title_close = _icon_button(MiniGameHud.ICON_CLOSE, Ui.t("close"), Ui.c("card"), Ui.c("text"))
 	btn_title_close.pressed.connect(func(): exit_to_app_requested.emit())
-	top_row.add_child(btn_title_close)
+	header.add_child(btn_title_close)
+	header.add_child(_space())
 
-	# Gold STARS Pill (Currency for Garage! Tap 7× for Debug Mode)
-	var stars_pill := PanelContainer.new()
-	stars_pill.name = "StarsDebugTrigger"
-	stars_pill.custom_minimum_size = Vector2(0, 36)
-	stars_pill.mouse_filter = Control.MOUSE_FILTER_STOP
-	stars_pill.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.GOLD, 90), false))
-	var sp_m := MarginContainer.new()
-	sp_m.add_theme_constant_override("margin_left", 10)
-	sp_m.add_theme_constant_override("margin_right", 12)
-	sp_m.add_theme_constant_override("margin_top", 6)
-	sp_m.add_theme_constant_override("margin_bottom", 6)
-	stars_pill.add_child(sp_m)
-	var s_row := HBoxContainer.new()
-	s_row.add_theme_constant_override("separation", 5)
-	s_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	s_row.add_child(_icon_tex(_tex_star, VectorIcon.Kind.STAR, 15, Color.WHITE))
-	lbl_title_coins = _make_label("0", _f_bold, 13, Color.WHITE)
-	s_row.add_child(lbl_title_coins)
-	sp_m.add_child(s_row)
-	stars_pill.gui_input.connect(func(e: InputEvent):
-		if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed):
+	lbl_title_coins = _make_label("0", _f_bold, _menu_size(16), Ui.c("text"))
+	var coins := _balance_pill(lbl_title_coins)
+	coins.name = "StarsDebugTrigger"
+	coins.gui_input.connect(func(event: InputEvent):
+		# Godot also emits mouse events for touches. Count each tap just once.
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			_handle_stars_tap()
 	)
-	top_row.add_child(stars_pill)
+	header.add_child(coins)
+	btn_settings = _icon_button(0xf0164, Ui.t("settings"), Ui.c("card"), Ui.c("text"))
+	btn_settings.pressed.connect(open_settings)
+	header.add_child(btn_settings)
 
-	# White Best SCORE Pill (Trophy = Rating/Ranks!)
-	var best_pill := PanelContainer.new()
-	best_pill.custom_minimum_size = Vector2(0, 36)
-	best_pill.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 90), true))
-	var bp_m := MarginContainer.new()
-	bp_m.add_theme_constant_override("margin_left", 10)
-	bp_m.add_theme_constant_override("margin_right", 12)
-	bp_m.add_theme_constant_override("margin_top", 6)
-	bp_m.add_theme_constant_override("margin_bottom", 6)
-	best_pill.add_child(bp_m)
-	var b_row := HBoxContainer.new()
-	b_row.add_theme_constant_override("separation", 5)
-	b_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	b_row.add_child(VectorIcon.new(VectorIcon.Kind.TROPHY, GameConfig.ACCENT, Vector2(15, 15)))
-	lbl_title_best = _make_label("0", _f_bold, 13, GameConfig.TEXT)
-	b_row.add_child(lbl_title_best)
-	bp_m.add_child(b_row)
-	top_row.add_child(best_pill)
+	var dock := PanelContainer.new()
+	title_root.add_child(dock)
+	dock.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	dock.add_theme_stylebox_override("panel", Ui.box(Ui.c("card"), 24, true))
+	_title_bot_m = MarginContainer.new()
+	_title_bot_m.add_theme_constant_override("margin_top", 12)
+	dock.add_child(_title_bot_m)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
+	_title_bot_m.add_child(body)
+	var row := HBoxContainer.new()
+	row.add_child(_make_label(Ui.t("gamesDriveTitle"), _f_extra, _menu_size(26), Ui.c("text")))
+	row.add_child(_space())
+	btn_mode = _make_button("", Color.TRANSPARENT, Ui.c("accent"), 15, 12, 44)
+	btn_mode.pressed.connect(open_modes)
+	row.add_child(btn_mode)
+	var mode_row := HBoxContainer.new()
+	mode_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mode_row.add_theme_constant_override("separation", 3)
+	btn_mode.add_child(mode_row)
+	mode_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mode_row.alignment = BoxContainer.ALIGNMENT_END
+	lbl_mode = _make_label("", _f_bold, _menu_size(15), Ui.c("accent"))
+	mode_row.add_child(lbl_mode)
+	mode_row.add_child(_symbol(0xf720, 22, Ui.c("accent")))
+	body.add_child(row)
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(spacer)
-
-	btn_title_reels = _make_button("Reels", GameConfig.CARD, GameConfig.TEXT, 11, 90, 34, true)
-	btn_title_reels.custom_minimum_size = Vector2(48, 34)
-	btn_title_reels.pressed.connect(func():
-		_is_reels = not _is_reels
-		SaveData.reels_mode = _is_reels
-		SaveData.save_data()
-		_refresh_title_toggles()
-		reels_toggled.emit(_is_reels)
-	)
-	top_row.add_child(btn_title_reels)
-
-	btn_title_voice = _make_button("Голос", GameConfig.CARD, GameConfig.TEXT, 11, 90, 34, true)
-	btn_title_voice.custom_minimum_size = Vector2(50, 34)
-	btn_title_voice.pressed.connect(func():
-		var next := not SaveData.voice_enabled
-		SoundFX.set_voice_enabled(next)
-		_refresh_title_toggles()
-		voice_toggled.emit(next)
-	)
-	top_row.add_child(btn_title_voice)
-
-	btn_title_sound = _make_button("Звук", GameConfig.CARD, GameConfig.TEXT, 11, 90, 34, true)
-	btn_title_sound.custom_minimum_size = Vector2(46, 34)
-	btn_title_sound.pressed.connect(func():
-		var next := not SoundFX.is_sound_active()
-		SoundFX.set_sound_enabled(next)
-		_refresh_title_toggles()
-		sound_toggled.emit(next)
-	)
-	top_row.add_child(btn_title_sound)
-
-	# Row 2: Compact Driver Rank progress pill + Missions button
-	var rank_row := HBoxContainer.new()
-	rank_row.add_theme_constant_override("separation", 8)
-	top_stack.add_child(rank_row)
-
-	var rank_card := PanelContainer.new()
-	rank_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rank_card.add_theme_stylebox_override("panel", _elevate(_box(Color(1, 1, 1, 0.94), 14), true))
-	var rm := MarginContainer.new()
-	rm.add_theme_constant_override("margin_left", 10)
-	rm.add_theme_constant_override("margin_right", 10)
-	rm.add_theme_constant_override("margin_top", 6)
-	rm.add_theme_constant_override("margin_bottom", 6)
-	rank_card.add_child(rm)
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 4)
-	rm.add_child(rv)
-	var r_hdr := HBoxContainer.new()
-	lbl_rank_title = _make_label("Новичок · 1/8", _f_bold, 11, GameConfig.TEXT)
-	lbl_rank_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_rank_reward = _make_label("+60 ★", _f_bold, 11, GameConfig.GOLD)
-	r_hdr.add_child(lbl_rank_title)
-	r_hdr.add_child(lbl_rank_reward)
-	rv.add_child(r_hdr)
-	prog_rank = ProgressBar.new()
-	prog_rank.show_percentage = false
-	prog_rank.custom_minimum_size = Vector2(0, 5)
-	prog_rank.max_value = 1.0
-	prog_rank.value = 0.0
-	prog_rank.add_theme_stylebox_override("background", _box(GameConfig.GRAY, 3))
-	prog_rank.add_theme_stylebox_override("fill", _box(GameConfig.ACCENT, 3))
-	rv.add_child(prog_rank)
-	rank_row.add_child(rank_card)
-
-	btn_title_missions = _make_button("Задания", GameConfig.CARD, GameConfig.TEXT, 12, 14, 42, true)
-	btn_title_missions.custom_minimum_size = Vector2(96, 42)
-	btn_title_missions.pressed.connect(open_missions)
-	rank_row.add_child(btn_title_missions)
-
-	var debug_sub_row := HBoxContainer.new()
-	debug_sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn_title_debug = _make_button("⚙ DEBUG", GameConfig.PURPLE, Color.WHITE, 11, 90, 28, true)
-	btn_title_debug.custom_minimum_size = Vector2(86, 28)
-	btn_title_debug.visible = false
-	btn_title_debug.pressed.connect(open_debug_panel)
-	debug_sub_row.add_child(btn_title_debug)
-	top_stack.add_child(debug_sub_row)
-
-	# Clean Brand Header Card (compact so the 3D car stays hero!)
-	var header_center := CenterContainer.new()
-	_title_header_c = header_center
-	header_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	header_center.offset_top = 114
-	header_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_root.add_child(header_center)
-
-	var header_card := PanelContainer.new()
-	header_card.add_theme_stylebox_override("panel", _elevate(_box(Color(1.0, 1.0, 1.0, 0.92), 18), true))
-	var hm := MarginContainer.new()
-	hm.add_theme_constant_override("margin_left", 20)
-	hm.add_theme_constant_override("margin_right", 20)
-	hm.add_theme_constant_override("margin_top", 10)
-	hm.add_theme_constant_override("margin_bottom", 10)
-	header_card.add_child(hm)
-	var hv := VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 3)
-	hm.add_child(hv)
-
-	var title_row := HBoxContainer.new()
-	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_row.add_theme_constant_override("separation", 8)
-	title_row.add_child(_make_label("ПДД Россия", _f_extra, 22, GameConfig.TEXT))
-	var tag := PanelContainer.new()
-	tag.add_theme_stylebox_override("panel", _box(GameConfig.ACCENT_LIGHT, 8))
-	var tm := MarginContainer.new()
-	tm.add_theme_constant_override("margin_left", 8)
-	tm.add_theme_constant_override("margin_right", 8)
-	tm.add_theme_constant_override("margin_top", 2)
-	tm.add_theme_constant_override("margin_bottom", 2)
-	tag.add_child(tm)
-	tm.add_child(_make_label("Драйв", _f_bold, 11, GameConfig.ACCENT))
-	title_row.add_child(tag)
-	hv.add_child(title_row)
-	hv.add_child(_make_label("Трофеи — в звания • Звёзды ★ — в гараж", _f_med, 11, GameConfig.SECONDARY, HORIZONTAL_ALIGNMENT_CENTER))
-	header_center.add_child(header_card)
-
-	# Bottom Actions + Mode Switcher
-	var bot_m := MarginContainer.new()
-	_title_bot_m = bot_m
-	bot_m.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_m.offset_top = -200
-	bot_m.add_theme_constant_override("margin_left", 18)
-	bot_m.add_theme_constant_override("margin_right", 18)
-	bot_m.add_theme_constant_override("margin_bottom", 22)
-	title_root.add_child(bot_m)
-
-	var bot_v := VBoxContainer.new()
-	bot_v.add_theme_constant_override("separation", 9)
-	bot_m.add_child(bot_v)
-
-	# 3-segment mode selector
-	var modes_box := PanelContainer.new()
-	modes_box.add_theme_stylebox_override("panel", _elevate(_box(Color(1, 1, 1, 0.94), 12), true))
-	var mm := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		mm.add_theme_constant_override("margin_" + side, 4)
-	modes_box.add_child(mm)
-	var m_row := HBoxContainer.new()
-	m_row.add_theme_constant_override("separation", 4)
-	mm.add_child(m_row)
-	for m_info: Dictionary in GameConfig.GAME_MODES:
-		var mid := String(m_info.id)
-		var mb := _make_button(String(m_info.title), GameConfig.CARD, GameConfig.TEXT, 11, 9, 34)
-		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mb.pressed.connect(func():
-			if mid == "vice" and not SaveData.vice_city_unlocked:
-				SoundFX.play_event("wrong")
-				spawn_popup("Vice City: соберите серию ×6 ответов ПДД", Color("#D81B60"), 12)
-				return
-			SaveData.set_selected_mode(mid)
-			_refresh_title_toggles()
-			mode_selected.emit(mid)
-		)
-		m_row.add_child(mb)
-		_mode_btns[mid] = mb
-	bot_v.add_child(modes_box)
-
-	btn_title_play = _make_button("Новый заезд", GameConfig.ACCENT, Color.WHITE, 16, 12, 50)
-	btn_title_play.pressed.connect(func():
-		if SaveData.selected_mode == "vice" and SaveData.vice_city_unlocked:
-			vice_mode_requested.emit()
-		else:
-			start_requested.emit()
-	)
-	bot_v.add_child(btn_title_play)
-
-	btn_title_garage = _make_button("Гараж", GameConfig.CARD, GameConfig.TEXT, 15, 12, 44, true)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 10)
+	body.add_child(actions)
+	btn_title_garage = _menu_button(0xf6b3, Ui.t("driveGarageTitle"), Ui.c("text"), Ui.c("gray"))
 	btn_title_garage.pressed.connect(open_garage)
-	bot_v.add_child(btn_title_garage)
+	actions.add_child(btn_title_garage)
+	btn_title_missions = _menu_button(0xf637, Ui.t("driveMissions"), Ui.c("text"), Ui.c("gray"))
+	btn_title_missions.pressed.connect(open_missions)
+	actions.add_child(btn_title_missions)
+	_mission_dot = Panel.new()
+	_mission_dot.add_theme_stylebox_override("panel", Ui.box(Ui.c("green"), 5))
+	_mission_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn_title_missions.add_child(_mission_dot)
+	_mission_dot.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_mission_dot.offset_top = 8
+	_mission_dot.offset_bottom = 17
+	_mission_dot.offset_left = -18
+	_mission_dot.offset_right = -9
+
+	btn_title_play = _make_button("", Ui.c("accent"), Color.WHITE, _menu_size(17), 12, 56)
+	btn_title_play.pressed.connect(func(): start_requested.emit())
+	body.add_child(btn_title_play)
 
 
-func _style_toggle_pill(b: Button, active: bool) -> void:
-	if b == null:
-		return
-	var norm := _box(GameConfig.ACCENT if active else GameConfig.CARD, 90)
-	if not active:
-		_elevate(norm, true)
-	b.add_theme_stylebox_override("normal", norm)
-	b.add_theme_color_override("font_color", Color.WHITE if active else GameConfig.TEXT)
-	b.add_theme_color_override("font_hover_color", Color.WHITE if active else GameConfig.TEXT)
-	b.add_theme_color_override("font_pressed_color", Color.WHITE if active else GameConfig.TEXT)
+func _available_mode() -> String:
+	if SaveData.selected_mode == "vice" and not SaveData.vice_city_unlocked:
+		return "classic"
+	return SaveData.selected_mode
 
 
 func _refresh_title_toggles() -> void:
-	if lbl_title_coins != null:
-		lbl_title_coins.text = "%d" % SaveData.total_coins
-	if lbl_title_best != null:
-		lbl_title_best.text = "%d" % SaveData.best_score
-	_style_toggle_pill(btn_title_sound, SoundFX.is_sound_active())
-	_style_toggle_pill(btn_title_voice, SaveData.voice_enabled)
-	_style_toggle_pill(btn_title_reels, _is_reels)
-	if btn_title_debug != null:
-		btn_title_debug.visible = _debug_is_unlocked
-	_update_title_header_offset()
-
-	# Rank progress
-	var r_idx := GameConfig.get_rank_index(SaveData.total_score)
-	var cur_r := GameConfig.get_rank(SaveData.total_score)
-	var next_r := GameConfig.get_next_rank(SaveData.total_score)
-	if lbl_rank_title != null:
-		lbl_rank_title.text = "%s · %d/%d" % [String(cur_r.title), r_idx + 1, GameConfig.DRIVER_RANKS.size()]
-	if next_r.is_empty():
-		if lbl_rank_reward != null:
-			lbl_rank_reward.text = "Макс."
-		if prog_rank != null:
-			prog_rank.value = 1.0
-	else:
-		var span := maxf(1.0, float(int(next_r.min_score) - int(cur_r.min_score)))
-		var pct := clampf(float(SaveData.total_score - int(cur_r.min_score)) / span, 0.0, 1.0)
-		if prog_rank != null:
-			prog_rank.value = pct
-		if lbl_rank_reward != null:
-			lbl_rank_reward.text = "+%d ★" % int(next_r.reward_stars)
-
-	# Missions badge
-	if btn_title_missions != null:
-		var done_c := 0
-		for m in SaveData.active_missions:
-			if m is Dictionary and bool(m.get("completed", false)):
-				done_c += 1
-		btn_title_missions.text = "Задания %d/3" % done_c if done_c > 0 else "Задания"
-		btn_title_missions.add_theme_color_override("font_color", GameConfig.GREEN if done_c > 0 else GameConfig.TEXT)
-
-	# Mode buttons
-	for m_info: Dictionary in GameConfig.GAME_MODES:
-		var mid := String(m_info.id)
-		var b: Button = _mode_btns.get(mid)
-		if b == null:
-			continue
-		var active := SaveData.selected_mode == mid
-		var locked := mid == "vice" and not SaveData.vice_city_unlocked
-		b.text = ("%s 🔒" % String(m_info.title)) if locked else String(m_info.title)
-		var bg := GameConfig.ACCENT if active else (Color("#FFF0F7") if (mid == "vice" and not locked) else GameConfig.FIELD)
-		if active and mid == "vice":
-			bg = Color("#D81B60")
-		var fg := Color.WHITE if active else (GameConfig.SECONDARY if locked else (Color("#D81B60") if mid == "vice" else GameConfig.TEXT))
-		b.add_theme_stylebox_override("normal", _box(bg, 9))
-		b.add_theme_color_override("font_color", fg)
-		b.add_theme_color_override("font_hover_color", fg)
-		b.add_theme_color_override("font_pressed_color", fg)
-		if active and btn_title_play != null:
-			btn_title_play.text = String(m_info.button)
-			var pbg := Color("#D81B60") if mid == "vice" else GameConfig.ACCENT
-			btn_title_play.add_theme_stylebox_override("normal", _box(pbg, 12))
-
-	if btn_title_garage != null:
-		var can_buy := SaveData.can_afford_anything_in_garage()
-		btn_title_garage.text = "Гараж · Есть новое ★" if can_buy else "Гараж"
-		btn_title_garage.add_theme_color_override("font_color", GameConfig.ACCENT if can_buy else GameConfig.TEXT)
+	lbl_title_coins.text = str(SaveData.total_coins)
+	_mission_dot.visible = SaveData.has_completed_missions()
+	var mode := _available_mode()
+	lbl_mode.text = Ui.t(GameConfig.GAME_MODES[mode].title)
+	btn_mode.accessibility_name = Ui.t("driveMode") + ", " + lbl_mode.text
+	btn_mode.custom_minimum_size.x = lbl_mode.get_combined_minimum_size().x + 36
+	btn_title_play.text = Ui.t("driveStartExam" if mode == "exam" else "gameLobbyStart")
+	_refresh_audio()
 
 
-# --- In-Run HUD (Clear Score 🏆 vs Stars ★, Speed, Drive Level, Event Banner, Turbo & Brake Controls) ---
 func _build_play_hud() -> void:
 	play_hud = Control.new()
 	play_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-	play_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play_hud.visible = false
 	add_child(play_hud)
 
-	var top_m := MarginContainer.new()
-	_play_top_m = top_m
-	top_m.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_m.add_theme_constant_override("margin_left", 12)
-	top_m.add_theme_constant_override("margin_right", 12)
-	top_m.add_theme_constant_override("margin_top", 12)
-	top_m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	play_hud.add_child(top_m)
+	# One stack for the safe-area header and the active road information.
+	# All transient messages live here too and cannot float over the answers.
+	_play_top_m = MarginContainer.new()
+	_play_top_m.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	play_hud.add_child(_play_top_m)
+	_ride_top = VBoxContainer.new()
+	_ride_top.add_theme_constant_override("separation", 8)
+	_play_top_m.add_child(_ride_top)
 
-	var top_v := VBoxContainer.new()
-	top_v.add_theme_constant_override("separation", 6)
-	top_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_m.add_child(top_v)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_v.add_child(row)
-
-	btn_pause = _make_button("", GameConfig.CARD, GameConfig.TEXT, 14, 21, 42, true)
-	btn_pause.custom_minimum_size = Vector2(42, 42)
-	var pause_ic := VectorIcon.new(VectorIcon.Kind.PAUSE, GameConfig.TEXT, Vector2(20, 20))
-	pause_ic.set_anchors_preset(Control.PRESET_CENTER)
-	pause_ic.offset_left = -10; pause_ic.offset_right = 10
-	pause_ic.offset_top = -10; pause_ic.offset_bottom = 10
-	btn_pause.add_child(pause_ic)
+	var row := _ride_row(_ride_top, 8)
+	btn_pause = _icon_button(0xf0056, Ui.t("gamePause"), Ui.c("card"), Ui.c("text"))
 	btn_pause.pressed.connect(func(): pause_requested.emit())
 	row.add_child(btn_pause)
-
-	debug_mode_badge = _make_button("⚙ DEBUG", GameConfig.PURPLE, Color.WHITE, 10, 90, 28, true)
-	debug_mode_badge.custom_minimum_size = Vector2(76, 28)
-	debug_mode_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	debug_mode_badge = _icon_button(0xf5f1, Ui.t("driveDebug"), Ui.c("card"), Ui.c("accent"))
 	debug_mode_badge.visible = _debug_is_unlocked
 	debug_mode_badge.pressed.connect(open_debug_panel)
 	row.add_child(debug_mode_badge)
 
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(sp)
-
-	# White Score Pill (Trophy = Rating/Rank!)
-	var score_pill := PanelContainer.new()
-	score_pill.custom_minimum_size = Vector2(0, 36)
-	score_pill.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 90), true))
-	var scm := MarginContainer.new()
-	scm.add_theme_constant_override("margin_left", 9); scm.add_theme_constant_override("margin_right", 10)
-	scm.add_theme_constant_override("margin_top", 5); scm.add_theme_constant_override("margin_bottom", 5)
-	score_pill.add_child(scm)
-	var sc_row := HBoxContainer.new()
-	sc_row.add_theme_constant_override("separation", 4)
-	sc_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	sc_row.add_child(VectorIcon.new(VectorIcon.Kind.TROPHY, GameConfig.ACCENT, Vector2(14, 14)))
-	lbl_score = _make_label("0", _f_bold, 12, GameConfig.TEXT)
-	sc_row.add_child(lbl_score)
-	scm.add_child(sc_row)
-	row.add_child(score_pill)
-
-	# Gold Run Stars Pill (Star = Currency earned this run for Garage!)
-	var stars_pill := PanelContainer.new()
-	stars_pill.custom_minimum_size = Vector2(0, 36)
-	stars_pill.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.GOLD, 90), false))
-	var stm := MarginContainer.new()
-	stm.add_theme_constant_override("margin_left", 9); stm.add_theme_constant_override("margin_right", 10)
-	stm.add_theme_constant_override("margin_top", 5); stm.add_theme_constant_override("margin_bottom", 5)
-	stars_pill.add_child(stm)
-	var st_row := HBoxContainer.new()
-	st_row.add_theme_constant_override("separation", 4)
-	st_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	st_row.add_child(_icon_tex(_tex_star, VectorIcon.Kind.STAR, 14, Color.WHITE))
-	lbl_stars_run = _make_label("0", _f_bold, 12, Color.WHITE)
-	st_row.add_child(lbl_stars_run)
-	stm.add_child(st_row)
-	row.add_child(stars_pill)
-
-	# Lives pill (supports up to 4 hearts for SUV perk!)
-	var hp_pill := PanelContainer.new()
-	hp_pill.custom_minimum_size = Vector2(0, 36)
-	hp_pill.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 90), true))
-	var hm := MarginContainer.new()
-	hm.add_theme_constant_override("margin_left", 7); hm.add_theme_constant_override("margin_right", 7)
-	hm.add_theme_constant_override("margin_top", 5); hm.add_theme_constant_override("margin_bottom", 5)
-	hp_pill.add_child(hm)
-	var hearts_row := HBoxContainer.new()
-	hearts_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hearts_row.add_theme_constant_override("separation", 2)
+	var stats := _ride_panel(row, 12, 0)
+	stats.custom_minimum_size.y = 44
+	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var counters := _ride_row(stats, 4)
+	lbl_score = _ride_counter(counters, 0xf707, Ui.c("accent"))
+	counters.add_child(_space())
+	lbl_stars_run = _ride_counter(counters, MiniGameHud.ICON_STAR, Ui.c("gold"))
+	counters.add_child(_space())
+	var hearts := _ride_row(counters, MiniGameHud.HEART_GAP)
 	for i in 4:
-		var hl := VectorIcon.new(VectorIcon.Kind.HEART, GameConfig.RED, Vector2(14, 14))
-		hl.visible = i < 3
-		hearts_row.add_child(hl)
-		hp_icons.append(hl)
-	hm.add_child(hearts_row)
-	row.add_child(hp_pill)
+		var heart := _symbol(MiniGameHud.ICON_HEART, MiniGameHud.HEART_SIZE, Ui.c("red"))
+		heart.visible = i < 3
+		hearts.add_child(heart)
+		hp_icons.append(heart)
+	_health_count = MiniGameHud.lives_count()
+	hearts.add_child(_health_count)
 
-	# Row 2: Drive level + Speed + Distance (left) & Streak combo (right)
-	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 6)
-	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_v.add_child(sub_row)
+	_ride_streak = _ride_row(_ride_top, 8)
+	_ride_streak.visible = false
+	tier_pill = _ride_panel(_ride_streak, 10, 4)
+	var level := _ride_row(tier_pill, 4)
+	level.add_child(_symbol(0xf0254, 16, Ui.c("accent")))
+	lbl_tier = _make_label("", _f_bold, 13, Ui.c("text"))
+	level.add_child(lbl_tier)
+	combo_pill = _ride_panel(_ride_streak, 10, 4)
+	var streak := _ride_row(combo_pill, 3)
+	streak.add_child(_symbol(0xf86b, 16, Ui.c("gold")))
+	lbl_combo = _make_label("", _f_bold, 13, Ui.c("text"))
+	streak.add_child(lbl_combo)
 
-	tier_pill = PanelContainer.new()
-	tier_pill.add_theme_stylebox_override("panel", _elevate(_box(Color(1, 1, 1, 0.92), 90), true))
-	var tm := MarginContainer.new()
-	tm.add_theme_constant_override("margin_left", 9); tm.add_theme_constant_override("margin_right", 9)
-	tm.add_theme_constant_override("margin_top", 3); tm.add_theme_constant_override("margin_bottom", 3)
-	tier_pill.add_child(tm)
-	lbl_tier = _make_label("Драйв ×1.0 · 100 км/ч · 0 м", _f_semi, 10, GameConfig.TEXT)
-	tm.add_child(lbl_tier)
-	sub_row.add_child(tier_pill)
-
-	combo_pill = PanelContainer.new()
-	combo_pill.visible = false
-	combo_pill.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.ACCENT_LIGHT, 90), true))
-	var cpm := MarginContainer.new()
-	cpm.add_theme_constant_override("margin_left", 8); cpm.add_theme_constant_override("margin_right", 8)
-	cpm.add_theme_constant_override("margin_top", 3); cpm.add_theme_constant_override("margin_bottom", 3)
-	combo_pill.add_child(cpm)
-	lbl_combo = _make_label("Серия ×2", _f_bold, 10, GameConfig.ACCENT)
-	cpm.add_child(lbl_combo)
-	sub_row.add_child(combo_pill)
-
-	var ssp := Control.new()
-	ssp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ssp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub_row.add_child(ssp)
-
-	telemetry_pill = PanelContainer.new()
+	telemetry_pill = _ride_panel(_ride_top, 10, 4)
 	telemetry_pill.visible = false
-	telemetry_pill.add_theme_stylebox_override("panel", _box(Color(0.07, 0.08, 0.11, 0.80), 90))
-	var tel_m := MarginContainer.new()
-	tel_m.add_theme_constant_override("margin_left", 8); tel_m.add_theme_constant_override("margin_right", 8)
-	tel_m.add_theme_constant_override("margin_top", 3); tel_m.add_theme_constant_override("margin_bottom", 3)
-	telemetry_pill.add_child(tel_m)
-	lbl_telemetry = _make_label("60 FPS", _f_semi, 10, Color.WHITE)
-	tel_m.add_child(lbl_telemetry)
-	sub_row.add_child(telemetry_pill)
+	lbl_telemetry = _make_label("", _f_semi, 11, Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER)
+	telemetry_pill.add_child(lbl_telemetry)
 
-	# Persistent dedicated Vice City timer bar (never overwritten by Shield/Magnet/Nitro!)
-	vice_pill = PanelContainer.new()
-	vice_pill.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	vice_pill.offset_left = 48
-	vice_pill.offset_right = -48
-	vice_pill.offset_top = 86
-	vice_pill.offset_bottom = 118
+	vice_pill = _ride_panel(_ride_top, 12, 7)
 	vice_pill.visible = false
-	vice_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vice_pill.add_theme_stylebox_override("panel", _elevate(_box(Color("#FFF0F7"), 14, Color("#FF4FA3"), 1), false))
-	var vpm := MarginContainer.new()
-	vpm.add_theme_constant_override("margin_left", 12); vpm.add_theme_constant_override("margin_right", 12)
-	vpm.add_theme_constant_override("margin_top", 4); vpm.add_theme_constant_override("margin_bottom", 4)
-	vice_pill.add_child(vpm)
-	var vpv := VBoxContainer.new()
-	vpv.add_theme_constant_override("separation", 3)
-	vpm.add_child(vpv)
-	lbl_vice_timer = _make_label("VICE CITY • ×2 ★ • 30 с", _f_bold, 10, Color("#D81B60"), HORIZONTAL_ALIGNMENT_CENTER)
-	vpv.add_child(lbl_vice_timer)
-	prog_vice_timer = ProgressBar.new()
-	prog_vice_timer.show_percentage = false
-	prog_vice_timer.custom_minimum_size = Vector2(0, 4)
-	prog_vice_timer.max_value = 1.0
-	prog_vice_timer.value = 1.0
-	prog_vice_timer.add_theme_stylebox_override("background", _box(Color("#FFD6EA"), 2))
-	prog_vice_timer.add_theme_stylebox_override("fill", _box(Color("#FF4FA3"), 2))
-	vpv.add_child(prog_vice_timer)
-	play_hud.add_child(vice_pill)
+	var phase := _ride_row(vice_pill, 10)
+	lbl_vice_timer = _make_label("", _f_bold, 13, Ui.c("text"))
+	phase.add_child(lbl_vice_timer)
+	prog_vice_timer = _ride_progress(phase)
+	prog_vice_timer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
-	# Context Road Event Banner (speed camera, emergency vehicle, bus lane, traffic light)
-	event_banner = PanelContainer.new()
-	event_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	event_banner.offset_left = 18
-	event_banner.offset_right = -18
-	event_banner.offset_top = 86
-	event_banner.offset_bottom = 128
+	event_banner = _ride_panel(_ride_top, 8, 6)
 	event_banner.visible = false
-	event_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	event_banner.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 14), true))
-	var ebm := MarginContainer.new()
-	ebm.add_theme_constant_override("margin_left", 10); ebm.add_theme_constant_override("margin_right", 12)
-	ebm.add_theme_constant_override("margin_top", 5); ebm.add_theme_constant_override("margin_bottom", 5)
-	event_banner.add_child(ebm)
-	var ebh := HBoxContainer.new()
-	ebh.add_theme_constant_override("separation", 9)
-	ebm.add_child(ebh)
-	event_badge = PanelContainer.new()
-	event_badge.custom_minimum_size = Vector2(36, 30)
-	event_badge.add_theme_stylebox_override("panel", _box(GameConfig.RED, 15))
-	lbl_event_badge = _make_label("70", _f_extra, 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	lbl_event_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var notice := _ride_row(event_banner, 10)
+	event_badge = _ride_panel(notice, 0, 0)
+	event_badge.custom_minimum_size = Vector2(36, 32)
+	event_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lbl_event_badge = _make_label("", _f_extra, 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	event_badge.add_child(lbl_event_badge)
-	ebh.add_child(event_badge)
-	lbl_event_text = _make_label("Камера · сбросьте скорость", _f_bold, 12, GameConfig.TEXT)
-	lbl_event_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ebh.add_child(lbl_event_text)
-	play_hud.add_child(event_banner)
+	lbl_event_text = Ui.label("", 14, 600, Ui.c("text"), true)
+	notice.add_child(lbl_event_text)
 
-	# Bottom left: Brake button (mirrors swipe down / S)
-	btn_brake = _make_button("Тормоз ↓", Color(1, 1, 1, 0.92), GameConfig.TEXT, 12, 16, 46, true)
-	btn_brake.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	btn_brake.offset_left = 14
-	btn_brake.offset_right = 114
-	btn_brake.offset_top = -66
-	btn_brake.offset_bottom = -20
-	btn_brake.pressed.connect(func(): brake_button_pressed.emit())
-	play_hud.add_child(btn_brake)
+	_ride_bottom = MarginContainer.new()
+	_ride_bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_ride_bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	play_hud.add_child(_ride_bottom)
+	var lower := VBoxContainer.new()
+	lower.add_theme_constant_override("separation", 10)
+	_ride_bottom.add_child(lower)
 
-	# Bottom right: Manual Turbo button (mirrors swipe up / Space)
-	btn_turbo = _make_button("Турбо 0%", Color(1, 1, 1, 0.92), GameConfig.SECONDARY, 12, 16, 46, true)
-	btn_turbo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	btn_turbo.offset_left = -128
-	btn_turbo.offset_right = -14
-	btn_turbo.offset_top = -66
-	btn_turbo.offset_bottom = -20
-	btn_turbo.pressed.connect(func(): turbo_button_pressed.emit())
-	prog_turbo_btn = ProgressBar.new()
-	prog_turbo_btn.show_percentage = false
-	prog_turbo_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prog_turbo_btn.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	prog_turbo_btn.offset_left = 8; prog_turbo_btn.offset_right = -8
-	prog_turbo_btn.offset_top = -7; prog_turbo_btn.offset_bottom = -3
-	prog_turbo_btn.max_value = 1.0
-	prog_turbo_btn.value = 0.0
-	prog_turbo_btn.add_theme_stylebox_override("background", _box(GameConfig.GRAY, 2))
-	prog_turbo_btn.add_theme_stylebox_override("fill", _box(GameConfig.ACCENT, 2))
-	btn_turbo.add_child(prog_turbo_btn)
-	play_hud.add_child(btn_turbo)
-
-	# Compact center-bottom active buff/debuff pill (sits cleanly above brake/turbo buttons)
-	buff_bar = PanelContainer.new()
-	buff_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	buff_bar.offset_left = 48
-	buff_bar.offset_right = -48
-	buff_bar.offset_top = -122
-	buff_bar.offset_bottom = -78
-	buff_bar.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 14), true))
+	buff_bar = _ride_panel(_ride_top, 12, 7)
 	buff_bar.visible = false
-	buff_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bb_m := MarginContainer.new()
-	bb_m.add_theme_constant_override("margin_left", 12); bb_m.add_theme_constant_override("margin_right", 12)
-	bb_m.add_theme_constant_override("margin_top", 6); bb_m.add_theme_constant_override("margin_bottom", 6)
-	buff_bar.add_child(bb_m)
-	var bb_v := VBoxContainer.new()
-	bb_v.add_theme_constant_override("separation", 4)
-	bb_m.add_child(bb_v)
-	lbl_buff = _make_label("", _f_semi, 11, GameConfig.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	bb_v.add_child(lbl_buff)
-	prog_buff = ProgressBar.new()
-	prog_buff.show_percentage = false
-	prog_buff.custom_minimum_size = Vector2(0, 4)
-	prog_buff.max_value = 1.0
-	prog_buff.value = 1.0
-	prog_buff.add_theme_stylebox_override("background", _box(GameConfig.GRAY, 2))
-	prog_buff.add_theme_stylebox_override("fill", _box(GameConfig.ACCENT, 2))
-	bb_v.add_child(prog_buff)
-	play_hud.add_child(buff_bar)
+	var buff := _ride_row(buff_bar, 10)
+	lbl_buff = _make_label("", _f_semi, 13, Ui.c("text"))
+	buff.add_child(lbl_buff)
+	prog_buff = _ride_progress(buff)
+	prog_buff.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
-	# Calm season/zone toast
-	biome_toast = PanelContainer.new()
-	biome_toast.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	biome_toast.offset_left = 72
-	biome_toast.offset_right = -72
-	biome_toast.offset_top = 136
-	biome_toast.offset_bottom = 166
-	biome_toast.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 90), true))
-	biome_toast.visible = false
-	biome_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl_biome_toast = _make_label("", _f_semi, 11, GameConfig.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	lbl_biome_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	biome_toast.add_child(lbl_biome_toast)
-	play_hud.add_child(biome_toast)
-
-	# One-time gentle onboarding hint banner (clean light PDD Rossia style, sits cleanly below car!)
-	hint_banner = PanelContainer.new()
-	hint_banner.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hint_banner.offset_left = 18
-	hint_banner.offset_right = -18
-	hint_banner.offset_top = -114
-	hint_banner.offset_bottom = -78
+	hint_banner = _ride_panel(_ride_top, 12, 9)
 	hint_banner.visible = false
-	hint_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_banner.add_theme_stylebox_override("panel", _elevate(_box(Color(1, 1, 1, 0.94), 12, GameConfig.ACCENT, 1), true))
-	lbl_hint = _make_label("", _f_semi, 11, GameConfig.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	lbl_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl_hint = Ui.label("", 14, 600, Ui.c("text"), true)
+	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_banner.add_child(lbl_hint)
-	play_hud.add_child(hint_banner)
+
+	var controls := _ride_row(lower, 10)
+	btn_brake = _menu_button(0xf575, Ui.t("drivePlayBrake"), Ui.c("text"), Ui.c("card"), 54)
+	controls.add_child(btn_brake)
+	btn_brake.pressed.connect(func(): brake_button_pressed.emit())
+
+	var dashboard := PanelContainer.new()
+	dashboard.add_theme_stylebox_override("panel", Ui.box(Color(0.06, 0.08, 0.12, 0.75), 12))
+	dashboard.custom_minimum_size = Vector2(100, 54)
+	controls.add_child(dashboard)
+	var gauge := VBoxContainer.new()
+	gauge.alignment = BoxContainer.ALIGNMENT_CENTER
+	gauge.add_theme_constant_override("separation", 0)
+	dashboard.add_child(gauge)
+	var speed := _ride_row(gauge, 3)
+	_speed_value = _make_label("0", _f_extra, 20, Color.WHITE)
+	speed.add_child(_speed_value)
+	speed.add_child(_make_label(Ui.t("gameSpeedUnit"), _f_semi, 12, Color.WHITE))
+	_distance_value = _make_label("", _f_med, 12, Color("#E3E6EC"), HORIZONTAL_ALIGNMENT_CENTER)
+	gauge.add_child(_distance_value)
+
+	btn_turbo = _menu_button(0xf57e, Ui.t("drivePlayTurbo"), Ui.c("text"), Ui.c("card"), 54)
+	controls.add_child(btn_turbo)
+	btn_turbo.pressed.connect(func(): turbo_button_pressed.emit())
+	prog_turbo_btn = _ride_progress(btn_turbo)
+	prog_turbo_btn.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	prog_turbo_btn.offset_left = 12
+	prog_turbo_btn.offset_right = -12
+	prog_turbo_btn.offset_top = -10
+	prog_turbo_btn.offset_bottom = -6
+	update_turbo(0.0, false)
+	_layout_play(0, 0)
 
 
-# --- Authentic White PDD Rossia Question Card ---
+func _layout_play(ti: int, bi: int) -> void:
+	if _play_top_m == null or _ride_bottom == null:
+		return
+	var side := _menu_gutter() + 16
+	for margin in [_play_top_m, _ride_bottom]:
+		margin.add_theme_constant_override("margin_left", side)
+		margin.add_theme_constant_override("margin_right", side)
+	_play_top_m.add_theme_constant_override("margin_top", 12 + ti)
+	_ride_bottom.add_theme_constant_override("margin_bottom", 16 + bi)
+
+
+func _ride_panel(parent: Control, px: int, py: int) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := Ui.box(Ui.c("card"), MiniGameHud.RADIUS)
+	style.content_margin_left = px
+	style.content_margin_right = px
+	style.content_margin_top = py
+	style.content_margin_bottom = py
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	return panel
+
+
+func _ride_row(parent: Control, gap: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", gap)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	parent.add_child(row)
+	return row
+
+
+func _ride_counter(parent: Control, code: int, color: Color) -> Label:
+	var group := _ride_row(parent, 4)
+	group.add_child(_symbol(code, MiniGameHud.STAR_SIZE, color))
+	var value := _make_label("0", _f_bold, 16, Ui.c("text"))
+	group.add_child(value)
+	return value
+
+
+func _ride_progress(parent: Control) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.custom_minimum_size = Vector2(0, 4)
+	bar.max_value = 1.0
+	bar.add_theme_stylebox_override("background", Ui.box(Ui.c("gray"), 2))
+	bar.add_theme_stylebox_override("fill", Ui.box(Ui.c("accent"), 2))
+	parent.add_child(bar)
+	return bar
+
+
+# Steering uses _unhandled_input. A card must not swallow swipes across the road.
+func _pass_steering(node: Control) -> void:
+	if not node is Button:
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		if child is Control:
+			_pass_steering(child)
+
+
 func _build_question_panel() -> void:
-	question_panel = PanelContainer.new()
-	question_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	question_panel.offset_left = 12
-	question_panel.offset_right = -12
-	question_panel.offset_top = 60
-	question_panel.offset_bottom = 286
-	question_panel.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 16), true))
+	question_panel = _ride_panel(_ride_top, 12, 10)
 	question_panel.visible = false
-	question_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(question_panel)
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", 7)
+	question_panel.add_child(card)
 
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 12); m.add_theme_constant_override("margin_right", 12)
-	m.add_theme_constant_override("margin_top", 10); m.add_theme_constant_override("margin_bottom", 10)
-	question_panel.add_child(m)
+	_lane_header = _ride_row(card, 6)
+	_lane_indicator = _symbol(0xf01fa, 19, Ui.c("accent"))
+	_lane_header.add_child(_lane_indicator)
+	q_ticket_label = _make_label("", _f_bold, 13, Ui.c("accent"))
+	_lane_header.add_child(q_ticket_label)
+	_lane_header.add_child(_space())
+	_lane_map = _ride_row(_lane_header, 3)
+	for i in GameConfig.LANE_COUNT:
+		var lane := _make_label("", _f_bold, 13, Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER)
+		lane.custom_minimum_size = Vector2(24, 22)
+		lane.add_theme_stylebox_override("normal", Ui.box(Ui.c("gray"), 6))
+		_lane_map.add_child(lane)
+		_lane_cells.append(lane)
+	_lane_header.add_child(_space())
+	q_seconds_label = _make_label("", _f_semi, 13, Ui.c("text"), HORIZONTAL_ALIGNMENT_RIGHT)
+	q_seconds_label.custom_minimum_size.x = 43
+	_lane_header.add_child(q_seconds_label)
+	q_timer_bar = _ride_progress(card)
+	q_timer_bar.custom_minimum_size.y = 3
 
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 7)
-	m.add_child(v)
+	q_feedback_banner = _ride_panel(card, 0, 0)
+	q_feedback_banner.visible = false
+	var feedback := _ride_row(q_feedback_banner, 5)
+	_feedback_icon = _symbol(0xf635, 19, Ui.c("green"))
+	feedback.add_child(_feedback_icon)
+	q_feedback_label = _make_label("", _f_bold, 14, Ui.c("text"))
+	feedback.add_child(q_feedback_label)
+	feedback.add_child(_space())
+	_question_rewards = _ride_row(feedback, 6)
 
-	var top_h := HBoxContainer.new()
-	top_h.add_theme_constant_override("separation", 8)
-	var chip_p := PanelContainer.new()
-	chip_p.add_theme_stylebox_override("panel", _box(GameConfig.FIELD, 8))
-	var cm := MarginContainer.new()
-	cm.add_theme_constant_override("margin_left", 8); cm.add_theme_constant_override("margin_right", 8)
-	cm.add_theme_constant_override("margin_top", 3); cm.add_theme_constant_override("margin_bottom", 3)
-	chip_p.add_child(cm)
-	q_ticket_label = _make_label("Билет 1", _f_semi, 11, GameConfig.ACCENT)
-	cm.add_child(q_ticket_label)
-	top_h.add_child(chip_p)
-
-	var tsp := Control.new()
-	tsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_h.add_child(tsp)
-
-	q_seconds_label = _make_label("8 с", _f_semi, 11, GameConfig.SECONDARY)
-	top_h.add_child(q_seconds_label)
-	v.add_child(top_h)
-
-	q_timer_bar = ProgressBar.new()
-	q_timer_bar.show_percentage = false
-	q_timer_bar.custom_minimum_size = Vector2(0, 5)
-	q_timer_bar.max_value = 1.0
-	q_timer_bar.value = 1.0
-	q_timer_bar.add_theme_stylebox_override("background", _box(GameConfig.GRAY, 3))
-	q_timer_bar.add_theme_stylebox_override("fill", _box(GameConfig.ACCENT, 3))
-	v.add_child(q_timer_bar)
-
-	var body_h := HBoxContainer.new()
-	body_h.add_theme_constant_override("separation", 10)
-	v.add_child(body_h)
-
-	q_image_frame = PanelContainer.new()
-	q_image_frame.custom_minimum_size = Vector2(114, 70)
-	q_image_frame.add_theme_stylebox_override("panel", _box(GameConfig.FIELD, 10))
-	q_image_frame.clip_contents = true
+	var body := _ride_row(card, 10)
+	q_image_frame = _ride_panel(body, 0, 0)
+	q_image_frame.custom_minimum_size = Vector2(138, 69)
 	q_image_rect = TextureRect.new()
 	q_image_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	q_image_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	q_image_rect.custom_minimum_size = Vector2(114, 70)
+	# Signs on the edges of the illustration matter just as much as the centre.
+	q_image_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	q_image_frame.add_child(q_image_rect)
-	body_h.add_child(q_image_frame)
-
-	q_text_label = _make_label("", _f_semi, 12, GameConfig.TEXT)
-	q_text_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	q_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	q_text_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	body_h.add_child(q_text_label)
+	q_text_label = Ui.label("", 15, 600, Ui.c("text"), true)
+	q_text_label.add_theme_constant_override("line_spacing", 0)
+	body.add_child(q_text_label)
 
 	q_answers_box = VBoxContainer.new()
-	q_answers_box.add_theme_constant_override("separation", 5)
-	v.add_child(q_answers_box)
-
+	q_answers_box.add_theme_constant_override("separation", 2)
+	card.add_child(q_answers_box)
 	for i in 4:
-		var chip := PanelContainer.new()
-		chip.add_theme_stylebox_override("panel", _box(GameConfig.FIELD, 10))
-		var ch_m := MarginContainer.new()
-		ch_m.add_theme_constant_override("margin_left", 8); ch_m.add_theme_constant_override("margin_right", 8)
-		ch_m.add_theme_constant_override("margin_top", 5); ch_m.add_theme_constant_override("margin_bottom", 5)
-		chip.add_child(ch_m)
-		var ch := HBoxContainer.new()
-		ch.add_theme_constant_override("separation", 8)
-		ch_m.add_child(ch)
-
-		var num_badge := PanelContainer.new()
-		num_badge.custom_minimum_size = Vector2(20, 20)
-		num_badge.add_theme_stylebox_override("panel", _box(GameConfig.gate_color(i), 6))
-		num_badge.add_child(_make_label(str(i + 1), _f_bold, 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
-		ch.add_child(num_badge)
-
-		var albl := _make_label("", _f_med, 11, GameConfig.TEXT)
-		albl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		albl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ch.add_child(albl)
-
-		q_answers_box.add_child(chip)
+		var chip := _ride_panel(q_answers_box, 6, 3)
+		var line := _ride_row(chip, 8)
+		var number := PanelContainer.new()
+		number.custom_minimum_size = Vector2(23, 23)
+		number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		number.add_theme_stylebox_override("panel", Ui.box(GameConfig.gate_color(i), 7))
+		var ink := Color("#121212") if i == 1 else Color.WHITE
+		number.add_child(_make_label(str(i + 1), _f_bold, 13, ink, HORIZONTAL_ALIGNMENT_CENTER))
+		line.add_child(number)
+		var answer := Ui.label("", 14, 500, Ui.c("text"), true)
+		answer.add_theme_constant_override("line_spacing", 0)
+		line.add_child(answer)
+		# Reserve the same space in every row so a lane change never reflows text.
+		var indicator := _symbol(0xf6b2, 19, Ui.c("accent"))
+		line.add_child(indicator)
 		q_answer_chips.append(chip)
-		q_answer_labels.append(albl)
-
-	q_feedback_banner = PanelContainer.new()
-	q_feedback_banner.visible = false
-	q_feedback_banner.add_theme_stylebox_override("panel", _box(GameConfig.GREEN_LIGHT, 10))
-	var fm := MarginContainer.new()
-	fm.add_theme_constant_override("margin_left", 10); fm.add_theme_constant_override("margin_right", 10)
-	fm.add_theme_constant_override("margin_top", 5); fm.add_theme_constant_override("margin_bottom", 5)
-	q_feedback_banner.add_child(fm)
-	q_feedback_label = _make_label("", _f_bold, 11, GameConfig.GREEN, HORIZONTAL_ALIGNMENT_CENTER)
-	q_feedback_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	q_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	fm.add_child(q_feedback_label)
-	v.add_child(q_feedback_banner)
+		q_answer_labels.append(answer)
+		_answer_icons.append(indicator)
+	# A penalty camera can already be 78 m away when a wrong answer resolves.
+	# Its warning belongs below the feedback, without displacing the answers.
+	_ride_top.move_child(event_banner, -1)
+	_pass_steering(play_hud)
 
 
-# --- 3D Showroom Garage Overlay (NO dark veil! Upper half rotates the 3D car!) ---
 func _build_garage_overlay() -> void:
 	garage_overlay = Control.new()
 	garage_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	garage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	garage_overlay.visible = false
 	add_child(garage_overlay)
 
-	# Transparent interactive drag zone covering the 3D showroom viewport above the card
-	var drag_area := Control.new()
-	_garage_drag_area = drag_area
-	drag_area.set_anchors_preset(Control.PRESET_FULL_RECT)
-	drag_area.offset_bottom = -396
-	drag_area.mouse_filter = Control.MOUSE_FILTER_STOP
-	drag_area.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-			_garage_dragging = e.pressed
-			_garage_last_x = e.position.x
-		elif e is InputEventMouseMotion and _garage_dragging:
-			var dx: float = e.position.x - _garage_last_x
-			_garage_last_x = e.position.x
-			if absf(dx) > 0.5:
-				garage_dragged.emit(dx)
-				if lbl_garage_hint != null:
-					lbl_garage_hint.visible = false
-		elif e is InputEventScreenTouch:
-			_garage_dragging = e.pressed
-			_garage_last_x = e.position.x
-		elif e is InputEventScreenDrag:
-			var dx2: float = e.position.x - _garage_last_x
-			_garage_last_x = e.position.x
-			if absf(dx2) > 0.5:
-				garage_dragged.emit(dx2)
-				if lbl_garage_hint != null:
-					lbl_garage_hint.visible = false
-	)
-	garage_overlay.add_child(drag_area)
+	_garage_drag_area = Control.new()
+	_garage_drag_area.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_garage_drag_area.accessibility_name = Ui.t("driveGarageRotate")
+	_garage_drag_area.gui_input.connect(_rotate_car)
+	garage_overlay.add_child(_garage_drag_area)
 
-	# Clean floating top bar over the bright showroom studio
-	var top_m := MarginContainer.new()
-	_garage_top_m = top_m
-	top_m.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_m.add_theme_constant_override("margin_left", 14)
-	top_m.add_theme_constant_override("margin_right", 14)
-	top_m.add_theme_constant_override("margin_top", 16)
-	garage_overlay.add_child(top_m)
+	_garage_rotate_hint = _symbol(0xf4f7, 32, Color(Ui.c("text"), 0.62))
+	_garage_rotate_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_garage_rotate_hint.offset_top = -48
+	_garage_rotate_hint.offset_bottom = -12
+	_garage_drag_area.add_child(_garage_rotate_hint)
 
-	var top_h := HBoxContainer.new()
-	top_h.add_theme_constant_override("separation", 8)
-	top_m.add_child(top_h)
+	_garage_top_m = MarginContainer.new()
+	_garage_top_m.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	garage_overlay.add_child(_garage_top_m)
 
-	var btn_back := _make_button("← Назад", GameConfig.CARD, GameConfig.TEXT, 12, 90, 36, true)
-	btn_back.custom_minimum_size = Vector2(88, 36)
-	btn_back.pressed.connect(close_garage)
-	top_h.add_child(btn_back)
+	var head := HBoxContainer.new()
+	_garage_top_m.add_child(head)
+	var back := _icon_button(0xf572, Ui.t("driveGarageBack"), Ui.c("card"), Ui.c("text"))
+	back.pressed.connect(close_garage)
+	head.add_child(back)
+	head.add_child(_space())
+	lbl_garage_coins = _make_label("0", _f_bold, _menu_size(16), Ui.c("text"))
+	head.add_child(_balance_pill(lbl_garage_coins))
+	var title := _make_label(Ui.t("driveGarageTitle"), _f_bold, _menu_size(19), Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_garage_top_m.add_child(title)
 
-	var sp1 := Control.new(); sp1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_h.add_child(sp1)
+	_garage_sheet = PanelContainer.new()
+	_garage_sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_garage_sheet.add_theme_stylebox_override("panel", Ui.box(Ui.c("card"), 24, true))
+	garage_overlay.add_child(_garage_sheet)
+	_garage_sheet_m = MarginContainer.new()
+	_garage_sheet_m.add_theme_constant_override("margin_top", 16)
+	_garage_sheet.add_child(_garage_sheet_m)
 
-	var title_pill := PanelContainer.new()
-	title_pill.add_theme_stylebox_override("panel", _elevate(_box(Color(1, 1, 1, 0.94), 90), true))
-	var tpm := MarginContainer.new()
-	tpm.add_theme_constant_override("margin_left", 12); tpm.add_theme_constant_override("margin_right", 12)
-	tpm.add_theme_constant_override("margin_top", 6); tpm.add_theme_constant_override("margin_bottom", 6)
-	title_pill.add_child(tpm)
-	lbl_garage_car_title = _make_label("Мини · 1/8", _f_bold, 13, GameConfig.TEXT)
-	tpm.add_child(lbl_garage_car_title)
-	top_h.add_child(title_pill)
-
-	var sp2 := Control.new(); sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_h.add_child(sp2)
-
-	var coin_pill := PanelContainer.new()
-	coin_pill.custom_minimum_size = Vector2(0, 36)
-	coin_pill.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.GOLD, 90), false))
-	var cm := MarginContainer.new()
-	cm.add_theme_constant_override("margin_left", 10); cm.add_theme_constant_override("margin_right", 12)
-	cm.add_theme_constant_override("margin_top", 6); cm.add_theme_constant_override("margin_bottom", 6)
-	coin_pill.add_child(cm)
-	var crow := HBoxContainer.new()
-	crow.add_theme_constant_override("separation", 4)
-	crow.alignment = BoxContainer.ALIGNMENT_CENTER
-	crow.add_child(_icon_tex(_tex_star, VectorIcon.Kind.STAR, 14, Color.WHITE))
-	lbl_garage_coins = _make_label("0", _f_bold, 13, Color.WHITE)
-	crow.add_child(lbl_garage_coins)
-	cm.add_child(crow)
-	top_h.add_child(coin_pill)
-
-	# Subtle rotate hint right above the bottom card
-	var hint_c := CenterContainer.new()
-	_garage_hint_c = hint_c
-	hint_c.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hint_c.offset_top = -432
-	hint_c.offset_bottom = -402
-	hint_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl_garage_hint = PanelContainer.new()
-	lbl_garage_hint.add_theme_stylebox_override("panel", _elevate(_box(Color(1, 1, 1, 0.90), 90), true))
-	var hm := MarginContainer.new()
-	hm.add_theme_constant_override("margin_left", 12); hm.add_theme_constant_override("margin_right", 12)
-	hm.add_theme_constant_override("margin_top", 4); hm.add_theme_constant_override("margin_bottom", 4)
-	lbl_garage_hint.add_child(hm)
-	hm.add_child(_make_label("↻ Покрутите машину на 360°", _f_semi, 11, GameConfig.SECONDARY))
-	hint_c.add_child(lbl_garage_hint)
-	garage_overlay.add_child(hint_c)
-
-	# Clean white elevated bottom sheet (394px tall)
-	var sheet := PanelContainer.new()
-	_garage_sheet = sheet
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.offset_top = -396
-	var sh_box := _box(GameConfig.CARD, 24)
-	sh_box.corner_radius_bottom_left = 0
-	sh_box.corner_radius_bottom_right = 0
-	_elevate_sheet(sh_box)
-	sheet.add_theme_stylebox_override("panel", sh_box)
-	garage_overlay.add_child(sheet)
-
-	var m := MarginContainer.new()
-	_garage_sheet_m = m
-	m.add_theme_constant_override("margin_left", 16); m.add_theme_constant_override("margin_right", 16)
-	m.add_theme_constant_override("margin_top", 14); m.add_theme_constant_override("margin_bottom", 18)
-	sheet.add_child(m)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	m.add_child(v)
-
-	# 3 Tabs: Машины | Цвета | Тюнинг
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 16)
+	_garage_sheet_m.add_child(stack)
+	var tabs_panel := PanelContainer.new()
+	var surface := Ui.box(Ui.c("field"), 14)
+	surface.set_content_margin_all(4)
+	tabs_panel.add_theme_stylebox_override("panel", surface)
+	stack.add_child(tabs_panel)
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 6)
-	btn_tab_cars = _make_button("Машины", GameConfig.ACCENT, Color.WHITE, 12, 90, 34)
-	btn_tab_cars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_tab_cars.pressed.connect(func():
-		_garage_tab = "cars"
-		_refresh_garage_content()
-	)
-	btn_tab_skins = _make_button("Цвета", GameConfig.FIELD, GameConfig.TEXT, 12, 90, 34)
-	btn_tab_skins.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_tab_skins.pressed.connect(func():
-		_garage_tab = "skins"
-		_refresh_garage_content()
-	)
-	btn_tab_tuning = _make_button("Тюнинг", GameConfig.FIELD, GameConfig.TEXT, 12, 90, 34)
-	btn_tab_tuning.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_tab_tuning.pressed.connect(func():
-		_garage_tab = "tuning"
-		_refresh_garage_content()
-	)
-	tabs.add_child(btn_tab_cars)
-	tabs.add_child(btn_tab_skins)
-	tabs.add_child(btn_tab_tuning)
-	v.add_child(tabs)
+	tabs.add_theme_constant_override("separation", 0)
+	tabs_panel.add_child(tabs)
+	var labels := {"cars": "driveGarageCars", "skins": "driveGaragePaint", "tuning": "driveGarageTuning"}
+	for tab: String in labels:
+		var button := _make_button(Ui.t(labels[tab]), Color.TRANSPARENT, Ui.c("text"), _menu_size(14), 10, 44)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_switch_garage_tab.bind(tab))
+		_garage_tabs[tab] = button
+		tabs.add_child(button)
 
 	garage_body = VBoxContainer.new()
 	garage_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	garage_body.add_theme_constant_override("separation", 9)
-	v.add_child(garage_body)
+	garage_body.add_theme_constant_override("separation", 10)
+	garage_body.gui_input.connect(_swipe_car)
+	stack.add_child(garage_body)
+	garage_overlay.resized.connect(func(): _layout_garage(roundi(_safe_top), roundi(_safe_bottom)))
+	_layout_garage(roundi(_safe_top), roundi(_safe_bottom))
+
+
+func _layout_garage(ti: int, bi: int) -> void:
+	if _garage_sheet_m == null:
+		return
+	var side := _menu_gutter() + 20
+	_garage_top_m.add_theme_constant_override("margin_left", side)
+	_garage_top_m.add_theme_constant_override("margin_right", side)
+	_garage_top_m.add_theme_constant_override("margin_top", 12 + ti)
+	_garage_sheet_m.add_theme_constant_override("margin_bottom", 16 + bi)
+	_garage_sheet_m.add_theme_constant_override("margin_left", side)
+	_garage_sheet_m.add_theme_constant_override("margin_right", side)
+	_garage_sheet.offset_top = -356 - bi - (_menu_size(16) - 16) * 12
+	_garage_drag_area.offset_bottom = _garage_sheet.offset_top
+
+
+func _rotate_car(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		_garage_dragging = event.pressed
+		_garage_last_x = event.position.x
+	elif _garage_dragging and (event is InputEventMouseMotion or event is InputEventScreenDrag):
+		var dx: float = event.position.x - _garage_last_x
+		if absf(dx) > 0.5:
+			_garage_last_x = event.position.x
+			_garage_rotate_hint.visible = false
+			garage_dragged.emit(dx)
 
 
 func open_garage(initial_tab: String = "") -> void:
-	if not initial_tab.is_empty():
-		_garage_tab = initial_tab
+	_garage_return_to_results = gameover_overlay.visible
+	_garage_tab = initial_tab if _garage_tabs.has(initial_tab) else "cars"
 	_preview_tier = SaveData.selected_car_tier
 	_preview_skin = SaveData.selected_skin
+	_garage_dragging = false
+	_garage_rotate_hint.visible = true
+	title_root.visible = false
+	gameover_overlay.hide()
 	garage_overlay.visible = true
-	if title_root != null:
-		title_root.visible = false
-	if gameover_overlay != null:
-		gameover_overlay.visible = false
-	if lbl_garage_hint != null:
-		lbl_garage_hint.visible = true
 	garage_opened.emit()
 	garage_preview_changed.emit(_preview_tier, _preview_skin)
 	_refresh_garage_content()
@@ -1416,715 +953,916 @@ func open_garage(initial_tab: String = "") -> void:
 
 func close_garage() -> void:
 	garage_overlay.visible = false
-	if title_root != null:
-		title_root.visible = true
+	title_root.visible = not _garage_return_to_results
+	gameover_overlay.visible = _garage_return_to_results
 	_refresh_title_toggles()
 	garage_closed.emit()
 
 
-func _make_stat_bar(title: String, val: float, col: Color) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var lbl := _make_label(title, _f_semi, 11, GameConfig.SECONDARY)
-	lbl.custom_minimum_size = Vector2(82, 0)
-	row.add_child(lbl)
-	var pb := ProgressBar.new()
-	pb.show_percentage = false
-	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pb.custom_minimum_size = Vector2(0, 7)
-	pb.max_value = 1.0
-	pb.value = clampf(val, 0.05, 1.0)
-	pb.add_theme_stylebox_override("background", _box(GameConfig.GRAY, 4))
-	pb.add_theme_stylebox_override("fill", _box(col, 4))
-	row.add_child(pb)
-	var pct_lbl := _make_label("%d" % roundi(clampf(val, 0.0, 1.0) * 100.0), _f_bold, 11, GameConfig.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
-	pct_lbl.custom_minimum_size = Vector2(28, 0)
-	row.add_child(pct_lbl)
-	return row
+func _switch_garage_tab(tab: String) -> void:
+	if _garage_tab != tab:
+		# Uncommitted previews belong to their tab, including locked paint.
+		if _preview_tier != SaveData.selected_car_tier or _preview_skin != SaveData.selected_skin:
+			_preview_tier = SaveData.selected_car_tier
+			_preview_skin = SaveData.selected_skin
+			garage_preview_changed.emit(_preview_tier, _preview_skin)
+		_garage_tab = tab
+		_refresh_garage_content()
 
 
 func _refresh_garage_content() -> void:
-	lbl_garage_coins.text = "%d" % SaveData.total_coins
-	lbl_garage_car_title.text = "%s · %d/%d" % [GameConfig.get_car_name(_preview_tier), _preview_tier + 1, GameConfig.CAR_TIERS.size()]
-	_style_toggle_pill(btn_tab_cars, _garage_tab == "cars")
-	_style_toggle_pill(btn_tab_skins, _garage_tab == "skins")
-	_style_toggle_pill(btn_tab_tuning, _garage_tab == "tuning")
+	lbl_garage_coins.text = str(SaveData.total_coins)
+	for tab: String in _garage_tabs:
+		var active := tab == _garage_tab
+		var button: Button = _garage_tabs[tab]
+		var bg := Ui.c("accent") if active else Color.TRANSPARENT
+		var fg := Color.WHITE if active else Ui.c("text")
+		button.add_theme_stylebox_override("normal", Ui.box(bg, 10))
+		button.add_theme_stylebox_override("hover", Ui.box(bg, 10))
+		for state in ["pressed", "hover_pressed"]:
+			button.add_theme_stylebox_override(state, Ui.box(Ui.c("accent").darkened(0.1), 10))
+			button.add_theme_color_override("font_" + state + "_color", Color.WHITE)
+		button.add_theme_color_override("font_color", fg)
+		button.add_theme_color_override("font_hover_color", fg)
+	for child in garage_body.get_children():
+		garage_body.remove_child(child)
+		child.queue_free()
+	match _garage_tab:
+		"cars": _build_garage_cars_tab()
+		"skins": _build_garage_skins_tab()
+		"tuning": _build_garage_tuning_tab()
 
-	for c in garage_body.get_children():
-		c.queue_free()
 
-	if _garage_tab == "cars":
-		_build_garage_cars_tab()
-	elif _garage_tab == "skins":
-		_build_garage_skins_tab()
-	else:
-		_build_garage_tuning_tab()
+func _car_name(tier: int) -> String:
+	return Ui.t("driveGarage" + GameConfig.get_car_id(tier).capitalize())
+
+
+func _step_car(step: int) -> void:
+	_preview_tier = posmod(_preview_tier + step, GameConfig.CAR_TIERS.size())
+	garage_preview_changed.emit(_preview_tier, _preview_skin)
+	_refresh_garage_content()
+
+
+func _swipe_car(event: InputEvent) -> void:
+	if _garage_tab != "cars":
+		return
+	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		if event.pressed:
+			_garage_swipe_start = event.position
+		elif not event.canceled:
+			var delta: Vector2 = event.position - _garage_swipe_start
+			if absf(delta.x) >= 32.0 and absf(delta.x) > absf(delta.y):
+				_step_car(-1 if delta.x > 0.0 else 1)
 
 
 func _build_garage_cars_tab() -> void:
-	var stats := GameConfig.get_car_stats(_preview_tier)
-	var owned := SaveData.is_car_unlocked(_preview_tier)
-	var selected := SaveData.selected_car_tier == _preview_tier
-	var price := int(stats.get("price", 0))
-
-	# Carousel row: < | All 8 car chips in one crisp row | >
-	var nav_row := HBoxContainer.new()
-	nav_row.add_theme_constant_override("separation", 4)
-	var b_prev := _make_button("‹", GameConfig.FIELD, GameConfig.TEXT, 18, 10, 36)
-	b_prev.custom_minimum_size = Vector2(30, 36)
-	b_prev.pressed.connect(func():
-		_preview_tier = posmod(_preview_tier - 1, GameConfig.CAR_TIERS.size())
-		garage_preview_changed.emit(_preview_tier, _preview_skin)
-		_refresh_garage_content()
-	)
-	nav_row.add_child(b_prev)
-
-	var strip := HBoxContainer.new()
-	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strip.add_theme_constant_override("separation", 4)
+	var car := GameConfig.get_car_stats(_preview_tier)
+	var nav := HBoxContainer.new()
+	garage_body.add_child(nav)
+	var prev := _icon_button(0xf63a, Ui.t("driveGaragePrev"), Ui.c("field"), Ui.c("text"))
+	prev.pressed.connect(_step_car.bind(-1))
+	nav.add_child(prev)
+	var center := VBoxContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_theme_constant_override("separation", 6)
+	nav.add_child(center)
+	var name_row := HBoxContainer.new()
+	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(name_row)
+	var name_label := _make_label(_car_name(_preview_tier), _f_bold, _menu_size(21), Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER)
+	name_row.add_child(name_label)
+	if SaveData.selected_car_tier == _preview_tier:
+		name_row.add_child(_symbol(0xf636, 22, Ui.c("accent")))
+	var pages := HBoxContainer.new()
+	pages.alignment = BoxContainer.ALIGNMENT_CENTER
+	pages.add_theme_constant_override("separation", 5)
+	center.add_child(pages)
 	for i in GameConfig.CAR_TIERS.size():
-		var idx := i
-		var is_cur := idx == _preview_tier
-		var is_own := SaveData.is_car_unlocked(idx)
-		var is_sel := SaveData.selected_car_tier == idx
-		var c_price := int(GameConfig.get_car_stats(idx).get("price", 999999))
-		var can_buy := not is_own and SaveData.total_coins >= c_price
-		var chip_txt := str(idx + 1)
-		if is_sel:
-			chip_txt += "✓"
-		var cbg := GameConfig.ACCENT if is_cur else (GameConfig.ACCENT_LIGHT if is_own else (GameConfig.GOLD_SURFACE if can_buy else GameConfig.FIELD))
-		var cfg := Color.WHITE if is_cur else (GameConfig.ACCENT if is_own else (GameConfig.GOLD if can_buy else GameConfig.SECONDARY))
-		var cb := _make_button(chip_txt, cbg, cfg, 11, 9, 34)
-		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cb.custom_minimum_size = Vector2(0, 34)
-		if is_sel and not is_cur:
-			cb.add_theme_stylebox_override("normal", _box(cbg, 9, GameConfig.GREEN, 2))
-		elif can_buy and not is_cur:
-			cb.add_theme_stylebox_override("normal", _box(cbg, 9, GameConfig.GOLD, 1))
-		cb.pressed.connect(func():
-			_preview_tier = idx
-			garage_preview_changed.emit(_preview_tier, _preview_skin)
-			_refresh_garage_content()
-		)
-		strip.add_child(cb)
-	nav_row.add_child(strip)
+		var active := i == _preview_tier
+		var mark := Panel.new()
+		mark.custom_minimum_size = Vector2(16 if active else 6, 6)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.add_theme_stylebox_override("panel", Ui.box(Ui.c("accent" if active else "gray"), 3))
+		pages.add_child(mark)
+	var next := _icon_button(0xf63b, Ui.t("driveGarageNext"), Ui.c("field"), Ui.c("text"))
+	next.pressed.connect(_step_car.bind(1))
+	nav.add_child(next)
 
-	var b_next := _make_button("›", GameConfig.FIELD, GameConfig.TEXT, 18, 10, 36)
-	b_next.custom_minimum_size = Vector2(30, 36)
-	b_next.pressed.connect(func():
-		_preview_tier = posmod(_preview_tier + 1, GameConfig.CAR_TIERS.size())
-		garage_preview_changed.emit(_preview_tier, _preview_skin)
-		_refresh_garage_content()
-	)
-	nav_row.add_child(b_next)
-	garage_body.add_child(nav_row)
+	var perk := Ui.t("driveGarage" + GameConfig.get_car_id(_preview_tier).capitalize() + "Perk")
+	var benefit := _make_label(perk, _f_semi, _menu_size(14), Ui.c("accent"), HORIZONTAL_ALIGNMENT_CENTER)
+	benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	garage_body.add_child(benefit)
+	var stats := VBoxContainer.new()
+	stats.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stats.alignment = BoxContainer.ALIGNMENT_CENTER
+	stats.add_theme_constant_override("separation", 8)
+	garage_body.add_child(stats)
+	var engine := 0.04 * SaveData.get_tuning_level("engine")
+	var handling := float(car.handling_rating) + 0.06 * SaveData.get_tuning_level("handling")
+	var bonus := float(car.bonus_rating) + 0.06 * SaveData.get_tuning_level("luck")
+	var kmh := roundi(float(car.base_speed) * (1.0 + engine) * 3.6)
+	stats.add_child(_garage_stat(Ui.t("driveGarageSpeed"), float(car.speed_rating) + engine, "%d %s" % [kmh, Ui.t("gameSpeedUnit")]))
+	stats.add_child(_garage_stat(Ui.t("driveGarageControl"), handling))
+	stats.add_child(_garage_stat(Ui.t("driveGarageBonus"), bonus))
+	_add_garage_action(_preview_tier == SaveData.selected_car_tier, SaveData.is_car_unlocked(_preview_tier), int(car.price))
 
-	# Perk highlight card
-	var perk_card := PanelContainer.new()
-	perk_card.add_theme_stylebox_override("panel", _box(GameConfig.ACCENT_LIGHT, 12, Color("#CFE4FF"), 1))
-	var pm := MarginContainer.new()
-	pm.add_theme_constant_override("margin_left", 12); pm.add_theme_constant_override("margin_right", 12)
-	pm.add_theme_constant_override("margin_top", 8); pm.add_theme_constant_override("margin_bottom", 8)
-	perk_card.add_child(pm)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 2)
-	pm.add_child(pv)
-	pv.add_child(_make_label("Перк: %s" % String(stats.get("perk_title", "")), _f_bold, 12, GameConfig.ACCENT))
-	var pd := _make_label(String(stats.get("perk_desc", "")), _f_med, 11, GameConfig.TEXT)
-	pd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pv.add_child(pd)
-	garage_body.add_child(perk_card)
 
-	# Stat bars (with tuning bonuses reflected!)
-	var stats_card := PanelContainer.new()
-	stats_card.add_theme_stylebox_override("panel", _box(GameConfig.FIELD, 12))
-	var sm := MarginContainer.new()
-	sm.add_theme_constant_override("margin_left", 12); sm.add_theme_constant_override("margin_right", 12)
-	sm.add_theme_constant_override("margin_top", 8); sm.add_theme_constant_override("margin_bottom", 8)
-	stats_card.add_child(sm)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 6)
-	sm.add_child(sv)
-	var eng_add := 0.04 * float(SaveData.get_tuning_level("engine"))
-	var hnd_add := 0.06 * float(SaveData.get_tuning_level("handling"))
-	var lck_add := 0.06 * float(SaveData.get_tuning_level("luck"))
-	sv.add_child(_make_stat_bar("Скорость", float(stats.get("speed_rating", 0.5)) + eng_add, GameConfig.RED))
-	sv.add_child(_make_stat_bar("Управление", float(stats.get("handling_rating", 0.5)) + hnd_add, GameConfig.ACCENT))
-	sv.add_child(_make_stat_bar("Бонусы", float(stats.get("bonus_rating", 0.5)) + lck_add, GameConfig.GOLD))
-	garage_body.add_child(stats_card)
-
-	# Spacer
-	var sp := Control.new(); sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	garage_body.add_child(sp)
-
-	# Action button
-	var kmh := roundi(float(stats.base_speed) * 3.6 * (1.0 + eng_add))
-	var act_txt := ""
-	var act_bg := GameConfig.ACCENT
-	var act_fg := Color.WHITE
-	if selected:
-		act_txt = "Выбрана • %d км/ч" % kmh
-		act_bg = GameConfig.GREEN_LIGHT
-		act_fg = GameConfig.GREEN
-	elif owned:
-		act_txt = "Выбрать машину • %d км/ч" % kmh
-		act_bg = GameConfig.ACCENT
-		act_fg = Color.WHITE
-	elif SaveData.total_coins >= price:
-		act_txt = "Купить за %d ★" % price
-		act_bg = GameConfig.GOLD
-		act_fg = Color.WHITE
-	else:
-		act_txt = "Нужно %d ★ (не хватает %d ★)" % [price, price - SaveData.total_coins]
-		act_bg = GameConfig.GRAY
-		act_fg = GameConfig.SECONDARY
-
-	var b_act := _make_button(act_txt, act_bg, act_fg, 14, 12, 48)
-	b_act.pressed.connect(func():
-		if selected:
-			return
-		if SaveData.buy_or_select_car(_preview_tier):
-			SoundFX.play_event("evolve", 1.08)
-			car_selected.emit(_preview_tier)
-			_refresh_title_toggles()
-			_refresh_garage_content()
-		else:
-			SoundFX.play_event("wrong")
-			spawn_popup("Нужно ещё %d ★" % (price - SaveData.total_coins), GameConfig.RED, 13)
-	)
-	garage_body.add_child(b_act)
+func _garage_stat(caption: String, rating: float, value: String = "") -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var caption_label := _make_label(caption, _f_med, _menu_size(14), Ui.c("text"))
+	caption_label.custom_minimum_size.x = _menu_size(94)
+	row.add_child(caption_label)
+	var bar := ProgressBar.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.custom_minimum_size.y = 6
+	bar.max_value = 1.0
+	bar.step = 0.01
+	bar.value = clampf(rating, 0.0, 1.0)
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("background", Ui.box(Ui.c("gray"), 3))
+	bar.add_theme_stylebox_override("fill", Ui.box(Ui.c("accent"), 3))
+	row.add_child(bar)
+	var number := "%d/100" % roundi(bar.value * 100.0) if value.is_empty() else value
+	var measured := _make_label(number, _f_semi, _menu_size(14), Ui.c("text"), HORIZONTAL_ALIGNMENT_RIGHT)
+	measured.custom_minimum_size.x = _menu_size(82)
+	row.add_child(measured)
+	return row
 
 
 func _build_garage_skins_tab() -> void:
+	var selected := GameConfig.get_skin(_preview_skin)
+	var name_label := Ui.t("driveGarage" + _preview_skin.to_pascal_case())
+	garage_body.add_child(_make_label(name_label, _f_bold, _menu_size(20), Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER))
+	var center := CenterContainer.new()
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	garage_body.add_child(center)
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
+	center.add_child(grid)
 	for skin: Dictionary in GameConfig.SKINS:
 		var sid := String(skin.id)
+		var colour := Color(String(skin.color))
+		var preview := _preview_skin == sid
 		var owned := SaveData.is_skin_unlocked(sid)
-		var is_prev := _preview_skin == sid
-		var col := Color(String(skin.color))
-		var fg := Color.BLACK if col.get_luminance() > 0.65 else Color.WHITE
-		var txt := String(skin.name)
-		if SaveData.selected_skin == sid:
-			txt += "\n✓"
-		elif not owned:
-			txt += "\n%d ★" % int(skin.price)
-		var b := _make_button(txt, col, fg, 10, 12, 62)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if is_prev:
-			b.add_theme_stylebox_override("normal", _box(col, 12, GameConfig.ACCENT, 3))
-		b.pressed.connect(func():
-			_preview_skin = sid
-			garage_preview_changed.emit(_preview_tier, _preview_skin)
-			_refresh_garage_content()
-		)
-		grid.add_child(b)
-	garage_body.add_child(grid)
+		var edge := Ui.c("accent") if preview else Color.TRANSPARENT
+		var cell := _make_button("", Color.TRANSPARENT, Ui.c("text"), 14, 14, 58)
+		cell.custom_minimum_size.x = 58
+		cell.accessibility_name = Ui.t("driveGarage" + sid.to_pascal_case())
+		if not owned:
+			cell.accessibility_name += " · %d ★" % int(skin.price)
+		cell.tooltip_text = cell.accessibility_name
+		var ring := _box(Color.TRANSPARENT, 14, edge, 2)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			cell.add_theme_stylebox_override(state, ring)
+		var fill := Panel.new()
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fill.add_theme_stylebox_override("panel", Ui.box(colour, 11))
+		cell.add_child(fill)
+		fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		fill.offset_left = 5 if preview else 1
+		fill.offset_top = fill.offset_left
+		fill.offset_right = -fill.offset_left
+		fill.offset_bottom = -fill.offset_left
+		if bool(skin.leopard):
+			fill.draw.connect(func():
+				for p: Vector2 in [Vector2(0.25, 0.28), Vector2(0.74, 0.22), Vector2(0.22, 0.71), Vector2(0.77, 0.72)]:
+					fill.draw_circle(fill.size * p, 4, Color("#36261D")))
+		if sid == SaveData.selected_skin or not owned:
+			var ink := Color(Ui.LIGHT.text) if colour.get_luminance() > 0.5 else Color.WHITE
+			var icon := _symbol(0xf636 if owned else 0xf889, 24 if owned else 18, ink)
+			fill.add_child(icon)
+			icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cell.pressed.connect(_preview_paint.bind(sid))
+		grid.add_child(cell)
+	_add_garage_action(_preview_skin == SaveData.selected_skin, SaveData.is_skin_unlocked(_preview_skin), int(selected.price))
 
-	var sp := Control.new(); sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	garage_body.add_child(sp)
 
-	var p_skin := GameConfig.get_skin(_preview_skin)
-	var s_owned := SaveData.is_skin_unlocked(_preview_skin)
-	var s_selected := SaveData.selected_skin == _preview_skin
-	var s_price := int(p_skin.get("price", 0))
-	var act_txt := "Применён: %s" % String(p_skin.name)
-	var act_bg := GameConfig.GREEN_LIGHT
-	var act_fg := GameConfig.GREEN
-	if not s_selected and s_owned:
-		act_txt = "Применить «%s»" % String(p_skin.name)
-		act_bg = GameConfig.ACCENT
-		act_fg = Color.WHITE
-	elif not s_owned and SaveData.total_coins >= s_price:
-		act_txt = "Купить «%s» за %d ★" % [String(p_skin.name), s_price]
-		act_bg = GameConfig.GOLD
-		act_fg = Color.WHITE
-	elif not s_owned:
-		act_txt = "Не хватает %d ★" % (s_price - SaveData.total_coins)
-		act_bg = GameConfig.GRAY
-		act_fg = GameConfig.SECONDARY
+func _preview_paint(sid: String) -> void:
+	_preview_skin = sid
+	garage_preview_changed.emit(_preview_tier, _preview_skin)
+	_refresh_garage_content()
 
-	var b_apply := _make_button(act_txt, act_bg, act_fg, 14, 12, 48)
-	b_apply.pressed.connect(func():
-		if s_selected:
+
+func _add_garage_action(selected: bool, owned: bool, price: int) -> void:
+	var action: Button
+	if owned:
+		var label := Ui.t("driveGarageChoose" if _garage_tab == "cars" else "driveGarageApply")
+		action = _make_button(Ui.t("driveGarageDone") if selected else label, Ui.c("accent"), Color.WHITE, _menu_size(17), 12, 52)
+	else:
+		action = _garage_price_button(price, Ui.t("driveGarageBuy"))
+	if selected:
+		action.pressed.connect(close_garage)
+	else:
+		action.pressed.connect(_equip_garage_preview)
+	garage_body.add_child(action)
+
+
+func _equip_garage_preview() -> void:
+	if _garage_tab == "cars":
+		if not SaveData.buy_or_select_car(_preview_tier):
 			return
-		if SaveData.buy_or_select_skin(_preview_skin):
-			SoundFX.play_event("correct", 1.1)
-			skin_selected.emit(_preview_skin)
-			_refresh_title_toggles()
-			_refresh_garage_content()
-		else:
-			SoundFX.play_event("wrong")
-			spawn_popup("Недостаточно звёзд ★", GameConfig.RED, 13)
-	)
-	garage_body.add_child(b_apply)
+		SoundFX.play_event("evolve", 1.08)
+		car_selected.emit(_preview_tier)
+	else:
+		if not SaveData.buy_or_select_skin(_preview_skin):
+			return
+		SoundFX.play_event("correct", 1.1)
+		skin_selected.emit(_preview_skin)
+	_refresh_title_toggles()
+	_refresh_garage_content()
+
+
+func _garage_price_button(price: int, label: String = "") -> Button:
+	var available := SaveData.total_coins >= price
+	var colour := Color.WHITE if available else Ui.c("text")
+	var text := str(price) if label.is_empty() else "%s  %d" % [label, price]
+	var compact := label.is_empty()
+	var button := _make_button("", Ui.c("accent"), colour, 16, 12, 46 if compact else 52)
+	button.accessibility_name = "%s ★" % text
+	button.disabled = not available
+	button.add_theme_stylebox_override("disabled", Ui.box(Ui.c("field"), 12))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not available and not compact:
+		row.add_child(_symbol(0xf889, 18, Ui.c("secondary")))
+	row.add_child(_make_label(text, _f_bold, _menu_size(15 if compact else 17), colour))
+	row.add_child(_symbol(MiniGameHud.ICON_STAR, 20, Color.WHITE if available else Ui.c("gold")))
+	return button
 
 
 func _build_garage_tuning_tab() -> void:
+	var titles := {"engine": "driveGarageEngine", "handling": "driveGarageSuspension", "luck": "driveGarageBonus"}
+	garage_body.add_child(_make_label(Ui.t("driveGarageAll"), _f_semi, _menu_size(15), Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER))
 	for spec: Dictionary in GameConfig.TUNING_SPECS:
 		var key := String(spec.key)
-		var lvl := SaveData.get_tuning_level(key)
+		var level := SaveData.get_tuning_level(key)
 		var price := SaveData.get_tuning_price(key)
-		var col := Color(String(spec.color))
-
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _box(GameConfig.FIELD, 14))
-		var cm := MarginContainer.new()
-		cm.add_theme_constant_override("margin_left", 12); cm.add_theme_constant_override("margin_right", 10)
-		cm.add_theme_constant_override("margin_top", 10); cm.add_theme_constant_override("margin_bottom", 10)
-		card.add_child(cm)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		cm.add_child(row)
-
-		var info := VBoxContainer.new()
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.add_theme_constant_override("separation", 3)
-		info.add_child(_make_label(String(spec.title), _f_bold, 13, GameConfig.TEXT))
-		var desc := _make_label(String(spec.desc), _f_reg, 10, GameConfig.SECONDARY)
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(desc)
-		var segs := HBoxContainer.new()
-		segs.add_theme_constant_override("separation", 4)
-		for s_i in 3:
-			var bar := ColorRect.new()
-			bar.custom_minimum_size = Vector2(36, 5)
-			bar.color = col if s_i < lvl else Color("#DCE2EA")
-			segs.add_child(bar)
-		info.add_child(segs)
-		row.add_child(info)
-
-		var btn_txt := "Макс." if price < 0 else "%d ★" % price
-		var bbg := GameConfig.GREEN_LIGHT if price < 0 else (GameConfig.GOLD if SaveData.total_coins >= price else Color("#DFE6F0"))
-		var bfg := GameConfig.GREEN if price < 0 else (Color.WHITE if SaveData.total_coins >= price else Color("#5F6A7D"))
-		var b_up := _make_button(btn_txt, bbg, bfg, 12, 10, 42)
-		b_up.custom_minimum_size = Vector2(78, 42)
-		b_up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b_up.pressed.connect(func():
-			if price < 0:
-				return
-			if SaveData.buy_tuning(key):
-				SoundFX.play_event("evolve", 1.12)
-				tuning_bought.emit(key)
-				_refresh_title_toggles()
-				_refresh_garage_content()
-			else:
-				SoundFX.play_event("wrong")
-				spawn_popup("Нужно %d ★" % price, GameConfig.RED, 13)
-		)
-		row.add_child(b_up)
-		garage_body.add_child(card)
-
-	var note := _make_label("Тюнинг действует на все ваши автомобили сразу", _f_med, 11, GameConfig.SECONDARY, HORIZONTAL_ALIGNMENT_CENTER)
-	garage_body.add_child(note)
+		row.add_theme_constant_override("separation", 12)
+		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		garage_body.add_child(row)
+		var content := VBoxContainer.new()
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
+		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(content)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 10)
+		var title := Ui.t(titles[key])
+		head.add_child(_make_label(title, _f_bold, _menu_size(16), Ui.c("text")))
+		var steps := HBoxContainer.new()
+		steps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for i in spec.prices.size():
+			var step := Panel.new()
+			step.custom_minimum_size = Vector2(16, 5)
+			step.add_theme_stylebox_override("panel", Ui.box(Ui.c("accent" if i < level else "gray"), 3))
+			steps.add_child(step)
+		head.add_child(steps)
+		content.add_child(head)
+		var note := _make_label(Ui.t(titles[key] + "Info"), _f_med, _menu_size(13), Color(Ui.c("text"), 0.70))
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		content.add_child(note)
+		if price < 0:
+			var full := _make_label(Ui.t("driveGarageMax"), _f_bold, _menu_size(15), Ui.c("accent"), HORIZONTAL_ALIGNMENT_CENTER)
+			full.custom_minimum_size.x = 90
+			full.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(full)
+		else:
+			var upgrade := _garage_price_button(price)
+			upgrade.accessibility_name = "%s · %s" % [title, upgrade.accessibility_name]
+			upgrade.custom_minimum_size.x = 90
+			upgrade.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			upgrade.pressed.connect(_upgrade_car.bind(key))
+			row.add_child(upgrade)
 
 
-# --- Missions Sheet ---
-func _build_missions_overlay() -> void:
-	missions_overlay = Control.new()
-	missions_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	missions_overlay.visible = false
-	add_child(missions_overlay)
+func _upgrade_car(key: String) -> void:
+	if SaveData.buy_tuning(key):
+		SoundFX.play_event("evolve", 1.12)
+		tuning_bought.emit(key)
+		_refresh_garage_content()
 
-	var veil := ColorRect.new()
-	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.05, 0.08, 0.14, 0.36)
-	missions_overlay.add_child(veil)
 
-	var sheet := PanelContainer.new()
-	_missions_sheet = sheet
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.offset_top = -380
-	var sh := _box(GameConfig.CARD, 24)
-	sh.corner_radius_bottom_left = 0; sh.corner_radius_bottom_right = 0
-	_elevate_sheet(sh)
-	sheet.add_theme_stylebox_override("panel", sh)
-	missions_overlay.add_child(sheet)
 
-	var m := MarginContainer.new()
-	_missions_m = m
-	m.add_theme_constant_override("margin_left", 18); m.add_theme_constant_override("margin_right", 18)
-	m.add_theme_constant_override("margin_top", 16); m.add_theme_constant_override("margin_bottom", 22)
-	sheet.add_child(m)
+# One sheet for the lobby and pause. The header and close action never scroll.
+func _build_menu_sheet() -> void:
+	menu_overlay = Control.new()
+	add_child(menu_overlay)
+	menu_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_overlay.hide()
+	var veil := _make_button("", Color(0.02, 0.04, 0.09, 0.48), Color(0.02, 0.04, 0.09, 0.48), 14, 0)
+	veil.accessibility_name = Ui.t("close")
+	veil.pressed.connect(dismiss_menu)
+	menu_overlay.add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sheet = PanelContainer.new()
+	menu_overlay.add_child(_sheet)
+	_sheet.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_sheet.add_theme_stylebox_override("panel", Ui.box(Ui.c("card"), 24, true))
+	_sheet_padding = MarginContainer.new()
+	_sheet_padding.add_theme_constant_override("margin_top", 12)
+	_sheet.add_child(_sheet_padding)
+	var sheet_body := VBoxContainer.new()
+	sheet_body.add_theme_constant_override("separation", 12)
+	_sheet_padding.add_child(sheet_body)
+	var header := HBoxContainer.new()
+	_sheet_heading = _make_label("", _f_extra, _menu_size(22), Ui.c("text"))
+	_sheet_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sheet_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	header.add_child(_sheet_heading)
+	var sheet_close := _icon_button(MiniGameHud.ICON_CLOSE, Ui.t("close"), Ui.c("gray"), Ui.c("text"))
+	sheet_close.pressed.connect(dismiss_menu)
+	header.add_child(sheet_close)
+	sheet_body.add_child(header)
+	_sheet_scroll = ScrollContainer.new()
+	_sheet_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_sheet_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sheet_body.add_child(_sheet_scroll)
+	_sheet_content = VBoxContainer.new()
+	_sheet_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sheet_content.add_theme_constant_override("separation", 12)
+	_sheet_scroll.add_child(_sheet_content)
+	_sheet_content.minimum_size_changed.connect(_layout_menu_sheet)
 
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	m.add_child(v)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_child(_make_label("Задания", _f_bold, 18, GameConfig.TEXT))
-	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(sp)
-	var b_cl := _make_button("Закрыть", GameConfig.GRAY, GameConfig.TEXT, 12, 10, 32)
-	b_cl.custom_minimum_size = Vector2(78, 32)
-	b_cl.pressed.connect(func():
-		missions_overlay.visible = false
-		_refresh_title_toggles()
+	_settings = VBoxContainer.new()
+	_settings.add_theme_constant_override("separation", 2)
+	_sheet_content.add_child(_settings)
+	btn_title_sound = _toggle(0xf029a, Ui.t("gamePauseSound"), func():
+		var enabled := not SoundFX.is_sound_active()
+		SoundFX.set_sound_enabled(enabled)
+		sound_toggled.emit(enabled)
+		_refresh_audio()
 	)
-	hdr.add_child(b_cl)
-	v.add_child(hdr)
+	btn_title_voice = _toggle(0xf00e5, Ui.t("driveVoice"), func():
+		SoundFX.set_voice_enabled(not SaveData.voice_enabled)
+		voice_toggled.emit(SaveData.voice_enabled)
+		_refresh_audio()
+	)
+	btn_title_reels = _toggle(0xf027e, Ui.t("driveRecording"), func():
+		SaveData.reels_mode = not _is_reels
+		SaveData.save_data()
+		set_reels_mode(SaveData.reels_mode)
+		reels_toggled.emit(_is_reels)
+	)
+	_recording_hint = Ui.label(Ui.t("driveRecordingHint"), 14, 500, _muted(), true)
+	_settings.add_child(_recording_hint)
+	btn_title_debug = _make_button(Ui.t("driveDebug"), Ui.c("gray"), Ui.c("text"))
+	btn_title_debug.pressed.connect(open_debug_panel)
+	btn_title_debug.hide()
+	_settings.add_child(btn_title_debug)
+	_controls = VBoxContainer.new()
+	_controls.add_theme_constant_override("separation", 10)
+	_sheet_content.add_child(_controls)
+	_controls.add_child(_make_label(Ui.t("driveGestures"), _f_bold, _menu_size(17), Ui.c("text")))
+	for info in [[0xf01fa, "driveChangeLane"], [0xf575, "drivePlayBrake"], [0xf57e, "drivePlayTurbo"]]:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 12)
+		line.add_child(_symbol(info[0], 24, Ui.c("accent")))
+		line.add_child(Ui.label(Ui.t(info[1]), _menu_size(15), 500, Ui.c("text"), true))
+		_controls.add_child(line)
 
+	_modes = VBoxContainer.new()
+	_modes.add_theme_constant_override("separation", 8)
+	_sheet_content.add_child(_modes)
 	missions_list = VBoxContainer.new()
-	missions_list.add_theme_constant_override("separation", 9)
-	v.add_child(missions_list)
+	missions_list.add_theme_constant_override("separation", 20)
+	_sheet_content.add_child(missions_list)
+	pause_overlay = VBoxContainer.new()
+	pause_overlay.add_theme_constant_override("separation", 8)
+	_sheet_content.add_child(pause_overlay)
+	var resume := _make_button(Ui.t("gameLobbyContinue"), Ui.c("accent"), Color.WHITE, _menu_size(16), 12, 54)
+	resume.pressed.connect(func(): resume_requested.emit())
+	pause_overlay.add_child(resume)
+	var restart := _make_button(Ui.t("gameLobbyNewRunConfirm"), Ui.c("gray"), Ui.c("text"), _menu_size(15), 12, 50)
+	restart.pressed.connect(func(): restart_requested.emit())
+	pause_overlay.add_child(restart)
+	var exit := _make_button(Ui.t("gameExitToMenu"), Ui.c("red_light"), Ui.c("red"), _menu_size(15), 12, 50)
+	exit.pressed.connect(func(): exit_to_menu_requested.emit())
+	pause_overlay.add_child(exit)
+	pause_overlay.hide()
 
-	btn_missions_refresh = _make_button("Обновить выполненные", GameConfig.ACCENT, Color.WHITE, 13, 12, 42)
-	btn_missions_refresh.pressed.connect(func():
-		SaveData.refresh_completed_missions()
-		open_missions()
-		_refresh_title_toggles()
-	)
-	v.add_child(btn_missions_refresh)
+
+func _muted() -> Color:
+	return Color("#A9B0BE") if Ui.dark else Color("#646D80")
+
+
+func _toggle(code: int, title: String, action: Callable) -> Button:
+	var b := _make_button("", Color.TRANSPARENT, Ui.c("text"), 16, 12, 52)
+	b.accessibility_name = title
+	b.pressed.connect(action)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.add_child(_symbol(code, 24, Ui.c("text")))
+	var label := _make_label(title, _f_semi, _menu_size(16), Ui.c("text"))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var state := _symbol(0xf0240, 42, Ui.c("secondary"))
+	b.set_meta("switch", state)
+	row.add_child(state)
+	_settings.add_child(b)
+	return b
+
+
+func _set_toggle(b: Button, active: bool) -> void:
+	var state: Label = b.get_meta("switch")
+	state.text = char(0xf0241 if active else 0xf0240)
+	state.add_theme_color_override("font_color", Ui.c("accent" if active else "secondary"))
+	b.accessibility_description = Ui.t("driveEnabled" if active else "driveDisabled")
+
+
+func _refresh_audio() -> void:
+	var sound := SoundFX.is_sound_active()
+	_set_toggle(btn_title_sound, sound)
+	_set_toggle(btn_title_voice, sound and SaveData.voice_enabled)
+	btn_title_voice.disabled = not sound
+	btn_title_voice.modulate.a = 1.0 if sound else 0.46
+	_set_toggle(btn_title_reels, _is_reels)
+	_recording_hint.visible = _is_reels
+
+
+func _layout_menu_sheet() -> void:
+	if not menu_overlay.visible:
+		return
+	for side in ["left", "right"]:
+		_sheet_padding.add_theme_constant_override("margin_" + side, _menu_gutter() + 20)
+	_sheet_padding.add_theme_constant_override("margin_bottom", 20 + roundi(_safe_bottom))
+	var room := get_viewport().get_visible_rect().size.y - _safe_top - _safe_bottom - 64 - maxf(44, _sheet_heading.get_combined_minimum_size().y)
+	_sheet_scroll.custom_minimum_size.y = minf(_sheet_content.get_combined_minimum_size().y, maxf(64, room))
+	_sheet.offset_top = 0
+	_sheet.offset_bottom = 0
+
+
+func _open_sheet(id: String, heading: String) -> void:
+	_sheet_id = id
+	_sheet_heading.text = heading
+	_settings.visible = id in ["settings", "pause"]
+	_controls.visible = id == "settings"
+	btn_title_debug.visible = (_debug_is_unlocked or debug_tools_available) and id == "settings"
+	_modes.visible = id == "modes"
+	missions_list.visible = id == "missions"
+	pause_overlay.visible = id == "pause"
+	_refresh_audio()
+	_sheet_scroll.scroll_vertical = 0
+	var animate := not menu_overlay.visible and not _reduce_motion
+	menu_overlay.show()
+	_layout_menu_sheet()
+	if animate:
+		menu_overlay.modulate.a = 0.0
+		_sheet_anim = menu_overlay.create_tween()
+		_sheet_anim.tween_property(menu_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _close_sheet() -> void:
+	if is_instance_valid(_sheet_anim):
+		_sheet_anim.kill()
+	menu_overlay.modulate.a = 1.0
+	menu_overlay.hide()
+	pause_overlay.hide()
+	_sheet_id = ""
+
+
+func dismiss_menu() -> void:
+	if _sheet_id == "pause":
+		resume_requested.emit()
+	else:
+		_close_sheet()
+
+
+func open_settings() -> void:
+	_open_sheet("settings", Ui.t("settings"))
+
+
+func _clear_rows(parent: Control) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+
+
+func open_modes() -> void:
+	_clear_rows(_modes)
+	for id: String in GameConfig.GAME_MODES:
+		var info: Dictionary = GameConfig.GAME_MODES[id]
+		var locked := id == "vice" and not SaveData.vice_city_unlocked
+		var selected := id == _available_mode()
+		var tint := Ui.c("accent") if selected else Ui.c("text")
+		var label := Ui.t(info.title)
+		var hint := Ui.t("driveLocked" if locked else info.hint, {
+			"streak": GameConfig.VICE_STREAK_TRIGGER, "count": GameConfig.EXAM_QUESTIONS_TARGET,
+			"seconds": int(GameConfig.VICE_SPRINT_DURATION)})
+		var option := _make_button("", Ui.c("accent_light" if selected else "field"), tint, 16, 14, 76)
+		option.accessibility_name = label
+		option.accessibility_description = hint
+		option.disabled = locked
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 12)
+		option.add_child(row)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 14
+		row.offset_right = -14
+		row.add_child(_symbol(info.icon, 26, tint))
+		var lines := VBoxContainer.new()
+		lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lines.alignment = BoxContainer.ALIGNMENT_CENTER
+		lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lines.add_theme_constant_override("separation", 3)
+		lines.add_child(_make_label(label, _f_bold, _menu_size(16), Ui.c("text")))
+		var detail := Ui.label(hint, _menu_size(14), 500, _muted(), true)
+		detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lines.add_child(detail)
+		row.add_child(lines)
+		lines.minimum_size_changed.connect(func(): option.custom_minimum_size.y = maxf(76, lines.get_combined_minimum_size().y + 22))
+		if locked or selected:
+			row.add_child(_symbol(0xf889 if locked else 0xf635, 22, _muted() if locked else tint))
+		option.pressed.connect(func():
+			SaveData.set_selected_mode(id)
+			_refresh_title_toggles()
+			_close_sheet()
+			mode_selected.emit(id)
+		)
+		_modes.add_child(option)
+	_open_sheet("modes", Ui.t("driveMode"))
+
+
+func _progress_bar(progress: int, target: int, complete: bool) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.custom_minimum_size.y = 7
+	bar.max_value = maxi(target, 1)
+	bar.value = progress
+	bar.add_theme_stylebox_override("background", Ui.box(Ui.c("gray"), 4))
+	bar.add_theme_stylebox_override("fill", Ui.box(Ui.c("green" if complete else "accent"), 4))
+	return bar
+
+
+func _objective(title: String, progress: int, target: int, reward: int, done: bool, rank := false, start := 0) -> VBoxContainer:
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	if done or rank:
+		header.add_child(_symbol(0xf707 if rank else 0xf635, 21, Ui.c("accent" if rank else "green")))
+	header.add_child(Ui.label(title, _menu_size(16), 700 if rank else 600, Ui.c("text"), true))
+	if reward > 0:
+		header.add_child(_make_label("+%d" % reward, _f_bold, _menu_size(15), Ui.c("text")))
+		header.add_child(_symbol(MiniGameHud.ICON_STAR, 19, Ui.c("gold")))
+	body.add_child(header)
+	if target > 0:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 12)
+		var bar := _progress_bar(progress, target, done)
+		bar.min_value = start
+		line.add_child(bar)
+		line.add_child(_make_label("%d / %d" % [mini(progress, target), target], _f_semi, 13, _muted()))
+		body.add_child(line)
+	return body
 
 
 func open_missions() -> void:
 	SaveData.ensure_missions()
-	missions_overlay.visible = true
-	for c in missions_list.get_children():
-		c.queue_free()
-	var any_done := false
-	for mi in SaveData.active_missions:
-		if not (mi is Dictionary):
-			continue
-		var done := bool(mi.get("completed", false))
-		if done:
-			any_done = true
-		var prog := int(mi.get("progress", 0))
-		var target := maxi(1, int(mi.get("target", 1)))
-		var reward := int(mi.get("reward", 40))
+	_clear_rows(missions_list)
+	var rank := GameConfig.get_rank(SaveData.total_score)
+	var next := GameConfig.get_next_rank(SaveData.total_score)
+	var rank_name := GameConfig.rank_name(rank)
+	if not next.is_empty():
+		rank_name += " → " + GameConfig.rank_name(next)
+	var rank_row := _objective(rank_name, SaveData.total_score, int(next.get("min_score", 0)), int(next.get("reward_stars", 0)), next.is_empty(), true, rank.min_score)
+	if SaveData.best_score > 0:
+		rank_row.add_child(_make_label(Ui.t("gameBestScore", {"score": SaveData.best_score}), _f_med, 14, _muted()))
+	missions_list.add_child(rank_row)
+	var line := ColorRect.new()
+	line.custom_minimum_size.y = 1
+	line.color = Ui.c("divider")
+	missions_list.add_child(line)
+	for m in SaveData.active_missions:
+		if m is Dictionary:
+			var caption := Ui.t(MISSIONS.get(m.type, "driveMissions"))
+			missions_list.add_child(_objective(caption, m.progress, m.target, m.reward, m.completed))
+	if SaveData.has_completed_missions():
+		var refresh := _make_button(Ui.t("driveNewMissions"), Ui.c("accent"), Color.WHITE, 16, 12, 52)
+		refresh.pressed.connect(func():
+			SaveData.refresh_completed_missions()
+			open_missions()
+			_refresh_title_toggles()
+		)
+		missions_list.add_child(refresh)
+	_open_sheet("missions", Ui.t("driveMissions"))
 
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _box(GameConfig.GREEN_LIGHT if done else GameConfig.FIELD, 14, GameConfig.GREEN if done else Color.TRANSPARENT, 1 if done else 0))
-		var cm := MarginContainer.new()
-		cm.add_theme_constant_override("margin_left", 12); cm.add_theme_constant_override("margin_right", 12)
-		cm.add_theme_constant_override("margin_top", 10); cm.add_theme_constant_override("margin_bottom", 10)
-		card.add_child(cm)
-		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 6)
-		cm.add_child(cv)
 
+# Shared result screen. Drive uses trophies for score and stars for the garage.
+class DriveResults extends MiniGameResults:
+	var garage_button: Button
+	var _reward_button: Button
+	var _reward_count: Label
+	var _rank: Label
+	var _progress: ProgressBar
+	var _chevron: Label
+	var _details: VBoxContainer
+
+	func _init() -> void:
+		super()
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		content.add_theme_constant_override("separation", 12)
+		content.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_CENTER
+		score_icon.text = char(0xf707)
+		# The shared card reads the labels directly, even during the count-up.
+		share_pressed.connect(func():
+			if is_instance_valid(_numbers):
+				_numbers.kill()
+			_update_count(1.0)
+		)
+		score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		exit_button.accessibility_name = Ui.t("gameExitToMenu")
+		exit_button.tooltip_text = exit_button.accessibility_name
+		garage_button = _button(Ui.t("driveGarageTitle"), false)
+		garage_button.accessibility_name = garage_button.text
+		_action_icon(garage_button, 0xf6b3)
+		_actions.add_child(garage_button)
+		_build_rewards()
+		# Wrapped titles and action rows can briefly grow the card before the
+		# first container pass. Return the surplus height to the safe area.
+		card.minimum_size_changed.connect(_fit_card)
+
+	func _fit_card() -> void:
+		if _bounds.has_area() and card.size.y > _bounds.size.y:
+			card.size.y = _bounds.size.y
+
+	func _exit_tree() -> void:
+		if is_instance_valid(_car):
+			Models.release_geometry(_car)
+
+	func set_car() -> void:
+		if is_instance_valid(_car):
+			Models.release_geometry(_car)
+		var skin := SaveData.get_active_skin()
+		var tier := SaveData.selected_car_tier
+		set_vehicle(GameConfig.get_car_id(tier), Color(String(skin.color)), bool(skin.get("leopard", false)))
+		_camera.size = maxf(3.2, GameConfig.get_car_dims(tier).y * 1.5)
+		set_game_mode("drive")
+
+	func hide_results() -> void:
+		super()
+		_reset_button(garage_button)
+		_reset_button(_reward_button)
+
+	func respect_reduced_motion() -> void:
+		for tween: Tween in [_arrival, _reveal, _numbers]:
+			if is_instance_valid(tween):
+				tween.custom_step(1.0)
+		_rays.set_process(false)
+
+	func _game_title() -> String:
+		return Ui.t("gamesDriveTitle")
+
+	# On short runs whole metres are more useful than a rounded 0.0 km.
+	func _distance_text(km: float) -> String:
+		if _distance_m >= 0 and _distance_m < 1000:
+			return "%d %s" % [roundi(_distance_m * _count_progress), Ui.t("gameMeters")]
+		return super(km)
+
+	func layout(bounds: Rect2) -> void:
+		super(bounds)
+		var scale_limit := minf(1.5, maxf(1.0, bounds.size.x / 260.0))
+		var caption_scale := clampf(Ui.text_scale(), 0.9, scale_limit)
+		title_label.add_theme_font_size_override("font_size", roundi(20 * caption_scale))
+		_rank.add_theme_font_size_override("font_size", roundi(14 * caption_scale))
+		_reward_count.add_theme_font_size_override("font_size", roundi(18 * caption_scale))
+		cover.custom_minimum_size.y = clampf(bounds.size.y - 436 * caption_scale, 110, 260)
+		_actions.visible = true
+		restart_button.add_theme_font_size_override("font_size", roundi(16 * caption_scale))
+		var room := minf(bounds.size.x, 520) - _actions.get_theme_constant("h_separation")
+		var required := 0.0
+		for button: Button in [garage_button, mistakes_button]:
+			var caption := button.get_meta("caption") as Label
+			caption.add_theme_font_size_override("font_size", roundi(14 * caption_scale))
+			var caption_width := caption.get_theme_font("font").get_string_size(
+				caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font_size")
+			).x
+			required = maxf(required, caption_width + 52)
+		_actions.columns = 2 if mistakes_button.visible and room >= required * 2 else 1
+		for button: Button in [garage_button, mistakes_button, restart_button]:
+			button.custom_minimum_size.y = maxf(52, roundf(32 * caption_scale + 16))
+
+	func _build_rewards() -> void:
+		_reward_button = _button("", false)
+		_reward_button.toggle_mode = true
+		_reward_button.custom_minimum_size.y = maxf(60, 34 + 20 * Ui.text_scale())
+		_reward_button.toggled.connect(_toggle_details)
+		content.add_child(_reward_button)
 		var row := HBoxContainer.new()
-		var tl := _make_label(String(mi.get("title", "")), _f_bold, 12, GameConfig.TEXT)
-		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(tl)
-		row.add_child(_make_label("✓ +%d ★" % reward if done else "+%d ★" % reward, _f_bold, 12, GameConfig.GREEN if done else GameConfig.GOLD))
-		cv.add_child(row)
+		row.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		row.offset_left = 16
+		row.offset_right = -12
+		row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		row.add_theme_constant_override("separation", 6)
+		_reward_button.add_child(row)
+		var rank_box := VBoxContainer.new()
+		rank_box.size_flags_horizontal = SIZE_EXPAND_FILL
+		rank_box.size_flags_vertical = SIZE_SHRINK_CENTER
+		rank_box.add_theme_constant_override("separation", 6)
+		row.add_child(rank_box)
+		_rank = Ui.scaled_label("", 14, 700, Color.WHITE, true)
+		rank_box.add_child(_rank)
+		_progress = ProgressBar.new()
+		_progress.custom_minimum_size.y = 5
+		_progress.show_percentage = false
+		_progress.max_value = 1.0
+		_progress.step = 0.0
+		_progress.add_theme_stylebox_override("background", Ui.box(Color(1, 1, 1, 0.24), 4))
+		_progress.add_theme_stylebox_override("fill", Ui.box(Color.WHITE, 4))
+		rank_box.add_child(_progress)
+		_reward_count = Ui.scaled_label("", 18, 800, Color.WHITE)
+		_reward_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(_reward_count)
+		var star := Ui.icon(MiniGameHud.ICON_STAR, 22, Ui.c("gold"))
+		star.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(star)
+		_chevron = Ui.icon(0xf720, 22, Color.WHITE)
+		_chevron.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(_chevron)
+		_details = VBoxContainer.new()
+		_details.add_theme_constant_override("separation", 8)
+		content.add_child(_details)
+		_details.visible = false
 
-		var pr_row := HBoxContainer.new()
-		pr_row.add_theme_constant_override("separation", 8)
-		var pb := ProgressBar.new()
-		pb.show_percentage = false
-		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pb.custom_minimum_size = Vector2(0, 6)
-		pb.max_value = float(target)
-		pb.value = float(mini(prog, target))
-		pb.add_theme_stylebox_override("background", _box(Color("#DCE2EA"), 3))
-		pb.add_theme_stylebox_override("fill", _box(GameConfig.GREEN if done else GameConfig.ACCENT, 3))
-		pr_row.add_child(pb)
-		pr_row.add_child(_make_label("%d/%d" % [mini(prog, target), target], _f_semi, 10, GameConfig.SECONDARY))
-		cv.add_child(pr_row)
-		missions_list.add_child(card)
-	btn_missions_refresh.visible = any_done
+	func _toggle_details(expanded: bool) -> void:
+		_chevron.text = char(0xf71f if expanded else 0xf720)
+		_details.visible = expanded
+		if expanded:
+			await get_tree().process_frame
+			if is_visible_in_tree() and _details.visible:
+				scroll.scroll_vertical = roundi(_reward_button.position.y)
+
+	func _detail(caption: String, text: String, stars := false) -> void:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.add_child(Ui.scaled_label(caption, 14, 500, Color(1, 1, 1, 0.9), true))
+		var value := Ui.scaled_label(text, 14, 700, Color.WHITE, true)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(value)
+		if stars:
+			var icon := Ui.icon(MiniGameHud.ICON_STAR, 18, Ui.c("gold"))
+			icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_child(icon)
+		_details.add_child(row)
+
+	func set_rewards(breakdown: Dictionary, stars_road: int, combo: int, peak_drive: String) -> void:
+		_reward_button.button_pressed = false
+		for child in _details.get_children():
+			_details.remove_child(child)
+			child.queue_free()
+		var total := int(breakdown.get("total_score", SaveData.total_score))
+		var rank := GameConfig.get_rank(total)
+		var next := GameConfig.get_next_rank(total)
+		_rank.text = GameConfig.rank_name(rank)
+		_progress.value = 1.0
+		if not next.is_empty():
+			_progress.value = inverse_lerp(float(rank.min_score), float(next.min_score), float(total))
+			_detail(GameConfig.rank_name(next), "%d / %d" % [total, int(next.min_score)])
+		var awards := {
+			"driveResultRoad": int(breakdown.get("stars_road", stars_road)),
+			"driveResultPoints": int(breakdown.get("stars_from_score", 0)),
+			"driveResultFinish": int(breakdown.get("extra_bonus_stars", 0)),
+			"driveResultRank": int(breakdown.get("rank_up_stars", 0)),
+		}
+		var earned := int(breakdown.get("total_stars_gained", stars_road))
+		_reward_count.text = "+%d" % earned
+		_reward_button.accessibility_name = Ui.t("driveResultRewards", {"count": earned}) + ", " + _rank.text
+		for key: String in awards:
+			if awards[key] > 0:
+				_detail(Ui.t(key), "+%d" % awards[key], true)
+		if combo > 0:
+			_detail(Ui.t("gameComboLabel"), "×%d" % combo)
+		if not peak_drive.is_empty():
+			_detail(Ui.t("driveResultPeak"), peak_drive)
 
 
-# --- Pause Dialog ---
-func _build_pause_overlay() -> void:
-	pause_overlay = Control.new()
-	pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	pause_overlay.visible = false
-	add_child(pause_overlay)
-
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.05, 0.08, 0.14, 0.45)
-	pause_overlay.add_child(dim)
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	pause_overlay.add_child(center)
-
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(300, 0)
-	card.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 20), true))
-	center.add_child(card)
-
-	var m := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 20)
-	card.add_child(m)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	m.add_child(v)
-
-	v.add_child(_make_label("Пауза", _f_bold, 22, GameConfig.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-	var b_res := _make_button("Продолжить", GameConfig.ACCENT, Color.WHITE, 15, 12, 48)
-	b_res.pressed.connect(func(): resume_requested.emit())
-	v.add_child(b_res)
-	var b_rst := _make_button("Начать заново", GameConfig.GRAY, GameConfig.TEXT, 14, 12, 44)
-	b_rst.pressed.connect(func(): restart_requested.emit())
-	v.add_child(b_rst)
-	var b_mnu := _make_button("Выйти в меню", GameConfig.FIELD, GameConfig.SECONDARY, 14, 12, 42)
-	b_mnu.pressed.connect(func(): exit_to_menu_requested.emit())
-	v.add_child(b_mnu)
-
-
-# --- Blue Hero Results Screen with Score + Star Breakdown + Rank Progress ---
 func _build_gameover_overlay() -> void:
-	gameover_overlay = Control.new()
-	gameover_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	gameover_overlay.visible = false
-	add_child(gameover_overlay)
-
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = GameConfig.ACCENT
-	gameover_overlay.add_child(bg)
-
-	var m := MarginContainer.new()
-	_gameover_m = m
-	m.set_anchors_preset(Control.PRESET_FULL_RECT)
-	m.add_theme_constant_override("margin_left", 20); m.add_theme_constant_override("margin_right", 20)
-	m.add_theme_constant_override("margin_top", 44); m.add_theme_constant_override("margin_bottom", 26)
-	gameover_overlay.add_child(m)
-
-	var root_v := VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 14)
-	m.add_child(root_v)
-
-	lbl_go_header = _make_label("Заезд завершён", _f_bold, 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	root_v.add_child(lbl_go_header)
-
-	# Dual hero pills: SCORE (Trophy) + TOTAL STARS EARNED (Gold Star)
-	var pills_row := HBoxContainer.new()
-	pills_row.add_theme_constant_override("separation", 10)
-	pills_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	root_v.add_child(pills_row)
-
-	var sc_pill := PanelContainer.new()
-	sc_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc_pill.add_theme_stylebox_override("panel", _box(Color.WHITE, 22))
-	var scm := MarginContainer.new()
-	scm.add_theme_constant_override("margin_left", 14); scm.add_theme_constant_override("margin_right", 14)
-	scm.add_theme_constant_override("margin_top", 10); scm.add_theme_constant_override("margin_bottom", 10)
-	sc_pill.add_child(scm)
-	var sc_v := VBoxContainer.new()
-	sc_v.add_theme_constant_override("separation", 2)
-	var sc_h := HBoxContainer.new(); sc_h.alignment = BoxContainer.ALIGNMENT_CENTER; sc_h.add_theme_constant_override("separation", 6)
-	sc_h.add_child(VectorIcon.new(VectorIcon.Kind.TROPHY, GameConfig.ACCENT, Vector2(22, 22)))
-	lbl_go_score = _make_label("0", _f_extra, 28, GameConfig.TEXT)
-	sc_h.add_child(lbl_go_score)
-	sc_v.add_child(sc_h)
-	sc_v.add_child(_make_label("Очки в звание", _f_med, 11, GameConfig.SECONDARY, HORIZONTAL_ALIGNMENT_CENTER))
-	scm.add_child(sc_v)
-	pills_row.add_child(sc_pill)
-
-	var st_pill := PanelContainer.new()
-	st_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	st_pill.add_theme_stylebox_override("panel", _box(GameConfig.GOLD, 22))
-	var stm := MarginContainer.new()
-	stm.add_theme_constant_override("margin_left", 14); stm.add_theme_constant_override("margin_right", 14)
-	stm.add_theme_constant_override("margin_top", 10); stm.add_theme_constant_override("margin_bottom", 10)
-	st_pill.add_child(stm)
-	var st_v := VBoxContainer.new()
-	st_v.add_theme_constant_override("separation", 2)
-	var st_h := HBoxContainer.new(); st_h.alignment = BoxContainer.ALIGNMENT_CENTER; st_h.add_theme_constant_override("separation", 6)
-	st_h.add_child(_icon_tex(_tex_star, VectorIcon.Kind.STAR, 22, Color.WHITE))
-	lbl_go_stars = _make_label("+0", _f_extra, 28, Color.WHITE)
-	st_h.add_child(lbl_go_stars)
-	st_v.add_child(st_h)
-	st_v.add_child(_make_label("Звёзды в гараж", _f_med, 11, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER))
-	stm.add_child(st_v)
-	pills_row.add_child(st_pill)
-
-	lbl_go_badge = _make_label("", _f_semi, 13, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER)
-	root_v.add_child(lbl_go_badge)
-
-	# Translucent breakdown & rank card
-	var br_card := PanelContainer.new()
-	br_card.add_theme_stylebox_override("panel", _box(Color(1, 1, 1, 0.14), 16))
-	var brm := MarginContainer.new()
-	brm.add_theme_constant_override("margin_left", 14); brm.add_theme_constant_override("margin_right", 14)
-	brm.add_theme_constant_override("margin_top", 10); brm.add_theme_constant_override("margin_bottom", 10)
-	br_card.add_child(brm)
-	var brv := VBoxContainer.new()
-	brv.add_theme_constant_override("separation", 6)
-	brm.add_child(brv)
-	lbl_go_breakdown = _make_label("Трасса и ПДД: +0 ★ • За очки: +0 ★", _f_semi, 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	lbl_go_breakdown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	brv.add_child(lbl_go_breakdown)
-	lbl_go_rank = _make_label("Звание: Новичок", _f_bold, 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	brv.add_child(lbl_go_rank)
-	prog_go_rank = ProgressBar.new()
-	prog_go_rank.show_percentage = false
-	prog_go_rank.custom_minimum_size = Vector2(0, 7)
-	prog_go_rank.max_value = 1.0
-	prog_go_rank.value = 0.0
-	prog_go_rank.add_theme_stylebox_override("background", _box(Color(1, 1, 1, 0.25), 4))
-	prog_go_rank.add_theme_stylebox_override("fill", _box(GameConfig.GOLD, 4))
-	brv.add_child(prog_go_rank)
-	root_v.add_child(br_card)
-
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 14)
-	root_v.add_child(grid)
-
-	lbl_go_dist = _add_result_stat(grid, "Дистанция")
-	lbl_go_correct = _add_result_stat(grid, "Верных ответов")
-	lbl_go_combo = _add_result_stat(grid, "Лучшая серия")
-	lbl_go_car = _add_result_stat(grid, "Макс. драйв")
-
-	var bot_sp := Control.new()
-	bot_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_v.add_child(bot_sp)
-
-	var actions_v := VBoxContainer.new()
-	actions_v.add_theme_constant_override("separation", 8)
-	root_v.add_child(actions_v)
-
-	btn_go_mistakes = _make_button("Ошибки · 0", Color(1, 1, 1, 0.18), Color.WHITE, 14, 12, 44)
-	btn_go_mistakes.pressed.connect(open_mistakes)
-	actions_v.add_child(btn_go_mistakes)
-
-	btn_go_garage = _make_button("В гараж", GameConfig.GOLD, Color.WHITE, 15, 12, 46)
-	btn_go_garage.pressed.connect(func(): open_garage())
-	actions_v.add_child(btn_go_garage)
-
-	var b_again := _make_button("Ещё раз", Color.WHITE, GameConfig.ACCENT, 16, 12, 50)
-	b_again.pressed.connect(func(): restart_requested.emit())
-	actions_v.add_child(b_again)
-
-	var b_menu := _make_button("В меню", Color(1, 1, 1, 0.14), Color.WHITE, 14, 12, 40)
-	b_menu.pressed.connect(func(): exit_to_menu_requested.emit())
-	actions_v.add_child(b_menu)
+	_results = DriveResults.new()
+	gameover_overlay = _results
+	_results.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_results.exit_pressed.connect(func(): exit_to_menu_requested.emit())
+	_results.restart_pressed.connect(func(): restart_requested.emit())
+	_results.mistakes_pressed.connect(open_mistakes)
+	_results.garage_button.pressed.connect(func(): open_garage())
+	add_child(_results)
+	_results.resized.connect(func(): _layout_results(roundi(_safe_top), roundi(_safe_bottom)))
 
 
-func _add_result_stat(parent: GridContainer, caption: String) -> Label:
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 2)
-	var val := _make_label("0", _f_extra, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	col.add_child(val)
-	col.add_child(_make_label(caption, _f_med, 11, Color(1, 1, 1, 0.78), HORIZONTAL_ALIGNMENT_CENTER))
-	parent.add_child(col)
-	return val
+func _layout_results(ti: int, bi: int) -> void:
+	if _results == null:
+		return
+	var viewport := get_viewport().get_visible_rect().size
+	var inset := maxf(16, (viewport.x - 520) * 0.5)
+	_results.layout(Rect2(inset, ti + 8, viewport.x - inset * 2, viewport.y - ti - bi - 24))
+	if _mistakes_m != null:
+		_mistakes_m.add_theme_constant_override("margin_left", roundi(inset))
+		_mistakes_m.add_theme_constant_override("margin_right", roundi(inset))
+		_mistakes_m.add_theme_constant_override("margin_top", 8 + ti)
+		_mistakes_m.add_theme_constant_override("margin_bottom", 12 + bi)
 
 
-# --- Mistakes Review ---
 func _build_mistakes_overlay() -> void:
-	mistakes_overlay = Control.new()
-	mistakes_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mistakes_overlay = ColorRect.new()
+	(mistakes_overlay as ColorRect).color = Ui.c("background")
+	mistakes_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mistakes_overlay.visible = false
 	add_child(mistakes_overlay)
-
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = GameConfig.BACKGROUND
-	mistakes_overlay.add_child(bg)
-
-	var m := MarginContainer.new()
-	_mistakes_m = m
-	m.set_anchors_preset(Control.PRESET_FULL_RECT)
-	m.add_theme_constant_override("margin_left", 16); m.add_theme_constant_override("margin_right", 16)
-	m.add_theme_constant_override("margin_top", 24); m.add_theme_constant_override("margin_bottom", 18)
-	mistakes_overlay.add_child(m)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	m.add_child(v)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_child(_make_label("Разбор ошибок", _f_bold, 20, GameConfig.TEXT))
-	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(sp)
-	var b_cl := _make_button("Закрыть", GameConfig.GRAY, GameConfig.TEXT, 13, 10, 34)
-	b_cl.custom_minimum_size = Vector2(82, 34)
-	b_cl.pressed.connect(func(): mistakes_overlay.visible = false)
-	hdr.add_child(b_cl)
-	v.add_child(hdr)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(scroll)
-
+	_mistakes_m = MarginContainer.new()
+	_mistakes_m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mistakes_overlay.add_child(_mistakes_m)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	_mistakes_m.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var title := Ui.label(Ui.t("gameMistakesReview"), roundi(20 * clampf(Ui.text_scale(), 0.9, 1.5)), 700, Ui.c("text"), true)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(title)
+	var close := _icon_button(MiniGameHud.ICON_CLOSE, Ui.t("close"), Ui.c("card"), Ui.c("text"))
+	close.pressed.connect(func(): mistakes_overlay.hide())
+	header.add_child(close)
+	_mistake_scroll = ScrollContainer.new()
+	_mistake_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_mistake_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_mistake_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	column.add_child(_mistake_scroll)
 	mistakes_list = VBoxContainer.new()
 	mistakes_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mistakes_list.add_theme_constant_override("separation", 12)
-	scroll.add_child(mistakes_list)
+	mistakes_list.add_theme_constant_override("separation", 14)
+	_mistake_scroll.add_child(mistakes_list)
+
+
+func _review_answer(text: String, correct: bool) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := Ui.box(Ui.c("green_light" if correct else "red_light"), 12)
+	style.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	panel.add_child(row)
+	var status := Ui.icon(0xf635 if correct else 0xf616, 20, Ui.c("green" if correct else "red"))
+	status.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	status.accessibility_name = Ui.t("gameCorrect" if correct else "gameMistake")
+	row.add_child(status)
+	row.add_child(Ui.scaled_label(text, 15, 600, Ui.c("text"), true))
+	return panel
 
 
 func open_mistakes() -> void:
-	mistakes_overlay.visible = true
-	for c in mistakes_list.get_children():
-		c.queue_free()
+	if _last_mistakes.is_empty():
+		return
+	mistakes_overlay.show()
+	_mistake_scroll.scroll_vertical = 0
+	if mistakes_list.get_child_count() > 0:
+		return
 	for entry: Dictionary in _last_mistakes:
 		var q: Dictionary = entry.question
-		var chosen_idx: int = int(entry.chosen_idx)
-		var correct_idx: int = int(q.correct_index)
-
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 16), true))
-		var cm := MarginContainer.new()
-		for side in ["left", "right", "top", "bottom"]:
-			cm.add_theme_constant_override("margin_" + side, 14)
-		card.add_child(cm)
-		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 8)
-		cm.add_child(cv)
-
-		cv.add_child(_make_label("Билет %d • Вопрос %d" % [int(q.ticket), int(q.num)], _f_semi, 11, GameConfig.SECONDARY))
-		if _question_bank_ref != null and q.get("image") != null:
-			var tex := _question_bank_ref.get_image(q.image)
-			if tex != null:
-				var tr := TextureRect.new()
-				tr.texture = tex
-				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				tr.custom_minimum_size = Vector2(0, 120)
-				cv.add_child(tr)
-
-		var ql := _make_label(String(q.question), _f_bold, 13, GameConfig.TEXT)
-		ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cv.add_child(ql)
-
-		var wrong_box := PanelContainer.new()
-		wrong_box.add_theme_stylebox_override("panel", _box(GameConfig.RED_LIGHT, 10))
-		var wm := MarginContainer.new()
-		wm.add_theme_constant_override("margin_left", 10); wm.add_theme_constant_override("margin_right", 10)
-		wm.add_theme_constant_override("margin_top", 6); wm.add_theme_constant_override("margin_bottom", 6)
-		wrong_box.add_child(wm)
-		var wt := "Закрытая полоса"
-		if chosen_idx >= 0 and chosen_idx < q.answers.size():
-			wt = String(q.answers[chosen_idx].text)
-		var wl := _make_label("Ваш ответ: %s" % wt, _f_semi, 12, GameConfig.RED)
-		wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		wm.add_child(wl)
-		cv.add_child(wrong_box)
-
-		var ok_box := PanelContainer.new()
-		ok_box.add_theme_stylebox_override("panel", _box(GameConfig.GREEN_LIGHT, 10))
-		var om := MarginContainer.new()
-		om.add_theme_constant_override("margin_left", 10); om.add_theme_constant_override("margin_right", 10)
-		om.add_theme_constant_override("margin_top", 6); om.add_theme_constant_override("margin_bottom", 6)
-		ok_box.add_child(om)
-		var cl := _make_label("Верно: %s" % String(q.answers[correct_idx].text), _f_semi, 12, GameConfig.GREEN)
-		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		om.add_child(cl)
-		cv.add_child(ok_box)
-
-		var comment := String(q.get("comment", ""))
-		if not comment.is_empty():
-			var cm_l := _make_label(comment, _f_reg, 12, Color("#4A5162"))
-			cm_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			cv.add_child(cm_l)
-
+		var style := Ui.box(Ui.c("card"), 16)
+		style.set_content_margin_all(14)
+		card.add_theme_stylebox_override("panel", style)
 		mistakes_list.add_child(card)
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 10)
+		card.add_child(column)
+		column.add_child(Ui.scaled_label(Ui.t("driveResultQuestion", {
+			"ticket": int(q.ticket), "number": int(q.num)
+		}), 13, 600, Ui.c("accent"), true))
+		if _question_bank_ref != null and q.get("image") != null:
+			var image := TextureRect.new()
+			image.expand_mode = TextureRect.EXPAND_FIT_HEIGHT_PROPORTIONAL
+			image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			image.hide()
+			column.add_child(image)
+			_question_bank_ref.request_image(q.image, func(texture: Texture2D):
+				if texture != null and is_instance_valid(image):
+					image.texture = texture
+					image.show()
+			)
+		column.add_child(Ui.scaled_label(String(q.question), 17, 700, Ui.c("text"), true))
+		var chosen := int(entry.chosen_idx)
+		var answer := String(q.answers[chosen].text) if chosen >= 0 and chosen < q.answers.size() else Ui.t("driveResultClosedLane")
+		column.add_child(_review_answer(answer, false))
+		column.add_child(_review_answer(String(q.answers[int(q.correct_index)].text), true))
+		var comment := String(q.get("comment", "")).strip_edges()
+		if not comment.is_empty():
+			column.add_child(Ui.scaled_label(comment, 15, 400, Ui.c("text"), true))
 
 
 # --- Public screen transitions & updates ---
@@ -2135,12 +1873,9 @@ func clear_transient_overlays() -> void:
 	_active_popups.clear()
 	if hint_banner != null:
 		hint_banner.visible = false
-	if biome_toast != null:
-		biome_toast.visible = false
 	if event_banner != null:
 		event_banner.visible = false
 	_hint_t = 0.0
-	_biome_toast_t = 0.0
 	_event_t = 0.0
 	_damage_flash = 0.0
 	_splash_alpha = 0.0
@@ -2155,9 +1890,8 @@ func show_title() -> void:
 	play_hud.visible = false
 	question_panel.visible = false
 	garage_overlay.visible = false
-	missions_overlay.visible = false
-	pause_overlay.visible = false
-	gameover_overlay.visible = false
+	_close_sheet()
+	_results.hide_results()
 	mistakes_overlay.visible = false
 	_refresh_title_toggles()
 
@@ -2167,9 +1901,8 @@ func show_playing() -> void:
 	title_root.visible = false
 	play_hud.visible = true
 	garage_overlay.visible = false
-	missions_overlay.visible = false
-	pause_overlay.visible = false
-	gameover_overlay.visible = false
+	_close_sheet()
+	_results.hide_results()
 	mistakes_overlay.visible = false
 	if debug_panel != null:
 		debug_panel.visible = false
@@ -2181,14 +1914,14 @@ func show_playing() -> void:
 	event_banner.visible = false
 	if tier_pill != null:
 		tier_pill.visible = true
-	btn_pause.visible = not _is_reels
+	btn_pause.modulate.a = 0.0 if _is_reels else 1.0
 	btn_turbo.visible = not _is_reels
 	btn_brake.visible = not _is_reels
 
 
 func set_reels_mode(enabled: bool) -> void:
 	_is_reels = enabled
-	btn_pause.visible = not enabled
+	btn_pause.modulate.a = 0.0 if enabled else 1.0
 	btn_turbo.visible = not enabled
 	btn_brake.visible = not enabled
 	_refresh_title_toggles()
@@ -2201,388 +1934,370 @@ func set_telemetry_visible(enabled: bool) -> void:
 
 func update_telemetry(fps: int, speed_kmh: int, _dist_m: int, car_name: String, biome_name: String) -> void:
 	if lbl_telemetry != null and telemetry_pill != null and telemetry_pill.visible:
-		lbl_telemetry.text = "%d FPS · %d км/ч · %s · %s" % [fps, speed_kmh, car_name, biome_name]
+		lbl_telemetry.text = "%d FPS · %d %s · %s · %s" % [fps, speed_kmh, Ui.t("gameSpeedUnit"), car_name, biome_name]
 
 
 func show_pause(paused: bool) -> void:
-	pause_overlay.visible = paused
-
-
-func show_gameover(score: int, is_new_record: bool, dist_m: int, stars_road: int, correct: int, total_q: int, max_combo: int, peak_drive: String, mistakes: Array[Dictionary], breakdown: Dictionary = {}, header_title: String = "Заезд завершён") -> void:
-	clear_transient_overlays()
-	play_hud.visible = false
-	question_panel.visible = false
-	if buff_bar != null:
-		buff_bar.visible = false
-	if vice_pill != null:
-		vice_pill.visible = false
-	event_banner.visible = false
-	gameover_overlay.visible = true
-	_last_mistakes = mistakes
-
-	var total_stars := int(breakdown.get("total_stars_gained", stars_road))
-	var stars_score := int(breakdown.get("stars_from_score", int(score / GameConfig.SCORE_PER_BONUS_STAR)))
-	var rank_stars := int(breakdown.get("rank_up_stars", 0))
-	var extra_stars := int(breakdown.get("extra_bonus_stars", 0))
-
-	lbl_go_header.text = header_title
-	lbl_go_score.text = str(score)
-	lbl_go_stars.text = "+%d" % total_stars
-	lbl_go_badge.text = "Новый рекорд!" if is_new_record else "Лучший результат: %d" % SaveData.best_score
-
-	var line1 := "Трасса и ПДД: +%d ★  •  За очки: +%d ★" % [stars_road, stars_score]
-	var extras: Array[String] = []
-	if extra_stars > 0:
-		extras.append("Медаль: +%d ★" % extra_stars)
-	if rank_stars > 0:
-		extras.append("Новое звание: +%d ★" % rank_stars)
-	lbl_go_breakdown.text = line1 if extras.is_empty() else ("%s\n%s" % [line1, "  •  ".join(extras)])
-
-	var cur_r := GameConfig.get_rank(SaveData.total_score)
-	var next_r := GameConfig.get_next_rank(SaveData.total_score)
-	if next_r.is_empty():
-		lbl_go_rank.text = "Звание: %s (Макс.)" % String(cur_r.title)
-		prog_go_rank.value = 1.0
+	if paused:
+		_open_sheet("pause", Ui.t("gamePause"))
 	else:
-		var span := maxf(1.0, float(int(next_r.min_score) - int(cur_r.min_score)))
-		var pct := clampf(float(SaveData.total_score - int(cur_r.min_score)) / span, 0.0, 1.0)
-		lbl_go_rank.text = "Звание: %s → %s (%d%%)" % [String(cur_r.title), String(next_r.title), roundi(pct * 100.0)]
-		prog_go_rank.value = pct
+		_close_sheet()
 
-	lbl_go_dist.text = "%d м" % dist_m
-	lbl_go_correct.text = "%d / %d" % [correct, total_q]
-	lbl_go_combo.text = "×%d" % max_combo
-	lbl_go_car.text = peak_drive
-	btn_go_mistakes.visible = not mistakes.is_empty()
-	btn_go_mistakes.text = "Ошибки · %d" % mistakes.size()
-	btn_go_garage.text = "В гараж · Можно улучшить!" if SaveData.can_afford_anything_in_garage() else "В гараж"
+
+func show_gameover(score: int, is_new_record: bool, dist_m: int, stars_road: int, correct: int, total_q: int, max_combo: int, peak_drive: String, mistakes: Array[Dictionary], breakdown: Dictionary = {}, header_title: String = "") -> void:
+	clear_transient_overlays()
+	title_root.hide()
+	play_hud.hide()
+	_close_sheet()
+	question_panel.hide()
+	mistakes_overlay.hide()
+	for child in mistakes_list.get_children():
+		mistakes_list.remove_child(child)
+		child.queue_free()
+	_last_mistakes = mistakes.duplicate()
+	_results.set_car()
+	_results.title_label.text = header_title if not header_title.is_empty() else Ui.t("gameOver")
+	_results.show_results(score, correct, maxi(0, total_q - correct), max_combo, is_new_record, SaveData.best_score)
+	_results.set_distance(dist_m)
+	if _reduce_motion:
+		_results.respect_reduced_motion()
+	_results.stat_values[0].get_parent().visible = total_q > 0
+	_results.mistakes_button.visible = not mistakes.is_empty()
+	_results.mistakes_button.disabled = mistakes.is_empty()
+	var errors := Ui.t("gameRunMistakesButton", {"count": mistakes.size()})
+	(_results.mistakes_button.get_meta("caption") as Label).text = errors
+	_results.mistakes_button.accessibility_name = errors
+	_results.set_rewards(breakdown, stars_road, max_combo, peak_drive)
+	_layout_results(roundi(_safe_top), roundi(_safe_bottom))
 
 
 func update_stats(score: int, dist_m: int, combo: int, fever: bool, stars_run: int, hp: int, max_hp: int, drive_level: int = 1, speed_kmh: int = 0, exam_info: String = "") -> void:
 	lbl_score.text = str(score)
 	lbl_stars_run.text = str(stars_run)
-	if combo >= 2:
-		combo_pill.visible = true
-		lbl_combo.text = "Серия ×%d" % combo
-		lbl_combo.add_theme_color_override("font_color", GameConfig.GOLD if fever else GameConfig.ACCENT)
-	else:
-		combo_pill.visible = false
+	_speed_value.text = str(speed_kmh)
+	_distance_value.text = exam_info if not exam_info.is_empty() else "%d %s" % [dist_m, Ui.t("gameMeters")]
 
-	var mult := GameConfig.get_drive_level_mult(drive_level)
-	var mult_s := str(snappedf(mult, 0.05))
-	if not exam_info.is_empty():
-		lbl_tier.text = "%s · %d км/ч" % [exam_info, speed_kmh]
-	else:
-		lbl_tier.text = "×%s · %d км/ч · %d м" % [mult_s, speed_kmh, dist_m]
+	var compact := lbl_score.text.length() + lbl_stars_run.text.length() > (9 if debug_mode_badge.visible else 13)
+	if _ride_hp != hp or _ride_max_hp != max_hp or _health_count.visible != compact:
+		_ride_hp = hp
+		_ride_max_hp = max_hp
+		MiniGameHud.paint_lives(hp_icons, _health_count, hp, compact)
+		if not compact:
+			for i in hp_icons.size():
+				hp_icons[i].visible = i < max_hp
 
-	for i in hp_icons.size():
-		hp_icons[i].visible = i < max_hp
-		if i < hp:
-			hp_icons[i].set_icon(VectorIcon.Kind.HEART, GameConfig.RED)
-		else:
-			hp_icons[i].set_icon(VectorIcon.Kind.HEART_OFF, Color("#C8D1DC"))
+	tier_pill.visible = drive_level > 1
+	combo_pill.visible = combo >= 2
+	_ride_streak.visible = not question_panel.visible and (tier_pill.visible or combo_pill.visible)
+	if tier_pill.visible:
+		lbl_tier.text = "×%s" % str(GameConfig.get_drive_level_mult(drive_level))
+	if combo_pill.visible:
+		lbl_combo.text = MiniGameHud.combo_text(combo, true)
+		var color := Ui.c("gold") if fever else Ui.c("text")
+		if lbl_combo.get_theme_color("font_color") != color:
+			lbl_combo.add_theme_color_override("font_color", color)
 
 
 func update_turbo(charge: float, active: bool) -> void:
-	if btn_turbo == null or prog_turbo_btn == null:
-		return
 	var ready := charge >= 0.999 and not active
+	prog_turbo_btn.value = clampf(charge, 0.0, 1.0)
+	# Update the button chrome only at the boundaries, not every physics frame.
+	if _turbo_is_ready == ready and _turbo_active == active and btn_turbo.disabled == (not ready):
+		return
 	_turbo_is_ready = ready
-	if active:
-		prog_turbo_btn.value = 1.0
-		prog_turbo_btn.add_theme_stylebox_override("fill", _box(Color.WHITE, 2))
-		btn_turbo.text = "ТУРБО!"
-		btn_turbo.add_theme_stylebox_override("normal", _box(GameConfig.ACCENT, 16))
-		btn_turbo.add_theme_color_override("font_color", Color.WHITE)
-	elif ready:
-		prog_turbo_btn.value = 1.0
-		prog_turbo_btn.add_theme_stylebox_override("fill", _box(Color.WHITE, 2))
-		btn_turbo.text = "ТУРБО ↑"
-		btn_turbo.add_theme_stylebox_override("normal", _box(GameConfig.GOLD, 16))
-		btn_turbo.add_theme_color_override("font_color", Color.WHITE)
-	else:
-		prog_turbo_btn.value = clampf(charge, 0.0, 1.0)
-		prog_turbo_btn.add_theme_stylebox_override("fill", _box(GameConfig.ACCENT, 2))
-		btn_turbo.text = "Турбо %d%%" % roundi(clampf(charge, 0.0, 1.0) * 100.0)
-		btn_turbo.add_theme_stylebox_override("normal", _elevate(_box(Color(1, 1, 1, 0.92), 16), true))
-		btn_turbo.add_theme_color_override("font_color", GameConfig.SECONDARY)
+	_turbo_active = active
+	btn_turbo.disabled = not ready
+	btn_turbo.mouse_filter = Control.MOUSE_FILTER_STOP if ready else Control.MOUSE_FILTER_IGNORE
+	prog_turbo_btn.visible = not ready and not active
+	var ink := Color.WHITE if ready else (Ui.c("accent") if active else Ui.c("text"))
+	var content := btn_turbo.get_child(0) as HBoxContainer
+	var icon := content.get_child(0) as Label
+	icon.text = char(0xf5ca if active else 0xf57e)
+	for label in content.get_children():
+		label.add_theme_color_override("font_color", ink)
+	btn_turbo.add_theme_stylebox_override("normal", Ui.box(Ui.c("accent"), 12))
+	btn_turbo.add_theme_stylebox_override("hover", Ui.box(Ui.c("accent").darkened(0.05), 12))
+	btn_turbo.add_theme_stylebox_override("pressed", Ui.box(Ui.c("accent").darkened(0.12), 12))
+	btn_turbo.add_theme_stylebox_override("disabled", Ui.box(Ui.c("accent_light" if active else "card"), 12))
 
 
 func show_event_banner(badge_txt: String, badge_col: Color, body_txt: String, duration: float = 0.65) -> void:
-	if question_panel.visible:
+	if question_panel.visible and not _q_shown_result:
 		return
 	lbl_event_badge.text = badge_txt
-	lbl_event_badge.add_theme_font_size_override("font_size", 10 if badge_txt.length() >= 3 else 12)
-	event_badge.add_theme_stylebox_override("panel", _box(badge_col, 15))
+	var badge_style := event_badge.get_theme_stylebox("panel") as StyleBoxFlat
+	badge_style.bg_color = badge_col
 	lbl_event_text.text = body_txt
 	event_banner.visible = true
 	_event_t = duration
+	_update_notices()
 
 
 func show_hint(text: String, duration: float = 2.8) -> void:
-	if lbl_hint == null or hint_banner == null or question_panel.visible:
+	if question_panel.visible:
 		return
 	lbl_hint.text = text
-	hint_banner.visible = true
 	_hint_t = duration
+	hint_banner.modulate.a = 1.0
+	hint_banner.visible = not buff_bar.visible and not event_banner.visible
+
+
+func _ride_bar_value(bar: ProgressBar, ratio: float, color: Color) -> void:
+	bar.value = clampf(ratio, 0.0, 1.0)
+	var fill := bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if fill.bg_color != color:
+		fill.bg_color = color
 
 
 func update_vice_banner(active: bool, time_left: float, total_dur: float, scenario: String = "festival", mult: float = 2.0) -> void:
-	if vice_pill == null:
-		return
-	vice_pill.visible = active
-	if not active:
+	vice_pill.visible = active and not question_panel.visible
+	if not vice_pill.visible:
 		return
 	var meta: Dictionary = GameConfig.VICE_SCENARIO_META.get(scenario, GameConfig.VICE_SCENARIO_META.festival)
-	var accent_col := Color(String(meta.get("color", "#FF4FA3")))
-	var short_title := String(meta.get("short", "ФЕСТИВАЛЬ"))
-	var mult_s := str(snappedf(mult, 0.5))
-	vice_pill.add_theme_stylebox_override("panel", _elevate(_box(accent_col.lightened(0.88), 14, accent_col, 1), false))
-	lbl_vice_timer.add_theme_color_override("font_color", accent_col.darkened(0.2))
-	prog_vice_timer.add_theme_stylebox_override("fill", _box(accent_col, 2))
-	prog_vice_timer.add_theme_stylebox_override("background", _box(accent_col.lightened(0.70), 2))
+	var title := "%s  ×%s" % [GameConfig.vice_name(scenario), str(snappedf(mult, 0.5))]
 	if total_dur > 0.0:
-		lbl_vice_timer.text = "%s • ×%s ★ • %d с" % [short_title, mult_s, ceili(time_left)]
-		prog_vice_timer.value = clampf(time_left / total_dur, 0.0, 1.0)
-	else:
-		lbl_vice_timer.text = "%s • ×%s ★" % [short_title, mult_s]
-		prog_vice_timer.value = 1.0
+		title += "  ·  " + Ui.t("gameSecondsLeft", {"seconds": ceili(time_left)})
+	lbl_vice_timer.text = title
+	prog_vice_timer.visible = total_dur > 0.0
+	_ride_bar_value(prog_vice_timer, time_left / maxf(total_dur, 0.1), Color(String(meta.color)))
+
+
+func update_branch_banner(active: bool, time_left: float, total_dur: float, branch_id: String) -> void:
+	vice_pill.visible = active and not question_panel.visible
+	if not vice_pill.visible:
+		return
+	var meta: Dictionary = GameConfig.ROAD_BRANCH_META.get(branch_id, GameConfig.ROAD_BRANCH_META.express)
+	lbl_vice_timer.text = "%s  ·  %s" % [GameConfig.branch_name(branch_id), Ui.t("gameSecondsLeft", {"seconds": maxi(1, ceili(time_left))})]
+	prog_vice_timer.visible = true
+	_ride_bar_value(prog_vice_timer, time_left / maxf(0.1, total_dur), Color(String(meta.color)))
 
 
 func update_buff_indicator(title: String, ratio: float, color: Color) -> void:
-	if title.is_empty():
-		buff_bar.visible = false
-		return
-	buff_bar.visible = true
-	lbl_buff.text = title
-	lbl_buff.add_theme_color_override("font_color", GameConfig.TEXT)
-	prog_buff.value = clampf(ratio, 0.0, 1.0)
-	prog_buff.add_theme_stylebox_override("fill", _box(color, 2))
+	buff_bar.visible = not title.is_empty()
+	hint_banner.visible = _hint_t > 0.0 and not buff_bar.visible and not event_banner.visible and not question_panel.visible
+	if buff_bar.visible:
+		lbl_buff.text = title
+		_ride_bar_value(prog_buff, ratio, color)
 
 
-func show_biome_toast(title: String) -> void:
-	if question_panel.visible:
-		return
-	lbl_biome_toast.text = title
-	biome_toast.visible = true
-	_biome_toast_t = 2.6
-
-
-# --- PDD Question Card ---
-func update_branch_banner(active: bool, time_left: float, total_dur: float, branch_id: String) -> void:
-	if vice_pill == null:
-		return
-	if question_panel != null and question_panel.visible:
-		vice_pill.visible = false
-		return
-	vice_pill.visible = active
-	if not active:
-		return
-	var meta: Dictionary = GameConfig.ROAD_BRANCH_META.get(branch_id, GameConfig.ROAD_BRANCH_META.express)
-	var accent_col := Color(String(meta.get("color", "#FFA53C")))
-	var short_title := String(meta.get("short", "ЭКСПРЕСС"))
-	vice_pill.add_theme_stylebox_override("panel", _elevate(_box(accent_col.lightened(0.88), 14, accent_col, 1), false))
-	lbl_vice_timer.add_theme_color_override("font_color", accent_col.darkened(0.22))
-	prog_vice_timer.add_theme_stylebox_override("fill", _box(accent_col, 2))
-	prog_vice_timer.add_theme_stylebox_override("background", _box(accent_col.lightened(0.70), 2))
-	lbl_vice_timer.text = "%s • %d с" % [short_title, maxi(1, ceili(time_left))]
-	prog_vice_timer.value = clampf(time_left / maxf(0.1, total_dur), 0.0, 1.0)
-
-
-func show_question(q: Dictionary, answer_time: float = 8.0) -> void:
+func show_question(q: Dictionary, answer_time: float = 8.0, lanes: Array = []) -> void:
 	_current_q_data = q
 	_q_answer_time = answer_time
 	_q_shown_result = false
 	_q_hide_timer = 0.0
+	_mission_stars = 0
+	_question_stars = 0
+	_question_healed = false
+	_question_rewards.hide()
 	question_panel.visible = true
-	event_banner.visible = false
-	if hint_banner != null:
-		hint_banner.visible = false
-		_hint_t = 0.0
-	if tier_pill != null:
-		tier_pill.visible = false
-	if combo_pill != null:
-		combo_pill.visible = false
-	biome_toast.visible = false
-	_biome_toast_t = 0.0
+	_lane_header.visible = true
 	q_feedback_banner.visible = false
-	question_panel.add_theme_stylebox_override("panel", _elevate(_box(GameConfig.CARD, 16), true))
+	_event_t = 0.0
+	_hint_t = 0.0
+	for item in [event_banner, hint_banner, _ride_streak, vice_pill]:
+		item.visible = false
+	_update_notices()
 
-	var dbg_correct_idx := int(q.get("correct_index", -1))
-	if _debug_is_unlocked and dbg_correct_idx >= 0:
-		q_ticket_label.text = "Билет %d · DEBUG: ответ №%d" % [int(q.get("ticket", 0)), dbg_correct_idx + 1]
-		q_ticket_label.add_theme_color_override("font_color", GameConfig.GREEN)
-	else:
-		q_ticket_label.text = "Билет %d" % int(q.get("ticket", 0))
-		q_ticket_label.add_theme_color_override("font_color", GameConfig.ACCENT)
 	q_text_label.text = String(q.get("question", ""))
-	q_text_label.add_theme_font_size_override("font_size", 11 if q_text_label.text.length() > 82 else 12)
-
-	var tex: Texture2D = null
-	if _question_bank_ref != null:
-		tex = _question_bank_ref.get_image(q.get("image"))
-	if tex != null:
-		q_image_rect.texture = tex
-		q_image_frame.visible = true
-	else:
-		q_image_frame.visible = false
-		if PackFiles.web() and _question_bank_ref != null and q.get("image") != null:
-			var expected_qid := String(q.get("id", ""))
-			_question_bank_ref.request_image(q.get("image"), func(loaded: Texture2D):
-				if loaded != null and question_panel.visible and String(_current_q_data.get("id", "")) == expected_qid:
-					q_image_rect.texture = loaded
-					q_image_frame.visible = true
-			)
+	q_image_rect.texture = null
+	q_image_frame.visible = false
+	if _question_bank_ref != null and q.get("image") != null:
+		var expected_qid := String(q.get("id", ""))
+		_question_bank_ref.request_image(q.get("image"), func(loaded: Texture2D):
+			if loaded != null and question_panel.visible and String(_current_q_data.get("id", "")) == expected_qid:
+				q_image_rect.texture = loaded
+				q_image_frame.visible = true
+		)
 
 	var answers: Array = q.get("answers", [])
-	for i in 4:
+	var correct := int(q.get("correct_index", -1))
+	var total := 0
+	for i in q_answer_chips.size():
+		q_answer_chips[i].visible = i < answers.size()
 		if i < answers.size():
-			q_answer_chips[i].visible = true
-			var txt := String(answers[i].text)
-			if _debug_is_unlocked and i == dbg_correct_idx:
-				q_answer_labels[i].text = txt + "  ✓"
-				q_answer_chips[i].add_theme_stylebox_override("panel", _box(GameConfig.GREEN_LIGHT, 10, GameConfig.GREEN, 2))
-			else:
-				q_answer_labels[i].text = txt
-				q_answer_chips[i].add_theme_stylebox_override("panel", _box(GameConfig.FIELD, 10))
-			q_answer_labels[i].add_theme_font_size_override("font_size", 10 if txt.length() > 54 else 11)
-		else:
-			q_answer_chips[i].visible = false
+			var text := String(answers[i].text)
+			total += text.length()
+			q_answer_labels[i].text = text + ("  ✓" if _debug_is_unlocked and i == correct else "")
+	var dense := total > 132 or (answers.size() == 4 and total > 96)
+	q_text_label.add_theme_font_size_override("font_size", 14 if dense or q_text_label.text.length() > 70 else 15)
+	for answer in q_answer_labels:
+		answer.add_theme_font_size_override("font_size", 13 if dense else 14)
+	_selected_answer = -2
+	_physical_lane = -1
+	_lane_answers.assign(lanes)
+	_lane_map.visible = _lane_answers.size() == GameConfig.LANE_COUNT and not _debug_is_unlocked
+	q_timer_bar.show()
+	_paint_gate_map()
+	_paint_lane(-2)
+	_update_gate_distance(1.0, -1.0)
 
 
 func hide_question() -> void:
-	if question_panel != null:
-		question_panel.visible = false
-	if tier_pill != null:
-		tier_pill.visible = true
+	question_panel.visible = false
 	_q_shown_result = false
 	_q_hide_timer = 0.0
 
 
-func update_question_progress(ratio: float, current_answer_idx: int) -> void:
+func update_question_progress(ratio: float, current_answer_idx: int, remaining_m: float = -1.0, lane: int = -1) -> void:
 	if not question_panel.visible or _q_shown_result:
 		return
-	var r := clampf(ratio, 0.0, 1.0)
-	q_timer_bar.value = r
-	var sec_left := ceili(r * _q_answer_time)
-	q_seconds_label.text = "%d с" % maxi(0, sec_left)
-	var bar_col := GameConfig.ACCENT
-	if r < 0.30:
-		bar_col = GameConfig.RED
-		q_seconds_label.add_theme_color_override("font_color", GameConfig.RED)
-	elif r < 0.55:
-		bar_col = GameConfig.GOLD
-		q_seconds_label.add_theme_color_override("font_color", GameConfig.GOLD)
-	else:
-		q_seconds_label.add_theme_color_override("font_color", GameConfig.SECONDARY)
-	q_timer_bar.add_theme_stylebox_override("fill", _box(bar_col, 3))
-
-	var answers: Array = _current_q_data.get("answers", [])
-	var dbg_ok_idx := int(_current_q_data.get("correct_index", -1)) if _debug_is_unlocked else -1
-	for i in answers.size():
-		if i == current_answer_idx:
-			q_answer_chips[i].add_theme_stylebox_override("panel", _box(GameConfig.ACCENT_LIGHT, 10, GameConfig.ACCENT, 2))
-		elif i == dbg_ok_idx:
-			q_answer_chips[i].add_theme_stylebox_override("panel", _box(GameConfig.GREEN_LIGHT, 10, GameConfig.GREEN, 2))
-		else:
-			q_answer_chips[i].add_theme_stylebox_override("panel", _box(GameConfig.FIELD, 10))
+	_update_gate_distance(clampf(ratio, 0.0, 1.0), remaining_m)
+	if _physical_lane != lane:
+		_physical_lane = lane
+		_paint_gate_map()
+	if _selected_answer != current_answer_idx:
+		_selected_answer = current_answer_idx
+		_paint_lane(current_answer_idx)
 
 
-static func _extract_short_rule(comment: String, max_chars: int = 122) -> String:
-	var clean := comment.strip_edges().replace("\n", " ")
-	if clean.is_empty():
-		return ""
-	# Strip trailing official PDD topic parenthetical like («Дорожные знаки»).
-	var p_idx := clean.rfind("(«")
-	if p_idx > 12:
-		clean = clean.substr(0, p_idx).strip_edges()
-	# Find first real sentence boundary skipping Russian abbreviations (т.е., т.д., т.п., см., п., стр.)
-	var search_from := 18
-	var dot_idx := -1
-	while search_from < mini(clean.length(), max_chars + 1):
-		var cand := clean.find(". ", search_from)
-		if cand < 0 or cand > max_chars:
-			break
-		var tail := clean.substr(maxi(0, cand - 5), mini(6, cand + 1)).to_lower()
-		var is_abbr := tail.ends_with("т.е.") or tail.ends_with("т.д.") or tail.ends_with("т.п.") or tail.ends_with("см.") or tail.ends_with(" п.") or tail.ends_with("рис.") or tail.ends_with("стр.")
-		if not is_abbr:
-			dot_idx = cand
-			break
-		search_from = cand + 2
-	if dot_idx > 18:
-		clean = clean.substr(0, dot_idx + 1).strip_edges()
-	elif clean.length() > max_chars:
-		var cut := clean.substr(0, max_chars)
-		var sp := cut.rfind(" ")
-		if sp > 30:
-			cut = cut.substr(0, sp)
-		clean = cut.strip_edges().trim_suffix(",").trim_suffix(";") + "…"
-	return clean
+# The gantry is still beyond the horizon when a question appears. Show its
+# actual layout, including paired answers and the blocked lane on either side.
+func _paint_gate_map() -> void:
+	if not _lane_map.visible:
+		return
+	for i in _lane_cells.size():
+		var answer := _lane_answers[i]
+		var cell := _lane_cells[i]
+		var selected := i == _physical_lane
+		var color := Ui.c("red") if answer < 0 else GameConfig.gate_color(answer)
+		cell.text = "×" if answer < 0 else str(answer + 1)
+		var style := cell.get_theme_stylebox("normal") as StyleBoxFlat
+		style.bg_color = color if selected else Ui.c("red_light" if answer < 0 else "gray")
+		var active_ink := Color.BLACK if answer == 1 else Color.WHITE
+		var normal_ink := Ui.c("red" if answer < 0 else "text")
+		cell.add_theme_color_override("font_color", active_ink if selected else normal_ink)
+
+
+func _update_gate_distance(ratio: float, remaining_m: float) -> void:
+	# Gates resolve on crossing, so braking or accelerating can change the ETA.
+	q_seconds_label.text = ("%d %s" % [ceili(remaining_m), Ui.t("gameMeters")]) if remaining_m >= 0.0 else Ui.t("gameSecondsLeft", {"seconds": ceili(ratio * _q_answer_time)})
+	var color := Ui.c("red" if ratio < 0.30 else "accent")
+	_ride_bar_value(q_timer_bar, ratio, color)
+
+
+func _paint_lane(index: int) -> void:
+	var blocked := index == -1
+	var tone := Ui.c("red" if blocked else "accent")
+	var correct := int(_current_q_data.get("correct_index", -1))
+	_lane_indicator.text = char(0xf02a1 if blocked else 0xf01fa)
+	_lane_indicator.add_theme_color_override("font_color", tone)
+	q_ticket_label.text = Ui.t("drivePlayBlocked" if blocked else "drivePlayLane")
+	q_ticket_label.add_theme_color_override("font_color", tone)
+	_lane_indicator.visible = not _lane_map.visible or q_ticket_label.get_combined_minimum_size().x < 140
+	if _debug_is_unlocked and correct >= 0:
+		q_ticket_label.text = "%s %d  ·  DEBUG #%d" % [Ui.t("ticket").capitalize(), int(_current_q_data.get("ticket", 0)), correct + 1]
+	for i in q_answer_chips.size():
+		var fill := Ui.c("card")
+		var color := GameConfig.gate_color(i)
+		if i == index:
+			fill = fill.lerp(color, 0.20 if Ui.dark else 0.12)
+		elif _debug_is_unlocked and i == correct:
+			fill = Ui.c("green_light")
+		_paint_answer(i, fill, color, 0xf6b2 if i == index else 0)
+
+
+func _paint_answer(index: int, fill: Color, ink: Color, icon: int) -> void:
+	var style := q_answer_chips[index].get_theme_stylebox("panel") as StyleBoxFlat
+	style.bg_color = fill
+	var indicator := _answer_icons[index]
+	indicator.modulate.a = 0.0 if icon == 0 else 1.0
+	if icon != 0:
+		indicator.text = char(icon)
+		indicator.add_theme_color_override("font_color", ink)
 
 
 func show_question_result(correct: bool, chosen_idx: int, correct_idx: int) -> void:
 	if not question_panel.visible:
 		return
 	_q_shown_result = true
+	_q_hide_timer = 1.75 if correct else 2.65
+	_lane_header.visible = false
+	q_timer_bar.hide()
 	q_feedback_banner.visible = true
-	if correct:
-		_q_hide_timer = 1.75
-		q_feedback_banner.add_theme_stylebox_override("panel", _box(GameConfig.GREEN_LIGHT, 10))
-		q_feedback_label.text = "Верно · уровень драйва ↑"
-		q_feedback_label.add_theme_color_override("font_color", GameConfig.GREEN)
-		q_feedback_label.add_theme_font_size_override("font_size", 12)
-	else:
-		_q_hide_timer = 2.65
-		q_feedback_banner.add_theme_stylebox_override("panel", _box(GameConfig.RED_LIGHT, 10))
-		var short_rule := _extract_short_rule(String(_current_q_data.get("comment", "")))
-		if short_rule.is_empty():
-			q_feedback_label.text = "Ошибка · верный ответ №%d" % (correct_idx + 1)
-			q_feedback_label.add_theme_font_size_override("font_size", 12)
-		else:
-			q_feedback_label.text = "Ошибка · верный №%d — %s" % [correct_idx + 1, short_rule]
-			q_feedback_label.add_theme_font_size_override("font_size", 10)
-		q_feedback_label.add_theme_color_override("font_color", GameConfig.RED)
-
-	var answers: Array = _current_q_data.get("answers", [])
-	for i in answers.size():
+	q_feedback_label.text = Ui.t("gameCorrect" if correct else "gameMistake")
+	_feedback_icon.text = char(0xf635 if correct else 0xf616)
+	_feedback_icon.add_theme_color_override("font_color", Ui.c("green" if correct else "red"))
+	if _mission_stars > 0:
+		_refresh_question_rewards()
+	# Keep the question in place and compare only the two relevant answers.
+	# Explanations are available without a time limit in the review.
+	for i in q_answer_chips.size():
+		q_answer_chips[i].visible = i == correct_idx or i == chosen_idx
 		if i == correct_idx:
-			q_answer_chips[i].add_theme_stylebox_override("panel", _box(GameConfig.GREEN_LIGHT, 10, GameConfig.GREEN, 2))
-		elif i == chosen_idx and not correct:
-			q_answer_chips[i].add_theme_stylebox_override("panel", _box(GameConfig.RED_LIGHT, 10, GameConfig.RED, 2))
+			_paint_answer(i, Ui.c("green_light"), Ui.c("green"), 0xf6d4)
+		elif i == chosen_idx:
+			_paint_answer(i, Ui.c("red_light"), Ui.c("red"), 0xf647)
 
 
-# --- Restrained event notice pill ---
-func spawn_popup(text: String, color: Color = GameConfig.ACCENT, _font_size: int = 13) -> void:
-	while _active_popups.size() >= 1:
-		var oldest: Dictionary = _active_popups.pop_front()
-		if is_instance_valid(oldest.get("node")):
-			(oldest.node as Node).queue_free()
-	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", _elevate(_box(color, 10), false))
-	var pm := MarginContainer.new()
-	pm.add_theme_constant_override("margin_left", 14); pm.add_theme_constant_override("margin_right", 14)
-	pm.add_theme_constant_override("margin_top", 6); pm.add_theme_constant_override("margin_bottom", 6)
-	pill.add_child(pm)
-	pm.add_child(_make_label(text, _f_bold, 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+func show_question_bonus(stars: int, healed: bool) -> void:
+	_question_stars = stars
+	_question_healed = healed
+	_refresh_question_rewards()
 
-	var c := CenterContainer.new()
-	c.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	c.offset_left = 14.0
-	c.offset_right = -14.0
-	var top_y := 92.0 + _safe_top
+
+func show_mission_reward(stars: int) -> void:
 	if question_panel.visible:
-		top_y = question_panel.position.y + question_panel.size.y + 8.0
-	elif event_banner != null and event_banner.visible:
-		top_y = 136.0 + _safe_top
-	elif vice_pill != null and vice_pill.visible:
-		top_y = 128.0 + _safe_top
-	c.offset_top = top_y
-	c.offset_bottom = top_y + 38.0
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(pill)
-	popups_root.add_child(c)
-	_active_popups.append({"node": c, "t": 0.0, "dur": 1.35})
+		_mission_stars += stars
+		if _q_shown_result:
+			_refresh_question_rewards()
+	else:
+		if not _active_popups.is_empty():
+			stars += int(_active_popups[0].get("mission", 0))
+		spawn_popup(Ui.t("drivePlayMissionDone"), GameConfig.GREEN, 14, stars)
+
+
+func _refresh_question_rewards() -> void:
+	for item in _question_rewards.get_children():
+		_question_rewards.remove_child(item)
+		item.queue_free()
+	if _question_healed:
+		_question_rewards.add_child(_symbol(MiniGameHud.ICON_HEART, 17, Ui.c("red")))
+	if _question_stars > 0:
+		_add_star_amount(_question_rewards, _question_stars)
+	if _mission_stars > 0:
+		var task := _symbol(0xf637, 18, Ui.c("green"))
+		task.accessibility_name = Ui.t("drivePlayMissionDone")
+		_question_rewards.add_child(task)
+		_add_star_amount(_question_rewards, _mission_stars)
+	_question_rewards.show()
+
+
+func _add_star_amount(row: HBoxContainer, amount: int) -> void:
+	row.add_child(_make_label("+%d" % amount, _f_bold, 14, Ui.c("text")))
+	row.add_child(_symbol(MiniGameHud.ICON_STAR, 18, Ui.c("gold")))
+
+
+# Road safety messages take precedence over transient rewards and scenery.
+func _update_notices() -> void:
+	var free_slot := not question_panel.visible and not event_banner.visible
+	for popup in _active_popups:
+		popup.node.visible = free_slot
+
+
+func spawn_popup(text: String, color: Color = GameConfig.ACCENT, _font_size: int = 13, mission_stars := 0) -> void:
+	if question_panel.visible or not play_hud.visible:
+		return
+	for popup in _active_popups:
+		popup.node.hide()
+		popup.node.queue_free()
+	_active_popups.clear()
+	var notice := _ride_panel(_ride_top, 12, 8)
+	var row := _ride_row(notice, 6)
+	var icon := 0xf816
+	if color == GameConfig.GREEN:
+		icon = 0xf635
+	elif color == GameConfig.RED:
+		icon = 0xf02a1
+	elif color == GameConfig.GOLD:
+		icon = MiniGameHud.ICON_STAR
+	row.add_child(_symbol(icon, 18, color))
+	var label := Ui.label(text, 14, 600, Ui.c("text"), true)
+	row.add_child(label)
+	if mission_stars > 0:
+		_add_star_amount(row, mission_stars)
+	_pass_steering(notice)
+	_active_popups.append({"node": notice, "t": 0.0, "dur": 1.35, "mission": mission_stars})
+	_update_notices()
 
 
 func trigger_damage_flash() -> void:
@@ -2604,6 +2319,8 @@ func set_fx_levels(speed_lines: float, glitch: float, fever: float, flat_tire: f
 
 
 func _process(delta: float) -> void:
+	if pause_overlay.visible:
+		return
 	_fx_clock += delta
 	_damage_flash = maxf(0.0, _damage_flash - delta * 2.8)
 	_splash_alpha = maxf(0.0, _splash_alpha - delta * 1.15)
@@ -2626,66 +2343,32 @@ func _process(delta: float) -> void:
 			glitch_mat.set_shader_parameter("strength", _glitch_alpha * 0.65)
 			glitch_mat.set_shader_parameter("clock", _fx_clock)
 
-	if _turbo_is_ready and btn_turbo != null:
-		var pulse := 1.0 + sin(_fx_clock * 7.5) * 0.04
-		btn_turbo.scale = Vector2(pulse, pulse)
-		btn_turbo.pivot_offset = btn_turbo.size * 0.5
-	elif btn_turbo != null:
-		btn_turbo.scale = Vector2.ONE
+	if not play_hud.visible:
+		return
 
-	if _q_shown_result and _q_hide_timer > 0.0:
+	if question_panel.visible and _q_shown_result:
 		_q_hide_timer -= delta
 		if _q_hide_timer <= 0.0:
-			question_panel.visible = false
-			if tier_pill != null:
-				tier_pill.visible = true
-			_q_shown_result = false
-
-	if _biome_toast_t > 0.0:
-		_biome_toast_t -= delta
-		biome_toast.modulate.a = clampf(_biome_toast_t * 2.0, 0.0, 1.0)
-		if _biome_toast_t <= 0.0:
-			biome_toast.visible = false
+			hide_question()
 
 	if _event_t > 0.0:
 		_event_t -= delta
 		if _event_t <= 0.0:
 			event_banner.visible = false
+			_update_notices()
 
 	if _hint_t > 0.0:
 		_hint_t -= delta
 		hint_banner.modulate.a = clampf(_hint_t * 2.0, 0.0, 1.0)
-		var stack_above_buff := buff_bar != null and buff_bar.visible
-		hint_banner.offset_top = (-168 if stack_above_buff else -114) - roundi(_safe_bottom)
-		hint_banner.offset_bottom = (-132 if stack_above_buff else -78) - roundi(_safe_bottom)
 		if _hint_t <= 0.0:
 			hint_banner.visible = false
 
-	var i := 0
-	while i < _active_popups.size():
-		var p: Dictionary = _active_popups[i]
-		p.t = float(p.t) + delta
-		var u := float(p.t) / float(p.dur)
-		var n: Control = p.node
-		if u >= 1.0 or not is_instance_valid(n):
-			if is_instance_valid(n):
-				n.queue_free()
-			_active_popups.remove_at(i)
-			continue
-		if question_panel.visible:
-			var min_top := question_panel.position.y + question_panel.size.y + 8.0
-			if n.offset_top < min_top:
-				n.offset_top = min_top
-				n.offset_bottom = min_top + 38.0
-		elif event_banner != null and event_banner.visible:
-			var min_top_e := 136.0 + _safe_top
-			if n.offset_top < min_top_e:
-				n.offset_top = min_top_e
-				n.offset_bottom = min_top_e + 38.0
-		elif vice_pill != null and vice_pill.visible:
-			var min_top_v := 128.0 + _safe_top
-			if n.offset_top < min_top_v:
-				n.offset_top = min_top_v
-				n.offset_bottom = min_top_v + 38.0
-		n.modulate.a = clampf(1.0 - maxf(0.0, (u - 0.65) / 0.35), 0.0, 1.0)
-		i += 1
+	if not _active_popups.is_empty():
+		var popup := _active_popups[0]
+		popup.t += delta
+		var remaining := float(popup.dur) - float(popup.t)
+		popup.node.modulate.a = clampf(remaining * 3.0, 0.0, 1.0)
+		if remaining <= 0.0:
+			popup.node.queue_free()
+			_active_popups.clear()
+			_update_notices()

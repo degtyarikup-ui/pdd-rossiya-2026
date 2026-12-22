@@ -148,7 +148,7 @@ func _test_drive_assets_complete() -> void:
 	assert_true(hex_ok, "Standard 32-hex question WebP failed to decode via PackFiles")
 	assert_true(verified_ok, "verified_ab_* question WebP failed to decode via PackFiles")
 
-	# Verify SoundFX mute toggle semantics and HUD debug header offset.
+	# Verify sound settings and keep development controls off the start screen.
 	var prev_sound: bool = _save_data.sound_enabled
 	_sound_fx._host_muted = true
 	_save_data.sound_enabled = true
@@ -161,11 +161,11 @@ func _test_drive_assets_complete() -> void:
 	var hud = _HudUI.new()
 	add_child(hud)
 	hud.apply_insets(44.0, 34.0)
-	var normal_top = hud._title_header_c.offset_top
-	assert_true(is_equal_approx(normal_top, 114.0 + 44.0), "Normal title header offset mismatch: %s" % normal_top)
+	assert_true(hud._title_top_m.get_theme_constant("margin_top") >= 44, "Title actions must respect top inset")
 	hud.set_debug_mode_active(true)
-	var debug_top = hud._title_header_c.offset_top
-	assert_true(debug_top >= normal_top + 30.0, "Debug mode must push title header down to avoid DEBUG button overlap (%s vs %s)" % [debug_top, normal_top])
+	assert_true(not hud.btn_title_debug.is_visible_in_tree(), "Debug must not take space in the lobby")
+	hud.open_settings()
+	assert_true(hud.btn_title_debug.is_visible_in_tree(), "Debug remains accessible from settings when enabled")
 	hud.free()
 
 
@@ -186,6 +186,44 @@ func _test_integrated_drive_scene() -> void:
 	assert_true(is_equal_approx(drive.hud._safe_top, 44.0), "safe top inset applied")
 	assert_true(is_equal_approx(drive.hud._safe_bottom, 34.0), "safe bottom inset applied")
 
+	var hud = drive.hud
+	var original_mode: String = _save_data.selected_mode
+	var unlocked: bool = _save_data.vice_city_unlocked
+	_save_data.vice_city_unlocked = false
+	_save_data.selected_mode = "classic"
+	hud.show_title()
+	for i in 3: await process_frame
+	assert_true(hud.btn_title_close.global_position.y >= 44.0, "Top buttons must clear the status bar")
+	assert_true(hud.btn_title_play.get_global_rect().end.y <= root.get_visible_rect().size.y - 34.0, "Start must clear the home indicator")
+	hud.btn_mode.pressed.emit()
+	for i in 4: await process_frame
+	assert_true(hud.menu_overlay.visible and hud._modes.visible, "The selected mode opens the list of modes")
+	assert_true(hud._sheet.get_global_rect().position.y >= 44.0, "The mode sheet must clear the status bar")
+	var locked: Button = hud._modes.get_child(2)
+	assert_true(locked.disabled and locked.accessibility_description.contains(str(GameConfig.VICE_STREAK_TRIGGER)), "Show the actual combo for locked sprint")
+	hud._modes.get_child(1).pressed.emit()
+	assert_true(_save_data.selected_mode == "exam" and not hud.menu_overlay.visible, "Selection dismisses the mode sheet")
+	hud.btn_settings.pressed.emit()
+	drive._back()
+	assert_true(drive.state == 0 and not hud.menu_overlay.visible, "Back closes settings without leaving the game")
+	hud.btn_title_missions.pressed.emit()
+	assert_true(hud.missions_list.visible and hud.missions_list.get_child_count() >= 5, "Show rank and all three missions")
+	drive._back()
+	hud.btn_title_play.pressed.emit()
+	assert_true(drive.exam_mode, "The start button uses the selected mode")
+	hud.btn_pause.pressed.emit()
+	assert_true(drive.state == 2 and hud.pause_overlay.is_visible_in_tree(), "Pause opens the controls")
+	drive._back()
+	assert_true(drive.state == 1 and not hud.menu_overlay.visible, "Back resumes a paused run")
+	drive.go_to_title()
+	_save_data.vice_city_unlocked = true
+	_save_data.selected_mode = "vice"
+	hud.restart_requested.emit()
+	assert_true(drive.vice_sprint_mode and drive.vice_bonus_time == GameConfig.VICE_SPRINT_DURATION, "Retry restarts the selected sprint")
+	drive.go_to_title()
+	_save_data.vice_city_unlocked = unlocked
+	_save_data.selected_mode = original_mode
+
 	drive.start_run()
 	assert_true(drive.state == 1, "start_run enters PLAYING state")
 	for _i in 6:
@@ -193,10 +231,33 @@ func _test_integrated_drive_scene() -> void:
 
 	var q_sample: Dictionary = drive.question_bank.next_question()
 	drive._on_capsule_collected(q_sample, 8.0, 50.0)
+	hud.show_question(q_sample, 8.0, [0, 0, 1, 1])
+	hud.update_question_progress(0.70, 0, 155.0, 0)
+	hud.update_question_progress(0.60, 0, 145.0, 1)
+	assert_true(hud._physical_lane == 1 and hud._lane_cells[0].text == "1" and hud._lane_cells[1].text == "1", "The car changes lanes even when the same answer spans two lanes")
+	assert_true(hud._lane_cells[1].get_theme_stylebox("normal").bg_color == GameConfig.gate_color(0), "Highlight the current physical lane")
+	assert_true(hud.q_seconds_label.text == "145 " + Ui.t("gameMeters"), "Show remaining distance, independent of speed")
+	assert_true(hud._answer_icons[0].modulate.a == 1.0, "The selected lane has a car marker")
+	hud.show_question(q_sample, 8.0, [-1, 0, 1, 2])
+	hud.update_question_progress(0.50, -1, 120.0, 0)
+	assert_true(hud._lane_cells[0].text == "×" and hud._lane_cells[3].text == "3", "Reflect the exact placement of the closed lane")
+	assert_true(hud.q_ticket_label.text == Ui.t("drivePlayBlocked"), "A closed lane must prompt a lane change")
 	drive._on_question_resolved(true, int(q_sample.get("correct_index", 0)), q_sample)
 	assert_true(drive.correct_count == 1, "correct answer increments correct_count")
 
+	assert_true(hud._question_stars > 0, "Stars belong in answer feedback")
+	hud.show_mission_reward(45)
+	assert_true(hud._mission_stars >= 45 and hud._active_popups.is_empty(), "Rewards cannot obscure the answer")
+	hud.show_event_banner("60", GameConfig.RED, Ui.t("driveSlow"))
+	assert_true(hud.event_banner.visible, "Speed limit must be visible even during answer feedback")
+	drive.state = 3
 	drive._complete_run_gameover(0, "Test")
+	hud._results.share_pressed.emit()
+	assert_true(hud._results._count_progress == 1.0, "Share the final values even before the score animation ends")
+	hud._results.garage_button.pressed.emit()
+	assert_true(drive.in_garage and not hud.gameover_overlay.visible, "Garage replaces the result screen")
+	drive._back()
+	assert_true(not drive.in_garage and hud.gameover_overlay.visible and not hud.title_root.visible, "Return from the garage to the result")
 	var summary: Dictionary = drive._build_summary()
 	assert_true(summary.get("game", "") == "drive", "summary game == drive")
 	var runs: Array = summary.get("runs", [])
@@ -849,7 +910,9 @@ func _test_v7_garage_and_vice_variety() -> void:
 	# 6. _HudUI.show_gameover() clears active popups and FX
 	var hud = _HudUI.new()
 	add_child(hud)
+	hud.show_playing()
 	hud.spawn_popup("Test popup", GameConfig.GOLD, 13)
+	assert_true(not hud._active_popups.is_empty(), "In-run notices appear before clearing")
 	hud.set_fx_levels(1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
 	var empty_mistakes: Array[Dictionary] = []
 	hud.show_gameover(1000, false, 500, 10, 1, 1, 1, "Старт", empty_mistakes, {})
@@ -1173,19 +1236,21 @@ func _test_v12_pdd_rhythm_night_summer() -> void:
 		seen[qid] = true
 	assert_true(dupes == 0, "QuestionBank must not repeat tickets inside a single run (dupes=%d)" % dupes)
 
-	# 3. _HudUI short rule extractor & mistake feedback banner timer
-	var sample_comment := "Впереди предупреждающий знак 1.11.2. Ничего не запрещает поворот направо. («Дорожные знаки»)."
-	var short_r = _HudUI._extract_short_rule(sample_comment, 122)
-	assert_true(not short_r.is_empty() and short_r.length() <= 125 and not short_r.contains("(«"), "Short rule must trim topic suffix and stay concise, got: %s" % short_r)
-	var abbr_comment := "Выезд с пересечения должен быть выполнен на «свою» сторону, т.е. на правую полосу. Дальше можно перестроиться."
-	var short_abbr = _HudUI._extract_short_rule(abbr_comment, 122)
-	assert_true(short_abbr.contains("на правую полосу"), "Short rule must not truncate at Russian abbreviation 'т.е.', got: %s" % short_abbr)
+	# 3. Compare only the chosen and correct answers, then review at leisure.
+	var sample := qb.questions[0].duplicate(true)
+	var correct := int(sample.correct_index)
+	var chosen: int = (correct + 1) % sample.answers.size()
 	var hud = _HudUI.new()
 	add_child(hud)
-	hud.show_question(qb.questions[0], 8.0)
-	hud.show_question_result(false, 0, int(qb.questions[0].correct_index))
+	hud.show_question(sample, 8.0)
+	hud.show_question_result(false, chosen, correct)
+	assert_true(hud.q_answer_chips[chosen].visible and hud.q_answer_chips[correct].visible and not hud.q_timer_bar.visible, "Feedback shows both answers and removes the timer")
+	hud._last_mistakes.assign([{"question": sample, "chosen_idx": chosen}])
+	hud.open_mistakes()
+	var explanation: Label = hud.mistakes_list.get_child(0).get_child(0).get_child(-1)
+	assert_true(not explanation.text.is_empty() and explanation.text == String(sample.comment).strip_edges(), "Review preserves the full explanation")
 	assert_true(hud._q_hide_timer >= 2.4, "Mistake result timer must stay readable (>=2.4s), got %.2f" % hud._q_hide_timer)
-	assert_true(hud.q_feedback_label.text.contains("Ошибка"), "Mistake banner must display error text")
+	assert_true(hud.q_feedback_label.text == Ui.t("gameMistake"), "Mistake banner must display error text")
 	hud.free()
 
 	# 4. Dry weather clears stale wet puddles immediately

@@ -78,6 +78,10 @@ KEYS += ["gameParking" + name for name in (
     "SignCafe", "SignExam", "SignExit", "SignMall", "SignSchoolBuilding",
     "Level", "Next", "Levels",
 )]
+# Drive HUD, garage, missions and results. Use the same keys for all languages.
+KEYS += ["gamesDriveTitle", "gameLobbyStart", "gameLobbyNewRunConfirm", "settings"]
+drive_source = json.loads((ROOT / "lib/l10n/app_ru.arb").read_text(encoding="utf-8"))
+KEYS += [k for k in drive_source if k.startswith("drive") and k[5:6].isupper()]
 out = {}
 for lang in ('ru', 'en', 'kk'):
     arb = json.loads((ROOT / f'lib/l10n/app_{lang}.arb').read_text(encoding='utf-8'))

@@ -54,7 +54,8 @@ var mistakes_run: Array[Dictionary] = []
 # Camera & juice state
 var _cam_shake := 0.0
 var _hitstop := 0.0
-var _title_orbit := 0.0
+var _title_orbit := -0.72
+var _reduce_motion := false
 var _rng := RandomNumberGenerator.new()
 
 # CLI verification flags
@@ -123,6 +124,8 @@ func _ready() -> void:
 	var user_args := Host.user_args()
 	Host.begin_events()
 	Ui.configure_theme(user_args)
+	Ui.lang = "ru"
+	_reduce_motion = user_args.has("--reduce-motion")
 	var loader := Loader.attach(self)
 	SaveData.ensure_loaded()
 	_parse_cli_args(user_args)
@@ -136,7 +139,7 @@ func _ready() -> void:
 	_apply_safe_insets()
 	Ui.watch_insets(hud, _apply_safe_insets)
 	if _drive_debug:
-		hud.set_debug_mode_active(true)
+		hud.debug_tools_available = true
 
 	if _cli_reels:
 		SaveData.reels_mode = true
@@ -150,6 +153,7 @@ func _ready() -> void:
 		road_world.set_forced_weather(_cli_weather)
 	if not _cli_mode.is_empty():
 		SaveData.set_selected_mode(_cli_mode)
+		hud._refresh_title_toggles()
 
 	if _cli_debug_menu:
 		hud.open_debug_panel()
@@ -231,20 +235,26 @@ func _apply_safe_insets() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _exiting:
-		if hud != null and hud.debug_panel != null and hud.debug_panel.visible:
-			hud.debug_panel.visible = false
-		elif hud != null and hud.mistakes_overlay != null and hud.mistakes_overlay.visible:
-			hud.mistakes_overlay.visible = false
-		elif hud != null and hud.missions_overlay != null and hud.missions_overlay.visible:
-			hud.missions_overlay.visible = false
-		elif in_garage and hud != null:
-			hud.close_garage()
-		elif state == GameState.PLAYING:
-			toggle_pause()
-		elif state == GameState.PAUSED or state == GameState.GAMEOVER:
-			go_to_title()
-		else:
-			_on_exit()
+		_back()
+
+
+func _back() -> void:
+	if hud == null:
+		return
+	if hud.debug_panel.visible:
+		hud.debug_panel.hide()
+	elif hud.mistakes_overlay.visible:
+		hud.mistakes_overlay.hide()
+	elif hud.menu_overlay.visible:
+		hud.dismiss_menu()
+	elif in_garage:
+		hud.close_garage()
+	elif state in [GameState.PLAYING, GameState.PAUSED]:
+		toggle_pause()
+	elif state == GameState.GAMEOVER:
+		go_to_title()
+	else:
+		_on_exit()
 
 
 func _build_summary() -> Dictionary:
@@ -313,7 +323,9 @@ func _parse_cli_args(args: Array = []) -> void:
 		args = Host.user_args()
 	for raw_arg in args:
 		var arg := str(raw_arg)
-		if arg == "--mute":
+		if arg.begins_with("--lang="):
+			Ui.lang = arg.trim_prefix("--lang=")
+		elif arg == "--mute":
 			_host_muted = true
 		elif arg == "--no-haptics":
 			_host_no_haptics = true
@@ -438,8 +450,8 @@ func _setup_scene_nodes() -> void:
 
 func _connect_signals() -> void:
 	# HUD
-	hud.start_requested.connect(start_run)
-	hud.restart_requested.connect(start_run)
+	hud.start_requested.connect(_start_selected_mode)
+	hud.restart_requested.connect(_start_selected_mode)
 	hud.pause_requested.connect(toggle_pause)
 	hud.resume_requested.connect(toggle_pause)
 	hud.exit_to_menu_requested.connect(go_to_title)
@@ -459,10 +471,7 @@ func _connect_signals() -> void:
 		in_garage = false
 		showroom.visible = false
 		road_world.set_showroom_mode(false)
-		if state == GameState.GAMEOVER:
-			go_to_title()
-		else:
-			_update_camera(1.0)
+		_update_camera(1.0)
 	)
 	hud.garage_preview_changed.connect(func(tier: int, sid: String):
 		showroom.set_preview(tier, GameConfig.get_skin(sid), true)
@@ -476,10 +485,13 @@ func _connect_signals() -> void:
 	hud.brake_button_pressed.connect(func():
 		player.trigger_brake(1.25)
 	)
-	hud.vice_mode_requested.connect(func():
-		start_run()
-		vice_sprint_mode = true
-		_enter_vice_city(false, GameConfig.VICE_SPRINT_DURATION)
+	hud.sound_toggled.connect(func(enabled: bool):
+		if not enabled:
+			_stop_question_voice()
+	)
+	hud.voice_toggled.connect(func(enabled: bool):
+		if not enabled:
+			_stop_question_voice()
 	)
 	hud.debug_unlocked.connect(_sync_debug_panel)
 
@@ -548,37 +560,25 @@ func _connect_signals() -> void:
 			hud.trigger_damage_flash()
 			_cam_shake = maxf(_cam_shake, 0.75)
 	)
-	player.tier_changed.connect(func(_tier: int, cname: String, evolved: bool):
-		if state != GameState.PLAYING:
-			return
-		if evolved:
-			hud.spawn_popup("Улучшение: %s" % cname, GameConfig.ACCENT, 13)
-		else:
-			hud.spawn_popup("Снижение уровня: %s" % cname, GameConfig.RED, 13)
-	)
 	player.jump_started.connect(func():
 		score += 150.0 * _score_multiplier()
 		player.add_turbo_charge(0.25)
 		if not player.is_doing_stunt():
-			hud.spawn_popup("Прыжок · +150", GameConfig.ACCENT, 13)
+			hud.spawn_popup(Ui.t("driveJump") + " +150", GameConfig.ACCENT, 13)
 	)
 	player.turbo_activated.connect(func(_dur: float):
 		_cam_shake = maxf(_cam_shake, 0.35)
-		hud.spawn_popup("Турбо-рывок!", GameConfig.GOLD, 14)
 		_advance_mission("use_turbo", 1)
 	)
 	player.turbo_ready.connect(func():
-		hud.spawn_popup("Турбо готово · свайп ↑ или Пробел!", GameConfig.GOLD, 13)
-		_show_first_hint("turbo_ready", "Турбо заряжено! Жмите «ТУРБО ↑» или свайп вверх")
+		_show_first_hint("turbo_ready", Ui.t("driveTurboReady"))
 	)
-	player.drive_level_changed.connect(func(lvl: int, title: String, mult: float):
-		hud.spawn_popup("Драйв %d: %s (×%s)" % [lvl, title, str(snappedf(mult, 0.05))], GameConfig.GOLD, 13)
-	)
-	player.stunt_started.connect(func(_sid: String, title_ru: String, bonus: int):
+	player.stunt_started.connect(func(sid: String, _title: String, bonus: int):
+		var stunt := Ui.t({"frontflip": "driveFlip", "barrel_roll": "driveRoll"}.get(sid, "driveSpin"))
 		score += float(bonus) * _score_multiplier()
 		_stunt_slowmo_t = 0.55
 		_cam_shake = maxf(_cam_shake, 0.32)
-		hud.spawn_popup("%s · +%d" % [title_ru, bonus], GameConfig.GOLD, 14)
+		hud.spawn_popup("%s +%d" % [stunt, bonus], GameConfig.GOLD, 14)
 	)
 	player.stunt_landed.connect(func(was_stunt: bool):
 		_cam_shake = maxf(_cam_shake, 0.58 if was_stunt else 0.22)
@@ -593,20 +593,6 @@ func _connect_signals() -> void:
 	)
 	player.player_died.connect(_on_player_died)
 
-	# Road biomes & dynamic weather
-	road_world.biome_changed.connect(func(_id: String, title_ru: String):
-		if state == GameState.PLAYING:
-			hud.show_biome_toast(title_ru)
-	)
-	road_world.weather_changed.connect(func(_wid: String, title_ru: String):
-		if state == GameState.PLAYING:
-			hud.show_biome_toast(title_ru)
-	)
-	road_world.zone_changed.connect(func(_zid: String, title_ru: String):
-		if state == GameState.PLAYING:
-			hud.show_biome_toast(title_ru)
-	)
-
 	# Traffic & PDD Gates
 	traffic.coin_collected.connect(func(amount: int):
 		var vice_m := _vice_mult if _is_in_vice_city() else 1.0
@@ -620,60 +606,49 @@ func _connect_signals() -> void:
 	)
 	traffic.powerup_collected.connect(func(kind: String):
 		player.grant_buff(kind)
-		var p_msg := "Бонус: нитро-таран"
-		match kind:
-			"shield": p_msg = "Бонус: энергощит"
-			"magnet": p_msg = "Бонус: магнит ★"
-		hud.spawn_popup(p_msg, GameConfig.ACCENT, 13)
 	)
 	traffic.speed_camera_approaching.connect(func(limit_kmh: int, _dist: float, cur_kmh: int):
 		var ok := cur_kmh <= limit_kmh + 6
-		var txt := "Камера · скорость в норме!" if ok else "Камера · сбросьте до %d (свайп ↓)" % limit_kmh
+		var txt := Ui.t("driveSpeedOK" if ok else "driveSlow")
 		hud.show_event_banner(str(limit_kmh), GameConfig.GREEN if ok else GameConfig.RED, txt, 0.35)
-		_show_first_hint("speed_camera", "Камера скорости: нажмите «Тормоз ↓» или свайп вниз")
 	)
-	traffic.speed_camera_resolved.connect(func(passed: bool, limit_kmh: int):
+	traffic.speed_camera_resolved.connect(func(passed: bool, _limit: int):
 		if passed:
 			coins_run += 15
 			score += 250.0 * _score_multiplier()
 			player.add_turbo_charge(0.18)
 			SoundFX.play_event("camera_ok")
-			hud.spawn_popup("Лимит %d соблюдён · +15 ★" % limit_kmh, GameConfig.GREEN, 13)
 			_advance_mission("speed_camera", 1)
 		else:
 			score = maxf(0.0, score - 120.0)
 			SoundFX.play_event("camera_flash")
-			hud.spawn_popup("Превышение %d км/ч · -120 очков" % limit_kmh, GameConfig.RED, 13)
+			hud.spawn_popup(Ui.t("driveSpeeding") + "  −120", GameConfig.RED, 13)
 	)
 	traffic.emergency_approaching.connect(func(lane_idx: int, _dist: float):
-		var txt := "Уступите полосу спецтранспорту!" if player.lane == lane_idx else "Отлично, полоса свободна!"
+		var txt := Ui.t("driveYield" if player.lane == lane_idx else "driveLaneClear")
 		hud.show_event_banner("!", GameConfig.RED if player.lane == lane_idx else GameConfig.GREEN, txt, 0.35)
-		_show_first_hint("emergency", "Спецтранспорт с мигалкой: освободите полосу за бонус ★")
 	)
 	traffic.emergency_yielded.connect(func():
 		coins_run += 20
 		score += 300.0 * _score_multiplier()
 		SoundFX.play_event("camera_ok")
-		hud.spawn_popup("Пропустили спецтранспорт · +20 ★", GameConfig.GREEN, 13)
 		_advance_mission("yield_emergency", 1)
 	)
 	traffic.bus_lane_approaching.connect(func(in_bus_lane: bool):
 		if in_bus_lane:
-			hud.show_event_banner("A", GameConfig.ACCENT, "Впереди полоса А · уйдите влево!", 0.45)
+			hud.show_event_banner("A", GameConfig.ACCENT, Ui.t("driveMoveLeft"), 0.45)
 	)
 	traffic.bus_lane_warning.connect(func(inside: bool):
 		if inside:
-			hud.show_event_banner("A", GameConfig.RED, "Полоса А — только для автобусов!", 1.2)
+			hud.show_event_banner("A", GameConfig.RED, Ui.t("driveMoveLeft"), 1.2)
 	)
 	traffic.bus_lane_passed.connect(func(clean: bool):
 		if clean:
 			coins_run += 10
 			score += 120.0
-			hud.spawn_popup("Полоса А соблюдена · +10 ★", GameConfig.GREEN, 13)
 			_advance_mission("bus_lane_clean", 1)
 	)
-	traffic.fork_chosen.connect(func(kind: String, title_ru: String):
-		var popup_txt := title_ru
+	traffic.fork_chosen.connect(func(kind: String, _title: String):
 		if kind == "shield":
 			player.grant_buff("shield")
 		elif kind == "magnet":
@@ -681,23 +656,22 @@ func _connect_signals() -> void:
 		elif kind == "heal":
 			if not player.heal_one():
 				coins_run += 25
-				popup_txt = "Полное здоровье · +25 ★"
-		hud.spawn_popup(popup_txt, GameConfig.GOLD if kind == "risk" else GameConfig.ACCENT, 13)
+		elif kind == "risk":
+			hud.spawn_popup(Ui.t("driveWave"), GameConfig.GOLD)
 		_advance_mission("fork_choose", 1)
 	)
 	traffic.puddle_hit.connect(func(is_ice: bool):
 		hud.trigger_splash_fx(is_ice)
-		hud.spawn_popup("Гололёд! Скользко" if is_ice else "Аквапланирование!", GameConfig.ACCENT, 12)
+		hud.spawn_popup(Ui.t("driveIce" if is_ice else "driveWater"), GameConfig.ACCENT, 12)
 	)
 	traffic.traffic_light_approaching.connect(func(phase: String, sec_left: int, _dist: float):
 		match phase:
 			"red":
-				hud.show_event_banner(str(maxi(1, sec_left)), GameConfig.RED, "Светофор · притормозите (свайп ↓)", 0.35)
-				_show_first_hint("traffic_light", "Притормозите на красный, чтобы поймать Зелёную волну!")
+				hud.show_event_banner(str(maxi(1, sec_left)), GameConfig.RED, Ui.t("driveBrakeNow"), 0.35)
 			"yellow":
-				hud.show_event_banner("!", GameConfig.GOLD, "Светофор · готовимся к зелёному", 0.35)
+				hud.show_event_banner("!", GameConfig.GOLD, Ui.t("driveWaitGreen"), 0.35)
 			"green":
-				hud.show_event_banner("●", GameConfig.GREEN, "Зелёный свет · можно ехать!", 0.35)
+				hud.show_event_banner("●", GameConfig.GREEN, Ui.t("driveGo"), 0.35)
 	)
 	traffic.traffic_light_resolved.connect(func(green: bool):
 		if green:
@@ -705,11 +679,10 @@ func _connect_signals() -> void:
 			score += 250.0 * _score_multiplier()
 			player.add_turbo_charge(0.25)
 			SoundFX.play_event("camera_ok")
-			hud.spawn_popup("Зелёная волна · +15 ★", GameConfig.GREEN, 13)
 			_advance_mission("green_wave", 1)
 		else:
 			SoundFX.play_event("wrong")
-			hud.spawn_popup("Красный свет · -120 очков", GameConfig.RED, 13)
+			hud.spawn_popup(Ui.t("driveRed") + "  −120", GameConfig.RED, 13)
 			score = maxf(0.0, score - 120.0)
 	)
 	traffic.vice_portal_collected.connect(func():
@@ -722,7 +695,6 @@ func _connect_signals() -> void:
 		score += 180.0 * _vice_mult
 		player.add_turbo_charge(0.22)
 		SoundFX.play_event("slalom_ring", 1.0 + float(mini(streak, 6)) * 0.08)
-		hud.spawn_popup("Неоновое кольцо · ×%s ★" % str(snappedf(_vice_mult, 0.5)), Color("#00C4B4"), 13)
 	)
 	traffic.vice_ring_missed.connect(func():
 		_vice_mult = 2.0
@@ -735,31 +707,30 @@ func _connect_signals() -> void:
 		score += float(reward * 10)
 		player.add_turbo_charge(0.28)
 		SoundFX.play_event("camera_ok" if not smashed else "evolve", 1.1)
-		hud.spawn_popup(("Прорыв блокпоста! +%d ★" if smashed else "Отрыв от погони! +%d ★") % reward, GameConfig.GOLD, 13)
 	)
 	traffic.chase_roadblock_bumped.connect(func():
 		_vice_chase_streak = 0
 		_vice_mult = 2.0
 		_cam_shake = maxf(_cam_shake, 0.72)
 		SoundFX.play_event("roadblock_bump")
-		hud.spawn_popup("Блокпост! Скорость снижена", GameConfig.RED, 13)
+		hud.spawn_popup(Ui.t("driveSlowed"), GameConfig.RED, 13)
 	)
 	traffic.chase_spotlight_caught.connect(func():
 		_cam_shake = maxf(_cam_shake, 0.35)
 		SoundFX.play_event("siren_chirp")
-		hud.spawn_popup("В луче вертолёта! Меняйте полосу!", GameConfig.RED, 13)
+		hud.spawn_popup(Ui.t("driveChangeLane"), GameConfig.RED, 13)
 	)
 	traffic.heart_collected.connect(func():
 		if player.heal_one():
-			hud.spawn_popup("+1 жизнь", GameConfig.GREEN, 13)
+			hud.spawn_popup(Ui.t("driveHeart"), GameConfig.GREEN, 13)
 		else:
 			score += 200.0
-			hud.spawn_popup("Бонус +200", GameConfig.GREEN, 13)
+			hud.spawn_popup("+200", GameConfig.GREEN, 13)
 	)
 	traffic.near_miss.connect(func(bonus: int):
 		score += float(bonus) * _score_multiplier()
 		player.trigger_near_miss_kick()
-		hud.spawn_popup("Близко · +%d" % bonus, GameConfig.GOLD, 13)
+		hud.spawn_popup(Ui.t("driveNear") + " +%d" % bonus, GameConfig.GOLD, 13)
 		_cam_shake = maxf(_cam_shake, 0.22)
 		_advance_mission("near_miss", 1)
 	)
@@ -769,9 +740,8 @@ func _connect_signals() -> void:
 		_cam_shake = maxf(_cam_shake, 0.55)
 		if _is_in_vice_city():
 			coins_run += 5
-			hud.spawn_popup("Неон-таран · +5 ★", Color("#FF4FA3"), 13)
 		else:
-			hud.spawn_popup("Таран · +%d" % bonus, GameConfig.ACCENT, 13)
+			hud.spawn_popup(Ui.t("driveRam") + " +%d" % bonus, GameConfig.ACCENT, 13)
 	)
 	traffic.capsule_collected.connect(_on_capsule_collected)
 	traffic.question_resolved.connect(_on_question_resolved)
@@ -841,7 +811,6 @@ func _start_road_branch(branch_id: String) -> void:
 	player.express_branch_active = branch_id == "express"
 	traffic.set_road_branch(branch_id, player.position.z)
 	hud.update_branch_banner(true, _branch_time, _branch_total_dur, _branch_id)
-	hud.spawn_popup("%s · %s" % [String(meta.short), String(meta.desc)], Color(String(meta.color)), 13)
 	SoundFX.play_event("evolve" if branch_id != "detour" else "siren_chirp", 1.05)
 
 
@@ -860,14 +829,13 @@ func _end_road_branch(award_detour: bool = true) -> void:
 		coins_run += 25
 		score += 250.0 * _score_multiplier()
 		SoundFX.play_event("camera_ok")
-		hud.spawn_popup("Чистый объезд · +25 ★", GameConfig.GREEN, 13)
 
 
 func _advance_mission(event_type: String, amount: int = 1) -> void:
 	var done_list := SaveData.advance_missions(event_type, amount)
 	for m: Dictionary in done_list:
 		SoundFX.play_event("mission_done")
-		hud.spawn_popup("Задание выполнено! +%d ★" % int(m.get("reward", 40)), GameConfig.GREEN, 13)
+		hud.show_mission_reward(int(m.get("reward", 40)))
 
 
 func _show_first_hint(hint_id: String, text: String) -> void:
@@ -898,8 +866,7 @@ func _enter_vice_city(endless: bool, custom_dur: float = -1.0, forced_scenario: 
 	road_world.rebuild_around(player.position.z)
 
 	# Ensure zero leftover PDD capsules, gates, events, or roadworks carry into Vice City!
-	if hud.question_panel != null:
-		hud.question_panel.visible = false
+	hud.hide_question()
 	traffic.clear_for_vice_city(player.position.z)
 	traffic.vice_city_mode = true
 	player.vice_city_boost = true
@@ -926,7 +893,8 @@ func _enter_vice_city(endless: bool, custom_dur: float = -1.0, forced_scenario: 
 
 	var meta: Dictionary = GameConfig.VICE_SCENARIO_META.get(_vice_scenario, GameConfig.VICE_SCENARIO_META.festival)
 	hud.update_vice_banner(true, vice_bonus_time, _vice_total_dur, _vice_scenario, _vice_mult)
-	hud.spawn_popup("%s · %s" % [String(meta.short), String(meta.hint)], Color(String(meta.color)), 13)
+	var hint: String = {"slalom": "driveRings", "chase": "driveEscape"}.get(_vice_scenario, "driveWave")
+	hud.spawn_popup(Ui.t(hint), Color(String(meta.color)), 13)
 	if _vice_scenario == "chase":
 		SoundFX.play_event("siren_chirp")
 
@@ -945,7 +913,7 @@ func _exit_vice_city() -> void:
 		SoundFX.vice_city_active = false
 		SoundFX.driving_active = false
 		state = GameState.GAMEOVER
-		_complete_run_gameover(50, "Vice City: Финиш!")
+		_complete_run_gameover(50, Ui.t("driveSprintFinish"))
 		return
 	_vice_endless = false
 	vice_bonus_time = 0.0
@@ -959,7 +927,14 @@ func _exit_vice_city() -> void:
 	if _debug_biome_override.is_empty():
 		road_world.set_biome(_saved_pre_vice_biome if _saved_pre_vice_biome != "vice_city" else "summer", true)
 	road_world.rebuild_around(player.position.z)
-	hud.show_biome_toast("Возврат на трассу")
+
+
+# Repeat and keyboard shortcuts must use the same rules as the lobby.
+func _start_selected_mode() -> void:
+	start_run()
+	if SaveData.selected_mode == "vice" and SaveData.vice_city_unlocked:
+		vice_sprint_mode = true
+		_enter_vice_city(false, GameConfig.VICE_SPRINT_DURATION)
 
 
 func start_run() -> void:
@@ -1011,7 +986,7 @@ func start_run() -> void:
 	_stop_question_voice()
 	Host.usage_start("drive")
 	hud.show_playing()
-	_show_first_hint("controls_intro", "Свайп ←/→ полосы • ↓ тормоз • ↑ турбо")
+	_show_first_hint("controls_intro", Ui.t("driveSteer"))
 
 
 func go_to_title() -> void:
@@ -1026,7 +1001,8 @@ func go_to_title() -> void:
 	player.vice_city_boost = false
 	player.is_driving = false
 	player.set_tier(SaveData.selected_car_tier, false)
-	player.position = Vector3(GameConfig.lane_x(1), 0.0, 0.0)
+	player.lane = 1
+	player.position = Vector3(GameConfig.lane_x(player.lane), 0.0, 0.0)
 	traffic.reset_run(false)
 	road_world.set_fog_debuff(false)
 	road_world.set_forced_biome(_debug_biome_override)
@@ -1064,7 +1040,7 @@ func _score_multiplier() -> float:
 
 
 func _on_capsule_collected(q: Dictionary, answer_time: float, _gate_z: float) -> void:
-	hud.show_question(q, answer_time)
+	hud.show_question(q, answer_time, traffic.get_active_gate_progress().get("lane_to_answer", []))
 	_play_question_voice(q)
 
 
@@ -1105,13 +1081,7 @@ func _on_question_resolved(is_correct: bool, chosen_idx: int, q: Dictionary) -> 
 			traffic.ideal_driver_mode = true
 			if combo % 3 == 0 and player.hp < player.max_hp:
 				healed = player.heal_one()
-		var m_str := str(snappedf(mastery_mult, 0.5))
-		var p_msg := "ПДД ×%s · +%d ★" % [m_str, pdd_stars]
-		if healed:
-			p_msg = "Идеальный водитель! Зелёная волна +♥"
-		elif combo >= 3:
-			p_msg = "Идеальный водитель ×%s · +%d ★" % [m_str, pdd_stars]
-		hud.spawn_popup(p_msg, GameConfig.GREEN, 13)
+		hud.show_question_bonus(pdd_stars, healed)
 
 		# 5-streak unlocks & enters 30s Vice City bonus level!
 		if combo > 0 and combo % GameConfig.VICE_STREAK_TRIGGER == 0 and not _is_in_vice_city():
@@ -1134,13 +1104,9 @@ func _on_question_resolved(is_correct: bool, chosen_idx: int, q: Dictionary) -> 
 		if not _is_in_vice_city():
 			if _pdd_penalty_toggle % 2 == 0 and _branch_id.is_empty():
 				_start_road_branch("detour")
-				hud.spawn_popup("Штраф ПДД: объезд стройки!", GameConfig.RED, 13)
 			else:
-				var pen_lim := traffic.spawn_penalty_speed_check(player)
-				hud.spawn_popup("Штраф ПДД: проверка скорости %d км/ч!" % pen_lim, GameConfig.RED, 13)
+				traffic.spawn_penalty_speed_check(player)
 			_pdd_penalty_toggle += 1
-		else:
-			hud.spawn_popup("Ошибка ПДД · серия сброшена", GameConfig.RED, 13)
 
 	if exam_mode and answered_count >= GameConfig.EXAM_QUESTIONS_TARGET and state == GameState.PLAYING:
 		_finish_exam_run()
@@ -1152,13 +1118,13 @@ func _finish_exam_run() -> void:
 	SoundFX.stop_voice()
 	var err_cnt := answered_count - correct_count
 	var bonus := 40
-	var header := "Экзамен сдан!"
+	var header := Ui.t("driveExamFinish")
 	if err_cnt <= 1:
 		bonus = 150
-		header = "Экзамен на золото!"
+		header = Ui.t("driveGold")
 	elif err_cnt <= 3:
 		bonus = 80
-		header = "Экзамен на серебро!"
+		header = Ui.t("driveSilver")
 	SoundFX.play_event("rank_up")
 	_complete_run_gameover(bonus, header)
 
@@ -1172,7 +1138,7 @@ func _on_player_died() -> void:
 	state = GameState.GAMEOVER
 	SoundFX.driving_active = false
 	SoundFX.stop_voice()
-	_complete_run_gameover(0, "Заезд завершён")
+	_complete_run_gameover(0, Ui.t("driveFinish"))
 
 
 func _complete_run_gameover(extra_bonus_stars: int, header_title: String) -> void:
@@ -1210,22 +1176,25 @@ func _complete_run_gameover(extra_bonus_stars: int, header_title: String) -> voi
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode in [KEY_ESCAPE, KEY_P]:
-			if state == GameState.PLAYING or state == GameState.PAUSED:
-				toggle_pause()
-				return
-		if state == GameState.TITLE and event.physical_keycode in [KEY_SPACE, KEY_ENTER, KEY_UP, KEY_W]:
-			if SaveData.selected_mode == "vice":
-				start_run()
-				vice_sprint_mode = true
-				_enter_vice_city(false, GameConfig.VICE_SPRINT_DURATION)
-			else:
-				start_run()
+		var key: Key = event.physical_keycode
+		if key == KEY_ESCAPE:
+			_back()
 			return
-		if state == GameState.GAMEOVER and event.physical_keycode in [KEY_SPACE, KEY_ENTER, KEY_R]:
-			start_run()
+		if hud.debug_panel.visible or hud.mistakes_overlay.visible:
 			return
-	if state == GameState.PLAYING:
+		if in_garage:
+			if hud._garage_tab == "cars" and key in [KEY_LEFT, KEY_RIGHT]:
+				hud._step_car(-1 if key == KEY_LEFT else 1)
+			return
+		if key == KEY_P and state in [GameState.PLAYING, GameState.PAUSED]:
+			toggle_pause()
+			return
+		if hud.menu_overlay.visible:
+			return
+		if (state == GameState.TITLE and key in [KEY_SPACE, KEY_ENTER, KEY_UP, KEY_W]) or (state == GameState.GAMEOVER and key in [KEY_SPACE, KEY_ENTER, KEY_R]):
+			_start_selected_mode()
+			return
+	if state == GameState.PLAYING and not hud.debug_panel.visible:
 		player.handle_input_event(event)
 
 
@@ -1256,7 +1225,8 @@ func _process(delta: float) -> void:
 		if in_garage and showroom != null:
 			showroom.tick(dt)
 		else:
-			_title_orbit += dt * 0.45
+			if not _reduce_motion:
+				_title_orbit += dt * 0.24
 			player.tick(dt)
 			road_world.tick(dt, player.position.z, 0.0)
 			player.set_headlights(road_world.get_headlight_strength())
@@ -1279,13 +1249,13 @@ func _process(delta: float) -> void:
 					_vice_scenario = "slalom"
 					traffic.set_vice_scenario("slalom", player.position.z)
 					SoundFX.play_event("portal", 1.1)
-					hud.spawn_popup("Фаза 2: Неоновый слалом · кольца ×4 ★!", Color("#00C4B4"), 13)
+					hud.spawn_popup(Ui.t("driveRings"), Color("#00C4B4"), 13)
 				elif _vice_sprint_phase == 1 and vice_bonus_time <= 20.0:
 					_vice_sprint_phase = 2
 					_vice_scenario = "chase"
 					traffic.set_vice_scenario("chase", player.position.z)
 					SoundFX.play_event("siren_chirp")
-					hud.spawn_popup("Финал: Погоня в Майами!", GameConfig.RED, 13)
+					hud.spawn_popup(Ui.t("driveEscape"), GameConfig.RED, 13)
 			if vice_bonus_time <= 0.0:
 				_exit_vice_city()
 
@@ -1352,18 +1322,18 @@ func _process(delta: float) -> void:
 			player.max_hp,
 			player.drive_level,
 			roundi(player.speed * 3.6),
-			("Экзамен %d/%d" % [answered_count, GameConfig.EXAM_QUESTIONS_TARGET]) if exam_mode else ""
+			(Ui.t("driveExam") + " %d/%d" % [answered_count, GameConfig.EXAM_QUESTIONS_TARGET]) if exam_mode else ""
 		)
 		hud.update_turbo(player.turbo_charge, player.turbo_time > 0.0)
 
-		# Update question card timer, active lane highlight & 3D hood lane guide
+		# Update distance to the gate, active lane highlight & 3D hood lane guide
 		var gate := traffic.get_active_gate_progress()
 		if not gate.is_empty() and not bool(gate.get("resolved", false)):
 			var rem := maxf(0.0, float(gate.z) - player.position.z)
 			var ratio := rem / maxf(1.0, float(gate.total_dist))
 			var l2a: Array[int] = gate.lane_to_answer
 			var cur_ans := l2a[player.lane] if player.lane < l2a.size() else -1
-			hud.update_question_progress(ratio, cur_ans)
+			hud.update_question_progress(ratio, cur_ans, rem, player.lane)
 			if cur_ans >= 0:
 				player.set_lane_guide(true, GameConfig.gate_color(cur_ans))
 			else:
@@ -1379,34 +1349,7 @@ func _process(delta: float) -> void:
 		else:
 			hud.update_vice_banner(false, 0.0, 1.0)
 
-		var secondary: Array[String] = []
-		if player.magnet_time > 0.0:
-			secondary.append("Магнит")
-		if player.shield_time > 0.0:
-			secondary.append("Щит")
-		if player.nitro_time > 0.0:
-			secondary.append("Нитро")
-
-		if player.invert_time > 0.0:
-			hud.update_buff_indicator("Глитч управления · %.1f с" % player.invert_time, player.invert_time / 5.5, GameConfig.PURPLE)
-		elif player.flat_tire_time > 0.0:
-			hud.update_buff_indicator("Пробитое колесо · %.1f с" % player.flat_tire_time, player.flat_tire_time / 5.5, GameConfig.RED)
-		elif player.fog_debuff_time > 0.0:
-			hud.update_buff_indicator("Гроза и туман · %.1f с" % player.fog_debuff_time, player.fog_debuff_time / 5.5, GameConfig.RED)
-		elif player.traffic_surge_time > 0.0:
-			hud.update_buff_indicator("Шквал трафика · %.1f с" % player.traffic_surge_time, player.traffic_surge_time / 5.0, GameConfig.RED)
-		elif player.nitro_time > 0.0:
-			secondary.erase("Нитро")
-			var extra_n := (" · +" + "/".join(secondary)) if not secondary.is_empty() else ""
-			hud.update_buff_indicator("Нитро-таран · %.1f с%s" % [player.nitro_time, extra_n], player.nitro_time / 6.0, GameConfig.ACCENT)
-		elif player.shield_time > 0.0:
-			secondary.erase("Щит")
-			var extra_s := (" · +" + "/".join(secondary)) if not secondary.is_empty() else ""
-			hud.update_buff_indicator("Энергощит · %.1f с%s" % [player.shield_time, extra_s], player.shield_time / 12.0, GameConfig.ACCENT)
-		elif player.magnet_time > 0.0:
-			hud.update_buff_indicator("Магнит · %.1f с" % player.magnet_time, player.magnet_time / 10.0, GameConfig.GOLD)
-		else:
-			hud.update_buff_indicator("", 0.0, Color.WHITE)
+		_update_effect_hud()
 
 		if _debug_telemetry:
 			hud.update_telemetry(
@@ -1442,6 +1385,28 @@ func _process(delta: float) -> void:
 				img.save_png(abs_path)
 				print("[SHOT] Saved %s (%dx%d)" % [abs_path, img.get_width(), img.get_height()])
 			get_tree().quit(0)
+
+
+# Show the effect that matters most for steering, then any concurrent bonuses.
+func _update_effect_hud() -> void:
+	if player.invert_time > 0.0:
+		hud.update_buff_indicator(Ui.t("driveReverse"), player.invert_time / 5.5, GameConfig.PURPLE)
+	elif player.flat_tire_time > 0.0:
+		hud.update_buff_indicator(Ui.t("driveFlat"), player.flat_tire_time / 5.5, GameConfig.RED)
+	elif player.fog_debuff_time > 0.0:
+		hud.update_buff_indicator(Ui.t("driveFog"), player.fog_debuff_time / 5.5, GameConfig.RED)
+	elif player.traffic_surge_time > 0.0:
+		hud.update_buff_indicator(Ui.t("driveTraffic"), player.traffic_surge_time / 5.0, GameConfig.RED)
+	elif player.nitro_time > 0.0 or player.shield_time > 0.0 or player.magnet_time > 0.0:
+		var effects: Array[String] = []
+		if player.nitro_time > 0.0: effects.append(Ui.t("driveNitro"))
+		if player.shield_time > 0.0: effects.append(Ui.t("driveShield"))
+		if player.magnet_time > 0.0: effects.append(Ui.t("driveMagnet"))
+		var ratio := player.nitro_time / 6.0 if player.nitro_time > 0.0 else (
+			player.shield_time / 12.0 if player.shield_time > 0.0 else player.magnet_time / 10.0)
+		hud.update_buff_indicator(" · ".join(effects), ratio, Ui.c("accent"))
+	else:
+		hud.update_buff_indicator("", 0.0, Color.WHITE)
 
 
 func _tick_showcase(dt: float) -> void:
@@ -1720,13 +1685,13 @@ func _tick_audit_showcase(dt: float) -> void:
 		traffic.spawn_debug_vice_demo("chase", player.position.z, player.lane)
 		traffic._spawn_traffic_car(1, player.position.z + 18.0, "coupe")
 		SoundFX.play_event("siren_chirp")
-		hud.spawn_popup("Финал: Погоня в Майами!", GameConfig.RED, 13)
+		hud.spawn_popup(Ui.t("driveEscape"), GameConfig.RED, 13)
 	elif _audit_stage == 7 and _audit_clock >= 31.6:
 		_audit_stage = 8
 		state = GameState.GAMEOVER
 		SoundFX.driving_active = false
 		SoundFX.vice_city_active = false
-		_complete_run_gameover(50, "Vice City: Финиш!")
+		_complete_run_gameover(50, Ui.t("driveSprintFinish"))
 
 
 func _tick_full_showcase(dt: float) -> void:
@@ -1834,7 +1799,7 @@ func _tick_full_showcase(dt: float) -> void:
 		road_world.set_vice_chase_active(false)
 		traffic.spawn_debug_vice_demo("slalom", player.position.z, player.lane)
 		hud.update_vice_banner(true, 40.0, 60.0, "slalom", 2.0)
-		hud.spawn_popup("СЛАЛОМ · Кольца дают ×4 ★!", Color("#00D6C6"), 13)
+		hud.spawn_popup(Ui.t("driveRings"), Color("#00D6C6"), 13)
 	elif _full_stage == 15 and _full_clock >= 54.4:
 		_full_stage = 16
 		# Vice City Chase -> Police helicopter appears overhead!
@@ -1843,14 +1808,14 @@ func _tick_full_showcase(dt: float) -> void:
 		traffic.spawn_debug_vice_demo("chase", player.position.z, player.lane)
 		traffic._spawn_traffic_car(1, player.position.z + 18.0, "coupe")
 		SoundFX.play_event("siren_chirp")
-		hud.spawn_popup("Финал: Погоня в Майами!", GameConfig.RED, 13)
+		hud.spawn_popup(Ui.t("driveEscape"), GameConfig.RED, 13)
 	elif _full_stage == 16 and _full_clock >= 59.2:
 		_full_stage = 17
 		state = GameState.GAMEOVER
 		SoundFX.driving_active = false
 		SoundFX.vice_city_active = false
 		road_world.set_vice_chase_active(false)
-		_complete_run_gameover(50, "Vice City: Финиш!")
+		_complete_run_gameover(50, Ui.t("driveSprintFinish"))
 
 
 func _run_autopilot(dt: float) -> void:
@@ -1953,11 +1918,15 @@ func _update_camera(dt: float) -> void:
 		return
 
 	if state == GameState.TITLE:
-		var ang := sin(_title_orbit) * 0.38
-		var dist := 9.2
+		var ang := sin(_title_orbit) * 0.34
+		# Give longer bodies room above the action sheet during the orbit.
+		var length_delta := maxf(0.0, GameConfig.get_car_dims(player.car_tier).y - 1.71)
+		var view := get_viewport().get_visible_rect().size
+		var narrow := maxf(1.0, view.y / maxf(1.0, view.x) / 2.17)
+		var dist := (9.2 + 1.65 * length_delta) * narrow
 		var cam_pos := player.position + Vector3(sin(ang) * dist, 3.6, -cos(ang) * dist)
 		camera.position = cam_pos
-		camera.look_at(player.position + Vector3(0.0, 1.25, 1.8), Vector3.UP)
+		camera.look_at(player.position + Vector3(0.0, 0.76, 1.25 - length_delta), Vector3.UP)
 		camera.fov = 56.0
 		return
 
@@ -1979,5 +1948,5 @@ func _update_camera(dt: float) -> void:
 	var cam_y := 6.6 + player.pos_y * 0.52
 	var cam_z := player.position.z - dyn_dist
 	camera.position = Vector3(follow_x, cam_y, cam_z) + shake + speed_vib
-	var look_target := Vector3(player.position.x * 0.45, 1.65 + player.pos_y * 0.35, player.position.z + 24.0)
+	var look_target := Vector3(player.position.x * 0.45, -0.65 + player.pos_y * 0.35, player.position.z + 24.0)
 	camera.look_at(look_target, Vector3.UP)

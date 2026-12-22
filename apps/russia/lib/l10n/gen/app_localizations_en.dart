@@ -3796,6 +3796,446 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gamesParkingTitle => 'Parking';
 
   @override
+  String get driveMode => 'Run mode';
+
+  @override
+  String get driveFree => 'Free ride';
+
+  @override
+  String get driveExam => 'Exam';
+
+  @override
+  String get driveSprint => 'Vice City';
+
+  @override
+  String get driveFreeHint => 'Keep scoring until you run out of lives';
+
+  @override
+  String driveExamHint(int count) {
+    return 'Answer $count traffic questions';
+  }
+
+  @override
+  String driveSprintHint(int seconds) {
+    return '$seconds s sprint without questions';
+  }
+
+  @override
+  String driveLocked(int streak) {
+    return 'Get $streak correct answers in a row';
+  }
+
+  @override
+  String get driveStartExam => 'Start exam';
+
+  @override
+  String get driveMissions => 'Missions';
+
+  @override
+  String get driveNewMissions => 'Replace completed missions';
+
+  @override
+  String get driveVoice => 'Read questions aloud';
+
+  @override
+  String get driveRecording => 'Hide controls';
+
+  @override
+  String get driveRecordingHint => 'Tap the top left corner to pause';
+
+  @override
+  String get driveGestures => 'Swipe controls';
+
+  @override
+  String get driveChangeLane => 'Change lanes';
+
+  @override
+  String get driveEnabled => 'On';
+
+  @override
+  String get driveDisabled => 'Off';
+
+  @override
+  String get driveDebug => 'Debug';
+
+  @override
+  String get driveCollectStars => 'Collect stars';
+
+  @override
+  String get driveCorrect => 'Answer questions correctly';
+
+  @override
+  String get driveOvertake => 'Close passes';
+
+  @override
+  String get driveCameras => 'Stay within the speed limit at cameras';
+
+  @override
+  String get driveYield => 'Yield to emergency vehicles';
+
+  @override
+  String get driveGreen => 'Pass green lights';
+
+  @override
+  String get driveUseTurbo => 'Use turbo';
+
+  @override
+  String get driveTravel => 'Total distance, m';
+
+  @override
+  String get driveFork => 'Choose routes at forks';
+
+  @override
+  String get driveBus => 'Stay out of the bus lane';
+
+  @override
+  String get driveRankNovice => 'Rookie';
+
+  @override
+  String get driveRankCadet => 'Cadet';
+
+  @override
+  String get driveRankDriver => 'Driver';
+
+  @override
+  String get driveRankExperienced => 'Experienced';
+
+  @override
+  String get driveRankPro => 'Pro';
+
+  @override
+  String get driveRankInstructor => 'Instructor';
+
+  @override
+  String get driveRankExpert => 'Road expert';
+
+  @override
+  String get driveRankMaster => 'Road master';
+
+  @override
+  String get driveStart => 'Start';
+
+  @override
+  String get drivePace => 'Pace';
+
+  @override
+  String get driveBoost => 'Boost';
+
+  @override
+  String get drivePro => 'Pro';
+
+  @override
+  String get driveLegend => 'Legend';
+
+  @override
+  String get driveExpress => 'Express';
+
+  @override
+  String get driveStarLane => 'Stars ×2';
+
+  @override
+  String get driveDetour => 'Detour';
+
+  @override
+  String get driveSlalom => 'Slalom';
+
+  @override
+  String get driveChase => 'Chase';
+
+  @override
+  String get driveFestival => 'Festival';
+
+  @override
+  String get driveGarageTitle => 'Garage';
+
+  @override
+  String get driveGarageCars => 'Cars';
+
+  @override
+  String get driveGaragePaint => 'Colors';
+
+  @override
+  String get driveGarageTuning => 'Upgrades';
+
+  @override
+  String get driveGarageBack => 'Back';
+
+  @override
+  String get driveGaragePrev => 'Previous car';
+
+  @override
+  String get driveGarageNext => 'Next car';
+
+  @override
+  String get driveGarageRotate => 'Rotate car';
+
+  @override
+  String get driveGarageChoose => 'Select';
+
+  @override
+  String get driveGarageApply => 'Apply';
+
+  @override
+  String get driveGarageBuy => 'Buy for';
+
+  @override
+  String get driveGarageDone => 'Done';
+
+  @override
+  String get driveGarageAll => 'For all cars';
+
+  @override
+  String get driveGarageMax => 'Max';
+
+  @override
+  String get driveGarageSpeed => 'Speed';
+
+  @override
+  String get driveGarageControl => 'Handling';
+
+  @override
+  String get driveGarageBonus => 'Bonuses';
+
+  @override
+  String get driveGarageEngine => 'Engine';
+
+  @override
+  String get driveGarageSuspension => 'Suspension';
+
+  @override
+  String get driveGarageEngineInfo => 'Speed +4%, turbo duration +15%';
+
+  @override
+  String get driveGarageSuspensionInfo => 'Handling +10%, skids 14% shorter';
+
+  @override
+  String get driveGarageBonusInfo => 'Stars +15%, bonus duration +18%';
+
+  @override
+  String get driveGarageMini => 'Mini';
+
+  @override
+  String get driveGarageHatch => 'Hatchback';
+
+  @override
+  String get driveGarageSedan => 'Sedan';
+
+  @override
+  String get driveGarageCoupe => 'Coupe';
+
+  @override
+  String get driveGarageWagon => 'Wagon';
+
+  @override
+  String get driveGarageSuv => 'SUV';
+
+  @override
+  String get driveGaragePickup => 'Pickup';
+
+  @override
+  String get driveGarageCyber => 'Cybercar';
+
+  @override
+  String get driveGarageMiniPerk => 'Turbo charges 15% faster';
+
+  @override
+  String get driveGarageHatchPerk => '20% more stars on the road';
+
+  @override
+  String get driveGarageSedanPerk => '35% more stars for correct answers';
+
+  @override
+  String get driveGarageCoupePerk => 'Turbo charges 35% faster';
+
+  @override
+  String get driveGarageWagonPerk => 'Start with a shield';
+
+  @override
+  String get driveGarageSuvPerk => 'Four lives instead of three';
+
+  @override
+  String get driveGaragePickupPerk => 'Turbo and bonuses last 40% longer';
+
+  @override
+  String get driveGarageCyberPerk =>
+      '7 m magnet and 25% more stars on the road';
+
+  @override
+  String get driveGaragePddBlue => 'Blue';
+
+  @override
+  String get driveGarageRacingRed => 'Red';
+
+  @override
+  String get driveGarageNeonLime => 'Lime';
+
+  @override
+  String get driveGarageEmerald => 'Emerald';
+
+  @override
+  String get driveGarageCyberGold => 'Gold';
+
+  @override
+  String get driveGarageHotPink => 'Pink';
+
+  @override
+  String get driveGarageStealthBlack => 'Black';
+
+  @override
+  String get driveGarageLeopard => 'Leopard';
+
+  @override
+  String get drivePlayBrake => 'Brake';
+
+  @override
+  String get drivePlayTurbo => 'Turbo';
+
+  @override
+  String get drivePlayLane => 'Choose a lane';
+
+  @override
+  String get drivePlayBlocked => 'Change lanes';
+
+  @override
+  String get drivePlayMissionDone => 'Mission complete';
+
+  @override
+  String get driveResultRoad => 'Road and quiz';
+
+  @override
+  String get driveResultPoints => 'Score bonus';
+
+  @override
+  String get driveResultFinish => 'Finish bonus';
+
+  @override
+  String get driveResultRank => 'Rank up';
+
+  @override
+  String driveResultRewards(int count) {
+    return 'Stars earned · $count';
+  }
+
+  @override
+  String get driveResultPeak => 'Peak drive level';
+
+  @override
+  String driveResultQuestion(int ticket, int number) {
+    return 'Ticket $ticket · Question $number';
+  }
+
+  @override
+  String get driveResultClosedLane => 'Closed lane';
+
+  @override
+  String get driveSteer => 'Swipe left or right to change lanes';
+
+  @override
+  String get driveTurboReady => 'Turbo ready. Swipe up';
+
+  @override
+  String get driveJump => 'Jump';
+
+  @override
+  String get driveFlip => 'Flip';
+
+  @override
+  String get driveRoll => 'Barrel roll';
+
+  @override
+  String get driveSpin => '360° spin';
+
+  @override
+  String get driveSlow => 'Slow down';
+
+  @override
+  String get driveSpeedOK => 'Within the limit';
+
+  @override
+  String get driveSpeeding => 'Speeding';
+
+  @override
+  String get driveLaneClear => 'Lane clear';
+
+  @override
+  String get driveMoveLeft => 'Move left';
+
+  @override
+  String get driveIce => 'Ice on the road';
+
+  @override
+  String get driveWater => 'Aquaplaning';
+
+  @override
+  String get driveBrakeNow => 'Red light. Brake';
+
+  @override
+  String get driveWaitGreen => 'Wait for green';
+
+  @override
+  String get driveGo => 'Go';
+
+  @override
+  String get driveRed => 'Red light';
+
+  @override
+  String get driveSlowed => 'Roadblock. Speed reduced';
+
+  @override
+  String get driveHeart => 'Extra life';
+
+  @override
+  String get driveNear => 'Close pass';
+
+  @override
+  String get driveRam => 'Ram';
+
+  @override
+  String get driveFinish => 'Run complete';
+
+  @override
+  String get driveSprintFinish => 'Sprint complete';
+
+  @override
+  String get driveExamFinish => 'Exam passed';
+
+  @override
+  String get driveGold => 'Gold medal';
+
+  @override
+  String get driveSilver => 'Silver medal';
+
+  @override
+  String get driveReverse => 'Reversed steering';
+
+  @override
+  String get driveFlat => 'Flat tire';
+
+  @override
+  String get driveFog => 'Fog';
+
+  @override
+  String get driveTraffic => 'Heavy traffic';
+
+  @override
+  String get driveShield => 'Shield';
+
+  @override
+  String get driveNitro => 'Nitro';
+
+  @override
+  String get driveMagnet => 'Magnet';
+
+  @override
+  String get driveRings => 'Drive through the rings';
+
+  @override
+  String get driveEscape => 'Dodge the roadblocks';
+
+  @override
+  String get driveWave => 'Collect the stars';
+
+  @override
   String get gamesDriveTitle => 'Drive';
 
   @override

@@ -3824,6 +3824,447 @@ class AppLocalizationsRu extends AppLocalizations {
   String get gamesParkingTitle => 'Парковка';
 
   @override
+  String get driveMode => 'Режим заезда';
+
+  @override
+  String get driveFree => 'Свободный заезд';
+
+  @override
+  String get driveExam => 'Экзамен';
+
+  @override
+  String get driveSprint => 'Vice City';
+
+  @override
+  String get driveFreeHint => 'Набирайте очки, пока есть жизни';
+
+  @override
+  String driveExamHint(int count) {
+    return 'Ответьте на $count вопросов ПДД';
+  }
+
+  @override
+  String driveSprintHint(int seconds) {
+    return 'Спринт на $seconds с без вопросов';
+  }
+
+  @override
+  String driveLocked(int streak) {
+    return 'Ответьте верно $streak раз подряд';
+  }
+
+  @override
+  String get driveStartExam => 'Начать экзамен';
+
+  @override
+  String get driveMissions => 'Задания';
+
+  @override
+  String get driveNewMissions => 'Заменить выполненные';
+
+  @override
+  String get driveVoice => 'Озвучка вопросов';
+
+  @override
+  String get driveRecording => 'Скрыть кнопки';
+
+  @override
+  String get driveRecordingHint => 'Пауза по нажатию в левом верхнем углу';
+
+  @override
+  String get driveGestures => 'Управление свайпами';
+
+  @override
+  String get driveChangeLane => 'Сменить полосу';
+
+  @override
+  String get driveEnabled => 'Включено';
+
+  @override
+  String get driveDisabled => 'Выключено';
+
+  @override
+  String get driveDebug => 'Отладка';
+
+  @override
+  String get driveCollectStars => 'Соберите звёзды';
+
+  @override
+  String get driveCorrect => 'Дайте верные ответы';
+
+  @override
+  String get driveOvertake => 'Обгоны с малым интервалом';
+
+  @override
+  String get driveCameras => 'Соблюдайте скорость у камер';
+
+  @override
+  String get driveYield => 'Уступите спецтранспорту';
+
+  @override
+  String get driveGreen => 'Проедьте на зелёный';
+
+  @override
+  String get driveUseTurbo => 'Включите турбо';
+
+  @override
+  String get driveTravel => 'Общая дистанция, м';
+
+  @override
+  String get driveFork => 'Выберите путь на развилках';
+
+  @override
+  String get driveBus => 'Оставьте полосу А свободной';
+
+  @override
+  String get driveRankNovice => 'Новичок';
+
+  @override
+  String get driveRankCadet => 'Курсант';
+
+  @override
+  String get driveRankDriver => 'Водитель';
+
+  @override
+  String get driveRankExperienced => 'Опытный';
+
+  @override
+  String get driveRankPro => 'Профи';
+
+  @override
+  String get driveRankInstructor => 'Инструктор';
+
+  @override
+  String get driveRankExpert => 'Эксперт ПДД';
+
+  @override
+  String get driveRankMaster => 'Мастер ПДД';
+
+  @override
+  String get driveStart => 'Старт';
+
+  @override
+  String get drivePace => 'Темп';
+
+  @override
+  String get driveBoost => 'Форсаж';
+
+  @override
+  String get drivePro => 'Профи';
+
+  @override
+  String get driveLegend => 'Легенда';
+
+  @override
+  String get driveExpress => 'Экспресс';
+
+  @override
+  String get driveStarLane => 'Звёзды ×2';
+
+  @override
+  String get driveDetour => 'Объезд';
+
+  @override
+  String get driveSlalom => 'Слалом';
+
+  @override
+  String get driveChase => 'Погоня';
+
+  @override
+  String get driveFestival => 'Фестиваль';
+
+  @override
+  String get driveGarageTitle => 'Гараж';
+
+  @override
+  String get driveGarageCars => 'Машины';
+
+  @override
+  String get driveGaragePaint => 'Цвета';
+
+  @override
+  String get driveGarageTuning => 'Тюнинг';
+
+  @override
+  String get driveGarageBack => 'Назад';
+
+  @override
+  String get driveGaragePrev => 'Предыдущая машина';
+
+  @override
+  String get driveGarageNext => 'Следующая машина';
+
+  @override
+  String get driveGarageRotate => 'Повернуть машину';
+
+  @override
+  String get driveGarageChoose => 'Выбрать';
+
+  @override
+  String get driveGarageApply => 'Применить';
+
+  @override
+  String get driveGarageBuy => 'Купить за';
+
+  @override
+  String get driveGarageDone => 'Готово';
+
+  @override
+  String get driveGarageAll => 'Для всех машин';
+
+  @override
+  String get driveGarageMax => 'Макс.';
+
+  @override
+  String get driveGarageSpeed => 'Скорость';
+
+  @override
+  String get driveGarageControl => 'Управление';
+
+  @override
+  String get driveGarageBonus => 'Бонусы';
+
+  @override
+  String get driveGarageEngine => 'Двигатель';
+
+  @override
+  String get driveGarageSuspension => 'Подвеска';
+
+  @override
+  String get driveGarageEngineInfo => 'Скорость +4%, время турбо +15%';
+
+  @override
+  String get driveGarageSuspensionInfo =>
+      'Управление +10%, занос короче на 14%';
+
+  @override
+  String get driveGarageBonusInfo => 'Звёзды +15%, время бонусов +18%';
+
+  @override
+  String get driveGarageMini => 'Мини';
+
+  @override
+  String get driveGarageHatch => 'Хэтчбек';
+
+  @override
+  String get driveGarageSedan => 'Седан';
+
+  @override
+  String get driveGarageCoupe => 'Купе';
+
+  @override
+  String get driveGarageWagon => 'Универсал';
+
+  @override
+  String get driveGarageSuv => 'Кроссовер';
+
+  @override
+  String get driveGaragePickup => 'Пикап';
+
+  @override
+  String get driveGarageCyber => 'Киберкар';
+
+  @override
+  String get driveGarageMiniPerk => 'Турбо заряжается на 15% быстрее';
+
+  @override
+  String get driveGarageHatchPerk => 'На 20% больше звёзд на трассе';
+
+  @override
+  String get driveGarageSedanPerk => 'На 35% больше звёзд за верные ответы';
+
+  @override
+  String get driveGarageCoupePerk => 'Турбо заряжается на 35% быстрее';
+
+  @override
+  String get driveGarageWagonPerk => 'Защитный щит на старте';
+
+  @override
+  String get driveGarageSuvPerk => 'Четыре жизни вместо трёх';
+
+  @override
+  String get driveGaragePickupPerk => 'Турбо и бонусы действуют на 40% дольше';
+
+  @override
+  String get driveGarageCyberPerk =>
+      'Магнит на 7 м и на 25% больше звёзд на трассе';
+
+  @override
+  String get driveGaragePddBlue => 'Синий';
+
+  @override
+  String get driveGarageRacingRed => 'Красный';
+
+  @override
+  String get driveGarageNeonLime => 'Лайм';
+
+  @override
+  String get driveGarageEmerald => 'Изумрудный';
+
+  @override
+  String get driveGarageCyberGold => 'Золотой';
+
+  @override
+  String get driveGarageHotPink => 'Розовый';
+
+  @override
+  String get driveGarageStealthBlack => 'Чёрный';
+
+  @override
+  String get driveGarageLeopard => 'Леопард';
+
+  @override
+  String get drivePlayBrake => 'Тормоз';
+
+  @override
+  String get drivePlayTurbo => 'Турбо';
+
+  @override
+  String get drivePlayLane => 'Выберите полосу';
+
+  @override
+  String get drivePlayBlocked => 'Смените полосу';
+
+  @override
+  String get drivePlayMissionDone => 'Задание выполнено';
+
+  @override
+  String get driveResultRoad => 'Трасса и ПДД';
+
+  @override
+  String get driveResultPoints => 'За очки';
+
+  @override
+  String get driveResultFinish => 'За финиш';
+
+  @override
+  String get driveResultRank => 'Новое звание';
+
+  @override
+  String driveResultRewards(int count) {
+    return 'Звёзды за заезд · $count';
+  }
+
+  @override
+  String get driveResultPeak => 'Уровень драйва';
+
+  @override
+  String driveResultQuestion(int ticket, int number) {
+    return 'Билет $ticket · Вопрос $number';
+  }
+
+  @override
+  String get driveResultClosedLane => 'Закрытая полоса';
+
+  @override
+  String get driveSteer => 'Смахните вбок, чтобы сменить полосу';
+
+  @override
+  String get driveTurboReady => 'Турбо готово. Смахните вверх';
+
+  @override
+  String get driveJump => 'Прыжок';
+
+  @override
+  String get driveFlip => 'Сальто';
+
+  @override
+  String get driveRoll => 'Бочка';
+
+  @override
+  String get driveSpin => 'Разворот 360°';
+
+  @override
+  String get driveSlow => 'Снизьте скорость';
+
+  @override
+  String get driveSpeedOK => 'Скорость в норме';
+
+  @override
+  String get driveSpeeding => 'Превышение скорости';
+
+  @override
+  String get driveLaneClear => 'Полоса свободна';
+
+  @override
+  String get driveMoveLeft => 'Перестройтесь влево';
+
+  @override
+  String get driveIce => 'Гололёд';
+
+  @override
+  String get driveWater => 'Аквапланирование';
+
+  @override
+  String get driveBrakeNow => 'Красный свет. Тормозите';
+
+  @override
+  String get driveWaitGreen => 'Дождитесь зелёного';
+
+  @override
+  String get driveGo => 'Можно ехать';
+
+  @override
+  String get driveRed => 'Красный свет';
+
+  @override
+  String get driveSlowed => 'Блокпост. Скорость снижена';
+
+  @override
+  String get driveHeart => 'Ещё одна жизнь';
+
+  @override
+  String get driveNear => 'Обгон';
+
+  @override
+  String get driveRam => 'Таран';
+
+  @override
+  String get driveFinish => 'Заезд завершён';
+
+  @override
+  String get driveSprintFinish => 'Спринт завершён';
+
+  @override
+  String get driveExamFinish => 'Экзамен сдан';
+
+  @override
+  String get driveGold => 'Экзамен на золото';
+
+  @override
+  String get driveSilver => 'Экзамен на серебро';
+
+  @override
+  String get driveReverse => 'Руль наоборот';
+
+  @override
+  String get driveFlat => 'Прокол колеса';
+
+  @override
+  String get driveFog => 'Туман';
+
+  @override
+  String get driveTraffic => 'Плотный поток';
+
+  @override
+  String get driveShield => 'Щит';
+
+  @override
+  String get driveNitro => 'Нитро';
+
+  @override
+  String get driveMagnet => 'Магнит';
+
+  @override
+  String get driveRings => 'Проезжайте сквозь кольца';
+
+  @override
+  String get driveEscape => 'Объезжайте блокпосты';
+
+  @override
+  String get driveWave => 'Собирайте звёзды';
+
+  @override
   String get gamesDriveTitle => 'Драйв';
 
   @override

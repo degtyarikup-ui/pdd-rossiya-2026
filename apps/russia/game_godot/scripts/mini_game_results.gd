@@ -12,6 +12,7 @@ var card: PanelContainer
 var content: VBoxContainer
 var cover: TextureRect
 var title_label: Label
+var score_icon: Label
 var score_label: Label
 var record_badge: Label
 var best_label: Label
@@ -130,7 +131,8 @@ func _init(_legacy_cover := "") -> void:
 	score_pill.add_theme_stylebox_override("panel", gold)
 	var score_row := HBoxContainer.new()
 	score_row.add_theme_constant_override("separation", 10)
-	score_row.add_child(Ui.icon(0xf01d4, 32, Color.WHITE))
+	score_icon = Ui.icon(0xf01d4, 32, Color.WHITE)
+	score_row.add_child(score_icon)
 	score_label = Ui.scaled_label("0", 36, 800, Color.WHITE)
 	score_row.add_child(score_label)
 	score_pill.add_child(score_row)
@@ -461,7 +463,9 @@ func _on_share() -> void:
 	share_pressed.emit()
 	var game_title := _game_title()
 	var details := ""
-	if _distance_m >= 0.0:
+	if _distance_m >= 0 and _answered_total == 0 and game_mode == "drive":
+		details = Ui.t("gameDistance") + " · " + _distance_text(roundf(_distance_m / 100.0) / 10.0)
+	elif _distance_m >= 0.0:
 		details = Ui.t("gameShareDetailsCity", {
 			"distance": _distance_text(roundf(_distance_m / 100.0) / 10.0),
 			"correct": _solved_total,
@@ -644,15 +648,23 @@ func dismiss_review() -> bool:
 
 ## ResultHeaderButton by default; `filled` mirrors AppChromeIconButton on app backgrounds.
 static func _header_button(code: int, action: Callable, label: String, tint := Color.WHITE, filled := false) -> Button:
-	var button := Button.new()
 	var extent := MiniGameHud.CHROME if filled else 48.0
+	var background := Ui.c("card") if filled else Color.TRANSPARENT
+	var button := chrome_button(code, label, tint, background, extent, MiniGameHud.CLOSE_ICON_SIZE if filled else 24)
+	button.pressed.connect(action)
+	return button
+
+
+## Shared with Drive where the same control appears on the road and in sheets.
+static func chrome_button(code: int, label: String, tint: Color, background: Color, extent: float, icon_size: int) -> Button:
+	var button := Button.new()
+	var filled := background.a > 0.0
 	button.custom_minimum_size = Vector2(extent, extent)
 	button.size_flags_horizontal = SIZE_SHRINK_CENTER
 	button.size_flags_vertical = SIZE_SHRINK_CENTER
 	button.accessibility_name = label
 	button.tooltip_text = label
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-		var background := Ui.c("card") if filled else Color.TRANSPARENT
 		var box := Ui.box(background, MiniGameHud.RADIUS if filled else 24)
 		if state == "hover": box.bg_color = background.lerp(tint, 0.08) if filled else Color(tint, 0.08)
 		if state in ["pressed", "hover_pressed"]: box.bg_color = background.lerp(tint, 0.12) if filled else Color(tint, 0.12)
@@ -661,14 +673,14 @@ static func _header_button(code: int, action: Callable, label: String, tint := C
 			box.border_color = tint
 			box.set_border_width_all(2)
 		button.add_theme_stylebox_override(state, box)
-	var icon := Ui.icon(code, MiniGameHud.CLOSE_ICON_SIZE if filled else 24, tint)
+	var icon := Ui.icon(code, icon_size, tint)
 	icon.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
 	button.add_child(icon)
-	_connect_button_feedback(button)
-	button.pressed.connect(action)
+	if not Host.user_args().has("--reduce-motion"):
+		_connect_button_feedback(button)
 	return button
 
 class SignPost extends Node2D:
