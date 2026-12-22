@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Export the app's branding assets from one square image, without repainting it.
 
-Requires Pillow, Flutter/Dart and cwebp. Run from any directory:
+The profile avatar is an independent asset.
+Requires Pillow and Flutter/Dart. Run from any directory:
     python3 tools/app_icons/generate.py --source /path/to/new-icon.jpg
     python3 tools/app_icons/generate.py  # reuse assets/images/app_icon.png
 """
@@ -86,11 +87,6 @@ def main():
     foreground = Image.new("RGBA", (768, 768), (0, 0, 0, 0))
     foreground.paste(image.resize((512, 512), Image.Resampling.LANCZOS), (128, 128))
     foreground.save(ROOT / "assets/images/app_icon_foreground.png", optimize=True)
-    subprocess.run([
-        "cwebp", "-quiet", "-q", "88", "-resize", "192", "192",
-        str(ROOT / "web/icons/Icon-maskable-512.png"),
-        "-o", str(ROOT / "assets/images/default_avatar.webp"),
-    ], check=True)
 
     # Preserve the existing iPhone/iPad catalogue, including legacy sizes.
     catalog = ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
@@ -114,7 +110,7 @@ def main():
         target = fallback / source.relative_to(flavor)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
-    print("Updated iOS, Android, web, stores, Godot and default avatar icons.")
+    print("Updated iOS, Android, web, stores and Godot icons.")
 
 
 if __name__ == "__main__":

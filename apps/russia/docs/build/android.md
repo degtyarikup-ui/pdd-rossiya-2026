@@ -105,14 +105,15 @@ Flutter/Dart AOT и движок Godot остаются release, `debuggable=fal
 
 ## Значок приложения
 
-Общий источник иконки — `assets/images/app_icon.png`. Для замены во всех
-текущих форматах (iOS, Android, веб/лендинг, сторы, Godot и стандартная аватарка):
+Общий источник иконки — `assets/images/app_icon.png`. Команда ниже обновляет
+значки iOS, Android, веб-приложения, лендинга, магазинов и Godot.
+Стандартный аватар профиля хранится отдельно в `assets/images/default_avatar.webp`.
 
 ```bash
 python3 tools/app_icons/generate.py --source /путь/к/новой-квадратной-иконке.jpg
 ```
 
-Нужны Pillow, Flutter/Dart и `cwebp`. Без `--source` скрипт использует текущий
+Нужны Pillow и Flutter/Dart. Без `--source` скрипт использует текущий
 источник. Для App Store сохраняется непрозрачная иконка 1024×1024. Для Google
 Play и RuStore скрипт выгружает отдельные PNG 512×512. Манифест PWA использует
 обычные иконки и версии `maskable` с увеличенными полями для системных масок.
