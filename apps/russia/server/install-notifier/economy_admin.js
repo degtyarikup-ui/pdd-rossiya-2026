@@ -4,7 +4,7 @@ import { readPremiumHistory, mergePremiumTransaction, mergePremiumDay, premiumTr
 import { isTestOrder } from './payment_tests.js';
 export { isTestOrder } from './payment_tests.js';
 import { readLavaSales } from './lava_revenue.js';
-import { isTrialProduct } from './store_products.js';
+import { isTrialProduct, storeProducts } from './store_products.js';
 import { readCatalog, WEB_TARIFFS } from './premium_offers.js';
 import { getUsdRate } from './economy_fx.js';
 import { economyInUsd } from './economy_usd.js';
@@ -367,7 +367,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
       receipts.push({ id: order.orderId || order.txId || key.name, date: new Date(time).toISOString(),
         customer: order.name || order.accountEmail || order.email || order.userId || 'Пользователь',
         email: order.email || order.accountEmail || '', store: stores.web, storeKey: 'web',
-        tier: order.tier === 'threeMonths' ? '3 месяца' : '1 неделя', amountRub: amount,
+        tier: WEB_TARIFFS[order.tier]?.title || 'Премиум', amountRub: amount,
         txId: order.txId || order.orderId || key.name, isTest, status: 'confirmed', type: 'payment',
         includedInRevenue: !isTest || !config.excludeTestOrders });
       if (!isTest || !config.excludeTestOrders) { revenueByStore.web += amount; webConfirmedOrdersCount++; }
@@ -450,11 +450,13 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
     // retain the historical local price and the existing reporting estimate.
     const newRussianQuarter = ['RU', 'RUS'].includes(purchase.storefront) &&
       (product.endsWith('.3months.v2') || product.endsWith('.3months.trial3d'));
-    const is3m = product.includes('3month') || (!product && duration >= 60);
+    const plan = storeProducts[purchaseSource]?.[purchase.productId] ??
+      (product.includes('3month') || (!product && duration >= 60) ? 'threeMonths' : 'weekly');
+    const tariff = WEB_TARIFFS[plan];
     const isTest = isTestOrder({ ...full, environment: purchase.environment });
     estimatedReceipts.push({ id: txId, date: new Date(time).toISOString(), customer: user.name || user.email || 'Пользователь',
-      email: user.email || '', store: stores[purchaseSource], storeKey: purchaseSource, tier: is3m ? '3 месяца' : '1 неделя',
-      amountRub: newRussianQuarter ? 370 : is3m ? 290 : 99, txId, isTest, status: 'estimated', type: 'estimate', includedInRevenue: false,
+      email: user.email || '', store: stores[purchaseSource], storeKey: purchaseSource, tier: tariff.title,
+      amountRub: newRussianQuarter ? 370 : tariff.priceRub, txId, isTest, status: 'estimated', type: 'estimate', includedInRevenue: false,
       dateBasis: 'purchase' });
   }
   let unpricedStorePurchases = 0, includedStoreSalesRub = 0;
@@ -470,7 +472,7 @@ export async function computeEconomyStats(env, period = 'month', deps = {}) {
       store: stores.appstore, storeKey: 'appstore', type: 'store', status: 'confirmed', dateBasis: 'purchase',
       amount, currency, amountRub, txId: owner?.apple.transactionId, isTest: false, includedInRevenue: amountRub !== null,
       verifiedAt: new Date(Math.max(owner?.checkedAt || 0, Date.parse(sale.checkedAt))).toISOString() };
-    if (owner?.apple.productId) receipt.tier = owner.apple.productId.includes('3month') ? '3 месяца' : '1 неделя';
+    if (owner?.apple.productId) receipt.tier = WEB_TARIFFS[storeProducts.appstore[owner.apple.productId]]?.title || 'Премиум';
     receipts.push(receipt);
     if (amountRub === null) unpricedStorePurchases++;
     else { revenueByStore.appstore += amountRub; includedStoreSalesRub += amountRub; }

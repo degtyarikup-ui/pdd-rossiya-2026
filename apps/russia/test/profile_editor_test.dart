@@ -176,7 +176,7 @@ void main() {
   });
 
   testWidgets(
-    'a profile without photos defaults to the cone without saving an edit',
+    'without a photo the selected cone and add button are centered together',
     (tester) async {
       final user = auth.currentUser!;
       expect(user.photo, isNull);
@@ -197,7 +197,17 @@ void main() {
             widget.properties.label == appL10n.avatarCone,
       );
       expect(tester.widget<Semantics>(cone).properties.selected, isTrue);
-      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.person_rounded), findsNothing);
+      expect(find.byType(UserAvatar), findsOneWidget);
+      final add = find.byKey(const ValueKey('profile-add-photo'));
+      final coneCenter = tester.getCenter(cone);
+      final addCenter = tester.getCenter(add);
+      expect(coneCenter.dy, addCenter.dy);
+      expect(coneCenter.dx, lessThan(addCenter.dx));
+      expect(
+        (coneCenter.dx + addCenter.dx) / 2,
+        closeTo(tester.getCenter(find.byType(ProfileModalSheet)).dx, 0.01),
+      );
       expect(find.text(appL10n.profileSave), findsNothing);
     },
   );
@@ -217,7 +227,7 @@ void main() {
               isScrollControlled: true,
               builder: (_) => ProfileModalSheet(
                 profile: auth.currentUser!,
-                pickPhoto: () async => calls++ == 0 ? photo : null,
+                pickPhoto: () async => calls++ == 1 ? photo : null,
               ),
             ),
             child: const Text('Open'),
@@ -229,8 +239,19 @@ void main() {
     await tester.pumpAndSettle();
     final avatars = find.byType(UserAvatar);
     final add = find.byKey(const ValueKey('profile-add-photo'));
-    expect(avatars, findsNWidgets(2));
+    expect(avatars, findsOneWidget);
     expect(find.byType(ChoiceChip), findsNothing);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(avatars, findsOneWidget);
+    expect(find.text(appL10n.profileSave), findsNothing);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(avatars, findsNWidgets(2));
+      expect(tester.widget<UserAvatar>(avatars.first).photo, photo);
+      expect(auth.currentUser!.photo, isNull);
+    }
     expect(tester.getCenter(avatars.first).dy, tester.getCenter(add).dy);
     expect(tester.getCenter(avatars.last).dy, tester.getCenter(add).dy);
     expect(
@@ -242,15 +263,6 @@ void main() {
       lessThan(tester.getCenter(add).dx),
     );
     expect(tester.widget<UserAvatar>(avatars.last).useDefault, isTrue);
-    for (var i = 0; i < 2; i++) {
-      await tester.tap(find.byKey(const ValueKey('profile-add-photo')));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<UserAvatar>(find.byType(UserAvatar).first).photo,
-        photo,
-      );
-      expect(auth.currentUser!.photo, isNull);
-    }
     await tester.tap(avatars.last);
     await tester.pumpAndSettle();
     expect(find.text(appL10n.profileSave), findsNothing);
@@ -263,6 +275,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(auth.currentUser!.photo, photo);
     expect(auth.currentUser!.nickname, isNull);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(avatars, findsNWidgets(2));
+    expect(tester.widget<UserAvatar>(avatars.first).photo, photo);
+    expect(add, findsOneWidget);
+    expect(find.text(appL10n.profileSave), findsNothing);
   });
   testWidgets(
     'the actual service mark appears beside the email without a provider caption',

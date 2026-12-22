@@ -43,13 +43,14 @@ class _ProfileModalSheetState extends State<ProfileModalSheet> {
   bool _editingName = false;
   final _account = AuthService.instance.accountRevision;
   late final _name = TextEditingController(text: widget.profile.name);
+  late final _savedPhotoSource = widget.profile.photo?.isNotEmpty == true
+      ? 'photo'
+      : widget.profile.avatarUrl?.trim().isNotEmpty == true
+      ? 'provider'
+      : null;
   late final _initial = widget.profile.useDefaultAvatar
       ? 'cone'
-      : widget.profile.photo != null
-      ? 'photo'
-      : widget.profile.avatarUrl?.isNotEmpty == true
-      ? 'provider'
-      : 'cone';
+      : _savedPhotoSource ?? 'cone';
   late String _avatar = _initial;
   Uint8List? _picked;
   bool _busy = false;
@@ -237,9 +238,10 @@ class _ProfileModalSheetState extends State<ProfileModalSheet> {
       fontWeight: FontWeight.w700,
       color: colors.primaryText,
     );
-    final photo = _picked ?? profile.photo;
-    final provider = profile.avatarUrl;
-    final hasPhoto = photo != null || provider?.isNotEmpty == true;
+    final photoSource = _picked == null ? _savedPhotoSource : 'photo';
+    const spacing = 16.0;
+    const padding = 3.0;
+    const borderWidth = 2.5;
     Widget circle(
       String label,
       Widget child,
@@ -256,11 +258,11 @@ class _ProfileModalSheetState extends State<ProfileModalSheet> {
         customBorder: const CircleBorder(),
         onTap: _busy ? null : onTap,
         child: Container(
-          padding: const EdgeInsets.all(3),
+          padding: const EdgeInsets.all(padding),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             border: Border.all(
-              width: 2.5,
+              width: borderWidth,
               color: selected == true ? colors.accent : Colors.transparent,
             ),
           ),
@@ -288,45 +290,46 @@ class _ProfileModalSheetState extends State<ProfileModalSheet> {
               const SizedBox(height: 6),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final size = ((constraints.maxWidth - 65) / 3).clamp(
+                  final count = photoSource == null ? 2 : 3;
+                  final width =
+                      (constraints.maxWidth - spacing * (count - 1)) / count;
+                  final size = (width - 2 * (padding + borderWidth)).clamp(
                     40.0,
                     76.0,
                   );
                   return Row(
                     mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: spacing,
                     children: [
-                      circle(
-                        photo == null
-                            ? strings.profilePhotoProvider
-                            : strings.avatarOwnPhoto,
-                        UserAvatar(
-                          size: size,
-                          photo: photo,
-                          url: provider,
-                          placeholder: ColoredBox(
-                            color: colors.searchFieldFill,
-                            child: Icon(
-                              Icons.person_rounded,
-                              size: size * .55,
-                              color: colors.secondaryText,
+                      if (photoSource != null)
+                        circle(
+                          photoSource == 'provider'
+                              ? strings.profilePhotoProvider
+                              : strings.avatarOwnPhoto,
+                          UserAvatar(
+                            size: size,
+                            photo: photoSource == 'photo'
+                                ? _picked ?? profile.photo
+                                : null,
+                            url: profile.avatarUrl?.trim(),
+                            placeholder: ColoredBox(
+                              color: colors.searchFieldFill,
+                              child: Icon(
+                                Icons.broken_image_outlined,
+                                size: size * .45,
+                                color: colors.secondaryText,
+                              ),
                             ),
                           ),
+                          () => _selectAvatar(photoSource),
+                          selected: _avatar != 'cone',
                         ),
-                        hasPhoto
-                            ? () => _selectAvatar(
-                                photo == null ? 'provider' : 'photo',
-                              )
-                            : _pick,
-                        selected: _avatar != 'cone',
-                      ),
-                      const SizedBox(width: 16),
                       circle(
                         strings.avatarCone,
                         UserAvatar(size: size, useDefault: true),
                         () => _selectAvatar('cone'),
                         selected: _avatar == 'cone',
                       ),
-                      const SizedBox(width: 16),
                       circle(
                         strings.profilePhotoPick,
                         CircleAvatar(
