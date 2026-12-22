@@ -195,7 +195,7 @@ export const ECONOMY_VIEW_HTML = String.raw`
 <section id="ec-ledger" aria-label="Журнал операций" hidden>
 <section class="ec-card" aria-labelledby="ec-income-title">
  <div class="ec-head"><div class="ec-head-title"><h2 id="ec-income-title">Операции</h2><span class="ec-caption" id="ec-receipts-count"></span></div><span class="ec-caption" id="ec-withdrawn-total"></span></div>
-<div class="ec-ledger-tools"><input type="search" class="ec-search" id="ec-search" placeholder="Поиск операций" aria-label="Поиск операций"><select id="ec-receipt-mode" aria-label="Вид операций"><option value="all">Все операции</option><option value="income">Поступления</option><option value="expense">Расходы</option><option value="withdrawal">Выводы</option><option value="payout">Выплаты долей</option><option value="development">Расходы фонда</option><option value="commission">Комиссии</option></select><select id="ec-store-filter" aria-label="Источник операции"><option value="all">Все источники</option><option value="web">СБП · Platega</option><option value="lava">Lava.top</option><option value="appstore">App Store</option><option value="googleplay">Google Play</option><option value="rustore">RuStore</option><option value="other">Другие</option></select></div>
+<div class="ec-ledger-tools"><input type="search" class="ec-search" id="ec-search" placeholder="Поиск операций" aria-label="Поиск операций"><select id="ec-receipt-mode" aria-label="Вид операций"><option value="all">Все операции</option><option value="income">Поступления</option><option value="expense">Расходы</option><option value="withdrawal">Выводы</option><option value="payout">Выплаты долей</option><option value="development">Расходы фонда</option><option value="commission">Комиссии</option></select><select id="ec-store-filter" aria-label="Источник операции"><option value="all">Все источники</option><option value="web">СБП · Platega</option><option value="lava">Lava.top</option><option value="appstore">App Store</option><option value="googleplay">Google Play</option><option value="rustore">RuStore</option><option value="mnogoweb">Mnogoweb</option><option value="other">Другие</option></select></div>
  <div class="ec-table-wrap"><table class="ec-table"><thead><tr><th>Дата</th><th>Операция</th><th>Тип</th><th class="ec-money">Сумма</th><th aria-label="Действия"></th></tr></thead><tbody id="ec-receipts-body"><tr><td colspan="5" class="ec-empty">Загрузка операций…</td></tr></tbody></table></div>
  <div class="ec-pager"><span id="ec-page-info"></span><div class="ec-actions"><button type="button" class="btn-action" id="ec-prev" aria-label="Предыдущая страница" disabled>←</button><button type="button" class="btn-action" id="ec-next" aria-label="Следующая страница" disabled>→</button></div></div>
 </section>
@@ -205,6 +205,7 @@ export const ECONOMY_VIEW_HTML = String.raw`
  <div class="ec-register-note" id="ec-ai-note" hidden></div>
 </div></details>
 <details class="ec-disclosure" id="ec-platega-panel"><summary>Platega <span class="ec-caption">Баланс сейчас</span></summary><div class="ec-disclosure-body"><div class="ec-head"><span class="ec-platega-status" id="ec-platega-status" role="status"></span><button type="button" class="btn-action" id="ec-platega-refresh">Обновить баланс</button></div><div class="ec-platega-balances" id="ec-platega-body"></div></div></details>
+<details class="ec-disclosure" id="ec-mnogoweb-panel" hidden><summary>Mnogoweb · VPS <span class="ec-caption" id="ec-mnogoweb-balance"></span></summary><div class="ec-disclosure-body"><div class="ec-register-note" id="ec-mnogoweb-note"></div></div></details>
 <details class="ec-disclosure" id="ec-cloudflare-panel" hidden><summary>Cloudflare <span class="ec-caption" id="ec-cloudflare-summary"></span></summary><div class="ec-disclosure-body"><div class="ec-head"><span class="ec-platega-status" id="ec-cloudflare-status" role="status"></span><button type="button" class="btn-action" id="ec-cloudflare-refresh">Синхронизировать</button></div><div id="ec-cloudflare-body"></div></div></details>
 </section>
 <section id="ec-shares" class="ec-card" aria-label="Доли и выплаты" hidden>
@@ -335,7 +336,7 @@ export const ECONOMY_CLIENT_JS = String.raw`
   set('ec-withdrawn-total',stats.withdrawalSummary?.count?'Выведено '+usd(stats.withdrawalSummary.receivedUsd):'');
   set('ec-monthly-cost',usd(exp.monthlyUsd)+' / мес');
   el('ec-ai-note').hidden=!exp.ai?.available;set('ec-ai-note','Gemini: '+usd(exp.ai?.usd)+(exp.ai?.includedInTotal?' · учтено в расходах':' за всё время · вне итога периода'));
-  journal=buildJournal();renderBreakdown();renderOverview();renderReceipts();renderExpenses();renderCloudflare();updatePlanner();
+  journal=buildJournal();renderBreakdown();renderOverview();renderReceipts();renderExpenses();renderMnogoweb();renderCloudflare();updatePlanner();
  }
  function breakdownRow(item){
   var tag=item.tag||(item.action?'button':'div');
@@ -376,11 +377,19 @@ export const ECONOMY_CLIENT_JS = String.raw`
    if(budget){cloudflare.amount=budget.amountUsd;cloudflare.action=rowAction(budget);}
   }
   var rows=['<li>'+(cloudflareHtml||breakdownRow(cloudflare))+'</li>'];
+  if(stats.mnogoweb?.configured){
+   var hosting=expenses.filter(function(row){return row.sourceKey==='mnogoweb';});
+   var estimated=hosting.filter(function(row){return row.original.estimated;});
+   var note=estimated.length?'По балансу ≈ '+usd(estimated.reduce(function(total,row){return total+row.amountUsd;},0)):hosting.length?'Оплаченные счета VPS':'За период нет расходов';
+   if(stats.mnogoweb.stale||!stats.mnogoweb.balance||Date.now()-stats.mnogoweb.balance.updatedAt>3600000)note+=' · данные устарели';
+   rows.push('<li>'+breakdownRow({title:'Mnogoweb',note:note,amount:hosting.reduce(function(total,row){return total+row.amountUsd;},0),
+    action:'data-open-expenses="expense" data-expense-source="mnogoweb"'})+'</li>');
+  }
   if(exp.paymentFeesUsd>0){
    rows.push('<li>'+breakdownRow({title:'Комиссия Platega',logo:'web',note:pct(stats.config.paymentFeePercent)+' с платежей',
     amount:exp.paymentFeesUsd,action:'data-open-expenses="commission" data-expense-source="web"'})+'</li>');
   }
-  var otherExpenses=expenses.filter(function(row){return row.original.source!=='cloudflare'&&!row.key.startsWith('payment-fee:');});
+  var otherExpenses=expenses.filter(function(row){return row.original.source!=='cloudflare'&&row.sourceKey!=='mnogoweb'&&!row.key.startsWith('payment-fee:');});
   otherExpenses.slice(0,4).forEach(function(row){
    var note=row.dateLabel?row.sub||row.dateLabel:dateText(row.date,false);
    if(row.key.startsWith('withdrawal-fee:'))note+=' · '+row.sub;
@@ -415,11 +424,20 @@ export const ECONOMY_CLIENT_JS = String.raw`
    return '<tr class="ec-allocation-item'+(monthly?'':' ec-allocation-only')+'">'+row+'</tr>';
   }).join('');
  }
+ function renderMnogoweb(){
+  var info=stats.mnogoweb;
+  el('ec-mnogoweb-panel').hidden=!info?.configured;
+  if(!info?.configured)return;
+  var time=function(at){return new Date(at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' МСК';};
+  var balance=info.balance;
+  set('ec-mnogoweb-balance',balance?'Баланс '+money(balance.amount,balance.currency)+' на '+time(balance.updatedAt):'Баланс недоступен');
+  set('ec-mnogoweb-note',(info.stale?'Последнее обновление ':'Обновлено ')+time(info.updatedAt)+'. Снижения баланса за день суммируются по МСК. Оплаченные счета за ту же дату заменяют оценку в пределах своей суммы. Пополнения в расходы не входят.');
+ }
  function renderCloudflare(){
   var cf=stats.cloudflare;el('ec-cloudflare-panel').hidden=!cf?.configured;if(!cf?.configured)return;
   set('ec-cloudflare-summary',cf.stale?'Не обновлено · показаны прежние счета':'По счетам · весь аккаунт');
   set('ec-cloudflare-status',cf.stale?cf.error:'Обновлено '+new Date(cf.updatedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}));el('ec-cloudflare-status').classList.toggle('error',!!cf.stale);
-  var invoices=cf.invoices||[],periodLines=(stats.expenses.lines||[]).filter(function(line){return line.imported&&line.occurrences;});
+  var invoices=cf.invoices||[],periodLines=(stats.expenses.lines||[]).filter(function(line){return line.imported&&line.source==='cloudflare'&&line.occurrences;});
   var html='<div class="ec-platega-balances"><div class="ec-platega-balance"><span class="ec-caption">Счета за выбранный период</span><strong>'+usd(periodLines.reduce(function(sum,line){return sum+line.periodUsd;},0))+'</strong><span class="ec-caption">'+num(periodLines.length)+' счетов · в расходах</span></div><div class="ec-platega-balance"><span class="ec-caption">Потребление сверх тарифа</span><strong>'+(cf.usage?money(cf.usage.usd,'USD'):'—')+'</strong><span class="ec-caption">'+(cf.usage?.from?esc(dateText(cf.usage.from,true))+' — '+esc(dateText(cf.usage.to,true)):'Данные недоступны')+' · вне итога</span></div><div class="ec-platega-balance"><span class="ec-caption">Тарифы аккаунта</span><strong>'+(cf.subscriptions?money(cf.subscriptions.reduce(function(sum,item){return sum+item.usd;},0),'USD')+' / мес':'—')+'</strong><span class="ec-caption">Фиксированная часть</span></div></div>';
   html+='<p class="ec-register-note">Счета всего аккаунта, включая другие проекты. В прибыли — закрытые счета по дате выставления. Доллары — по курсу ЦБ, указанному над журналом.</p>';
   if(cf.pending)html+='<p class="ec-register-note">Не включено записей другого типа или статуса: '+num(cf.pending)+'.</p>';
@@ -432,6 +450,9 @@ export const ECONOMY_CLIENT_JS = String.raw`
   catch(error){set('ec-cloudflare-status',error.message);el('ec-cloudflare-status').classList.add('error');}
   finally{el('ec-cloudflare-refresh').disabled=false;}
  }
+ function expenseSource(line){
+  return line.source==='mnogoweb'?'Mnogoweb · VPS':line.imported?'Cloudflare · весь аккаунт':'Проект';
+ }
  function buildJournal(){
   var range=stats.periodInfo||{},rows=[];
   (stats.receipts||[]).forEach(function(receipt){
@@ -439,8 +460,8 @@ export const ECONOMY_CLIENT_JS = String.raw`
    rows.push({key:'receipt:'+receipt.id,id:receipt.id,kind:receipt.includedInRevenue||receipt.isTest||receipt.type==='store'?'income':'withdrawal',date:receipt.date,title:receipt.customer||receipt.title||'Поступление',sourceKey:receipt.storeKey,source:stores[receipt.storeKey]||receipt.store,amountUsd:receipt.amountUsd,amount:manual?.amount,currency:manual?.currency,sub:receipt.type==='store'?(receipt.includedInRevenue?'По чеку магазина':'Нет суммы в USD'):receipt.type==='estimate'?'По тарифу, до комиссии':receipt.isTest?(receipt.includedInRevenue?'Тест · учтён':'Тест · не учтён'):!receipt.includedInRevenue?'Выплата магазина · доход уже учтён':'',search:[receipt.email,receipt.txId,receipt.tier].join(' '),feeUsd:receipt.feeUsd,isTest:receipt.isTest,editKind:manual?'revenue':null,original:receipt});
    if(receipt.feeUsd>0)rows.push({key:'payment-fee:'+receipt.id,kind:'commission',date:receipt.date,title:'Комиссия Platega',sourceKey:receipt.storeKey,source:stores[receipt.storeKey],amountUsd:receipt.feeUsd,sub:receipt.customer||receipt.title||'Поступление',search:[receipt.email,receipt.txId].join(' '),original:{},hiddenInAll:true});
   });
-  (stats.expenses.lines||[]).filter(function(line){return line.periodUsd>0;}).forEach(function(line){
-   var recurring=line.frequency!=='once';rows.push({key:'expense:'+line.id,id:line.id,kind:line.category==='commission'?'commission':'expense',date:recurring?range.to:line.date,dateLabel:recurring?'За период':null,title:line.title,sourceKey:'other',source:line.imported?'Cloudflare · весь аккаунт':'Проект',amountUsd:line.periodUsd,amount:!recurring?line.amount:null,currency:line.currency,sub:line.imported?'Счёт · API':line.builtin?'Бюджет':recurring?frequencies[line.frequency]+(line.occurrences>1?' · '+num(line.occurrences)+' списаний':''):'',editKind:line.imported?null:line.builtin?'builtin':line.category==='commission'?'commission':'expense',original:line});
+  (stats.expenses.lines||[]).filter(function(line){return line.periodUsd>0||(line.source==='mnogoweb'&&line.periodRub>0);}).forEach(function(line){
+   var recurring=line.frequency!=='once';rows.push({key:'expense:'+line.id,id:line.id,kind:line.category==='commission'?'commission':'expense',date:recurring?range.to:line.date,dateLabel:recurring?'За период':null,title:line.title,sourceKey:line.source==='mnogoweb'?'mnogoweb':'other',source:expenseSource(line),amountUsd:line.periodUsd,amount:!recurring?line.amount:null,currency:line.currency,sub:line.estimated?'Оценка по балансу':line.imported?'Счёт · API':line.builtin?'Бюджет':recurring?frequencies[line.frequency]+(line.occurrences>1?' · '+num(line.occurrences)+' списаний':''):'',editKind:line.imported?null:line.builtin?'builtin':line.category==='commission'?'commission':'expense',original:line});
   });
   (stats.payouts||[]).forEach(function(item){
    rows.push({key:'payout:'+item.id,id:item.id,kind:'payout',date:item.date,title:item.partnerName,sourceKey:'other',source:monthText(item.month),amountUsd:item.amount,editKind:'payout',original:item});
@@ -533,7 +554,7 @@ export const ECONOMY_CLIENT_JS = String.raw`
  function renderExpenses(){
   if(!stats)return;var filter=el('ec-expense-filter').value;
   var lines=(stats.expenses.lines||[]).filter(function(line){return filter==='all'||(filter==='once'?line.frequency==='once':line.frequency!=='once');});
-  el('ec-expenses-body').innerHTML=lines.length?lines.map(function(line){var kind=line.builtin?'builtin':line.category==='commission'?'commission':'expense',amount=usd(line.amountUsd),action=line.imported?'data-detail-key="expense:'+esc(line.id)+'"':'data-edit-kind="'+kind+'" data-id="'+esc(line.id)+'"';return '<tr><td class="ec-date">'+(line.builtin?'Бюджет':esc(dateText(line.date,true)))+'</td><td class="ec-name"><button type="button" class="ec-row-title" '+action+'>'+esc(line.title)+'</button>'+(line.imported?'<span class="ec-sub">Cloudflare · весь аккаунт · API</span>':line.endDate?'<span class="ec-sub">До '+esc(dateText(line.endDate,true))+'</span>':'')+'</td><td class="ec-kind">'+(line.frequency==='once'?'Разовый':frequencies[line.frequency])+'</td><td class="ec-money">'+amount+'</td><td class="ec-cell-action"><button type="button" class="ec-edit" '+action+' aria-label="'+(line.imported?'Подробнее: ':'Редактировать ')+esc(line.title)+'">'+(line.imported?infoIcon:editIcon)+'</button></td></tr>';}).join(''):'<tr><td colspan="5" class="ec-empty">Расходов пока нет</td></tr>';
+  el('ec-expenses-body').innerHTML=lines.length?lines.map(function(line){var kind=line.builtin?'builtin':line.category==='commission'?'commission':'expense',amount=usd(line.amountUsd),action=line.imported?'data-detail-key="expense:'+esc(line.id)+'"':'data-edit-kind="'+kind+'" data-id="'+esc(line.id)+'"';return '<tr><td class="ec-date">'+(line.builtin?'Бюджет':esc(dateText(line.date,true)))+'</td><td class="ec-name"><button type="button" class="ec-row-title" '+action+'>'+esc(line.title)+'</button>'+(line.imported?'<span class="ec-sub">'+expenseSource(line)+(line.estimated?' · Оценка по балансу':' · API')+'</span>':line.endDate?'<span class="ec-sub">До '+esc(dateText(line.endDate,true))+'</span>':'')+'</td><td class="ec-kind">'+(line.frequency==='once'?'Разовый':frequencies[line.frequency])+'</td><td class="ec-money">'+amount+'</td><td class="ec-cell-action"><button type="button" class="ec-edit" '+action+' aria-label="'+(line.imported?'Подробнее: ':'Редактировать ')+esc(line.title)+'">'+(line.imported?infoIcon:editIcon)+'</button></td></tr>';}).join(''):'<tr><td colspan="5" class="ec-empty">Расходов пока нет</td></tr>';
  }
  function updatePlanner(){
   if(!stats)return;var monthly=Number(stats.expenses.monthlyUsd)||0,target=Math.max(0,Number(el('ec-plan-target').value)||0),average=Math.max(0.01,Number(el('ec-plan-average').value)||1),feeFactor=1-stats.config.paymentFeePercent/100;
@@ -661,10 +682,15 @@ export const ECONOMY_CLIENT_JS = String.raw`
  function formDraft(){var result={};['title','date','amount','currency','fee','feeMode','store','frequency','endDate','month','partnerId'].forEach(function(name){var node=field(name);if(node)result[name]=node.value;});return result;}
  function detailLine(label,value,raw){return '<dt>'+esc(label)+'</dt><dd>'+ (raw?value:esc(value))+'</dd>';}
  function showDetails(key){
-  var row=journal.find(function(item){return item.key===key;});if(!row){var invoice=(stats.expenses.lines||[]).find(function(line){return line.imported&&'expense:'+line.id===key;});if(invoice)row={title:invoice.title,amountUsd:invoice.amountUsd,date:invoice.date,source:'Cloudflare · весь аккаунт',original:invoice};}if(!row||saving)return;
+  var row=journal.find(function(item){return item.key===key;});if(!row){var invoice=(stats.expenses.lines||[]).find(function(line){return line.imported&&'expense:'+line.id===key;});if(invoice)row={title:invoice.title,amountUsd:invoice.amountUsd,date:invoice.date,source:expenseSource(invoice),original:invoice};}if(!row||saving)return;
   returnFocus=document.activeElement;dialogContext={kind:'detail'};set('ec-dialog-title',row.title);var receipt=row.original||{},html=detailLine('Сумма',row.amountUsd==null?'—':usd(row.amountUsd))+detailLine('Дата',row.dateLabel||(row.date&&row.date.includes('T')?new Date(row.date).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})+' МСК':dateText(row.date,true)))+detailLine('Источник',row.source);
   if(receipt.amount!=null||receipt.amountRub!=null)html+=detailLine('Исходная сумма',money(receipt.amount??receipt.amountRub,receipt.currency||'RUB'));
-  if(receipt.imported)html+=detailLine('Счёт',receipt.receipt||receipt.id)+detailLine('В валюте счёта',money(receipt.amount,receipt.currency))+detailLine('Курс ЦБ','$1 = '+num(stats.fx.rubPerUsd)+' ₽')+detailLine('Учёт','Закрытый счёт · весь аккаунт')+(receipt.matchedManualId?detailLine('Сверка','Заменяет совпадающую ручную запись'): '');
+  if(receipt.source==='mnogoweb'&&receipt.estimated){
+   html+=detailLine('Учёт','Оценка по балансу за день, МСК')+detailLine('Снижение баланса',money(receipt.decrease,receipt.currency));
+   if(receipt.covered)html+=detailLine('Уже учтено по счетам',money(receipt.covered,receipt.currency));
+   html+=detailLine('Курс ЦБ','$1 = '+num(stats.fx.rubPerUsd)+' ₽');
+   if(receipt.matchedManualId)html+=detailLine('Сверка','Заменяет совпадающую ручную запись');
+  }else if(receipt.imported)html+=detailLine('Счёт',receipt.receipt||receipt.id)+detailLine('В валюте счёта',money(receipt.amount,receipt.currency))+detailLine('Курс ЦБ','$1 = '+num(stats.fx.rubPerUsd)+' ₽')+detailLine('Учёт',receipt.source==='mnogoweb'?'Оплаченный счёт VPS':'Закрытый счёт · весь аккаунт')+(receipt.matchedManualId?detailLine('Сверка','Заменяет совпадающую ручную запись'): '');
   if(receipt.storeKey==='lava'&&receipt.type==='payment')html+=detailLine('Учёт','Подтверждено Lava.top, до комиссии');
   if(receipt.type==='store'){
    html+=detailLine('Учёт',receipt.includedInRevenue?'По чеку магазина, до комиссии':'Сумма в USD неизвестна');

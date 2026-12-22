@@ -16,7 +16,7 @@ export function economyInUsd(data,fx){
    return {...r,amountUsd,feeUsd,netUsd:amountUsd===null?null:round(amountUsd-feeUsd)};
  });
  const lines=data.expenses.lines.map(line=>{
-   const amountUsd=native(line.amount??line.amountRub,line.currency);
+   const amountUsd=line.imported && line.currency!=='USD' ? convert(line.amountRub) : native(line.amount??line.amountRub,line.currency);
    const periodUsd=line.builtin?(line.currency==='USD'?round(line.amount*data.periodInfo.budgetMonths):convert(line.periodRub)):round(amountUsd*line.occurrences);
    const monthlyUsd=line.builtin?amountUsd:line.monthlyRub>0?round(amountUsd/(line.frequency==='yearly'?12:1)):0;
    return {...line,amountUsd,periodUsd,monthlyUsd};

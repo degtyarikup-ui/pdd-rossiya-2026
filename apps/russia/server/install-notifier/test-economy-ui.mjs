@@ -513,18 +513,34 @@ if (process.argv.includes('--serve')) {
   });
 }
 
-if (!process.argv.includes('--serve')) test('Cloudflare invoices are read-only in current ledger and archive; settings save and mobile layout work', { timeout: 60000 }, async () => {
+if (!process.argv.includes('--serve')) test('Mnogoweb expenses and Cloudflare invoices are read-only in current ledger and archive; settings save and mobile layout work', { timeout: 60000 }, async () => {
  const {chromium}=createRequire(import.meta.url)('playwright');const preview=await startPreview();
  preview.env.CLOUDFLARE_BILLING_TOKEN=crypto.randomUUID();preview.env.CLOUDFLARE_BILLING_ACCOUNT_ID='fixture';
+ preview.env.PDD_MNOGOWEB_SERVICE_ID='123';
+ await preview.env.INSTALLS.put('economy_mnogoweb_v1:123',JSON.stringify({updatedAt:Date.now(),invoices:[{id:42,date:day(),currency:'RUB',amount:95}],balance:{amount:175,currency:'RUB',updatedAt:Date.now()},drops:{[day()+':RUB']:{date:day(),currency:'RUB',minor:11400}}}));
  await preview.env.INSTALLS.put('economy_cloudflare_v1',JSON.stringify({accountId:'fixture',updatedAt:new Date().toISOString(),pending:0,invoices:[{id:'today',amount:10.15,currency:'USD',date:day(),receipt:'IN-TODAY'},{id:'old',amount:5,currency:'USD',date:day(-60),receipt:'IN-OLD'}],usage:{usd:0.15,from:day(-10),to:day(),services:[{name:'Durable Objects',usd:0.15}]},subscriptions:[{name:'Workers Paid',usd:5}]}));
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try {
  const page=await browser.newPage({viewport:{width:1440,height:1100}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(preview.url+'/admin#economy');await page.locator('[data-ec-view="ledger"]').click();await page.locator('#ec-cloudflare-panel').waitFor({state:'visible'});
+ await page.goto(preview.url+'/admin#economy',{waitUntil:'domcontentloaded'});await page.locator('[data-ec-view="ledger"]').click();await page.locator('#ec-cloudflare-panel').waitFor({state:'visible'});
  await page.locator('#ec-cloudflare-panel summary').click();assert.match(await page.locator('#ec-cloudflare-body').innerText(),/весь|всего аккаунта/);
  await page.locator('#ec-receipts-body [data-detail-key="expense:cloudflare:today"]').first().click();assert.match(await page.locator('#ec-fields').innerText(),/IN-TODAY/);assert.equal(await page.locator('#ec-submit').isVisible(),false);await page.locator('#ec-cancel').click();
  await page.locator('#ec-expense-register summary').click();await page.locator('#ec-expenses-body [data-detail-key="expense:cloudflare:old"]').first().click();assert.match(await page.locator('#ec-fields').innerText(),/IN-OLD/);await page.locator('#ec-cancel').click();
  await page.locator('[data-ec-view="overview"]').click();await page.locator('#ec-breakdown > summary').click();
+ assert.match(await page.locator('#ec-mnogoweb-balance').textContent(),/175.*₽/);
+ assert.match(await page.locator('#ec-cloudflare-body').textContent(),/\$10,15/);
+ await page.locator('#ec-costs-sub [data-expense-source="mnogoweb"]').click();
+ assert.equal(await page.locator('#ec-store-filter').inputValue(),'mnogoweb');
+ assert.equal(await page.locator('#ec-receipts-body tr').count(),2);
+ await page.locator('#ec-receipts-body [data-detail-key^="expense:mnogoweb:balance:"]').first().click();
+ assert.match(await page.locator('#ec-fields').innerText(),/Оценка по балансу/);
+ assert.match(await page.locator('#ec-fields').innerText(),/Уже учтено по счетам/);
+ await page.locator('#ec-cancel').click();
+ await page.locator('#ec-receipts-body [data-detail-key="expense:mnogoweb:42"]').first().click();
+ assert.match(await page.locator('#ec-fields').innerText(),/Оплаченный счёт VPS/);
+ assert.equal(await page.locator('#ec-submit').isVisible(),false);
+ await page.locator('#ec-cancel').click();
+ await page.locator('[data-ec-view="overview"]').click();
  const invoiceRow = page.locator('#ec-costs-sub [data-detail-key="expense:cloudflare:today"]');
  assert.match(await invoiceRow.innerText(), /Cloudflare\s+.*счёт всего аккаунта\s+\$10,15/);
  await invoiceRow.click();assert.match(await page.locator('#ec-fields').innerText(),/IN-TODAY/);await page.locator('#ec-cancel').click();
@@ -565,7 +581,7 @@ if (!process.argv.includes('--serve')) test('share rows show accruals, payouts a
       await post('payouts/add',{ id:crypto.randomUUID(),month:report.selectedMonth,date:day(),partnerId:partner(name).id,amount });
     }
     const page = await context.newPage();
-    await page.goto(preview.url+'/admin#economy/shares');
+    await page.goto(preview.url+'/admin#economy/shares',{waitUntil:'domcontentloaded'});
     const shares = page.locator('#ec-shares');
     const rows = shares.locator('.ec-allocation-item');
     const rowFor = name => rows.filter({ has: page.getByRole('heading',{ name,exact:true }) });
