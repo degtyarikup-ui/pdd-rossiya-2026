@@ -413,6 +413,27 @@ for (const platform of ['android', 'ios']) {
   });
 }
 
+test('old Android and iOS can use the single Lava button independently of new store visibility', async t => {
+  const { env, mock } = setup(t);
+  const edit = await worker.fetch(request('/api/admin/paywall-buttons', {
+    revision:0,
+    standard:{enabled:true, action:'plans', label:'', stores:['googleplay','appstore']},
+    lava:{enabled:true, action:'link', label:'External', url:'https://example.org', stores:['rustore']},
+  }, 'fixture-admin'), env);
+  assert.equal(edit.status, 200);
+  for (const platform of ['android','ios']) {
+    const owner = platform === 'android' ? 'google_legacy' : 'apple_legacy';
+    await env.INSTALLS.put('user:' + owner, JSON.stringify(identity(owner)));
+    const token = await session(env, owner);
+    const result = await worker.fetch(request('/api/user/lava', {
+      userId:owner, action:'create', platform, attempt:crypto.randomUUID().replaceAll('-', '').repeat(2),
+      consent:true, email, period, amount, currency,
+    }, token), env);
+    assert.equal((await result.json()).created, true);
+  }
+  assert.equal(mock.calls.filter(call => call.method === 'POST').length, 2);
+});
+
 for (const slot of ['standard', 'lava']) {
   test('store checkout follows the selected admin action in ' + slot, async t => {
     const { env, states, mock } = setup(t);
@@ -428,13 +449,20 @@ for (const slot of ['standard', 'lava']) {
     });
     const send = (action, data = {}, auth = token) =>
       worker.fetch(request('/api/user/lava', {
-        userId: id, platform: 'android', action, cardCurrencies: true, ...data,
+        userId: id, platform: 'android', store: 'googleplay', action, cardCurrencies: true, ...data,
       }, auth), env);
     const input = { attempt: 'a'.repeat(64), consent: true, email, period, amount, currency };
     await select(true, 'plans');
     assert.equal((await send('create', input)).status, 409);
     await select(false, 'lava');
     assert.equal((await send('create', input)).status, 409);
+    await select(true, 'lava');
+    const config = await settings.get('paywall-buttons');
+    config[slot].stores = ['rustore'];
+    await settings.put('paywall-buttons', config);
+    assert.equal((await send('create', input)).status, 409);
+    assert.equal((await send('create', { ...input, store: 'appstore' })).status, 403);
+    assert.equal((await send('create', { ...input, store: null })).status, 403);
     await select(true, 'lava');
     assert.equal((await send('create', input, null)).status, 401);
     assert.equal((await send('create', { ...input, userId: 'google_other' })).status, 403);

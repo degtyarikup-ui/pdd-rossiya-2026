@@ -26,7 +26,10 @@ export async function mobileCheckout(request, env, user, data) {
   // Keep reading in-flight orders if the administrator hides the button.
   // Validate the current config before allowing a store build to create an invoice.
   if (create && build === null) {
-    const settings = await readPaywallButtons(env);
+    const store = data.store === undefined ? null : data.store;
+    if (data.store !== undefined && !(data.platform === 'ios'
+      ? store === 'appstore' : ['googleplay', 'rustore'].includes(store))) return denied();
+    const settings = await readPaywallButtons(env, store);
     if (!settings.ok) return Response.json({ error: 'buttons_unavailable' }, { status: 503 });
     const { standard, lava } = await settings.json();
     const enabled = (standard?.enabled === true && standard.action === 'lava') ||
