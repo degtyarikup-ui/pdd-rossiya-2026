@@ -1243,3 +1243,25 @@ test('Lava retries one temporary read within its deadline and respects Retry-Aft
   assert.equal(signals.length, 5);
   assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
 });
+
+test('a reserve blocks stale new mobile invoices but an open Lava order can still settle', async t => {
+  const { env, mock, login, create, stored } = setup(t);
+  const { recordPaywallProbe } = await import('./premium_offers.js');
+  await login();
+  await create();
+  const change = { revision: 0, standard: { enabled:false, action:'plans', label:'В магазине' },
+    lava:{ enabled:true, action:'lava', label:'Картой', fallback:{ action:'platega', label:'Через СБП' } } };
+  assert.equal((await worker.fetch(request('/api/admin/paywall-buttons', change, 'fixture-admin'),env)).status,200);
+  const now = Date.now();
+  await recordPaywallProbe(env, now, false, false);
+  await recordPaywallProbe(env, now + 300000, false, false);
+  const auth = await session(env, id);
+  const send = (action, store) => worker.fetch(request('/api/user/lava', {
+    userId:id, platform:'android', store, action, attempt:'b'.repeat(64), email, period, amount, consent:true,
+  },auth),env);
+  for (const store of ['rustore', undefined]) assert.equal((await send('create',store)).status,409);
+  mock.bill.status = 'COMPLETED';
+  assert.equal((await (await send('checkout','rustore')).json()).state,'paid');
+  assert.equal((await stored()).premiumSource,'lava');
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length,1);
+});
