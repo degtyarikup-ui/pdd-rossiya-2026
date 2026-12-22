@@ -191,12 +191,26 @@ func _test_drive_hud() -> void:
 	hud.begin_effect("shield", 18.0)
 	hud.update_effect("shield", 9.0)
 	hud.update_effect("magnet", 8.0)
-	hud.show_bonus(0xf65d, 160, Ui.t("driveNear"))
+	hud.show_bonus(_HudUI.RideIcon.NEAR, 160, Ui.t("driveNear"))
 	for i in 5: await process_frame
 	assert_true(is_equal_approx(initial_x, star.global_position.x), "Score and heart widths must not displace the star")
 	assert_true(hud._effects.shield.visible and hud._effects.magnet.visible and is_equal_approx(hud._effects.shield.fraction, 0.5), "Simultaneous rings respect upgrades")
 	assert_true(hud.buff_bar.get_global_rect().end.y < brake.position.y and hud.btn_brake.get_global_rect() == brake, "Effects must sit above a stationary brake")
 	assert_true(hud._bonus.get_global_rect().end.y < hud.btn_turbo.global_position.y and hud._bonus.get_global_rect().end.x <= hud.btn_turbo.get_global_rect().end.x, "Bonus stays inside the right edge above turbo")
+	var regions := []
+	for id in _HudUI.EFFECTS:
+		var picture: TextureRect = hud._effects[id].get_child(0)
+		assert_true(picture.texture is AtlasTexture and not regions.has(picture.texture.region), "Distinct effect art for " + id)
+		if picture.is_visible_in_tree():
+			var ring: Control = hud._effects[id]
+			assert_true(picture.size.x >= 34 and picture.get_global_rect().get_center().is_equal_approx(ring.get_global_rect().get_center()), "The icon stays centered in the countdown ring")
+		regions.append(picture.texture.region)
+	for kind in [_HudUI.RideIcon.NEAR, _HudUI.RideIcon.JUMP, _HudUI.RideIcon.RAM, _HudUI.RideIcon.STUNT]:
+		hud.show_bonus(kind, 150, "")
+		assert_true(hud._bonus_icon.visible and not hud._bonus_heart.visible and not regions.has(hud._bonus_icon.texture.region), "Distinct art for driving bonus")
+		regions.append(hud._bonus_icon.texture.region)
+	hud.show_bonus(_HudUI.RideIcon.HEART, 1, "")
+	assert_true(hud._bonus_heart.visible and not hud._bonus_icon.visible, "Health bonus matches the life counter")
 	hud.update_effect("shield", 0)
 	hud.update_effect("magnet", 0)
 	for i in 4: await process_frame
@@ -266,17 +280,16 @@ func _test_integrated_drive_scene() -> void:
 
 	var q_sample: Dictionary = drive.question_bank.next_question()
 	drive._on_capsule_collected(q_sample, 8.0, 50.0)
-	hud.show_question(q_sample, [0, 0, 1, 1])
-	hud.update_question_lane(0, 0)
-	hud.update_question_lane(0, 1)
-	assert_true(hud._physical_lane == 1 and hud._lane_cells[0].text == "1" and hud._lane_cells[1].text == "1", "The car changes lanes even when the same answer spans two lanes")
-	assert_true(hud._lane_cells[1].get_theme_stylebox("normal").bg_color == Ui.c("accent"), "Highlight the current physical lane")
-	assert_true(hud._lane_prompt.text == Ui.t("drivePlayLane"), "Prompt contains no ticket, debugging or distance")
-	assert_true(hud._answer_icons[0].modulate.a == 1.0, "The selected lane has a car marker")
-	hud.show_question(q_sample, [-1, 0, 1, 2])
-	hud.update_question_lane(-1, 0)
-	assert_true(hud._lane_cells[0].text == "×" and hud._lane_cells[3].text == "3", "Reflect the exact placement of the closed lane")
-	assert_true(hud._lane_prompt.text == Ui.t("drivePlayBlocked"), "A closed lane must prompt a lane change")
+	hud.update_question_lane(0)
+	assert_true(hud._answer_icons[0].modulate.a == 1.0, "The selected answer has a car marker")
+	hud.update_question_lane(1)
+	assert_true(hud._answer_icons[0].modulate.a == 0.0 and hud._answer_icons[1].modulate.a == 1.0, "Only the new answer is selected")
+	hud.update_question_lane(-1)
+	assert_true(hud._answer_icons[1].modulate.a == 0.0, "A closed lane must not select an answer")
+	for i in 5: await process_frame
+	# Measure the sheet itself, independent of its entrance animation.
+	var bottom_gap: float = hud._answer_sheet.get_global_rect().end.y - hud.q_answers_box.get_global_rect().end.y
+	assert_true(is_equal_approx(bottom_gap, 10.0), "The question ends directly after the last answer, without a lane footer")
 	drive._on_question_resolved(true, int(q_sample.get("correct_index", 0)), q_sample)
 	assert_true(drive.correct_count == 1, "correct answer increments correct_count")
 
@@ -1280,7 +1293,7 @@ func _test_v12_pdd_rhythm_night_summer() -> void:
 	add_child(hud)
 	hud.show_question(sample)
 	hud.show_question_result(false, chosen, correct)
-	assert_true(hud.q_answer_chips[chosen].visible and hud.q_answer_chips[correct].visible and not hud._lane_header.visible, "Feedback shows both answers and removes the timer")
+	assert_true(hud.q_answer_chips[chosen].visible and hud.q_answer_chips[correct].visible and hud.q_feedback_banner.visible, "Feedback compares the two relevant answers")
 	hud._last_mistakes.assign([{"question": sample, "chosen_idx": chosen}])
 	hud.open_mistakes()
 	var explanation: Label = hud.mistakes_list.get_child(0).get_child(0).get_child(-1)
@@ -1385,9 +1398,9 @@ func _test_v13_ramps_tunnel_pdd_signs_debug() -> void:
 	assert_true(hud.is_debug_mode_active() and hud.btn_title_debug.visible, "Debug controls remain accessible in settings")
 	var q := qb.questions[0]
 	var ok_idx := int(q.correct_index)
-	hud.show_question(q, [0, 0, 1, 1])
-	assert_true(hud._lane_prompt.text == Ui.t("drivePlayLane") and hud._lane_map.visible, "Developer mode has the same clean question layout")
-	hud.update_question_lane((ok_idx + 1) % q.answers.size(), 1)
+	hud.show_question(q)
+	assert_true(hud.q_text_label.text == q.question and not hud.q_feedback_banner.visible, "Developer mode has the same clean question layout")
+	hud.update_question_lane((ok_idx + 1) % q.answers.size())
 	assert_true(hud.q_answer_labels[ok_idx].text == q.answers[ok_idx].text, "Debug answer hints do not leak into the question")
 	hud.show_event_banner("105", GameConfig.RED, "Камера скорости")
 	assert_true(hud.event_badge.custom_minimum_size.x >= 36.0, "3-digit event badge must be widened >= 36px")

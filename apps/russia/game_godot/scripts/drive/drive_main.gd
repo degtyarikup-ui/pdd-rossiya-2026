@@ -555,7 +555,7 @@ func _connect_signals() -> void:
 		score += earned
 		player.add_turbo_charge(0.25)
 		if not player.is_doing_stunt():
-			hud.show_bonus(0xf036e, roundi(earned), Ui.t("driveJump"))
+			hud.show_bonus(HudUI.RideIcon.JUMP, roundi(earned), Ui.t("driveJump"))
 	)
 	player.buff_activated.connect(hud.begin_effect)
 	player.turbo_activated.connect(func(duration: float):
@@ -572,7 +572,7 @@ func _connect_signals() -> void:
 		score += earned
 		_stunt_slowmo_t = 0.55
 		_cam_shake = maxf(_cam_shake, 0.32)
-		hud.show_bonus(0xf0115, roundi(earned), stunt)
+		hud.show_bonus(HudUI.RideIcon.STUNT, roundi(earned), stunt)
 	)
 	player.stunt_landed.connect(func(was_stunt: bool):
 		_cam_shake = maxf(_cam_shake, 0.58 if was_stunt else 0.22)
@@ -717,16 +717,16 @@ func _connect_signals() -> void:
 	)
 	traffic.heart_collected.connect(func():
 		if player.heal_one():
-			hud.show_bonus(MiniGameHud.ICON_HEART, 1, Ui.t("driveHeart"))
+			hud.show_bonus(HudUI.RideIcon.HEART, 1, Ui.t("driveHeart"))
 		else:
 			score += 200.0
-			hud.show_bonus(MiniGameHud.ICON_HEART, 200, Ui.t("driveHeart"))
+			hud.show_bonus(HudUI.RideIcon.HEART, 200, Ui.t("driveHeart"))
 	)
 	traffic.near_miss.connect(func(bonus: int):
 		var earned := float(bonus) * _score_multiplier()
 		score += earned
 		player.trigger_near_miss_kick()
-		hud.show_bonus(0xf65d, roundi(earned), Ui.t("driveNear"))
+		hud.show_bonus(HudUI.RideIcon.NEAR, roundi(earned), Ui.t("driveNear"))
 		_cam_shake = maxf(_cam_shake, 0.22)
 		_advance_mission("near_miss", 1)
 	)
@@ -738,7 +738,7 @@ func _connect_signals() -> void:
 		if _is_in_vice_city():
 			coins_run += 5
 		else:
-			hud.show_bonus(0xf07eb, roundi(earned), Ui.t("driveRam"))
+			hud.show_bonus(HudUI.RideIcon.RAM, roundi(earned), Ui.t("driveRam"))
 	)
 	traffic.capsule_collected.connect(_on_capsule_collected)
 	traffic.question_resolved.connect(_on_question_resolved)
@@ -1037,7 +1037,7 @@ func _score_multiplier() -> float:
 
 
 func _on_capsule_collected(q: Dictionary, _answer_time: float, _gate_z: float) -> void:
-	hud.show_question(q, traffic.get_active_gate_progress().get("lane_to_answer", []))
+	hud.show_question(q)
 	_play_question_voice(q)
 
 
@@ -1319,12 +1319,12 @@ func _process(delta: float) -> void:
 		)
 		hud.update_turbo(player.turbo_charge, player.turbo_time > 0.0)
 
-		# The actual lane matters even when two lanes share a single answer.
+		# The current gate maps the physical lane to an answer, or -1 for a closed lane.
 		var gate := traffic.get_active_gate_progress()
 		if not gate.is_empty() and not bool(gate.get("resolved", false)):
 			var l2a: Array[int] = gate.lane_to_answer
 			var cur_ans := l2a[player.lane] if player.lane < l2a.size() else -1
-			hud.update_question_lane(cur_ans, player.lane)
+			hud.update_question_lane(cur_ans)
 			if cur_ans >= 0:
 				player.set_lane_guide(true, GameConfig.ACCENT)
 			else:

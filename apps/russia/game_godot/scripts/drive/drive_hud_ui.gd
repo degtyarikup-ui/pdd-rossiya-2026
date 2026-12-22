@@ -99,7 +99,8 @@ var _turbo_icon: TextureRect
 var _turbo_ring: MeterArc
 var _effects: Dictionary = {}
 var _bonus: PanelContainer
-var _bonus_icon: Label
+var _bonus_icon: TextureRect
+var _bonus_heart: Label
 var _bonus_points: Label
 var _bonus_left := 0.0
 var _turbo_active := false
@@ -123,8 +124,6 @@ var _event_t := 0.0
 var _turbo_is_ready := false
 
 # Question widgets
-var _lane_header: HBoxContainer
-var _lane_indicator: Label
 var _feedback_icon: Label
 var _question_rewards: HBoxContainer
 var _mission_stars := 0
@@ -132,11 +131,6 @@ var _question_stars := 0
 var _question_healed := false
 var _answer_icons: Array[Label] = []
 var _selected_answer := -2
-var _physical_lane := -1
-var _lane_map: HBoxContainer
-var _lane_cells: Array[Label] = []
-var _lane_answers: Array[int] = []
-var _lane_prompt: Label
 var _answer_sheet: PanelContainer
 var _answer_motion: Tween
 var q_image_rect: TextureRect
@@ -658,6 +652,7 @@ func _build_play_hud() -> void:
 	var above_brake := CenterContainer.new()
 	above_brake.custom_minimum_size.x = 76
 	dock.add_child(above_brake)
+	_build_ride_sprites()
 	buff_bar = GridContainer.new()
 	buff_bar.columns = 1
 	buff_bar.add_theme_constant_override("h_separation", 5)
@@ -667,26 +662,27 @@ func _build_play_hud() -> void:
 	for id: String in EFFECTS:
 		var spec: Array = EFFECTS[id]
 		var badge := MeterArc.new()
-		badge.custom_minimum_size = Vector2(42, 42)
-		badge.track_color = Ui.c("gray")
+		badge.custom_minimum_size = Vector2(46, 46)
+		badge.track_color = Color(1, 1, 1, 0.28)
 		badge.fill_color = Ui.c("red")
-		badge.background = Ui.c("card")
+		badge.background = Color(0.06, 0.10, 0.16, 0.72)
+		badge.line_width = 2.5
 		badge.accessibility_name = Ui.t(spec[1])
-		if id == "magnet":
-			badge.magnet = true
-		else:
-			var glyph := _symbol(spec[0], 24, Ui.c("accent" if spec[2] else "text"))
-			badge.add_child(glyph)
-			glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var icon := _ride_icon(0)
+		icon.texture = _ride_sprites[spec[0]]
+		badge.add_child(icon)
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
 		badge.hide()
 		buff_bar.add_child(badge)
 		_effects[id] = badge
 	dock.add_child(_space())
-	_bonus = _ride_panel(dock, 10, 6)
+	_bonus = _ride_panel(dock, 9, 5)
 	_bonus.size_flags_vertical = Control.SIZE_SHRINK_END
 	var amount := _ride_row(_bonus, 4)
-	_bonus_icon = _symbol(0xf707, 19, Ui.c("accent"))
+	_bonus_icon = _ride_icon(24)
 	amount.add_child(_bonus_icon)
+	_bonus_heart = _symbol(MiniGameHud.ICON_HEART, 20, Ui.c("red"))
+	amount.add_child(_bonus_heart)
 	_bonus_points = _make_label("", _f_bold, 15, Ui.c("text"))
 	amount.add_child(_bonus_points)
 	_bonus.hide()
@@ -747,16 +743,48 @@ func _pedal(parent: Control, turbo: bool) -> Button:
 	return button
 
 
-const EFFECTS := {
-	"shield": [0xf016b, "driveShield", true],
-	"magnet": [0, "driveMagnet", true],
-	"nitro_ram": [0xf0372, "driveNitro", true],
-	"turbo": [0xf5ca, "drivePlayTurbo", true],
-	"glitch_invert": [0xf01fa, "driveReverse", false],
-	"flat_tire": [0xf06d1, "driveFlat", false],
-	"heavy_fog": [0xf650, "driveFog", false],
-	"traffic_surge": [0xf0249, "driveTraffic", false],
+# Rows of drive_effects.png. Health uses the same red heart as the life counter.
+enum RideIcon {
+	SHIELD, MAGNET, NITRO, TURBO,
+	REVERSE, FLAT, FOG, TRAFFIC,
+	JUMP, STUNT, NEAR, RAM,
+	HEART,
 }
+const EFFECTS := {
+	"shield": [RideIcon.SHIELD, "driveShield"],
+	"magnet": [RideIcon.MAGNET, "driveMagnet"],
+	"nitro_ram": [RideIcon.NITRO, "driveNitro"],
+	"turbo": [RideIcon.TURBO, "drivePlayTurbo"],
+	"glitch_invert": [RideIcon.REVERSE, "driveReverse"],
+	"flat_tire": [RideIcon.FLAT, "driveFlat"],
+	"heavy_fog": [RideIcon.FOG, "driveFog"],
+	"traffic_surge": [RideIcon.TRAFFIC, "driveTraffic"],
+}
+
+
+var _ride_sprites: Array[AtlasTexture] = []
+
+
+func _build_ride_sprites() -> void:
+	var atlas := preload("res://icons/drive_effects.png")
+	var cell := atlas.get_size() / Vector2(4, 3)
+	for row in 3:
+		for col in 4:
+			var sprite := AtlasTexture.new()
+			sprite.atlas = atlas
+			sprite.region = Rect2(Vector2(col, row) * cell, cell)
+			sprite.filter_clip = true
+			_ride_sprites.append(sprite)
+
+
+func _ride_icon(side: int) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.custom_minimum_size = Vector2(side, side)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
 
 
 class MeterArc extends Control:
@@ -764,7 +792,7 @@ class MeterArc extends Control:
 	var fill_color: Color
 	var track_color: Color
 	var duration := 0.0
-	var magnet := false
+	var line_width := 3.0
 	var fraction := 0.0:
 		set(value):
 			value = clampf(value, 0.0, 1.0)
@@ -777,15 +805,9 @@ class MeterArc extends Control:
 		var radius := center.x - 2.0
 		if background.a > 0:
 			draw_circle(center, center.x, background, true, -1, true)
-		draw_arc(center, radius, 0, TAU, 80, track_color, 3.0, true)
+		draw_arc(center, radius, 0, TAU, 80, track_color, line_width, true)
 		if fraction > 0:
-			draw_arc(center, radius, -PI * 0.5, TAU * fraction - PI * 0.5, 80, fill_color, 3.0, true)
-		if magnet:
-			var ink := Ui.c("accent")
-			draw_arc(center, 7, 0, PI, 24, ink, 5, true)
-			for x: int in [-7, 7]:
-				draw_line(center + Vector2(x, 0), center + Vector2(x, -6), ink, 5, true)
-				draw_line(center + Vector2(x, -7), center + Vector2(x, -10), Ui.c("text"), 5, true)
+			draw_arc(center, radius, -PI * 0.5, TAU * fraction - PI * 0.5, 80, fill_color, line_width, true)
 
 
 func _layout_play(ti: int, bi: int) -> void:
@@ -903,20 +925,6 @@ func _build_question_panel() -> void:
 		q_answer_chips.append(chip)
 		q_answer_labels.append(answer)
 		_answer_icons.append(indicator)
-
-	_lane_header = _ride_row(card, 5)
-	_lane_indicator = _symbol(0xf01fa, 18, _muted())
-	_lane_header.add_child(_lane_indicator)
-	_lane_prompt = _make_label("", _f_semi, 13, _muted())
-	_lane_header.add_child(_lane_prompt)
-	_lane_header.add_child(_space())
-	_lane_map = _ride_row(_lane_header, 3)
-	for i in GameConfig.LANE_COUNT:
-		var lane := _make_label("", _f_bold, 13, Ui.c("text"), HORIZONTAL_ALIGNMENT_CENTER)
-		lane.custom_minimum_size = Vector2(26, 21)
-		lane.add_theme_stylebox_override("normal", Ui.box(Ui.c("gray"), 6))
-		_lane_map.add_child(lane)
-		_lane_cells.append(lane)
 
 	q_feedback_banner = _ride_panel(card, 0, 0)
 	q_feedback_banner.hide()
@@ -2105,10 +2113,13 @@ func update_effect(id: String, seconds: float) -> void:
 		badge.duration = 0.0
 
 
-func show_bonus(glyph: int, points: int, caption: String) -> void:
+func show_bonus(icon: RideIcon, points: int, caption: String) -> void:
 	if not play_hud.visible:
 		return
-	_bonus_icon.text = char(glyph)
+	_bonus_heart.visible = icon == RideIcon.HEART
+	_bonus_icon.visible = not _bonus_heart.visible
+	if _bonus_icon.visible:
+		_bonus_icon.texture = _ride_sprites[icon]
 	_bonus_points.text = "+%d" % points
 	_bonus.accessibility_name = caption + " " + _bonus_points.text
 	_bonus_left = 0.95
@@ -2116,7 +2127,7 @@ func show_bonus(glyph: int, points: int, caption: String) -> void:
 	_bonus.show()
 
 
-func show_question(q: Dictionary, lanes: Array = []) -> void:
+func show_question(q: Dictionary) -> void:
 	_current_q_data = q
 	_q_shown_result = false
 	_q_hide_timer = 0.0
@@ -2125,7 +2136,6 @@ func show_question(q: Dictionary, lanes: Array = []) -> void:
 	_question_healed = false
 	_question_rewards.hide()
 	question_panel.visible = true
-	_lane_header.visible = true
 	q_feedback_banner.visible = false
 	_event_t = 0.0
 	_hint_t = 0.0
@@ -2157,10 +2167,6 @@ func show_question(q: Dictionary, lanes: Array = []) -> void:
 		style.content_margin_top = 4 if dense else 6
 		style.content_margin_bottom = style.content_margin_top
 	_selected_answer = -2
-	_physical_lane = -1
-	_lane_answers.assign(lanes)
-	_lane_map.visible = _lane_answers.size() == GameConfig.LANE_COUNT
-	_paint_gate_map()
 	_paint_lane(-2)
 	_reveal_answers()
 
@@ -2171,38 +2177,16 @@ func hide_question() -> void:
 	_q_hide_timer = 0.0
 
 
-func update_question_lane(current_answer_idx: int, lane: int) -> void:
+func update_question_lane(current_answer_idx: int) -> void:
 	if not question_panel.visible or _q_shown_result:
 		return
-	if _physical_lane != lane:
-		_physical_lane = lane
-		_paint_gate_map()
 	if _selected_answer != current_answer_idx:
 		_selected_answer = current_answer_idx
 		_paint_lane(current_answer_idx)
 
 
-# Numbers map choices to the four actual lanes, including duplicated or closed ones.
-func _paint_gate_map() -> void:
-	if not _lane_map.visible:
-		return
-	for i in _lane_cells.size():
-		var answer := _lane_answers[i]
-		var cell := _lane_cells[i]
-		var selected := i == _physical_lane
-		cell.text = "×" if answer < 0 else str(answer + 1)
-		var style := cell.get_theme_stylebox("normal") as StyleBoxFlat
-		style.bg_color = Ui.c("red" if answer < 0 else "accent") if selected else Ui.c("gray")
-		cell.add_theme_color_override("font_color", Color.WHITE if selected else _muted())
-
-
 func _paint_lane(index: int) -> void:
-	var blocked := index == -1
-	var tone := Ui.c("red") if blocked else _muted()
-	_lane_indicator.text = char(0xf02a1 if blocked else 0xf01fa)
-	_lane_indicator.add_theme_color_override("font_color", tone)
-	_lane_prompt.text = Ui.t("drivePlayBlocked" if blocked else "drivePlayLane")
-	_lane_prompt.add_theme_color_override("font_color", tone)
+	question_panel.accessibility_description = Ui.t("drivePlayBlocked" if index == -1 else "drivePlayLane")
 	for i in q_answer_chips.size():
 		var selected := i == index
 		_paint_answer(i, Ui.c("accent_light" if selected else "field"), Ui.c("accent") if selected else _muted(), 0xf6b3 if selected else 0)
@@ -2224,7 +2208,7 @@ func show_question_result(correct: bool, chosen_idx: int, correct_idx: int) -> v
 		return
 	_q_shown_result = true
 	_q_hide_timer = 1.75 if correct else 2.65
-	_lane_header.visible = false
+	question_panel.accessibility_description = ""
 	q_feedback_banner.visible = true
 	q_feedback_label.text = Ui.t("gameCorrect" if correct else "gameMistake")
 	_feedback_icon.text = char(0xf635 if correct else 0xf616)
