@@ -4,7 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+// ignore: depend_on_referenced_packages
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
+import 'package:pdd_app/data/services/iap_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/referral_service.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
@@ -15,6 +19,11 @@ import 'package:pdd_app/presentation/widgets/premium_plans_sheet.dart';
 import 'package:pdd_app/presentation/widgets/referral_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/promo_code_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _UnavailableStore extends InAppPurchasePlatform {
+  @override
+  Future<bool> isAvailable() async => false;
+}
 
 Widget _wrap(Widget child) {
   return ProviderScope(
@@ -208,9 +217,7 @@ void main() {
       await ReferralService.instance.clearPendingCodeForTesting();
     });
 
-    testWidgets('shows the code and lets the user copy it', (
-      tester,
-    ) async {
+    testWidgets('shows the code and lets the user copy it', (tester) async {
       final user = UserProfile(
         id: 'google_test',
         name: 'Tester',
@@ -356,6 +363,16 @@ void main() {
     testWidgets(
       'renders referral button in PremiumPlansSheet and opens sheet on tap',
       (tester) async {
+        // Opening the sheet starts a price lookup even for the promo route.
+        InAppPurchase.instance;
+        final store = InAppPurchasePlatform.instance;
+        final retry = IapService.productRetryUnit;
+        addTearDown(() {
+          InAppPurchasePlatform.instance = store;
+          IapService.productRetryUnit = retry;
+        });
+        InAppPurchasePlatform.instance = _UnavailableStore();
+        IapService.productRetryUnit = Duration.zero;
         await tester.pumpWidget(
           _wrap(const Scaffold(body: PremiumPlansSheet())),
         );
