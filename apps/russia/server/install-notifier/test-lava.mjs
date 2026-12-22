@@ -417,7 +417,7 @@ test('old Android and iOS can use the single Lava button independently of new st
   const { env, mock } = setup(t);
   const edit = await worker.fetch(request('/api/admin/paywall-buttons', {
     revision:0,
-    standard:{enabled:true, action:'plans', label:'', stores:['googleplay','appstore']},
+    standard:{enabled:true, action:'plans', label:'В магазине', stores:['googleplay','appstore']},
     lava:{enabled:true, action:'link', label:'External', url:'https://example.org', stores:['rustore']},
   }, 'fixture-admin'), env);
   assert.equal(edit.status, 200);

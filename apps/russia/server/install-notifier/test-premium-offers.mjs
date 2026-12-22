@@ -178,7 +178,7 @@ test('paywall controls require admin, reject empty combinations, isolate prices 
   const edit = (change, token = 'fixture-admin') =>
     worker.fetch(request('/api/admin/paywall-buttons', change, token), env);
   const view = () => worker.fetch(new Request('https://fixture.invalid/api/paywall-buttons?store=googleplay'), env);
-  const defaults = { revision: 0, standard: { enabled:true, label:'' }, lava: { enabled:true, label:'' } };
+  const defaults = { revision: 0, standard: { enabled:true, label:'Оформить подписку' }, lava: { enabled:true, label:'Оформить подписку в РФ' } };
   const original = await (await admin(env)).json();
   assert.equal((await edit(undefined, null)).status, 401);
   assert.equal((await edit(defaults, await session(env))).status, 401);
@@ -186,11 +186,12 @@ test('paywall controls require admin, reject empty combinations, isolate prices 
   const initial = await view();
   assert.equal(initial.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(await initial.json(), {
-    revision:0, standard:{...defaults.standard,action:'plans'}, lava:{...defaults.lava,action:'lava'},
+    revision:1, standard:{...defaults.standard,action:'plans'}, lava:{...defaults.lava,action:'lava'},
   });
   const off = { enabled:false, label:'Позже' };
   assert.equal((await edit({ ...defaults, standard:off, lava:off })).status, 400);
   for (const lava of [null, {enabled:1,label:'Да'}, {enabled:true,label:'x'.repeat(37)},
+    {enabled:true,label:''}, {enabled:true,label:'  '},
     { enabled:true,label:'Оплата\nздесь' }, { enabled:true,label:'\u200B' }]) {
     assert.equal((await edit({ ...defaults, lava })).status, 400);
   }
@@ -200,7 +201,7 @@ test('paywall controls require admin, reject empty combinations, isolate prices 
   restart('paywall-buttons');
   const after = { revision:1, standard:off, lava:{enabled:true,label:'Картой',icon:'card'} };
   assert.deepEqual(await (await view()).json(), {
-    revision:1, standard:{...off, action:'plans'}, lava:{...after.lava, action:'lava'},
+    revision:2, standard:{...off, action:'plans'}, lava:{...after.lava, action:'lava'},
   });
   assert.deepEqual(await (await edit()).json(), after);
   assert.equal((await edit({...defaults,revision:1,lava:off})).status, 400);
@@ -266,12 +267,54 @@ test('mobile paywall scopes both slots, preserves older settings and serves only
     assert.equal(data.lava.icon, 'wallet');
   }
   const legacy = await (await read()).json();
-  assert.equal(legacy.revision, 2);
+  assert.equal(legacy.revision, 3);
   assert.equal(legacy.standard.enabled, false);
   assert.deepEqual(legacy.lava, { enabled:true, action:'lava', label:'Картой', icon:'wallet' });
   const oldEdit = await save({ enabled:true, label:'Тарифы' }, { enabled:true, label:'Подписка' }, 1);
   assert.deepEqual((await oldEdit.json()).standard, { ...first, label:'Тарифы' });
   assert.equal((await save(first, { ...second, action:'platega' }, 2)).status, 200);
   assert.equal((await (await read('rustore')).json()).lava.action, 'platega');
-  assert.deepEqual((await (await read()).json()).lava, { enabled:true, action:'lava', label:'', icon:'card' });
+  assert.deepEqual((await (await read()).json()).lava, { enabled:true, action:'lava', label:'Картой', icon:'wallet' });
+});
+
+test('legacy iOS/Android use the admin caption even when the second action is Platega', async () => {
+  const { env, states } = fixture();
+  const get = async path => (await worker.fetch(request(path, undefined, 'fixture-admin'), env)).json();
+  const path = '/api/paywall-buttons';
+  const editor = '/api/admin/paywall-buttons';
+  await get(path);
+  const storage = states.get('paywall-buttons');
+  const previous = {
+    revision: 16,
+    standard: { enabled:true, label:'', action:'plans', stores:['googleplay','appstore'] },
+    lava: { enabled:true, label:'Оформить подписку в РФ', icon:'star', action:'platega' },
+  };
+  await storage.put('paywall-buttons', previous);
+  const admin = await get(editor);
+  assert.equal(admin.standard.label, 'Оформить подписку');
+  assert.equal(admin.revision, 16);
+  assert.deepEqual(await storage.get('paywall-buttons'), previous);
+  for (const store of ['appstore','googleplay','rustore']) {
+    const data = await get(path + '?store=' + store);
+    assert.equal(data.standard.label, admin.standard.label);
+    assert.equal(data.lava.label, admin.lava.label);
+    assert.equal(data.lava.action, 'platega');
+    assert.ok(data.revision > 16);
+  }
+  const old = await get(path);
+  assert.ok(old.revision > 17);
+  assert.equal(old.standard.enabled, false);
+  assert.deepEqual(old.lava, { enabled:true, action:'lava', label:admin.lava.label, icon:'star' });
+  const change = { ...admin, lava:{ ...admin.lava, label:'Подписаться сегодня' } };
+  assert.equal((await worker.fetch(request(editor, change, 'fixture-admin'), env)).status, 200);
+  const updated = await get(path);
+  assert.ok(updated.revision > old.revision);
+  assert.equal(updated.lava.label, change.lava.label);
+  assert.equal((await get(path + '?store=appstore')).lava.label, change.lava.label);
+  const onlyFirst = {
+    revision:17, standard:{enabled:true,action:'lava',label:'Первый способ',icon:'bolt',stores:['googleplay','appstore','rustore']},
+    lava:{...change.lava, enabled:false},
+  };
+  assert.equal((await worker.fetch(request(editor, onlyFirst, 'fixture-admin'), env)).status, 200);
+  assert.deepEqual((await get(path)).lava, { enabled:true, action:'lava', label:'Первый способ', icon:'bolt' });
 });
