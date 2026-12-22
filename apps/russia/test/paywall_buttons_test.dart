@@ -11,6 +11,7 @@ import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/device_region.dart';
 import 'package:pdd_app/data/services/paywall_buttons.dart';
+import 'package:pdd_app/data/services/payment_mode.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_app/presentation/widgets/mobile_checkout_sheet.dart';
@@ -46,6 +47,47 @@ void main() {
       }
     }
   });
+  test(
+    'Both icons and store filters work in either slot, including legacy data',
+    () {
+      for (final slot in ['standard', 'lava']) {
+        final other = slot == 'standard' ? 'lava' : 'standard';
+        final settings = {
+          ...config,
+          slot: {
+            ...first,
+            'icon': 'bolt',
+            'stores': ['googleplay'],
+          },
+          other: {
+            ...second,
+            'icon': 'wallet',
+            'stores': ['rustore', 'appstore'],
+          },
+        };
+        for (final store in PaymentStore.values) {
+          final buttons = PaywallButtons.parse(settings, store: store)!;
+          final showFirst =
+              (slot == 'standard') == (store == PaymentStore.googlePlay);
+          expect(buttons.standard, showFirst);
+          expect(buttons.lava, !showFirst);
+          expect(
+            buttons.standardIcon,
+            slot == 'standard' ? PaywallIcon.bolt : PaywallIcon.wallet,
+          );
+          expect(
+            buttons.lavaIcon,
+            slot == 'lava' ? PaywallIcon.bolt : PaywallIcon.wallet,
+          );
+        }
+      }
+      final legacy = PaywallButtons.parse(config, store: PaymentStore.ruStore)!;
+      expect(legacy.standard, isFalse);
+      expect(legacy.lava, isTrue);
+      expect(legacy.standardIcon, PaywallIcon.none);
+    },
+  );
+
   test('Reject invalid actions, unsafe URLs and empty configurations', () {
     for (final url in [
       'javascript:alert(1)',
@@ -113,13 +155,14 @@ void main() {
           tester.view.resetPhysicalSize();
           messenger.setMockMethodCallHandler(channel, null);
         });
+        final supportsPlans = PaymentStore.current!.hasBilling;
         var revision = initialRevision;
         var requests = 0;
         var lavaRequests = 0;
         try {
           await http.runWithClient(
             () async {
-              for (final enabled in [true, false]) {
+              for (final enabled in [true, if (supportsPlans) false]) {
                 await tester.pumpWidget(
                   MaterialApp(
                     theme: AppTheme.lightTheme,
@@ -131,7 +174,14 @@ void main() {
                   ),
                 );
                 await tester.pumpAndSettle();
-                expect(find.text('Тарифы'), findsOneWidget);
+                expect(
+                  find.text('Тарифы'),
+                  supportsPlans ? findsOneWidget : findsNothing,
+                );
+                expect(
+                  find.byIcon(Icons.bolt_rounded),
+                  supportsPlans ? findsOneWidget : findsNothing,
+                );
                 expect(
                   find.text('Оформить подписку в РФ'),
                   enabled ? findsOneWidget : findsNothing,
@@ -166,11 +216,16 @@ void main() {
             () => MockClient((r) async {
               if (r.url.path == '/api/paywall-buttons') {
                 requests++;
+                expect(
+                  r.url.queryParameters['store'],
+                  PaymentStore.current!.id,
+                );
                 return http.Response.bytes(
                   utf8.encode(
                     jsonEncode({
                       ...config,
                       'revision': revision,
+                      'standard': {...first, 'icon': 'bolt'},
                       'lava': {...second, 'enabled': revision.isEven},
                     }),
                   ),
@@ -187,7 +242,7 @@ void main() {
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }
-        expect(requests, 2);
+        expect(requests, supportsPlans ? 2 : 1);
         expect(lavaRequests, 0);
       },
     );
@@ -234,7 +289,7 @@ void main() {
           },
           {...second, 'action': 'platega', 'label': 'Platega'},
           {...second, 'label': 'Lava.top'},
-          first,
+          if (PaymentStore.current!.hasBilling) first,
         ];
         var current = <String, Object>{};
         var checkouts = 0;
@@ -303,6 +358,7 @@ void main() {
                 expect(r.headers['authorization'], 'Bearer test_session_token');
                 final body = jsonDecode(r.body) as Map<String, dynamic>;
                 expect(body['userId'], owner);
+                expect(body['store'], PaymentStore.current!.id);
                 expect(body['action'], 'checkout');
                 return http.Response(
                   '{"state":"ready","plans":[{"period":"MONTHLY","amount":145,"currency":"RUB"}]}',

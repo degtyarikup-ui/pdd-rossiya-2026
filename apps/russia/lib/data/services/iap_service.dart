@@ -11,7 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:pdd_app/core/config/backend_config.dart';
-import 'package:pdd_app/core/config/store_config.dart';
+import 'package:pdd_app/data/services/payment_mode.dart';
 import 'package:crypto/crypto.dart';
 import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
@@ -141,12 +141,9 @@ class IapService extends ChangeNotifier {
   final Future<String?> Function()? _checkPlayProductFailure;
   final void Function(String, Map<String, dynamic>)? _onProductDiagnostic;
 
-  // RuStore distributes the app with SBP payments only. Keep the guard at the
-  // store boundary: startup, paywall and restore can all call this service.
+  // Guard startup, paywall and restoration at the same store boundary.
   bool get supportsStoreBilling =>
-      !kIsWeb &&
-      (defaultTargetPlatform != TargetPlatform.android ||
-          StoreConfig.current == AppStore.googlePlay);
+      !kIsWeb && (PaymentStore.current?.hasBilling ?? true);
 
   late final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _subscription;

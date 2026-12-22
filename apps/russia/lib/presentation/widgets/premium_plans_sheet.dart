@@ -19,7 +19,6 @@ import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
-import 'package:pdd_app/data/services/payment_mode.dart';
 import 'package:pdd_app/data/services/iap_service.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/presentation/widgets/app_toast.dart';
@@ -128,24 +127,6 @@ class PremiumPlansSheet extends StatefulWidget {
     );
   }
 
-  /// Google Play не провёл оплату, а СБП есть среди способов этого человека
-  /// (их выбирает `currentAndroidPaymentModes`, не IP) и уже подключена.
-  @visibleForTesting
-  static bool offerSbpAfterStoreFailure({
-    required List<PaymentMode> modes,
-    required PaymentMode? mode,
-    required bool sbpLive,
-    required PurchaseResult result,
-    required PurchaseFailure failure,
-  }) =>
-      sbpLive &&
-      mode == PaymentMode.storeBilling &&
-      modes.contains(PaymentMode.sbp) &&
-      (result == PurchaseResult.productNotFound ||
-          result == PurchaseResult.storeUnavailable ||
-          (result == PurchaseResult.error &&
-              failure == PurchaseFailure.storeRefused));
-
   @override
   State<PremiumPlansSheet> createState() => _PremiumPlansSheetState();
 }
@@ -159,10 +140,6 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   bool _lavaLive = false;
   PremiumCatalog? _catalog;
   bool _loadingCatalog = false;
-  // Android: как платить — СБП или магазин. null — ещё определяем.
-  PaymentMode? _androidMode;
-  // Способы, между которыми можно выбирать (российское устройство в Play).
-  List<PaymentMode> _androidModes = const [];
 
   @override
   void initState() {
@@ -170,27 +147,9 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
     AnalyticsService.instance.trackPaywallPlansOpened(source: widget.source);
     IapService.instance.addListener(_onIapChanged);
     PremiumService.instance.addListener(_finishPendingPurchase);
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-      _loadStorePrices();
-    }
     if (kIsWeb) {
       _loadSbpAvailability();
-    } else if (defaultTargetPlatform == TargetPlatform.android) {
-      _resolveAndroidMode();
-    }
-  }
-
-  /// Android: СБП для российских устройств в Google Play и для всех в
-  /// RuStore; остальные покупают через Play (см. payment_mode.dart).
-  Future<void> _resolveAndroidMode() async {
-    final modes = await currentAndroidPaymentModes();
-    if (!mounted) return;
-    setState(() {
-      _androidModes = modes;
-      _androidMode = modes.first;
-    });
-    if (modes.contains(PaymentMode.sbp)) _loadSbpAvailability();
-    if (_androidMode == PaymentMode.storeBilling) {
+    } else if (_storeShown) {
       _loadStorePrices();
     }
   }
@@ -201,9 +160,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   bool _pricesIncomplete = false;
 
   bool get _storeShown =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.iOS ||
-          _androidMode == PaymentMode.storeBilling);
+      PaywallButtons.managed && IapService.instance.supportsStoreBilling;
 
   Future<void> _loadStorePrices() async {
     _priceRetry?.cancel();
@@ -253,18 +210,6 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
       });
     }
   }
-
-  /// Android платит через СБП (не через магазин).
-  bool get _androidSbp =>
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
-      _androidMode == PaymentMode.sbp;
-
-  /// Способ определяется — кнопку можно нажимать (Android ждёт ответа).
-  bool get _androidUnresolved =>
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
-      _androidMode == null;
 
   @override
   void dispose() {
@@ -382,26 +327,6 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
             reason: 'offer_changed',
           );
           AppToast.show(context, appL10n.premiumOfferChanged);
-        } else if (PremiumPlansSheet.offerSbpAfterStoreFailure(
-          modes: _androidModes,
-          mode: _androidMode,
-          sbpLive: _sbpLive,
-          result: result,
-          failure: IapService.instance.lastFailure,
-        )) {
-          AnalyticsService.instance.trackPurchaseFailed(
-            tier: tier.name,
-            method: storeMethod,
-            reason: 'switched_to_sbp',
-          );
-          // Российская карта в Google Play часто не проходит, а СБП этому
-          // человеку уже предложена на выбор: следующее нажатие сработает.
-          setState(() => _androidMode = PaymentMode.sbp);
-          AppToast.show(
-            context,
-            appL10n.payErrorSwitchedToSbp,
-            type: AppToastType.error,
-          );
         } else if (result == PurchaseResult.productNotFound) {
           AnalyticsService.instance.trackPurchaseFailed(
             tier: tier.name,
@@ -442,7 +367,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   }
 
   Future<void> _openLava() async {
-    if (_isLoading || !_lavaLive || (!kIsWeb && !_androidSbp)) return;
+    if (_isLoading || !_lavaLive || !kIsWeb) return;
     setState(() => _isLoading = true);
     try {
       final result = await PremiumPlansSheet.openLava(context);
@@ -452,12 +377,12 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
     }
   }
 
-  /// Оплата через СБП — на сайте и в Android-приложении. Нужен вход: покупка
+  /// Оплата через СБП на сайте. Нужен вход: покупка
   /// привязывается к аккаунту и работает на всех устройствах. Пока платёжка
   /// не подключена — заглушка: почта для письма о запуске оплаты.
   Future<void> _handleSbpPayment() async {
     final catalog = _catalog;
-    if (catalog == null || _isLoading || (!kIsWeb && !_androidSbp)) return;
+    if (catalog == null || _isLoading || !kIsWeb) return;
     HapticFeedbackHelper.select();
     final tier = _selectedTier;
     setState(() => _isLoading = true);
@@ -499,8 +424,6 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
           tier: tier.name,
           priceRub: catalog.amount(tier),
         );
-        // Android checks the pending order when returning from the browser.
-        if (!kIsWeb) Navigator.of(context).pop(PremiumPlansResult.webPayment);
         return;
       }
       AppToast.show(
@@ -556,9 +479,9 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   }
 
   String? _getPrice(PremiumTier tier) {
-    // Через СБП (сайт и Android) — рубли. В магазине — цена магазина
+    // Через СБП на сайте — рубли. В магазине — цена магазина
     // (валюта покупателя); пока её нет — заглушка на месте цены (null).
-    if (kIsWeb || _androidSbp) {
+    if (kIsWeb) {
       final catalog = _catalog;
       return catalog == null ? null : '${catalog.amount(tier)} ₽';
     }
@@ -569,7 +492,8 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-    final sbpPay = kIsWeb ? CountryConfig.current.hasWebPayments : _androidSbp;
+    final sbpPay = kIsWeb && CountryConfig.current.hasWebPayments;
+    final canPay = IapService.instance.supportsStoreBilling || sbpPay;
     final store = isIOS
         ? appL10n.paywallStoreApple
         : appL10n.paywallStoreGoogle;
@@ -592,7 +516,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         ? appL10n.paywallLoadingPrice
         : reloadPrice
         ? appL10n.paywallReloadPrice
-        : _androidMode == PaymentMode.unavailable
+        : !kIsWeb && !canPay
         ? appL10n.paymentRegionUnavailable
         : sbpPay
         ? appL10n.webPayButton
@@ -682,19 +606,13 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                       ),
                       title,
                       const SizedBox(height: AppDimensions.spacingXXL),
-                      if (_androidModes.length > 1) ...[
-                        _buildMethodSelector(colors),
-                        const SizedBox(height: AppDimensions.spacingL),
-                      ],
                       _buildTierCard(
                         tier: PremiumTier.threeMonths,
-                        title: kIsWeb || _androidSbp
+                        title: kIsWeb
                             ? appL10n.webQuarter
                             : appL10n.paywallPlanQuarter,
                         price: _getPrice(PremiumTier.threeMonths),
-                        period: kIsWeb || _androidSbp
-                            ? null
-                            : appL10n.paywallEveryQuarter,
+                        period: kIsWeb ? null : appL10n.paywallEveryQuarter,
                         badge: appL10n.paywallBadgeBest,
                         colors: colors,
                       ),
@@ -702,13 +620,11 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                         const SizedBox(height: AppDimensions.spacingM),
                         _buildTierCard(
                           tier: PremiumTier.weekly,
-                          title: kIsWeb || _androidSbp
+                          title: kIsWeb
                               ? appL10n.webWeek
                               : appL10n.paywallPlanWeek,
                           price: _getPrice(PremiumTier.weekly),
-                          period: kIsWeb || _androidSbp
-                              ? null
-                              : appL10n.paywallEveryWeek,
+                          period: kIsWeb ? null : appL10n.paywallEveryWeek,
                           colors: colors,
                         ),
                       ],
@@ -725,20 +641,10 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                       if (!PaywallButtons.managed)
                         PaywallNoticeButton(enabled: !_isLoading),
                       PremiumPressFeedback(
-                        enabled:
-                            !_isLoading &&
-                            !loadingPrice &&
-                            !_androidUnresolved &&
-                            _androidMode != PaymentMode.unavailable &&
-                            !(kIsWeb && !sbpPay),
+                        enabled: !_isLoading && !loadingPrice && canPay,
                         child: ElevatedButton(
                           key: const ValueKey('premium-plans-purchase'),
-                          onPressed:
-                              _isLoading ||
-                                  loadingPrice ||
-                                  _androidUnresolved ||
-                                  _androidMode == PaymentMode.unavailable ||
-                                  (kIsWeb && !sbpPay)
+                          onPressed: _isLoading || loadingPrice || !canPay
                               ? null
                               : reloadPrice
                               ? (sbpPay
@@ -781,9 +687,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                             ? (sbpPay
                                   ? appL10n.webPayInfo
                                   : appL10n.webPaymentInfo)
-                            : (sbpPay
-                                  ? appL10n.sbpPayInfoApp
-                                  : appL10n.paywallRenewal(store)),
+                            : appL10n.paywallRenewal(store),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,
@@ -816,7 +720,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                               () => _open(CountryConfig.current.privacyUrl),
                               colors,
                             ),
-                          if (!kIsWeb && !sbpPay)
+                          if (_storeShown)
                             _buildLink(
                               appL10n.paywallRestore,
                               _handleRestore,
@@ -850,72 +754,6 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
           textStyle: const TextStyle(fontFamily: 'Onest', fontSize: 13),
         ),
         child: Text(label, textAlign: TextAlign.center),
-      ),
-    );
-  }
-
-  /// Russian Google Play builds offer SBP and Play; the resolver owns eligibility.
-  Widget _buildMethodSelector(AppThemeColors colors) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.gray,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Row(
-          children: [
-            for (final mode in _androidModes)
-              Expanded(
-                child: Semantics(
-                  selected: _androidMode == mode,
-                  child: PremiumPressFeedback(
-                    enabled: !_isLoading,
-                    child: TextButton(
-                      onPressed: _isLoading
-                          ? null
-                          : () {
-                              HapticFeedbackHelper.tap();
-                              setState(() => _androidMode = mode);
-                              if (mode == PaymentMode.storeBilling) {
-                                _loadStorePrices();
-                              }
-                            },
-                      style: TextButton.styleFrom(
-                        foregroundColor: _androidMode == mode
-                            ? colors.accent
-                            : colors.primaryText.withValues(alpha: 0.7),
-                        backgroundColor: _androidMode == mode
-                            ? colors.cardBackground
-                            : Colors.transparent,
-                        minimumSize: const Size.fromHeight(48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppDimensions.buttonRadius,
-                          ),
-                        ),
-                        textStyle: const TextStyle(
-                          fontFamily: 'Onest',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: Text(
-                        mode == PaymentMode.sbp
-                            ? appL10n.paywallMethodSbp
-                            : appL10n.paywallStoreGoogle,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

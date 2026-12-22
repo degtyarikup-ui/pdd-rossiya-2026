@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -16,7 +15,6 @@ import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/paywall_buttons.dart';
 import 'package:pdd_app/data/services/premium_service.dart';
 import 'package:pdd_app/data/services/iap_service.dart';
-import 'package:pdd_app/data/services/payment_mode.dart';
 import 'package:pdd_app/presentation/widgets/paywall_notice_button.dart';
 import 'package:pdd_app/presentation/widgets/premium_celebration_screen.dart';
 import 'package:pdd_app/presentation/widgets/premium_plans_sheet.dart';
@@ -56,6 +54,8 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
     with SingleTickerProviderStateMixin {
   PaywallButtons _buttons = PaywallButtons.current;
   PaywallButtons? _pendingButtons;
+  bool _loadingButtons =
+      PaywallButtons.managed && PaywallButtons.current.revision < 0;
   bool _showingPlans = false;
   bool _trialAvailable = false;
   bool _entranceStarted = false;
@@ -94,28 +94,28 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
       lockedFeature: widget.lockedFeature != null,
       isPremium: PremiumService.instance.isPremium,
     );
-    _loadTrial();
-    PaywallButtons.refresh().then((buttons) {
-      if (!mounted) return;
-      if (_showingPlans) {
-        _pendingButtons = buttons;
-      } else if (buttons != _buttons) {
-        setState(() => _buttons = buttons);
-      }
-    });
+    _refreshButtons();
   }
 
-  Future<void> _loadTrial() async {
-    if (kIsWeb || PremiumService.instance.isPremium) return;
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      if ((await currentAndroidPaymentModes()).first !=
-          PaymentMode.storeBilling) {
-        return;
+  Future<void> _refreshButtons() async {
+    final buttons = await PaywallButtons.refresh();
+    if (!mounted) return;
+    setState(() {
+      _loadingButtons = false;
+      if (_showingPlans) {
+        _pendingButtons = buttons;
+      } else {
+        _buttons = buttons;
       }
-    } else if (defaultTargetPlatform != TargetPlatform.iOS) {
+    });
+    final hasPlans =
+        (buttons.standard && buttons.first.action == PaywallAction.plans) ||
+        (buttons.lava && buttons.second.action == PaywallAction.plans);
+    if (!PaywallButtons.managed ||
+        !hasPlans ||
+        PremiumService.instance.isPremium) {
       return;
     }
-    if (!mounted) return;
     final eligible = await IapService.instance.loadTrialPreview();
     if (mounted && eligible) setState(() => _trialAvailable = true);
   }
@@ -220,7 +220,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
             PaywallAction.platega => l.paywallPlatega,
             PaywallAction.link => l.paywallLink,
           };
-    final icon = switch (second ? _buttons.lavaIcon : PaywallIcon.none) {
+    final icon = switch (second ? _buttons.lavaIcon : _buttons.standardIcon) {
       PaywallIcon.card => Icons.credit_card_rounded,
       PaywallIcon.wallet => Icons.account_balance_wallet_outlined,
       PaywallIcon.star => Icons.star_outline_rounded,
@@ -430,10 +430,35 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                         PaywallNoticeButton(
                                           enabled: !_showingPlans,
                                         ),
-                                      if (_buttons.standard) _action(),
-                                      if (_buttons.standard && _buttons.lava)
-                                        const SizedBox(height: 10),
-                                      if (_buttons.lava) _action(second: true),
+                                      if (_loadingButtons)
+                                        const Center(
+                                          child: CircularProgressIndicator(
+                                            color: AppColors.white,
+                                          ),
+                                        )
+                                      else if (!_buttons.standard &&
+                                          !_buttons.lava)
+                                        TextButton(
+                                          onPressed: () {
+                                            setState(
+                                              () => _loadingButtons = true,
+                                            );
+                                            _refreshButtons();
+                                          },
+                                          child: Text(
+                                            l10n.authRetry,
+                                            style: const TextStyle(
+                                              color: AppColors.white,
+                                            ),
+                                          ),
+                                        )
+                                      else ...[
+                                        if (_buttons.standard) _action(),
+                                        if (_buttons.standard && _buttons.lava)
+                                          const SizedBox(height: 10),
+                                        if (_buttons.lava)
+                                          _action(second: true),
+                                      ],
                                       if (widget.dismissLabel case final label?)
                                         TextButton(
                                           key: const ValueKey(

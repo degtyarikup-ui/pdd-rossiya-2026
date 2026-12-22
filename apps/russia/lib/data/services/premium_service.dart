@@ -845,12 +845,7 @@ class PremiumService extends ChangeNotifier {
     bool fromOnboarding = false,
     String? campaignId,
   }) async {
-    if (!kIsWeb) {
-      if (defaultTargetPlatform != TargetPlatform.android) return null;
-      if (!(await currentAndroidPaymentModes()).contains(PaymentMode.sbp)) {
-        return null;
-      }
-    }
+    if (!kIsWeb && !await androidSbpAllowed()) return null;
     final auth = AuthService.instance;
     if (!auth.hasServerSession || !BackendConfig.hasNotifier) return null;
     final owner = auth.currentUser!.id;

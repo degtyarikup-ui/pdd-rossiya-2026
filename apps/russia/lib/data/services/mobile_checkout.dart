@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
+import 'package:pdd_app/data/services/payment_mode.dart';
 
 enum CheckoutPhase { ready, creating, pending, paid, existing }
 
@@ -141,6 +142,7 @@ class MobileCheckout {
     const path = '/api/user/lava';
     final body = jsonEncode({
       'userId': owner.id,
+      'store': PaymentStore.current!.id,
       'action': offer == null ? 'checkout' : 'create',
       'platform': defaultTargetPlatform == TargetPlatform.iOS
           ? 'ios'

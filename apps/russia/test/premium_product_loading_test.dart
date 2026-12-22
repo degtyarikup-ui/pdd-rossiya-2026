@@ -77,7 +77,7 @@ void main() {
   });
   for (final language in ['ru', 'en', 'kk']) {
     testWidgets(
-      'SBP opening in $language does not query Play; selecting Play queries prices',
+      'Standard checkout in $language queries Play directly in Russia',
       (tester) async {
         try {
           updateAppLocale(Locale(language));
@@ -97,17 +97,16 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(store.queries, 0);
-          expect(find.text(appL10n.paywallMethodSbp), findsOneWidget);
-          expect(find.text(appL10n.webPayButton), findsOneWidget);
+          expect(store.queries, 1);
+          expect(find.text(appL10n.paywallMethodSbp), findsNothing);
+          expect(find.text(appL10n.webPayButton), findsNothing);
+          expect(
+            find.text(appL10n.paywallRenewal(appL10n.paywallStoreGoogle)),
+            findsOneWidget,
+          );
           expect(find.text('290 ₽'), findsOneWidget);
           expect(find.text('99 ₽'), findsOneWidget);
           expect(find.text(appL10n.paywallFreeNote), findsNothing);
-          final play = find.text(appL10n.paywallStoreGoogle);
-          await tester.ensureVisible(play);
-          await tester.tap(play);
-          await tester.pumpAndSettle();
-          expect(store.queries, 1);
           expect(tester.takeException(), isNull);
         } finally {
           debugDefaultTargetPlatformOverride = null;
@@ -126,9 +125,6 @@ void main() {
         const MaterialApp(home: Scaffold(body: PremiumPlansSheet())),
       );
       await tester.pumpAndSettle();
-      final play = find.text(appL10n.paywallStoreGoogle);
-      await tester.ensureVisible(play);
-      await tester.tap(play);
       await tester.pump();
       for (var i = 0; i < 37; i++) {
         await tester.pump(const Duration(seconds: 1));
@@ -159,9 +155,6 @@ void main() {
         const MaterialApp(home: Scaffold(body: PremiumPlansSheet())),
       );
       await tester.pumpAndSettle();
-      final play = find.text(appL10n.paywallStoreGoogle);
-      await tester.ensureVisible(play);
-      await tester.tap(play);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('premium-price-load-error')),

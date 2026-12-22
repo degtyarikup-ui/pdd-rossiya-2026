@@ -28,7 +28,9 @@ const invalid = () => json({ error: 'invalid_offer' }, 400);
 // This catalog has its own Durable Object and revision. A change to the
 // buttons cannot invalidate a price edit, or vice versa.
 const buttonKey = 'paywall-buttons';
-const lavaIcons = new Set(['card', 'wallet', 'star', 'bolt', 'none']);
+const mobileStores = ['googleplay', 'rustore', 'appstore'];
+const slots = ['standard', 'lava'];
+const buttonIcons = new Set(['card', 'wallet', 'star', 'bolt', 'none']);
 const defaultButtons = {
   revision: 0,
   standard: { enabled: true, label: '' },
@@ -60,36 +62,98 @@ function destination(target, value, previous) {
   } catch { return false; }
 }
 
+function supportsStore(action, store) {
+  return action !== 'plans' || store !== 'rustore';
+}
+
+function buttonsForStore(settings, store) {
+  const result = { revision: settings.revision };
+  for (const key of slots) {
+    const item = settings[key];
+    const action = item.action ?? (key === 'standard' ? 'plans' : 'lava');
+    const enabled = item.enabled && supportsStore(action, store) &&
+      (!item.stores || item.stores.includes(store));
+    result[key] = { ...item, action, enabled };
+  }
+  return result;
+}
+
 async function buttonsState(storage, change) {
   const current = await storage.get(buttonKey) || defaultButtons;
   if (change === undefined) return json(current);
-  const standard = button(change?.standard), lava = button(change?.lava);
-  if (!standard || !lava || (!standard.enabled && !lava.enabled)) return json({ error: 'invalid_buttons' }, 400);
-  if (change.revision !== current.revision) return json({ error: 'buttons_changed' }, 409);
-  // Preserve the selection when an older open admin tab edits a caption.
-  const icon = change.lava.icon === undefined ? current.lava.icon ?? 'card' : change.lava.icon;
-  if (!lavaIcons.has(icon)) return json({ error: 'invalid_icon' }, 400);
-  if (!destination(standard, change.standard, current.standard) ||
-      !destination(lava, change.lava, current.lava)) return json({ error:'invalid_destination' }, 400);
-  lava.icon = icon;
-  const next = { revision: current.revision + 1, standard, lava };
+  const next = { revision: current.revision + 1 };
+  if (change?.revision !== current.revision) return json({ error: 'buttons_changed' }, 409);
+  for (const key of slots) {
+    const input = change[key];
+    const item = button(input);
+    if (!item) return json({ error: 'invalid_buttons' }, 400);
+    if (!destination(item, input, current[key])) return json({ error: 'invalid_destination' }, 400);
+    const icon = input.icon === undefined ? current[key].icon : input.icon;
+    if (icon !== undefined && !buttonIcons.has(icon)) return json({ error: 'invalid_icon' }, 400);
+    if (icon !== undefined || key === 'lava') item.icon = icon ?? 'card';
+
+    // An older admin tab may edit a caption without sending store visibility.
+    const stores = input.stores === undefined ? current[key].stores : input.stores;
+    if (stores !== undefined) {
+      const action = item.action ?? (key === 'standard' ? 'plans' : 'lava');
+      if (!Array.isArray(stores) || !stores.length || stores.length > mobileStores.length ||
+          new Set(stores).size !== stores.length ||
+          !stores.every(store => mobileStores.includes(store) && supportsStore(action, store))) {
+        return json({ error: 'invalid_stores' }, 400);
+      }
+      item.stores = mobileStores.filter(store => stores.includes(store));
+    }
+    next[key] = item;
+  }
+  if (!next.standard.enabled && !next.lava.enabled) return json({ error: 'invalid_buttons' }, 400);
+  for (const store of mobileStores) {
+    const scoped = buttonsForStore(next, store);
+    if (!scoped.standard.enabled && !scoped.lava.enabled) return json({ error: 'missing_store', store }, 400);
+  }
   await storage.put(buttonKey, next);
   return json(next);
 }
 
-export async function readPaywallButtons(env) {
+async function readButtonSettings(env) {
   return await accountRpc(env, buttonKey, '/_offers/catalog', { operation: 'buttons' }) ||
     json({ error: 'buttons_unavailable' }, 503);
 }
 
+// Clients without a store selector can silently route native plans to SBP.
+// Use their original second slot and advance past the cached pre-migration revision.
+function legacyButtons(settings) {
+  const source = settings.lava.action === undefined || settings.lava.action === 'lava'
+    ? settings.lava : settings.standard.action === 'lava' ? settings.standard : null;
+  return {
+    revision: settings.revision + 1,
+    standard: { enabled: false, action: 'plans', label: '' },
+    lava: { enabled: true, action: 'lava', label: source?.label ?? '', icon: source?.icon ?? 'card' },
+  };
+}
+
+export async function readPaywallButtons(env, store) {
+  if (store !== null && !mobileStores.includes(store)) return json({ error: 'invalid_store' }, 400);
+  const response = await readButtonSettings(env);
+  if (!response.ok) return response;
+  const settings = await response.json();
+  return json(store === null ? legacyButtons(settings) : buttonsForStore(settings, store));
+}
+
 export async function paywallButtons(request, env) {
-  if (request.method === 'GET') return readPaywallButtons(env);
+  if (request.method === 'GET') {
+    const url = new URL(request.url);
+    return url.pathname === '/api/paywall-buttons'
+      ? readPaywallButtons(env, url.searchParams.get('store'))
+      : readButtonSettings(env);
+  }
   const body = { operation: 'buttons' };
   if (request.method === 'POST') {
     try { body.change = await request.json(); }
     catch { return json({ error: 'invalid_buttons' }, 400); }
   } else return json({ error: 'method_not_allowed' }, 405);
   return await accountRpc(env, buttonKey, '/_offers/catalog', body) || json({ error: 'buttons_unavailable' }, 503);
+  if (!response.ok || store === null) return response;
+  return json(buttonsForStore(await response.json(), store));
 }
 
 // A single, separately addressed instance of the existing AccountState class serializes

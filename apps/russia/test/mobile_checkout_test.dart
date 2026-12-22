@@ -405,6 +405,8 @@ void main() {
       expect(find.byType(PremiumPlansSheet), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     }, () => MockClient((r) async => http.Response(jsonEncode(_ready), 200)));
+    // The standard Android action starts a bounded Play availability probe.
+    await tester.pump(const Duration(minutes: 1));
     expect(PaywallButtons.parse({'revision': 9}), isNull);
   });
 
