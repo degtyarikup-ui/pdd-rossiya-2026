@@ -51,6 +51,7 @@ func _run() -> void:
 	_test_gate_logic()
 	_test_models()
 	_test_player_logic()
+	_test_stop_lamps()
 	_test_traffic_avoids_obstacles()
 	_test_traffic_ai_calmness()
 	_test_remaster_contracts()
@@ -94,6 +95,7 @@ func _test_drive_assets_complete() -> void:
 		"shield_dome.gdshader",
 		"smoke_puff.gdshader",
 		"spark_streak.gdshader",
+		"stop_glow.gdshader",
 		"vice_ocean.gdshader",
 	]
 	for s in drive_shaders:
@@ -481,6 +483,39 @@ func _test_player_logic() -> void:
 	p.apply_debuff("traffic_surge")
 	assert_true(p.traffic_surge_time >= 5.0, "Traffic surge debuff should run for >= 5s")
 
+	p.free()
+
+
+func _test_stop_lamps() -> void:
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 0
+	p.reset_run()
+	assert_true(not p.body_pivot.has_node("PlayerBrakeLights"), "No solid brake bar across the boot")
+	p.trigger_brake(1.0)
+	p.tick(0.016)
+	for tier in GameConfig.CAR_TIERS.size():
+		if tier > 0:
+			p.set_tier(tier, false)
+		var id := GameConfig.get_car_id(tier)
+		var sides := {}
+		for glow: MeshInstance3D in p._stop_glows:
+			var lens := glow.get_parent() as MeshInstance3D
+			assert_true(glow.is_visible_in_tree() and lens.name.begins_with("brake_") and p.car_model.is_ancestor_of(lens), id + " lights the current car's brake lenses")
+			var pos: Vector3 = p.car_model.to_local(glow.global_position)
+			sides[signf(pos.x)] = true
+			if id != "cyber":
+				var mat := lens.get_active_material(0) as StandardMaterial3D
+				assert_true(mat != null and mat.emission_enabled, id + " stop lens emits light")
+		assert_true(p._stop_glows.size() == 2 and sides.has(-1.0) and sides.has(1.0), id + " has two separate stop lights")
+	p.brake_time = 0.0
+	p.tick(0.016)
+	assert_true(not p._stop_glows[0].visible and not p._stop_glows[1].visible, "Both lamps go out when braking ends")
+	p.brake_held = true
+	p.tick(0.016)
+	assert_true(p._stop_glows[0].visible and p._stop_glows[1].visible, "Holding the brake also lights the lamps")
+	p.reset_run()
+	assert_true(not p._stop_glows[0].visible and not p._stop_material.emission_enabled, "Restart clears braking and restores dim tail lamps")
 	p.free()
 
 

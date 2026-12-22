@@ -22,6 +22,8 @@ const BASE_SPEED_MAX := 43.0
 const NITRO_BONUS_SPEED := 15.0
 const JUMP_VY := 13.8
 const GRAVITY := 28.0
+const STOP_RED := Color("#FF2416")
+const TAIL_RED := Color("#7F1D1D")
 
 var max_hp := MAX_HP
 var hp := MAX_HP
@@ -70,7 +72,9 @@ var _nitro_streaks: Array[Dictionary] = []
 var evolve_ring: MeshInstance3D
 var headlight_beams: Node3D
 var fever_glow: MeshInstance3D
-var _brake_lights_node: Node3D
+var _stop_material := Glow.lamp_material(STOP_RED, TAIL_RED, true)
+var _stop_glow_material := ShaderMaterial.new()
+var _stop_glows: Array[MeshInstance3D] = []
 var _lane_guide_node: MeshInstance3D
 var _lane_guide_mat: StandardMaterial3D
 
@@ -141,6 +145,8 @@ func _ready() -> void:
 
 
 func _build_vfx_nodes() -> void:
+	_stop_glow_material.shader = preload("res://shaders/drive/stop_glow.gdshader")
+
 	# Shield Dome (hi-tech fitted hexagonal ellipsoid + crisp base perimeter ring)
 	shield_dome = MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -449,26 +455,6 @@ void fragment() {
 	_wave_ring.visible = false
 	add_child(_wave_ring)
 
-	# Player red brake lights bar (illuminates when braking!)
-	_brake_lights_node = Node3D.new()
-	_brake_lights_node.name = "PlayerBrakeLights"
-	var bl_mat := StandardMaterial3D.new()
-	bl_mat.albedo_color = Color("#FF2B1A")
-	bl_mat.emission_enabled = true
-	bl_mat.emission = Color("#FF1E0F")
-	bl_mat.emission_energy_multiplier = 5.5
-	bl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var bl_m := BoxMesh.new()
-	bl_m.size = Vector3(1.5, 0.20, 0.12)
-	var bl_bar := MeshInstance3D.new()
-	bl_bar.mesh = bl_m
-	bl_bar.material_override = bl_mat
-	bl_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_brake_lights_node.add_child(bl_bar)
-	_brake_lights_node.position = Vector3(0.0, 0.72, -2.05)
-	_brake_lights_node.visible = false
-	body_pivot.add_child(_brake_lights_node)
-
 	# Forward 3D lane highlight strip for PDD question gates & forks
 	_lane_guide_node = MeshInstance3D.new()
 	_lane_guide_node.name = "LaneGuideStrip"
@@ -620,8 +606,6 @@ func reset_run() -> void:
 		_wave_ring.visible = false
 	if _lane_guide_node != null:
 		_lane_guide_node.visible = false
-	if _brake_lights_node != null:
-		_brake_lights_node.visible = false
 	nitro_time = 0.0
 	shield_time = 0.0
 	magnet_time = 0.0
@@ -683,6 +667,39 @@ func apply_skin(skin: Dictionary) -> void:
 		ModelFactory.repaint_vehicle(car_model, _skin_color, _skin_leopard)
 
 
+func _mount_stop_lamps() -> void:
+	_stop_glows.clear()
+	var lenses := car_model.find_children("brake_*", "MeshInstance3D", true, false)
+	for lens: MeshInstance3D in lenses:
+		var bounds := lens.get_aabb()
+		# Cyber has a single full-width lens. Keep its centre dim and light both ends.
+		var split := lenses.size() == 1 and bounds.size.x > 1.0
+		if not split:
+			lens.set_surface_override_material(0, _stop_material)
+		var quad := QuadMesh.new()
+		var width := bounds.size.x * 0.2 if split else bounds.size.x
+		quad.size = Vector2(width, bounds.size.y) + Vector2.ONE
+		quad.material = _stop_glow_material
+		for side in [-1, 1] if split else [0]:
+			var glow := MeshInstance3D.new()
+			glow.mesh = quad
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			glow.rotation.y = PI
+			glow.position = bounds.get_center()
+			glow.position.x += side * (bounds.size.x - width) * 0.5
+			glow.position.z = bounds.position.z - 0.012
+			lens.add_child(glow)
+			_stop_glows.append(glow)
+	_set_stop_lamps(is_driving and is_braking())
+
+
+func _set_stop_lamps(lit: bool) -> void:
+	_stop_material.albedo_color = STOP_RED if lit else TAIL_RED
+	_stop_material.emission_enabled = lit
+	for glow in _stop_glows:
+		glow.visible = lit
+
+
 func set_tier(new_tier: int, animate: bool = true) -> void:
 	var clamped := clampi(new_tier, 0, GameConfig.CAR_TIERS.size() - 1)
 	var evolved := clamped > car_tier
@@ -712,9 +729,7 @@ func set_tier(new_tier: int, animate: bool = true) -> void:
 	if _nitro_right != null:
 		_nitro_right.position.x = exhaust_sx
 	headlight_beams.position = Vector3(0.0, 0.38, dims.y)
-	if _brake_lights_node != null:
-		_brake_lights_node.position = Vector3(0.0, 0.72, -dims.y - 0.03)
-		_brake_lights_node.scale = Vector3(clampf(dims.x / 0.92, 0.85, 1.2), 1.0, 1.0)
+	_mount_stop_lamps()
 	_shield_base_scale = Vector3(dims.x * 1.48, 1.02, dims.y * 1.24)
 	if shield_dome != null:
 		shield_dome.scale = _shield_base_scale
@@ -1149,9 +1164,8 @@ func tick(delta: float) -> void:
 	var braking_now := is_braking()
 	if braking_now != _was_braking:
 		_was_braking = braking_now
+		_set_stop_lamps(braking_now)
 		brake_changed.emit(braking_now)
-	if _brake_lights_node != null:
-		_brake_lights_node.visible = braking_now
 
 	_upgrade_surge_t = maxf(0.0, _upgrade_surge_t - delta)
 
