@@ -1677,22 +1677,34 @@ func _test_v15_polish_all_7() -> void:
 		assert_true(bf != null and bf.get_length() > 100000 and bf.get_length() < 3 * 1024 * 1024, "BGM %s must be between 100 KB and 3 MB" % b_id)
 		if bf != null:
 			bf.close()
-	# Smooth crossfade state machine checks
+	# Smooth LPF filter-sweep & Vice City tape-stop crossfade state machine checks
 	_sound_fx.set_bgm_biome("summer", true)
 	assert_true(_sound_fx.get_active_bgm_biome() == "summer" and _sound_fx.get_bgm_xfade() == 1.0, "Immediate BGM switch to summer must finish immediately")
 	_sound_fx.set_bgm_biome("autumn")
 	assert_true(_sound_fx.get_active_bgm_biome() == "autumn", "Active BGM biome should switch to autumn")
-	assert_true(_sound_fx.get_bgm_xfade() < 0.01 and _sound_fx.get_bgm_xfade_duration() >= 2.0, "Seasonal BGM crossfade must start at 0 with >=2s duration")
-	_sound_fx._update_bgm(0.5)
-	_sound_fx._update_bgm(0.5)
+	assert_true(_sound_fx.get_bgm_transition_mode() == "season" and _sound_fx.get_bgm_xfade() < 0.01 and _sound_fx.get_bgm_xfade_duration() >= 2.2, "Seasonal BGM LPF crossfade must start at 0 with >=2.2s duration")
+	_sound_fx._update_bgm(0.6)
+	_sound_fx._update_bgm(0.6)
 	var mid_xfade: float = _sound_fx.get_bgm_xfade()
-	assert_true(mid_xfade > 0.25 and mid_xfade < 0.65, "BGM crossfade after 1.0s should be mid-transition (got %.2f)" % mid_xfade)
+	assert_true(mid_xfade > 0.30 and mid_xfade < 0.58, "Seasonal LPF crossfade after 1.2s should be mid-transition (got %.2f)" % mid_xfade)
+	assert_true(_sound_fx.get_bgm_outgoing_cutoff() < 1800.0, "Outgoing season LPF cutoff should sweep low mid-transition (got %.0f Hz)" % _sound_fx.get_bgm_outgoing_cutoff())
+	assert_true(_sound_fx.get_bgm_active_cutoff() < 12000.0, "Incoming season LPF cutoff should still be opening mid-transition (got %.0f Hz)" % _sound_fx.get_bgm_active_cutoff())
+	assert_true(is_equal_approx(_sound_fx.get_bgm_outgoing_pitch(), 1.0), "Seasonal crossfade must keep outgoing pitch at 1.0")
 	_sound_fx._update_bgm(2.0)
-	assert_true(_sound_fx.get_bgm_xfade() >= 0.99, "BGM crossfade must finish after full duration")
+	assert_true(_sound_fx.get_bgm_xfade() >= 0.99 and _sound_fx.get_bgm_active_cutoff() >= 20000.0, "Seasonal LPF crossfade must finish fully open")
+	# Vice City Drift Phonk dramatic tape-stop drop
 	_sound_fx.set_bgm_biome("vice_city")
-	assert_true(_sound_fx.get_bgm_xfade_duration() <= 1.5, "Vice City BGM crossfade should be brisk (<=1.5s)")
-	_sound_fx._update_bgm(1.3)
-	assert_true(_sound_fx.get_bgm_xfade() >= 0.99 and _sound_fx.get_active_bgm_biome() == "vice_city", "Vice City BGM crossfade must finish cleanly")
+	assert_true(_sound_fx.get_bgm_transition_mode() == "vice_in" and _sound_fx.get_bgm_xfade_duration() <= 1.2, "Vice City BGM transition must use brisk vice_in tape-stop mode")
+	_sound_fx._update_bgm(0.3)
+	assert_true(_sound_fx.get_bgm_outgoing_pitch() < 0.80, "Vice City tape-stop must slow outgoing pitch (got %.2f)" % _sound_fx.get_bgm_outgoing_pitch())
+	assert_true(_sound_fx.get_bgm_outgoing_cutoff() < 2500.0, "Vice City tape-stop must sweep outgoing LPF down (got %.0f Hz)" % _sound_fx.get_bgm_outgoing_cutoff())
+	_sound_fx._update_bgm(0.8)
+	assert_true(_sound_fx.get_bgm_xfade() >= 0.99 and _sound_fx.get_active_bgm_biome() == "vice_city" and _sound_fx.get_bgm_active_cutoff() >= 20000.0, "Vice City Drift Phonk drop must finish cleanly")
+	# Returning from Vice City uses vice_out filter sweep
+	_sound_fx.set_bgm_biome("autumn")
+	assert_true(_sound_fx.get_bgm_transition_mode() == "vice_out", "Returning from Vice City must use vice_out mode")
+	_sound_fx._update_bgm(2.0)
+	assert_true(_sound_fx.get_bgm_xfade() >= 0.99 and _sound_fx.get_active_bgm_biome() == "autumn", "vice_out return must complete cleanly")
 	_sound_fx.set_bgm_biome("summer", true)
 	_sound_fx.voice_duck_active = true
 	for _i in 20:

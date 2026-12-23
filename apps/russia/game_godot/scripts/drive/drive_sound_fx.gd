@@ -45,8 +45,12 @@ const BGM_TRACKS := {
 	"vice_city": "res://drive_sfx/drive_bgm_vice.ogg",
 }
 const BGM_BASE_DB := -10.5
-const BGM_XFADE_SEASON_SEC := 2.6
-const BGM_XFADE_VICE_SEC := 1.15
+const BGM_XFADE_SEASON_SEC := 2.8
+const BGM_XFADE_VICE_IN_SEC := 0.85
+const BGM_XFADE_VICE_OUT_SEC := 1.6
+const BGM_LPF_OPEN_HZ := 20500.0
+const BGM_LPF_CLOSED_HZ := 260.0
+const BGM_BUS_NAMES: Array[StringName] = [&"DriveBgmA", &"DriveBgmB"]
 
 const ENGINE_PROFILES := {
 	"compact": {"lo": 68.0, "hi": 168.0, "h2": 0.30, "h3": 0.12, "lp": 520.0, "gain": 0.075},
@@ -65,12 +69,18 @@ var _playback: AudioStreamGeneratorPlayback
 var _voice_player: AudioStreamPlayer
 var _bgm_streams: Dictionary = {}
 var _bgm_decks: Array[AudioStreamPlayer] = []
+var _bgm_lpf_effects: Array[AudioEffectLowPassFilter] = []
 var _bgm_deck_biomes: Array[String] = ["", ""]
+var _bgm_saved_pos: Dictionary = {}
 var _bgm_active_deck := 0
 var _bgm_biome := "summer"
 var _bgm_gain := 0.0
 var _bgm_xfade := 1.0
 var _bgm_xfade_dur := BGM_XFADE_SEASON_SEC
+var _bgm_transition_mode := "season"
+var _bgm_active_cutoff_hz := BGM_LPF_OPEN_HZ
+var _bgm_outgoing_cutoff_hz := BGM_LPF_OPEN_HZ
+var _bgm_outgoing_pitch := 1.0
 var _sfx_streams: Dictionary = {}
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_pool_idx := 0
@@ -162,9 +172,11 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 				if bgm_stream != null:
 					_bgm_streams[biome_id] = bgm_stream
 
+		_ensure_bgm_buses()
 		_bgm_decks.clear()
-		for _i in 2:
+		for i in 2:
 			var deck := AudioStreamPlayer.new()
+			deck.bus = BGM_BUS_NAMES[i]
 			deck.volume_db = -80.0
 			deck.pitch_scale = 1.0
 			add_child(deck)
@@ -200,10 +212,18 @@ func deactivate() -> void:
 	on_bridge = false
 	stop_voice()
 	for deck in _bgm_decks:
-		if is_instance_valid(deck) and deck.playing:
-			deck.stop()
+		if is_instance_valid(deck):
+			if deck.playing:
+				deck.stop()
+			deck.pitch_scale = 1.0
+	for lpf in _bgm_lpf_effects:
+		if lpf != null:
+			lpf.cutoff_hz = BGM_LPF_OPEN_HZ
 	_bgm_gain = 0.0
 	_bgm_xfade = 1.0
+	_bgm_active_cutoff_hz = BGM_LPF_OPEN_HZ
+	_bgm_outgoing_cutoff_hz = BGM_LPF_OPEN_HZ
+	_bgm_outgoing_pitch = 1.0
 	for p in _sfx_pool:
 		if is_instance_valid(p) and p.playing:
 			p.stop()
@@ -532,19 +552,83 @@ func _process(delta: float) -> void:
 	_playback.push_buffer(_buffer)
 
 
+func _ensure_bgm_buses() -> void:
+	_bgm_lpf_effects.clear()
+	for bus_name: StringName in BGM_BUS_NAMES:
+		var idx := AudioServer.get_bus_index(bus_name)
+		if idx < 0:
+			idx = AudioServer.bus_count
+			AudioServer.add_bus(idx)
+			AudioServer.set_bus_name(idx, bus_name)
+			AudioServer.set_bus_send(idx, &"Master")
+		var lpf: AudioEffectLowPassFilter = null
+		for ei in AudioServer.get_bus_effect_count(idx):
+			var eff := AudioServer.get_bus_effect(idx, ei)
+			if eff is AudioEffectLowPassFilter:
+				lpf = eff as AudioEffectLowPassFilter
+				break
+		if lpf == null:
+			lpf = AudioEffectLowPassFilter.new()
+			lpf.cutoff_hz = BGM_LPF_OPEN_HZ
+			lpf.resonance = 0.5
+			lpf.db = AudioEffectFilter.FILTER_12DB
+			AudioServer.add_bus_effect(idx, lpf)
+		else:
+			lpf.cutoff_hz = BGM_LPF_OPEN_HZ
+		_bgm_lpf_effects.append(lpf)
+
+
+func _compute_crossfade_mix(t: float, mode: String) -> Dictionary:
+	var u := clampf(t, 0.0, 1.0)
+	if mode == "vice_in":
+		# Dramatic radio/tape-stop drop into Drift Phonk
+		var out_t := clampf(u / 0.52, 0.0, 1.0)
+		var in_t := clampf((u - 0.25) / 0.50, 0.0, 1.0)
+		var in_flt := clampf((u - 0.20) / 0.60, 0.0, 1.0)
+		return {
+			"active_vol": sin(in_t * PI * 0.5),
+			"old_vol": cos(out_t * PI * 0.5),
+			"active_hz": exp(lerpf(log(2400.0), log(BGM_LPF_OPEN_HZ), in_flt)),
+			"old_hz": exp(lerpf(log(18000.0), log(200.0), out_t)),
+			"old_pitch": lerpf(1.0, 0.52, out_t),
+		}
+	# Smooth LPF filter-sweep crossfade for different genres & tempos ("season" / "vice_out")
+	var out_vol_t := clampf(u / 0.62, 0.0, 1.0)
+	var out_flt_t := clampf(u / 0.58, 0.0, 1.0)
+	var in_vol_t := clampf((u - 0.28) / 0.72, 0.0, 1.0)
+	var in_flt_t := clampf((u - 0.24) / 0.76, 0.0, 1.0)
+	return {
+		"active_vol": sin(in_vol_t * PI * 0.5),
+		"old_vol": cos(out_vol_t * PI * 0.5),
+		"active_hz": exp(lerpf(log(320.0), log(BGM_LPF_OPEN_HZ), in_flt_t)),
+		"old_hz": exp(lerpf(log(18000.0), log(BGM_LPF_CLOSED_HZ), out_flt_t)),
+		"old_pitch": 1.0,
+	}
+
+
 func set_bgm_biome(biome_id: String, immediate: bool = false) -> void:
 	var target := biome_id if BGM_TRACKS.has(biome_id) else "summer"
 	if immediate:
 		_bgm_biome = target
 		_bgm_xfade = 1.0
+		_bgm_transition_mode = "season"
 		_bgm_xfade_dur = BGM_XFADE_SEASON_SEC
+		_bgm_saved_pos.clear()
+		_bgm_active_cutoff_hz = BGM_LPF_OPEN_HZ
+		_bgm_outgoing_cutoff_hz = BGM_LPF_OPEN_HZ
+		_bgm_outgoing_pitch = 1.0
 		_bgm_deck_biomes[_bgm_active_deck] = target
 		_bgm_deck_biomes[1 - _bgm_active_deck] = ""
 		if not _is_headless and _bgm_decks.size() == 2:
 			var other_deck := _bgm_decks[1 - _bgm_active_deck]
 			if other_deck.playing:
 				other_deck.stop()
+			other_deck.pitch_scale = 1.0
 			var active_deck := _bgm_decks[_bgm_active_deck]
+			active_deck.pitch_scale = 1.0
+			for lpf in _bgm_lpf_effects:
+				if lpf != null:
+					lpf.cutoff_hz = BGM_LPF_OPEN_HZ
 			var next_stream: AudioStream = _bgm_streams.get(target)
 			if active_deck.stream != next_stream:
 				var was_playing := active_deck.playing
@@ -554,12 +638,20 @@ func set_bgm_biome(biome_id: String, immediate: bool = false) -> void:
 		return
 	if target == _bgm_biome:
 		return
-	_bgm_xfade_dur = BGM_XFADE_VICE_SEC if (target == "vice_city" or _bgm_biome == "vice_city") else BGM_XFADE_SEASON_SEC
+	var prev_biome := _bgm_biome
+	if target == "vice_city":
+		_bgm_transition_mode = "vice_in"
+		_bgm_xfade_dur = BGM_XFADE_VICE_IN_SEC
+	elif prev_biome == "vice_city":
+		_bgm_transition_mode = "vice_out"
+		_bgm_xfade_dur = BGM_XFADE_VICE_OUT_SEC
+	else:
+		_bgm_transition_mode = "season"
+		_bgm_xfade_dur = BGM_XFADE_SEASON_SEC
 	var old_idx := _bgm_active_deck
 	var new_idx := 1 - _bgm_active_deck
-	var prev_pos := 0.0
-	if not _is_headless and _bgm_decks.size() == 2 and _bgm_decks[old_idx].playing:
-		prev_pos = _bgm_decks[old_idx].get_playback_position()
+	if not _is_headless and _bgm_decks.size() == 2 and _bgm_decks[old_idx].playing and prev_biome != "vice_city":
+		_bgm_saved_pos[prev_biome] = _bgm_decks[old_idx].get_playback_position()
 	var can_resume_other := (not _is_headless and _bgm_decks.size() == 2 and _bgm_deck_biomes[new_idx] == target and _bgm_decks[new_idx].playing)
 	if can_resume_other:
 		_bgm_xfade = clampf(1.0 - _bgm_xfade, 0.0, 1.0)
@@ -570,11 +662,19 @@ func set_bgm_biome(biome_id: String, immediate: bool = false) -> void:
 			var next_deck := _bgm_decks[new_idx]
 			var next_stream: AudioStream = _bgm_streams.get(target)
 			next_deck.stream = next_stream
+			next_deck.pitch_scale = 1.0
 			if _bgm_gain > 0.01 and next_stream != null:
-				var stream_len := maxf(0.1, next_stream.get_length())
-				next_deck.play(fmod(prev_pos, stream_len))
+				var start_pos := 0.0
+				if target != "vice_city" and prev_biome == "vice_city" and _bgm_saved_pos.has(target):
+					var stream_len := maxf(0.2, next_stream.get_length())
+					start_pos = clampf(float(_bgm_saved_pos[target]), 0.0, stream_len - 0.1)
+				next_deck.play(start_pos)
 	_bgm_active_deck = new_idx
 	_bgm_biome = target
+	var init_mix := _compute_crossfade_mix(_bgm_xfade, _bgm_transition_mode)
+	_bgm_active_cutoff_hz = float(init_mix.active_hz)
+	_bgm_outgoing_cutoff_hz = float(init_mix.old_hz)
+	_bgm_outgoing_pitch = float(init_mix.old_pitch)
 
 
 func get_active_bgm_biome() -> String:
@@ -589,17 +689,43 @@ func get_bgm_xfade_duration() -> float:
 	return _bgm_xfade_dur
 
 
+func get_bgm_transition_mode() -> String:
+	return _bgm_transition_mode
+
+
+func get_bgm_active_cutoff() -> float:
+	return _bgm_active_cutoff_hz
+
+
+func get_bgm_outgoing_cutoff() -> float:
+	return _bgm_outgoing_cutoff_hz
+
+
+func get_bgm_outgoing_pitch() -> float:
+	return _bgm_outgoing_pitch
+
+
 func _update_bgm(delta: float) -> void:
 	if _bgm_xfade < 1.0:
 		_bgm_xfade = minf(1.0, _bgm_xfade + delta / maxf(0.1, _bgm_xfade_dur))
+	var mix := _compute_crossfade_mix(_bgm_xfade, _bgm_transition_mode)
+	_bgm_active_cutoff_hz = float(mix.active_hz)
+	_bgm_outgoing_cutoff_hz = float(mix.old_hz)
+	_bgm_outgoing_pitch = float(mix.old_pitch)
 	if _is_headless or _bgm_decks.size() < 2:
 		return
 	var should_play := _active and driving_active and not _host_muted and SaveData.sound_enabled
-	var target_gain := (1.12 if _bgm_biome == "vice_city" else 1.0) if should_play else 0.0
+	var target_gain := (1.14 if _bgm_biome == "vice_city" else 1.0) if should_play else 0.0
 	var rate := 2.4 if should_play else 4.0
 	_bgm_gain = move_toward(_bgm_gain, target_gain, delta * rate)
-	var active_w := sin(_bgm_xfade * PI * 0.5)
-	var old_w := cos(_bgm_xfade * PI * 0.5)
+	var active_w := float(mix.active_vol)
+	var old_w := float(mix.old_vol)
+
+	if _bgm_lpf_effects.size() == 2:
+		if _bgm_lpf_effects[_bgm_active_deck] != null:
+			_bgm_lpf_effects[_bgm_active_deck].cutoff_hz = _bgm_active_cutoff_hz
+		if _bgm_lpf_effects[1 - _bgm_active_deck] != null:
+			_bgm_lpf_effects[1 - _bgm_active_deck].cutoff_hz = _bgm_outgoing_cutoff_hz
 
 	var active_deck := _bgm_decks[_bgm_active_deck]
 	var desired_stream: AudioStream = _bgm_streams.get(_bgm_biome)
@@ -618,6 +744,7 @@ func _update_bgm(delta: float) -> void:
 	var eff_o := _bgm_gain * _duck_gain * old_w
 	if eff_o > 0.005 and _bgm_xfade < 0.999 and old_deck.playing:
 		old_deck.volume_db = BGM_BASE_DB + linear_to_db(clampf(eff_o, 0.0001, 1.25))
-		old_deck.pitch_scale = 1.0
+		old_deck.pitch_scale = _bgm_outgoing_pitch
 	elif old_deck.playing:
 		old_deck.stop()
+		old_deck.pitch_scale = 1.0
