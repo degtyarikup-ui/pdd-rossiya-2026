@@ -883,7 +883,7 @@ func _enter_vice_city(endless: bool, custom_dur: float = -1.0, forced_scenario: 
 	_end_road_branch(false)
 	player.clear_debuffs()
 	road_world.set_fog_debuff(false)
-	SoundFX.flat_tire_active = false
+	SoundFX.road.flat_tire = false
 	road_world.set_forced_zone("")
 	road_world.set_forced_biome("vice_city")
 	road_world.rebuild_around(player.position.z)

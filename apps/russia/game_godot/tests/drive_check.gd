@@ -62,6 +62,7 @@ func _run() -> void:
 	_test_v5_progression_and_variety()
 	_test_v7_garage_and_vice_variety()
 	_test_v8_flow_pickups_puddles_chase_branches()
+	_test_road_pickups()
 	_test_v9_tunnel_and_vice_heli()
 	_test_v10_roadworks_heli_beam_and_cancel()
 	_test_v11_palms_bridge_detour_seasons()
@@ -316,6 +317,12 @@ func _test_integrated_drive_scene() -> void:
 	_save_data.selected_mode = "classic"
 	hud.restart_requested.emit()
 	assert_true(not drive.vice_sprint_mode and drive.state == 1, "Retry starts classic run without vice sprint")
+	_sound_fx.road.flat_tire = true
+	drive.traffic._spawn_portal(drive.player.lane, drive.player.position.z + 1.5)
+	drive.traffic.tick(0.016, drive.player, drive.question_bank)
+	assert_true(drive.traffic.vice_city_mode and drive.player.vice_city_boost, "Crossing the portal enters Vice City")
+	assert_true(not _sound_fx.road.flat_tire and _sound_fx.get_active_bgm_biome() == "vice_city",
+			"Portal drops the flat tire sound and starts the Vice City track")
 	drive.go_to_title()
 	_save_data.vice_city_unlocked = unlocked
 	_save_data.selected_mode = original_mode
@@ -1082,6 +1089,70 @@ func _test_v7_garage_and_vice_variety() -> void:
 	assert_true(hud._active_popups.is_empty(), "show_gameover must clear active popups")
 	assert_true(hud._glitch_alpha == 0.0 and hud._speed_lines_alpha == 0.0, "show_gameover must clear screen FX levels")
 	hud.free()
+
+
+func _test_road_pickups() -> void:
+	var tg = _TrafficAndGates.new()
+	add_child(tg)
+	var art = tg._pickups
+	for kind: String in ["heart", "magnet", "shield", "nitro_ram", "star", "portal", "sunset", "slalom"]:
+		var mesh: ArrayMesh = art._models[kind]
+		assert_true(mesh.get_aabb().size.z > 0.08, kind + " has a solid profile")
+		assert_true(mesh.get_surface_count() == 1, kind + " shares one surface for all finishes")
+		assert_true(mesh.surface_get_material(0) == art._finish, kind + " uses the shared pickup material")
+		var data := mesh.surface_get_arrays(0)
+		assert_true(data[Mesh.ARRAY_NORMAL].size() == data[Mesh.ARRAY_VERTEX].size(), kind + " has normals")
+
+	var car = _PlayerController.new()
+	add_child(car)
+	car.debug_start_tier = 0
+	car.reset_run()
+	var bank := QuestionBank.new()
+	for key: String in ["_next_traffic_z", "_next_heart_z", "_next_coin_z", "_next_ramp_z",
+			"_next_event_z", "_next_powerup_z", "_next_obstacle_z", "_next_puddle_z",
+			"_next_portal_z", "_next_capsule_z"]:
+		tg.set(key, 1000.0)
+	var rewards: Array[String] = []
+	tg.powerup_collected.connect(func(kind: String): rewards.append(kind))
+	tg.heart_collected.connect(func(): rewards.append("heart"))
+	tg.coin_collected.connect(func(_n: int): rewards.append("star"))
+	var lane: int = car.lane
+	var x: float = car.position.x
+	for kind: String in ["magnet", "shield", "nitro_ram"]:
+		tg._spawn_powerup(lane, 1.0, kind)
+		tg.tick(0.016, car, bank)
+	tg._spawn_heart(lane, 1.0)
+	tg.tick(0.016, car, bank)
+	tg._spawn_coin(x, 0.9, 1.0)
+	tg.tick(0.016, car, bank)
+	tg.tick(0.016, car, bank)
+	assert_true(rewards == ["magnet", "shield", "nitro_ram", "heart", "star"], "One reward per contact")
+	assert_true(art._sparks.visible_instance_count <= art.MAX_SPARKS, "Shared spark budget")
+	tg._spawn_capsule(lane, 30.0)
+	var mascot: Node3D = tg.capsules[0].spinner
+	var facing := true
+	for i in 45:
+		tg.tick(0.06, car, bank)
+		facing = facing and mascot.basis.z.z < -0.83
+	assert_true(facing, "Question mascot consistently faces the player")
+	assert_true(art._sparks.visible_instance_count == 0, "Pickup sparks expire")
+	tg._clear_all()
+	for i in 72:
+		tg._spawn_coin(x, 0.9, 8.0 + i)
+	tg.tick(0.016, car, bank)
+	assert_true(art._stars.visible_instance_count == 72, "Long trails share a growing mesh batch")
+	assert_true(art._batch.visible_instance_count == art.MAX_LIGHTS, "Glow count is bounded on dense trails")
+	var anchor: Vector3 = tg.coins[0].node.position
+	tg.tick(0.15, car, bank)
+	assert_true(tg.coins[0].node.position == anchor, "Star motion does not move its collection centre")
+	car.magnet_time = 3.0
+	tg.tick(0.05, car, bank)
+	assert_true(tg.coins[0].node.position.z < anchor.z, "Magnet still pulls batched stars")
+	tg.reset_run(false)
+	assert_true(art._stars.visible_instance_count == 0 and art._batch.visible_instance_count == 0,
+			"Run reset clears the entire pickup batch")
+	car.free()
+	tg.free()
 
 
 func _test_v8_flow_pickups_puddles_chase_branches() -> void:

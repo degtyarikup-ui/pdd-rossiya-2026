@@ -55,14 +55,9 @@ var _tail_marker := ShaderMaterial.new()
 var _head_pool_mat: ShaderMaterial
 var _tail_pool_mat: ShaderMaterial
 var _brake_pool_mat: ShaderMaterial
-var _star_mesh: ArrayMesh
-var _star_mat: StandardMaterial3D
-var _star_clock := 0.0
+const PickupArt := preload("res://scripts/drive/drive_pickups.gd")
+var _pickups := PickupArt.new()
 var _reduce_motion := Host.user_args().has("--reduce-motion")
-var _heart_mesh: ArrayMesh
-var _shield_mesh: ArrayMesh
-var _nitro_mesh: ArrayMesh
-var _magnet_mesh: ArrayMesh
 var _puddle_shader: Shader
 var _director_reserved_until_z := 0.0
 var _last_rb_variant := -1
@@ -133,19 +128,7 @@ func _ready() -> void:
 	_head_pool_mat = _pool_material(0.16, true)
 	_tail_pool_mat = _pool_material(0.19)
 	_brake_pool_mat = _pool_material(0.41)
-	_star_mesh = _create_star_mesh()
-	_star_mat = StandardMaterial3D.new()
-	_star_mat.albedo_color = Color("#FFC02E")
-	_star_mat.emission_enabled = true
-	_star_mat.emission = Color("#FFA000")
-	_star_mat.emission_energy_multiplier = 0.72
-	_star_mat.metallic = 0.36
-	_star_mat.roughness = 0.42
-	_star_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_heart_mesh = _create_heart_mesh()
-	_shield_mesh = _create_shield_mesh()
-	_nitro_mesh = _create_nitro_mesh()
-	_magnet_mesh = _create_magnet_mesh()
+	_pickups.setup(self, _reduce_motion)
 	if ResourceLoader.exists("res://shaders/drive/puddle.gdshader"):
 		_puddle_shader = load("res://shaders/drive/puddle.gdshader")
 	_build_burst_pool()
@@ -292,6 +275,7 @@ func reset_run(force_quick_question: bool = false) -> void:
 
 
 func _clear_all() -> void:
+	_pickups.clear()
 	for arr in [vehicles, obstacles, ramps, coins, hearts, capsules, portals, powerups, speed_cameras, emergency_vehicles, bus_lanes, fork_gates, puddles, traffic_lights, vice_rings, police_roadblocks, police_pursuers, branch_markers]:
 		for item: Dictionary in arr:
 			var n: Node3D = item.get("node")
@@ -329,8 +313,9 @@ func set_road_branch(branch_id: String, player_z: float) -> void:
 			var l_b := w * 2 + 1
 			for k in 6:
 				_spawn_coin(GameConfig.lane_x(l_b), 0.9, player_z + 32.0 + float(w) * 18.0 + float(k) * 4.2)
+		# Leave a full pickup gap after the last star at +53 m.
 		var kinds := ["shield", "magnet", "nitro_ram"]
-		_spawn_powerup(1, player_z + 48.0, kinds[_rng.randi() % kinds.size()])
+		_spawn_powerup(1, player_z + 59.0, kinds[_rng.randi() % kinds.size()])
 	elif branch_id == "express":
 		# Clear leftover roadworks strictly far ahead so Express chevrons stay crisp & unobstructed
 		for oi in range(obstacles.size() - 1, -1, -1):
@@ -607,7 +592,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 		i += 1
 
 	# Update 3D Stars (with active Magnet OR passive car perk magnet pull!)
-	_star_clock = fmod(_star_clock + delta * 2.8, TAU)
+	_pickups.begin_frame(delta, pz, coins.size())
 	var mag_radius := 18.0 if player.has_magnet() else player.get_passive_magnet_radius()
 	i = 0
 	while i < coins.size():
@@ -616,19 +601,12 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 		if not is_instance_valid(n):
 			coins.remove_at(i)
 			continue
-		# Stagger a small glint down each trail. The pickup and magnet centre stay fixed.
-		if not _reduce_motion:
-			var star: Node3D = n.get_child(0)
-			var phase := _star_clock + float(c.phase)
-			star.rotation.y = sin(phase) * 0.46
-			star.rotation.z = cos(phase) * 0.085
-			star.position.y = sin(phase) * 0.085
 		if mag_radius > 0.1:
 			var to_p := Vector3(px, py + 0.9, pz) - n.position
 			if to_p.length() < mag_radius:
 				n.position += to_p.normalized() * (46.0 if player.has_magnet() else 28.0) * delta
 		if n.position.distance_to(Vector3(px, py + 0.8, pz)) < 2.25:
-			spawn_burst_vfx(n.global_position, Color("#FFD54F"), 7, 5.5)
+			_pickups.collect(n.position, "star")
 			n.queue_free()
 			coins.remove_at(i)
 			coin_collected.emit(1)
@@ -637,6 +615,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			n.queue_free()
 			coins.remove_at(i)
 			continue
+		_pickups.star(n.position, c.phase, c.airborne)
 		i += 1
 
 	# Update hearts (gentle sway facing camera so Heart silhouette always reads clearly!)
@@ -648,9 +627,9 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 		if not is_instance_valid(n):
 			hearts.remove_at(i)
 			continue
-		n.rotation.y = sin(Time.get_ticks_msec() * 0.0028 + float(i)) * 0.45
-		n.position.y = 1.25 + sin(Time.get_ticks_msec() * 0.005) * 0.18
+		_pickups.pose(n, h.core, "heart", h.phase, 0.0)
 		if n.position.distance_to(Vector3(px, py + 0.9, pz)) < 2.5:
+			_pickups.collect(n.position, "heart")
 			n.queue_free()
 			hearts.remove_at(i)
 			heart_collected.emit()
@@ -678,23 +657,13 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			n.scale = Vector3(sc, sc, sc)
 			i += 1
 			continue
-		var spin_node: Node3D = cap.get("spinner")
-		var t_ms := Time.get_ticks_msec() * 0.001
-		if is_instance_valid(spin_node):
-			spin_node.rotation.y += delta * 2.0
-			spin_node.rotation.z = sin(t_ms * 3.0) * 0.09
-			spin_node.position.y = 0.44 + sin(t_ms * 4.2) * 0.08
-		var ring_a: Node3D = cap.get("ring_a")
-		if is_instance_valid(ring_a):
-			var rp := 1.0 + sin(t_ms * 4.5) * 0.05
-			ring_a.scale = Vector3(rp, 1.0, rp)
 		if has_mag and not has_active_question():
 			var to_p := Vector3(px, 0.0, pz) - Vector3(n.position.x, 0.0, n.position.z)
 			if to_p.length() < 16.0:
 				n.position += to_p.normalized() * 38.0 * delta
+		_pickups.pose(n, cap.spinner, "question", cap.phase, 1.30)
 		if not vice_city_mode and not has_active_question() and absf(n.position.x - px) < 2.0 and absf(n.position.z - pz) < 2.8:
-			spawn_burst_vfx(n.global_position + Vector3(0.0, 0.85, 0.0), GameConfig.GOLD, 9, 6.2)
-			spawn_burst_vfx(n.global_position + Vector3(0.0, 0.85, 0.0), GameConfig.ACCENT, 7, 5.5)
+			_pickups.collect(n.position + Vector3.UP * 1.30, "question")
 			n.queue_free()
 			capsules.remove_at(i)
 			_trigger_question(player, question_bank)
@@ -713,13 +682,9 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 		if not is_instance_valid(n):
 			portals.remove_at(i)
 			continue
-		var emblem: Node3D = pt.get("emblem")
-		if is_instance_valid(emblem):
-			emblem.rotation.y += delta * 2.6
-			emblem.position.y = 1.65 + sin(Time.get_ticks_msec() * 0.005) * 0.14
+		_pickups.portal(n, pt.emblem)
 		if not vice_city_mode and absf(n.position.x - px) < 2.35 and absf(n.position.z - pz) < 3.2:
-			spawn_burst_vfx(n.global_position + Vector3(0.0, 1.6, 0.0), Color("#FF4FA3"), 14, 9.0)
-			spawn_burst_vfx(n.global_position + Vector3(0.0, 1.6, 0.0), Color("#00F0E0"), 14, 8.5)
+			_pickups.collect(n.position + Vector3.UP * 1.6, "portal")
 			n.queue_free()
 			portals.remove_at(i)
 			vice_portal_collected.emit()
@@ -732,6 +697,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 
 	_tick_new_events(delta, player)
 	_tick_vice_scenarios(delta, player)
+	_pickups.end_frame()
 	_tick_burst_vfx(delta)
 
 	# Update active 3D PDD Answer Gates
@@ -1786,312 +1752,53 @@ func _spawn_ramp(lane_idx: int, z: float) -> int:
 	return rid
 
 
-func _create_star_mesh() -> ArrayMesh:
-	# +Y is up in the 3D world. Give the star a solid bevel like the other pickups.
-	var points: Array[Vector2] = []
-	for k in 10:
-		var angle := PI * 0.5 + float(k) * PI * 0.2
-		points.append(Vector2.from_angle(angle) * (0.55 if k % 2 == 0 else 0.278))
-	return _extrude_polygon_2d(points, 0.14)
-
-
 func _spawn_coin(x: float, y: float, z: float, ramp_id: int = -1) -> bool:
 	if _is_coin_spot_blocked(x, y, z):
 		return false
 	var root := Node3D.new()
 	root.position = Vector3(x, y, z)
-	var star := MeshInstance3D.new()
-	star.mesh = _star_mesh if _star_mesh != null else _create_star_mesh()
-	if _star_mat != null:
-		star.material_override = _star_mat
-	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(star)
 	add_child(root)
 	coins.append({"node": root, "phase": fmod(z * 0.19, TAU), "ramp_id": ramp_id, "airborne": y > 1.25})
 	return true
 
 
-func _extrude_polygon_2d(pts: Array[Vector2], depth: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var center := Vector2.ZERO
-	for pt: Vector2 in pts:
-		center += pt
-	center /= maxf(1.0, float(pts.size()))
-	var fc := Vector3(center.x, center.y, depth)
-	var bc := Vector3(center.x, center.y, -depth)
-	var n := pts.size()
-	for k in n:
-		var p0 := pts[k]
-		var p1 := pts[(k + 1) % n]
-		var f0 := Vector3(p0.x, p0.y, depth * 0.65)
-		var f1 := Vector3(p1.x, p1.y, depth * 0.65)
-		var b0 := Vector3(p0.x, p0.y, -depth * 0.65)
-		var b1 := Vector3(p1.x, p1.y, -depth * 0.65)
-		st.add_vertex(fc); st.add_vertex(f0); st.add_vertex(f1)
-		st.add_vertex(bc); st.add_vertex(b1); st.add_vertex(b0)
-		st.add_vertex(f0); st.add_vertex(b0); st.add_vertex(b1)
-		st.add_vertex(f0); st.add_vertex(b1); st.add_vertex(f1)
-	st.generate_normals()
-	return st.commit()
-
-
-func _create_heart_mesh() -> ArrayMesh:
-	var pts: Array[Vector2] = []
-	var steps := 24
-	for k in steps:
-		var t := TAU * float(k) / float(steps)
-		var x := 16.0 * pow(sin(t), 3.0)
-		var y := 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)
-		pts.append(Vector2(x, y) * 0.044)
-	return _extrude_polygon_2d(pts, 0.24)
-
-
-func _create_shield_mesh() -> ArrayMesh:
-	var pts: Array[Vector2] = [
-		Vector2(0.0, 0.72),
-		Vector2(0.56, 0.50),
-		Vector2(0.56, 0.04),
-		Vector2(0.38, -0.38),
-		Vector2(0.0, -0.76),
-		Vector2(-0.38, -0.38),
-		Vector2(-0.56, 0.04),
-		Vector2(-0.56, 0.50),
-	]
-	return _extrude_polygon_2d(pts, 0.22)
-
-
-func _create_nitro_mesh() -> ArrayMesh:
-	var pts: Array[Vector2] = [
-		Vector2(0.18, 0.80),
-		Vector2(-0.46, 0.02),
-		Vector2(-0.04, 0.02),
-		Vector2(-0.24, -0.82),
-		Vector2(0.48, 0.14),
-		Vector2(0.06, 0.14),
-	]
-	return _extrude_polygon_2d(pts, 0.20)
-
-
-func _create_magnet_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var add_seg := func(p0: Vector2, p1: Vector2, w: float, d: float):
-		var dir := (p1 - p0).normalized()
-		var nrm := Vector2(-dir.y, dir.x) * w * 0.5
-		var a := p0 - nrm; var b := p0 + nrm; var c := p1 + nrm; var e := p1 - nrm
-		var fa := Vector3(a.x, a.y, d); var fb := Vector3(b.x, b.y, d); var fc := Vector3(c.x, c.y, d); var fe := Vector3(e.x, e.y, d)
-		var ba := Vector3(a.x, a.y, -d); var bb := Vector3(b.x, b.y, -d); var bc := Vector3(c.x, c.y, -d); var be := Vector3(e.x, e.y, -d)
-		for tri: Array in [[fa, fb, fc], [fa, fc, fe], [ba, bc, bb], [ba, be, bc], [fa, ba, bb], [fa, bb, fb], [fe, fc, bc], [fe, bc, be], [fb, bb, bc], [fb, bc, fc], [fa, fe, be], [fa, be, ba]]:
-			for v: Vector3 in tri:
-				st.add_vertex(v)
-	var arc_segs := 12
-	var r := 0.44
-	var cy := -0.06
-	for k in arc_segs:
-		var a0 := PI + float(k) * PI / float(arc_segs)
-		var a1 := PI + float(k + 1) * PI / float(arc_segs)
-		add_seg.call(Vector2(cos(a0) * r, cy + sin(a0) * r), Vector2(cos(a1) * r, cy + sin(a1) * r), 0.24, 0.16)
-	# Two vertical arms pointing up
-	add_seg.call(Vector2(-r, cy), Vector2(-r, 0.52), 0.24, 0.16)
-	add_seg.call(Vector2(r, cy), Vector2(r, 0.52), 0.24, 0.16)
-	st.generate_normals()
-	return st.commit()
-
-
-func _spawn_pickup_pedestal(root: Node3D, col: Color) -> void:
-	var base_ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.68
-	tm.outer_radius = 0.78
-	tm.rings = 28
-	tm.ring_segments = 8
-	base_ring.mesh = tm
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(col.r, col.g, col.b, 0.78)
-	rmat.emission_enabled = true
-	rmat.emission = col
-	rmat.emission_energy_multiplier = 2.0
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	base_ring.material_override = rmat
-	base_ring.position = Vector3(0.0, 0.06, 0.0)
-	base_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(base_ring)
-
-
 func _spawn_heart(lane_idx: int, z: float) -> void:
 	var root := Node3D.new()
 	root.name = "RoadHeart"
-	root.position = Vector3(GameConfig.lane_x(lane_idx), 1.15, z)
-
-	var heart := MeshInstance3D.new()
-	heart.mesh = _heart_mesh if _heart_mesh != null else _create_heart_mesh()
-	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = Color("#FF2E54")
-	hmat.emission_enabled = true
-	hmat.emission = Color("#FF1E44")
-	hmat.emission_energy_multiplier = 1.65
-	hmat.metallic = 0.35
-	hmat.roughness = 0.22
-	hmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	heart.material_override = hmat
-	heart.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	heart.scale = Vector3.ONE * 1.28
+	root.position = Vector3(GameConfig.lane_x(lane_idx), 1.25, z)
+	var heart := _pickups.piece("heart")
 	root.add_child(heart)
-
-	# Clean white glossy edge halo ring
-	var halo := MeshInstance3D.new()
-	var hm := TorusMesh.new()
-	hm.inner_radius = 0.76
-	hm.outer_radius = 0.84
-	halo.mesh = hm
-	var hal_mat := StandardMaterial3D.new()
-	hal_mat.albedo_color = Color(1.0, 0.35, 0.45, 0.65)
-	hal_mat.emission_enabled = true
-	hal_mat.emission = Color("#FF4A66")
-	hal_mat.emission_energy_multiplier = 1.8
-	hal_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hal_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	halo.material_override = hal_mat
-	halo.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(halo)
-
 	add_child(root)
-	hearts.append({"node": root})
+	hearts.append({"node": root, "core": heart, "phase": fmod(z, TAU)})
 
 
 func _spawn_capsule(lane_idx: int, z: float) -> void:
-	## Clean, mascot-first PDD bonus pickup: zero floating text, subtle soft base, big lively Cone Mascot!
 	var root := Node3D.new()
 	root.name = "PDDCapsule"
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
-
-	# Soft restrained circular ground pedestal (zero harsh neon!)
-	var pad := MeshInstance3D.new()
-	var pad_m := CylinderMesh.new()
-	pad_m.top_radius = 0.78
-	pad_m.bottom_radius = 0.85
-	pad_m.height = 0.05
-	pad.mesh = pad_m
-	var pad_mat := StandardMaterial3D.new()
-	pad_mat.albedo_color = Color(0.95, 0.97, 1.0, 0.30)
-	pad_mat.emission_enabled = true
-	pad_mat.emission = Color("#D6E8FF")
-	pad_mat.emission_energy_multiplier = 0.6
-	pad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pad.material_override = pad_mat
-	pad.position = Vector3(0.0, 0.03, 0.0)
-	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(pad)
-
-	var ring_a := MeshInstance3D.new()
-	var rim_m := TorusMesh.new()
-	rim_m.inner_radius = 0.74
-	rim_m.outer_radius = 0.81
-	ring_a.mesh = rim_m
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.albedo_color = Color(GameConfig.ACCENT.r, GameConfig.ACCENT.g, GameConfig.ACCENT.b, 0.58)
-	rim_mat.emission_enabled = true
-	rim_mat.emission = GameConfig.ACCENT
-	rim_mat.emission_energy_multiplier = 0.80
-	rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_a.material_override = rim_mat
-	ring_a.position = Vector3(0.0, 0.05, 0.0)
-	ring_a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ring_a)
-
-	# Soft warm golden halo disc directly under mascot
-	var aura := MeshInstance3D.new()
-	var am := CylinderMesh.new()
-	am.top_radius = 0.52
-	am.bottom_radius = 0.52
-	am.height = 0.02
-	aura.mesh = am
-	var a_mat := StandardMaterial3D.new()
-	a_mat.albedo_color = Color(GameConfig.GOLD.r, GameConfig.GOLD.g, GameConfig.GOLD.b, 0.22)
-	a_mat.emission_enabled = true
-	a_mat.emission = GameConfig.GOLD
-	a_mat.emission_energy_multiplier = 0.65
-	a_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	a_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	aura.material_override = a_mat
-	aura.position = Vector3(0.0, 0.06, 0.0)
-	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(aura)
-
-	# Compact, crisp 3D PDD Cone Mascot (well-proportioned to cars!)
 	var spinner := Node3D.new()
 	spinner.name = "MascotHero"
-	spinner.position = Vector3(0.0, 0.44, 0.0)
+	spinner.position.y = 1.30
+	spinner.rotation.y = PI
 	var mascot := ModelFactory.build_cone_mascot()
-	mascot.scale = Vector3(0.76, 0.76, 0.76)
-	mascot.position = Vector3(0.0, -0.28, 0.0)
+	mascot.scale = Vector3.ONE * 0.76
+	mascot.position.y = -1.05
 	spinner.add_child(mascot)
 	root.add_child(spinner)
-
 	add_child(root)
-	capsules.append({"node": root, "spinner": spinner, "ring_a": ring_a})
+	capsules.append({"node": root, "spinner": spinner, "phase": fmod(z, TAU)})
 
 
 func _spawn_portal(lane_idx: int, z: float) -> void:
-	## Sleek Vice City turquoise-pink arch portal pickup (no text!)
 	var root := Node3D.new()
 	root.name = "VicePortal"
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
-
-	var arch := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 1.32
-	tm.outer_radius = 1.50
-	arch.mesh = tm
-	var amat := StandardMaterial3D.new()
-	amat.albedo_color = Color("#FF4FA3")
-	amat.emission_enabled = true
-	amat.emission = Color("#FF4FA3")
-	amat.emission_energy_multiplier = 2.4
-	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	arch.material_override = amat
-	arch.position = Vector3(0.0, 1.62, 0.0)
-	arch.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	var arch := _pickups.piece("portal")
+	arch.position.y = 1.62
 	root.add_child(arch)
-
-	var inner := MeshInstance3D.new()
-	var im := TorusMesh.new()
-	im.inner_radius = 1.10
-	im.outer_radius = 1.24
-	inner.mesh = im
-	var imat := StandardMaterial3D.new()
-	imat.albedo_color = Color("#00F0E0")
-	imat.emission_enabled = true
-	imat.emission = Color("#00F0E0")
-	imat.emission_energy_multiplier = 2.2
-	imat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	inner.material_override = imat
-	inner.position = Vector3(0.0, 1.62, 0.0)
-	inner.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	root.add_child(inner)
-
-	var emblem := MeshInstance3D.new()
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.42
-	sm.bottom_radius = 0.02
-	sm.height = 0.85
-	sm.radial_segments = 6
-	emblem.mesh = sm
-	var emat := StandardMaterial3D.new()
-	emat.albedo_color = Color("#FFD54F")
-	emat.emission_enabled = true
-	emat.emission = Color("#FFA53C")
-	emat.emission_energy_multiplier = 2.4
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	emblem.material_override = emat
-	emblem.position = Vector3(0.0, 1.65, 0.0)
+	var emblem := _pickups.piece("sunset")
+	emblem.position.y = 1.63
 	root.add_child(emblem)
-
 	add_child(root)
 	portals.append({"node": root, "emblem": emblem})
 
@@ -2452,89 +2159,15 @@ func _resolve_gate(player_lane: int) -> void:
 	question_resolved.emit(is_correct, chosen, q)
 
 
-# --- Sculpted 3D Road Power-Ups (Zero floating text!) & Weather-Gated Shader Puddles ---
 func _spawn_powerup(lane_idx: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
 	root.name = "RoadPowerup_%s" % kind
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
-	var col := GameConfig.ACCENT
-	match kind:
-		"magnet":
-			col = Color("#ED4621")
-		"nitro_ram":
-			col = Color("#00C8FF")
-
-	_spawn_pickup_pedestal(root, col)
-
-	var core_root := Node3D.new()
-	core_root.name = "PickupSculpture"
-	core_root.position = Vector3(0.0, 1.28, 0.0)
-	core_root.scale = Vector3.ONE * 1.25
-	root.add_child(core_root)
-
-	var core := MeshInstance3D.new()
-	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = col
-	cmat.emission_enabled = true
-	cmat.emission = col
-	cmat.emission_energy_multiplier = 1.45
-	cmat.metallic = 0.42
-	cmat.roughness = 0.24
-	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	if kind == "magnet":
-		core.mesh = _magnet_mesh if _magnet_mesh != null else _create_magnet_mesh()
-		core.material_override = cmat
-		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		core_root.add_child(core)
-		# Crisp bright silver/gold magnetic pole caps
-		var tip_mat := StandardMaterial3D.new()
-		tip_mat.albedo_color = Color("#E8EEF5")
-		tip_mat.emission_enabled = true
-		tip_mat.emission = Color("#FFD166")
-		tip_mat.emission_energy_multiplier = 0.9
-		tip_mat.metallic = 0.85
-		tip_mat.roughness = 0.18
-		var tip_m := BoxMesh.new()
-		tip_m.size = Vector3(0.28, 0.22, 0.36)
-		for sx: float in [-0.44, 0.44]:
-			var tip := MeshInstance3D.new()
-			tip.mesh = tip_m
-			tip.material_override = tip_mat
-			tip.position = Vector3(sx, 0.56, 0.0)
-			tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			core_root.add_child(tip)
-	elif kind == "shield":
-		core.mesh = _shield_mesh if _shield_mesh != null else _create_shield_mesh()
-		core.material_override = cmat
-		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		core_root.add_child(core)
-		var rim := MeshInstance3D.new()
-		var rm := TorusMesh.new()
-		rm.inner_radius = 0.72
-		rm.outer_radius = 0.79
-		rim.mesh = rm
-		var rmat := StandardMaterial3D.new()
-		rmat.albedo_color = Color("#7CE0FF")
-		rmat.emission_enabled = true
-		rmat.emission = Color("#38B6FF")
-		rmat.emission_energy_multiplier = 2.1
-		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		rim.material_override = rmat
-		rim.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		core_root.add_child(rim)
-	else: # nitro_ram lightning bolt
-		core.mesh = _nitro_mesh if _nitro_mesh != null else _create_nitro_mesh()
-		cmat.albedo_color = Color("#00D4FF")
-		cmat.emission = Color("#FFD166")
-		cmat.emission_energy_multiplier = 1.65
-		core.material_override = cmat
-		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		core_root.add_child(core)
-
+	var core := _pickups.piece(kind)
+	core.position.y = 1.28
+	root.add_child(core)
 	add_child(root)
-	powerups.append({"node": root, "core": core_root, "kind": kind})
+	powerups.append({"node": root, "core": core, "kind": kind, "phase": fmod(z * 0.19 + lane_idx, TAU)})
 
 
 func _spawn_puddle(lane_idx: int, z: float, is_ice: bool = false) -> void:
@@ -3003,7 +2636,6 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 	var px := player.position.x
 	var py := player.position.y
 	var cur_kmh := roundi(player.speed * 3.6)
-	var t_ms := Time.get_ticks_msec() * 0.001
 
 	# Direct road power-ups
 	var i := 0
@@ -3013,13 +2645,10 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 		if not is_instance_valid(n):
 			powerups.remove_at(i)
 			continue
-		var core: Node3D = pu.core
-		if is_instance_valid(core):
-			core.rotation.y = sin(t_ms * 2.8 + float(i) * 1.1) * 0.45
-			core.position.y = 1.28 + sin(t_ms * 4.0) * 0.14
+		_pickups.pose(n, pu.core, pu.kind, pu.phase, 1.28)
 		if absf(n.position.x - px) < 2.2 and absf(n.position.z - pz) < 2.8:
-			spawn_burst_vfx(n.global_position + Vector3(0.0, 1.0, 0.0), GameConfig.ACCENT, 12, 7.5)
 			var k := String(pu.kind)
+			_pickups.collect(n.position + Vector3.UP * 1.28, k)
 			n.queue_free()
 			powerups.remove_at(i)
 			powerup_collected.emit(k)
@@ -3286,83 +2915,14 @@ func _spawn_vice_ring(lane_idx: int, z: float) -> void:
 	var root := Node3D.new()
 	root.name = "ViceSlalomRing"
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
-
-	var outer := MeshInstance3D.new()
-	var otm := TorusMesh.new()
-	otm.inner_radius = 1.40
-	otm.outer_radius = 1.58
-	otm.rings = 32
-	otm.ring_segments = 10
-	outer.mesh = otm
-	var omat := StandardMaterial3D.new()
-	omat.albedo_color = Color("#00F0E0")
-	omat.emission_enabled = true
-	omat.emission = Color("#00F0E0")
-	omat.emission_energy_multiplier = 2.8
-	omat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	outer.material_override = omat
-	outer.position = Vector3(0.0, 1.65, 0.0)
-	outer.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(outer)
-
-	var inner := MeshInstance3D.new()
-	var itm := TorusMesh.new()
-	itm.inner_radius = 1.18
-	itm.outer_radius = 1.32
-	itm.rings = 32
-	itm.ring_segments = 8
-	inner.mesh = itm
-	var imat := StandardMaterial3D.new()
-	imat.albedo_color = Color("#FF4FA3")
-	imat.emission_enabled = true
-	imat.emission = Color("#FF4FA3")
-	imat.emission_energy_multiplier = 2.4
-	imat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	inner.material_override = imat
-	inner.position = Vector3(0.0, 1.65, 0.0)
-	inner.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(inner)
-
-	# Sleek flat neon ring on asphalt beneath the dual Slalom torus (no flat green rectangle!)
-	var floor_ring := MeshInstance3D.new()
-	var frm := TorusMesh.new()
-	frm.inner_radius = 1.15
-	frm.outer_radius = 1.32
-	frm.rings = 28
-	frm.ring_segments = 6
-	floor_ring.mesh = frm
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(0.0, 0.94, 0.88, 0.45)
-	pmat.emission_enabled = true
-	pmat.emission = Color("#00F0E0")
-	pmat.emission_energy_multiplier = 1.5
-	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	floor_ring.material_override = pmat
-	floor_ring.position = Vector3(0.0, 0.055, 0.0)
-	floor_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(floor_ring)
-
-	var lbl := Label3D.new()
-	lbl.text = "×★"
-	lbl.font = _font_bold
-	lbl.font_size = 64
-	lbl.pixel_size = 0.014
-	lbl.modulate = Color("#FFD166")
-	lbl.outline_modulate = Color("#D81B60")
-	lbl.outline_size = 8
-	lbl.position = Vector3(0.0, 3.55, -0.1)
-	lbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-	root.add_child(lbl)
-
+	var hoop := _pickups.piece("slalom")
+	hoop.position.y = 1.61
+	root.add_child(hoop)
+	var star := _pickups.piece("star")
+	star.position = Vector3(0, 3.02, -0.205)
+	root.add_child(star)
 	add_child(root)
-	vice_rings.append({
-		"node": root, "lane": lane_idx, "z": z, "resolved": false,
-		"outer_mat": omat, "inner_mat": imat, "outer": outer,
-	})
+	vice_rings.append({"node": root, "lane": lane_idx, "z": z, "resolved": false, "star": star})
 
 
 func _build_vice_pd_suv(kind: String = "suv") -> Dictionary:
@@ -3638,7 +3198,6 @@ func _tick_vice_scenarios(delta: float, player: PlayerController) -> void:
 	var pz := player.position.z
 	var px := player.position.x
 	var py := player.position.y
-	var t_ms := Time.get_ticks_msec() * 0.001
 
 	# Neon Slalom Rings
 	var i := 0
@@ -3648,20 +3207,14 @@ func _tick_vice_scenarios(delta: float, player: PlayerController) -> void:
 		if not is_instance_valid(n):
 			vice_rings.remove_at(i)
 			continue
-		var outer: Node3D = vr.get("outer")
-		if is_instance_valid(outer):
-			var sc := 1.0 + sin(t_ms * 5.0 + float(i)) * 0.04
-			outer.scale = Vector3(sc, sc, 1.0)
 		var rz := float(vr.z)
 		if not bool(vr.resolved):
+			_pickups.slalom(n, vr.star)
 			if absf(n.position.x - px) < 1.95 and absf(rz - pz) < 2.6:
 				vr.resolved = true
 				_slalom_streak += 1
-				spawn_burst_vfx(Vector3(px, py + 1.4, rz), Color("#00F0E0"), 14, 9.0)
-				spawn_burst_vfx(Vector3(px, py + 1.4, rz), Color("#FF4FA3"), 10, 7.5)
-				var om: StandardMaterial3D = vr.outer_mat
-				om.albedo_color = GameConfig.GREEN
-				om.emission = GameConfig.GREEN
+				_pickups.collect(Vector3(px, py + 1.4, rz), "slalom")
+				n.visible = false
 				vice_ring_passed.emit(_slalom_streak)
 			elif pz > rz + 3.2:
 				vr.resolved = true
