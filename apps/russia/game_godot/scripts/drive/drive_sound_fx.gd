@@ -37,6 +37,9 @@ const SFX_FILES := {
 	"message_wav": "res://drive_sfx/message.wav",
 }
 
+const BGM_PATH := "res://drive_sfx/drive_bgm.ogg"
+const BGM_BASE_DB := -10.5
+
 const ENGINE_PROFILES := {
 	"compact": {"lo": 68.0, "hi": 168.0, "h2": 0.30, "h3": 0.12, "lp": 520.0, "gain": 0.075},
 	"sedan": {"lo": 58.0, "hi": 152.0, "h2": 0.34, "h3": 0.16, "lp": 600.0, "gain": 0.082},
@@ -52,6 +55,8 @@ var _no_haptics := false
 var _gen_player: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
 var _voice_player: AudioStreamPlayer
+var _bgm_player: AudioStreamPlayer
+var _bgm_gain := 0.0
 var _sfx_streams: Dictionary = {}
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_pool_idx := 0
@@ -88,8 +93,6 @@ var _tunnel_delay_buf := PackedFloat32Array()
 var _tunnel_delay_idx := 0
 var _flap_phase := 0.0
 var _flap_env := 0.0
-var _pad_phase := 0.0
-var _pad_chord_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _tts_used := false
 
@@ -135,6 +138,15 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 		_voice_player.volume_db = 1.5
 		add_child(_voice_player)
 
+		_bgm_player = AudioStreamPlayer.new()
+		_bgm_player.volume_db = -80.0
+		if ResourceLoader.exists(BGM_PATH):
+			var bgm_stream := load(BGM_PATH) as AudioStream
+			if bgm_stream is AudioStreamOggVorbis:
+				(bgm_stream as AudioStreamOggVorbis).loop = true
+			_bgm_player.stream = bgm_stream
+		add_child(_bgm_player)
+
 		var gen := AudioStreamGenerator.new()
 		gen.mix_rate = RATE
 		gen.buffer_length = 0.22
@@ -160,6 +172,9 @@ func deactivate() -> void:
 	in_tunnel = false
 	on_bridge = false
 	stop_voice()
+	if _bgm_player != null and _bgm_player.playing:
+		_bgm_player.stop()
+	_bgm_gain = 0.0
 	for p in _sfx_pool:
 		if is_instance_valid(p) and p.playing:
 			p.stop()
@@ -183,6 +198,9 @@ func _exit_tree() -> void:
 	if _voice_player != null:
 		_voice_player.stop()
 		_voice_player.stream = null
+	if _bgm_player != null:
+		_bgm_player.stop()
+		_bgm_player.stream = null
 	for p in _sfx_pool:
 		if is_instance_valid(p):
 			p.stop()
@@ -205,6 +223,8 @@ func set_sound_enabled(val: bool) -> void:
 		for p in _sfx_pool:
 			if is_instance_valid(p) and p.playing:
 				p.stop()
+		if _bgm_player != null and _bgm_player.playing:
+			_bgm_player.stop()
 		if _gen_player != null and _gen_player.playing:
 			_gen_player.stop()
 		_playback = null
@@ -373,6 +393,7 @@ func buzz(ms: int) -> void:
 
 func _process(delta: float) -> void:
 	_update_duck_step(delta)
+	_update_bgm(delta)
 	if not _active or _is_headless or _host_muted or not SaveData.sound_enabled or _gen_player == null:
 		return
 	if _playback == null or not _gen_player.playing:
@@ -466,21 +487,29 @@ func _process(delta: float) -> void:
 
 			out += mix * _drive_env
 
-		# 5. Soft steady rain ambience (muted under tunnel roof)
+		# 6. Soft steady rain ambience (muted under tunnel roof)
 		if _rain_mix > 0.01:
 			var rn := _rng.randf_range(-1.0, 1.0)
 			_rain_lp += (rn - _rain_lp) * 0.14
 			out += (rn * 0.12 + _rain_lp * 0.88) * 0.055 * _rain_mix
 
-		# 6. Warm airy synthwave pad ONLY during Vice City bonus level (no drum beat!)
-		if _vice_mix > 0.01:
-			_pad_chord_t = fmod(_pad_chord_t + dt, 8.0)
-			var ci := int(_pad_chord_t / 2.0) % 4
-			var freqs: Array = [[146.83, 220.0, 329.63], [116.54, 174.61, 261.63], [174.61, 220.0, 261.63], [130.81, 196.0, 293.66]][ci]
-			_pad_phase = fmod(_pad_phase + dt, 100.0)
-			var pad := (sin(TAU * float(freqs[0]) * _pad_phase) + sin(TAU * float(freqs[1]) * _pad_phase) * 0.7 + sin(TAU * float(freqs[2]) * _pad_phase) * 0.5) * 0.018
-			out += pad * _vice_mix
-
 		var s := clampf(out * _duck_gain, -0.92, 0.92)
 		_buffer[i] = Vector2(s, s)
 	_playback.push_buffer(_buffer)
+
+
+func _update_bgm(delta: float) -> void:
+	if _bgm_player == null or _bgm_player.stream == null or _is_headless:
+		return
+	var should_play := _active and driving_active and not _host_muted and SaveData.sound_enabled
+	var target_gain := (1.18 if vice_city_active else 1.0) if should_play else 0.0
+	var rate := 2.4 if should_play else 4.0
+	_bgm_gain = move_toward(_bgm_gain, target_gain, delta * rate)
+	if _bgm_gain > 0.01:
+		if not _bgm_player.playing:
+			_bgm_player.play()
+		var eff := clampf(_bgm_gain * _duck_gain, 0.0001, 1.25)
+		_bgm_player.volume_db = BGM_BASE_DB + linear_to_db(eff)
+		_bgm_player.pitch_scale = 1.03 if vice_city_active else 1.0
+	elif _bgm_player.playing:
+		_bgm_player.stop()

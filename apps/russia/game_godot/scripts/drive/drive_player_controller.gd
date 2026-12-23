@@ -105,7 +105,6 @@ var turbo_time := 0.0
 var _near_miss_kick_t := 0.0
 var _magnet_spark_t := 0.0
 var fever_active := false
-var question_focus_active := false
 
 var _flat_vfx_root: Node3D
 var _wave_ring: MeshInstance3D
@@ -616,7 +615,6 @@ func reset_run() -> void:
 	skid_time = 0.0
 	skid_is_ice = false
 	fever_active = false
-	question_focus_active = false
 	brake_time = 0.0
 	brake_held = false
 	_was_braking = false
@@ -810,11 +808,6 @@ func get_star_multiplier() -> float:
 func get_pdd_star_multiplier() -> float:
 	var s := GameConfig.get_car_stats(car_tier)
 	return float(s.get("pdd_star_mult", 1.0)) * (1.0 + 0.06 * float(SaveData.get_tuning_level("luck")))
-
-
-func get_question_cruise_speed() -> float:
-	var s := GameConfig.get_car_stats(car_tier)
-	return clampf(float(s.base_speed) * 0.68, 25.0, 30.0)
 
 
 func get_passive_magnet_radius() -> float:
@@ -1211,7 +1204,7 @@ func tick(delta: float) -> void:
 
 	_upgrade_surge_t = maxf(0.0, _upgrade_surge_t - delta)
 
-	# High-drive arcade per-tier speed progression + tuning + drive level + question focus + brake!
+	# High-drive arcade per-tier speed progression + tuning + drive level + brake!
 	var stats := GameConfig.get_car_stats(car_tier)
 	var eng_mult := 1.0 + 0.025 * float(SaveData.get_tuning_level("engine"))
 	var hnd_mult := 1.0 + 0.07 * float(SaveData.get_tuning_level("handling"))
@@ -1233,11 +1226,9 @@ func tick(delta: float) -> void:
 		target_speed += 6.5 * (_upgrade_surge_t / 1.2)
 	if flat_tire_time > 0.0:
 		target_speed *= 0.72
-	if question_focus_active and turbo_time <= 0.0 and nitro_time <= 0.0:
-		target_speed = minf(target_speed, get_question_cruise_speed())
 	if braking_now:
 		target_speed = minf(target_speed * 0.54, float(stats.base_speed) * 0.62)
-	var speed_rate := (11.0 * hnd_mult) if braking_now else (5.5 if (question_focus_active and speed > target_speed) else 4.6)
+	var speed_rate := (11.0 * hnd_mult) if braking_now else 4.6
 	speed = lerpf(speed, target_speed, clampf(delta * speed_rate, 0.0, 1.0))
 
 	# Forward motion (+Z)

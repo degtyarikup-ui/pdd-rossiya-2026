@@ -1275,7 +1275,6 @@ func _process(delta: float) -> void:
 			if vice_bonus_time <= 0.0:
 				_exit_vice_city()
 
-		player.question_focus_active = traffic.has_active_question()
 		player.tick(sim_dt)
 		road_world.set_fog_debuff(player.fog_debuff_time > 0.0)
 		var chase_on := _is_in_vice_city() and _vice_scenario == "chase"

@@ -1624,29 +1624,53 @@ func _test_v15_polish_all_7() -> void:
 	for spec: Dictionary in GameConfig.TUNING_SPECS:
 		assert_true((spec.prices as Array).size() == 5, "Tuning track %s must have 5 levels" % String(spec.key))
 
-	# 3. Question focus mode slows Cybercar to readable cruise speed & dynamic reading time
+	# 3. No auto-slowdown on questions; gate distance scales with car speed & reading length; visible objects never vanish
 	var p = _PlayerController.new()
 	add_child(p)
 	p.debug_start_tier = 7
 	p.reset_run()
-	p.speed = 50.0
-	p.question_focus_active = true
-	for _i in 90:
+	p.speed = 48.0
+	for _i in 60:
 		p.tick(1.0 / 60.0)
-	assert_true(p.speed <= 31.0, "Question focus must slow Cybercar to <=31 m/s (got %.1f)" % p.speed)
-	var short_t: float = _TrafficAndGates.compute_question_answer_time({"question": "Можно?", "answers": ["Да", "Нет"]})
-	var long_t: float = _TrafficAndGates.compute_question_answer_time({
+	assert_true(p.speed >= 45.0, "Cybercar speed must NOT be artificially slowed (got %.1f)" % p.speed)
+	var short_q := {"question": "Можно?", "answers": ["Да", "Нет"]}
+	var long_q := {
 		"question": "В каком случае водитель обязан уступить дорогу пешеходам на нерегулируемом перекрёстке и продолжить движение?",
 		"answers": ["Вариант первый с длинным описанием", "Вариант второй с длинным описанием", "Вариант третий", "Вариант четвёртый"],
 		"image": "q_test.jpg",
-	})
+	}
+	var short_t: float = _TrafficAndGates.compute_question_answer_time(short_q)
+	var long_t: float = _TrafficAndGates.compute_question_answer_time(long_q)
 	assert_true(long_t > short_t + 2.5, "Long question with image must get noticeably more time (%.1f vs %.1f)" % [long_t, short_t])
+	var dist_mini: float = _TrafficAndGates.compute_question_gate_distance(short_q, 0, 27.0)
+	var dist_cyber: float = _TrafficAndGates.compute_question_gate_distance(short_q, 7, 46.0)
+	var dist_cyber_long: float = _TrafficAndGates.compute_question_gate_distance(long_q, 7, 46.0)
+	assert_true(dist_cyber > dist_mini + 140.0, "Cybercar gate distance must scale well above Mini (%.1f vs %.1f)" % [dist_cyber, dist_mini])
+	assert_true(dist_cyber_long > dist_cyber + 80.0, "Longer question must place gate further ahead (%.1f vs %.1f)" % [dist_cyber_long, dist_cyber])
+	var tg_q = _TrafficAndGates.new()
+	add_child(tg_q)
+	tg_q._font_bold = load(GameConfig.FONT_BOLD)
+	tg_q.reset_run()
+	tg_q._spawn_traffic_car(0, 75.0, "sedan")
+	tg_q._spawn_roadwork(1, 95.0)
+	var qb_q := QuestionBank.new()
+	tg_q.trigger_question_now(p, qb_q)
+	assert_true(tg_q.vehicles.size() == 1 and tg_q.obstacles.size() == 1, "Visible cars/obstacles closer than fog horizon must NOT pop out on question trigger")
+	tg_q.free()
 	p.free()
 
-	# 4. Sound overhaul: all SFX files load & ducking lowers gain smoothly
+	# 4. Sound overhaul: all SFX files load, BGM exists (<3 MB) & ducking lowers gain smoothly
 	for key: String in _sound_fx.SFX_FILES:
 		var spath: String = _sound_fx.SFX_FILES[key]
 		assert_true(ResourceLoader.exists(spath), "Missing SFX WAV file: %s" % spath)
+	assert_true(ResourceLoader.exists(_sound_fx.BGM_PATH), "Missing looping background beat: %s" % _sound_fx.BGM_PATH)
+	var bgm_stream := load(_sound_fx.BGM_PATH)
+	assert_true(bgm_stream is AudioStreamOggVorbis, "BGM must load as AudioStreamOggVorbis")
+	var bgm_abs := ProjectSettings.globalize_path(_sound_fx.BGM_PATH)
+	var bgm_f := FileAccess.open(bgm_abs, FileAccess.READ)
+	assert_true(bgm_f != null and bgm_f.get_length() > 100000 and bgm_f.get_length() < 3 * 1024 * 1024, "BGM file must be between 100 KB and 3 MB")
+	if bgm_f != null:
+		bgm_f.close()
 	_sound_fx.voice_duck_active = true
 	for _i in 20:
 		_sound_fx._update_duck_step(0.05)
