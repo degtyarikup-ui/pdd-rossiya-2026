@@ -49,12 +49,12 @@ var _font_bold: Font
 var _burst_pool: Array[Dictionary] = []
 var _burst_root: Node3D
 var _holo_mat: ShaderMaterial
-var _glow_tex: GradientTexture2D
 var _traffic_optics := {}
 var _stop_glow := ShaderMaterial.new()
 var _tail_marker := ShaderMaterial.new()
-var _head_pool_mat: StandardMaterial3D
-var _tail_pool_mat: StandardMaterial3D
+var _head_pool_mat: ShaderMaterial
+var _tail_pool_mat: ShaderMaterial
+var _brake_pool_mat: ShaderMaterial
 var _star_mesh: ArrayMesh
 var _star_mat: StandardMaterial3D
 var _star_clock := 0.0
@@ -87,6 +87,8 @@ var police_roadblocks: Array[Dictionary] = []
 var police_pursuers: Array[Dictionary] = []
 var branch_markers: Array[Dictionary] = []
 
+const SEARCH_RADIUS := 2.25
+var _heli_light: SpotLight3D
 var _heli_root: Node3D
 var _heli_spot: MeshInstance3D
 var _heli_beam: MeshInstance3D
@@ -94,6 +96,7 @@ var _heli_source_pos := Vector3(0.0, 17.0, 32.0)
 var _has_heli_source := false
 var _heli_clock := 0.0
 var _heli_catch_t := 0.0
+var _caught_this_pass := false
 
 var _next_traffic_z := 42.0
 var _next_obstacle_z := 85.0
@@ -124,21 +127,12 @@ func _ready() -> void:
 	_font_bold = load(GameConfig.FONT_EXTRABOLD)
 	_holo_mat = ShaderMaterial.new()
 	_holo_mat.shader = load("res://shaders/drive/hologram_beam.gdshader")
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 1))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	_glow_tex = GradientTexture2D.new()
-	_glow_tex.gradient = grad
-	_glow_tex.fill = GradientTexture2D.FILL_RADIAL
-	_glow_tex.fill_from = Vector2(0.5, 0.5)
-	_glow_tex.fill_to = Vector2(0.5, 0.0)
-	_glow_tex.width = 64
-	_glow_tex.height = 64
 	_stop_glow.shader = preload("res://shaders/drive/stop_glow.gdshader")
 	_tail_marker.shader = _stop_glow.shader
 	_tail_marker.set_shader_parameter("strength", 0.34)
-	_head_pool_mat = _pool_material(Color(1.0, 0.94, 0.78, 0.26))
-	_tail_pool_mat = _pool_material(Color(1.0, 0.14, 0.10, 0.3))
+	_head_pool_mat = _pool_material(0.16, true)
+	_tail_pool_mat = _pool_material(0.19)
+	_brake_pool_mat = _pool_material(0.41)
 	_star_mesh = _create_star_mesh()
 	_star_mat = StandardMaterial3D.new()
 	_star_mat.albedo_color = Color("#FFC02E")
@@ -378,6 +372,9 @@ func clear_for_vice_city(player_z: float) -> void:
 func set_vice_scenario(scenario: String, player_z: float) -> void:
 	var valid := scenario if scenario in GameConfig.VICE_SCENARIOS else "festival"
 	vice_scenario = valid
+	_heli_clock = 0.0
+	_has_heli_source = false
+	_caught_this_pass = false
 	_slalom_streak = 0
 	_heli_catch_t = 0.0
 	for arr in [vice_rings, police_roadblocks, police_pursuers]:
@@ -967,7 +964,8 @@ func _set_traffic_lights(v: Dictionary, night: bool, stop: bool) -> void:
 		return
 	v.head_pool.visible = night
 	v.head_lights.visible = night
-	v.tail_glow.visible = night
+	v.tail_glow.visible = night or stop
+	v.tail_glow.material_override = _brake_pool_mat if stop else _tail_pool_mat
 	v.body_mat.set_shader_parameter("headlamps_on", night)
 	v.braking = stop
 	v.body_mat.set_shader_parameter("braking", stop)
@@ -1058,6 +1056,8 @@ func _is_lane_clear_for_spawn(lane_idx: int, z: float, back_margin: float = 16.0
 
 func _smash_vehicle(v: Dictionary, player_x: float, launch_y: float = 14.5) -> void:
 	v.smashed = true
+	v.tail_glow.hide()
+	v.head_pool.hide()
 	if is_instance_valid(v.get("node")):
 		spawn_burst_vfx((v.node as Node3D).global_position + Vector3(0.0, 1.0, 0.0), Color("#FF7A00"), 14, 11.0)
 	var dir_x := 1.0 if float(v.node.position.x) >= player_x else -1.0
@@ -1495,14 +1495,11 @@ func _traffic_lamp_layout(kind: String, mesh: Mesh) -> Dictionary:
 	return _traffic_optics[kind]
 
 
-func _pool_material(colour: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = colour
-	mat.albedo_texture = _glow_tex
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+func _pool_material(strength: float, front := false) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/drive/vehicle_spill.gdshader")
+	mat.set_shader_parameter("intensity", strength)
+	mat.set_shader_parameter("front", front)
 	return mat
 
 
@@ -1515,6 +1512,7 @@ func _road_pool(parent: Node3D, id: String, mat: Material, extent: Vector2, z: f
 	pool.mesh = plane
 	pool.position = Vector3(0.0, 0.06, z)
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.visibility_range_end = 66.0
 	pool.visible = false
 	parent.add_child(pool)
 	return pool
@@ -1558,6 +1556,7 @@ func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> vo
 		stop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		stop.position = pos - Vector3(0, 0, 0.012)
 		stop.rotation.y = PI
+		stop.visibility_range_end = 92.0
 		tails.add_child(stop)
 	var indicators: Array[MeshInstance3D] = []
 	if kind == "tractor":
@@ -1572,9 +1571,10 @@ func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> vo
 	for pos: Vector3 in lamps.heads:
 		var glow := Glow.halo(Color("#FFF4D2"), 0.82, true)
 		glow.position = pos
+		glow.visibility_range_end = 52.0
 		heads.add_child(glow)
-	var tail_glow := _road_pool(node, "TailGlow", _tail_pool_mat, Vector2(maxf(1.2, dims.x * 2.2), 3.0), z_back - 1.25)
-	var head_pool := _road_pool(node, "HeadPool", _head_pool_mat, Vector2(maxf(1.2, dims.x * 2.0), 5.6), z_front + 2.8)
+	var tail_glow := _road_pool(node, "TailGlow", _tail_pool_mat, Vector2(dims.x * 3.5, 3.6), z_back - 1.55)
+	var head_pool := _road_pool(node, "HeadPool", _head_pool_mat, Vector2(dims.x * 5.5, 10.0), z_front + 4.85)
 
 	# Traffic holds its lane unless dodging an actual obstacle/ramp (zero random weaving!)
 	vehicles.append({
@@ -3243,52 +3243,40 @@ func _ensure_heli_spotlight() -> void:
 	_heli_root.visible = false
 	add_child(_heli_root)
 
-	# Bright oval searchlight pool on the asphalt
 	_heli_spot = MeshInstance3D.new()
-	var spm := CylinderMesh.new()
-	spm.top_radius = 2.05
-	spm.bottom_radius = 2.05
-	spm.height = 0.04
-	spm.radial_segments = 24
-	_heli_spot.mesh = spm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(1.0, 0.96, 0.80, 0.42)
-	smat.emission_enabled = true
-	smat.emission = Color("#FFF3C4")
-	smat.emission_energy_multiplier = 2.0
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var patch := PlaneMesh.new()
+	patch.size = Vector2(SEARCH_RADIUS * 3.8, SEARCH_RADIUS * 5.0)
+	_heli_spot.mesh = patch
+	var smat := ShaderMaterial.new()
+	smat.shader = preload("res://shaders/drive/searchlight_pool.gdshader")
+	smat.set_shader_parameter("radius", SEARCH_RADIUS)
 	_heli_spot.material_override = smat
-	_heli_spot.position = Vector3(0.0, 0.07, 0.0)
+	_heli_spot.position.y = 0.07
 	_heli_spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_heli_root.add_child(_heli_spot)
 
-	# Volumetric sweeping cone anchored physically from the Vice PD Helicopter nose to _heli_spot!
 	_heli_beam = MeshInstance3D.new()
 	_heli_beam.name = "HeliAnchoredBeam"
 	_heli_beam.top_level = true
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.24
-	bm.bottom_radius = 2.05
-	bm.height = 1.0
-	bm.radial_segments = 18
-	_heli_beam.mesh = bm
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.86, 0.95, 1.0, 0.14)
-	bmat.emission_enabled = true
-	bmat.emission = Color("#E8F5FF")
-	bmat.emission_energy_multiplier = 1.35
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var shaft := QuadMesh.new()
+	shaft.size = Vector2(SEARCH_RADIUS * 2.5, 1.0)
+	_heli_beam.mesh = shaft
+	var bmat := ShaderMaterial.new()
+	bmat.shader = preload("res://shaders/drive/searchlight.gdshader")
+	bmat.set_shader_parameter("radius", SEARCH_RADIUS)
 	_heli_beam.material_override = bmat
 	_heli_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_heli_beam.visible = false
 	_heli_root.add_child(_heli_beam)
+
+	# Only this narrow spot lights the traffic caught in the shaft.
+	_heli_light = SpotLight3D.new()
+	_heli_light.top_level = true
+	_heli_light.shadow_enabled = false
+	_heli_light.spot_attenuation = 0.32
+	_heli_light.spot_angle_attenuation = 1.8
+	_heli_light.light_energy = 2.4
+	_heli_root.add_child(_heli_light)
 
 
 func _spawn_vice_ring(lane_idx: int, z: float) -> void:
@@ -3791,7 +3779,7 @@ func _align_heli_beam() -> void:
 	_heli_beam.visible = active
 	if not active:
 		return
-	var spot_pos := _heli_root.global_position + Vector3(0.0, 0.07, 0.0)
+	var spot_pos := _heli_spot.global_position
 	var src_pos := _heli_source_pos if _has_heli_source else (spot_pos + Vector3(0.0, 16.8, 19.5))
 	var diff := src_pos - spot_pos
 	var beam_len := maxf(0.5, diff.length())
@@ -3800,7 +3788,10 @@ func _align_heli_beam() -> void:
 	var x_axis := up_axis.cross(ref_z).normalized()
 	var z_axis := x_axis.cross(up_axis).normalized()
 	_heli_beam.global_position = (src_pos + spot_pos) * 0.5
-	_heli_beam.global_basis = Basis(x_axis * 1.0, up_axis * beam_len, z_axis * 1.0)
+	_heli_beam.global_basis = Basis(x_axis, up_axis * beam_len, z_axis)
+	_heli_light.global_transform = Transform3D(Basis.looking_at(-up_axis, ref_z), src_pos)
+	_heli_light.spot_range = beam_len + 10.0
+	_heli_light.spot_angle = rad_to_deg(atan2(SEARCH_RADIUS, beam_len))
 
 
 func _tick_heli_spotlight(delta: float, player: PlayerController) -> void:
@@ -3814,23 +3805,30 @@ func _tick_heli_spotlight(delta: float, player: PlayerController) -> void:
 	_ensure_heli_spotlight()
 	_heli_root.visible = true
 	_heli_clock += delta
-	var sweep_x := sin(_heli_clock * 1.15) * 4.8
-	var spot_z := player.position.z + 12.5 + cos(_heli_clock * 0.72) * 2.5
-	_heli_root.global_position = Vector3(sweep_x, 0.0, spot_z)
-	_align_heli_beam()
+	# Sweep independently of steering. The previous 10–15 m fixed lead made
+	# it impossible for the beam ever to reach the car.
+	var sweep_x := sin(_heli_clock * 0.96) * 4.8
+	var reach := smoothstep(0.14, 0.86, sin(_heli_clock * 1.04 - 0.60))
+	var lead := lerpf(14.0, 0.4, reach)
+	_heli_root.global_position = Vector3(sweep_x, 0.0, player.position.z + lead)
+	if not _has_heli_source:
+		_align_heli_beam()
 
-	var in_beam := Vector2(player.position.x - sweep_x, player.position.z - spot_z).length() < 2.25
-	if _heli_spot != null and _heli_spot.material_override is StandardMaterial3D:
-		var sm := _heli_spot.material_override as StandardMaterial3D
-		sm.emission = Color("#FF4A3D") if (in_beam and _heli_catch_t > 0.3) else Color("#FFF3C4")
+	var in_beam := Vector2(player.position.x - sweep_x, lead).length_squared() < SEARCH_RADIUS * SEARCH_RADIUS
 	if in_beam and player.turbo_time <= 0.0 and player.nitro_time <= 0.0:
-		_heli_catch_t += delta
-		if _heli_catch_t >= 1.0:
-			_heli_catch_t = 0.0
-			player.speed = maxf(20.0, player.speed * 0.84)
+		_heli_catch_t = minf(1.0, _heli_catch_t + delta)
+		if not _caught_this_pass and _heli_catch_t >= 1.0:
+			_caught_this_pass = true
+			player.speed = minf(player.speed, maxf(20.0, player.speed * 0.84))
 			chase_spotlight_caught.emit()
 	else:
 		_heli_catch_t = maxf(0.0, _heli_catch_t - delta * 1.5)
+		if lead > SEARCH_RADIUS:
+			_caught_this_pass = false
+	var alert := smoothstep(0.08, 0.86, _heli_catch_t)
+	_heli_light.light_color = Color("#FFF8E0").lerp(Color("#FF642E"), alert)
+	_heli_spot.material_override.set_shader_parameter("alert", alert)
+	_heli_beam.material_override.set_shader_parameter("alert", alert)
 
 
 func get_heli_world_x() -> float:

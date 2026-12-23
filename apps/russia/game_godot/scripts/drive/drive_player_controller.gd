@@ -23,6 +23,7 @@ const NITRO_BONUS_SPEED := 15.0
 const JUMP_VY := 13.8
 const GRAVITY := 28.0
 const STOP_RED := Color("#FF2416")
+const EXHAUST_SPARKS := 16
 const TAIL_RED := Color("#7F1D1D")
 
 var max_hp := MAX_HP
@@ -64,23 +65,21 @@ var magnet_ring: MeshInstance3D
 var _magnet_field_mat: ShaderMaterial
 var _magnet_orb_a: MeshInstance3D
 var _magnet_orb_b: MeshInstance3D
-var nitro_flames: Node3D
-var _nitro_left: Node3D
-var _nitro_right: Node3D
-var _nitro_plume_mat: ShaderMaterial
-var _nitro_core_mat: ShaderMaterial
-var _nitro_nozzle_mat: StandardMaterial3D
+var nitro_flames: MultiMeshInstance3D
+var _nitro_plume_mat := ShaderMaterial.new()
 var _nitro_ground_glow: MeshInstance3D
-var _nitro_ground_mat: StandardMaterial3D
+var _nitro_ground_mat := ShaderMaterial.new()
 var _nitro_turbo_mix := 0.0
-var _nitro_streak_t := 0.0
-var _nitro_streaks: Array[Dictionary] = []
+var _nitro_power := 0.0
+var _reduce_motion := Host.user_args().has("--reduce-motion")
 var evolve_ring: MeshInstance3D
 var headlight_beams: Node3D
 var fever_glow: MeshInstance3D
 var _stop_material := Glow.lamp_material(STOP_RED, TAIL_RED, true)
 var _stop_glow_material := ShaderMaterial.new()
 var _stop_glows: Array[MeshInstance3D] = []
+var _tail_spill: MeshInstance3D
+var _tail_spill_mat := ShaderMaterial.new()
 var _lane_guide_node: MeshInstance3D
 var _lane_guide_mat: StandardMaterial3D
 
@@ -283,149 +282,28 @@ func _build_vfx_nodes() -> void:
 	evolve_ring.visible = false
 	body_pivot.add_child(evolve_ring)
 
-	# Modern animated Plasma Afterburner dual exhaust system (Nitro cyan-violet / Turbo molten-gold!)
-	nitro_flames = Node3D.new()
-	nitro_flames.position = Vector3(0.0, 0.34, -2.02)
-
-	var plume_shader := Shader.new()
-	plume_shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
-uniform float turbo_mix : hint_range(0.0, 1.0) = 0.0;
-uniform float intensity : hint_range(0.0, 2.0) = 1.0;
-void fragment() {
-	// CylinderMesh rotated -90° around X puts UV.y=1 at the nozzle (+Z) and UV.y=0 at the far tip (-Z).
-	float t = clamp(1.0 - UV.y, 0.0, 1.0);
-	float entry = smoothstep(0.0, 0.05, t);
-	float tail = pow(clamp(1.0 - t, 0.0, 1.0), 1.15);
-	float fres = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.0);
-	float ripple = 0.84 + 0.16 * sin(t * 18.0 - TIME * 46.0 + UV.x * 12.566);
-	float ripple2 = 0.88 + 0.12 * sin(t * 32.0 - TIME * 62.0 - UV.x * 6.283);
-	float diamonds = pow(0.5 + 0.5 * cos(t * 22.0 - TIME * 22.0), 4.5) * pow(1.0 - t, 0.9) * 0.95;
-	vec3 nitro_col = mix(vec3(0.92, 1.0, 1.0), vec3(0.0, 0.88, 1.0), smoothstep(0.05, 0.28, t));
-	nitro_col = mix(nitro_col, vec3(0.42, 0.20, 1.0), smoothstep(0.42, 0.90, t));
-	vec3 turbo_col = mix(vec3(1.0, 0.97, 0.80), vec3(1.0, 0.65, 0.06), smoothstep(0.05, 0.28, t));
-	turbo_col = mix(turbo_col, vec3(1.0, 0.28, 0.06), smoothstep(0.48, 0.92, t));
-	vec3 col = mix(nitro_col, turbo_col, turbo_mix);
-	float alpha = entry * tail * (fres * 0.82 + 0.18) * ripple * ripple2 + diamonds * entry * (fres * 0.75 + 0.25) * 0.65;
-	ALBEDO = col * (1.85 + diamonds * 1.25) * intensity;
-	ALPHA = clamp(alpha * 1.12 * intensity, 0.0, 1.0);
-}
-"""
-	_nitro_plume_mat = ShaderMaterial.new()
-	_nitro_plume_mat.shader = plume_shader
-	_nitro_plume_mat.set_shader_parameter("turbo_mix", 0.0)
-	_nitro_plume_mat.set_shader_parameter("intensity", 1.20)
-
-	_nitro_core_mat = ShaderMaterial.new()
-	_nitro_core_mat.shader = plume_shader
-	_nitro_core_mat.set_shader_parameter("turbo_mix", 0.0)
-	_nitro_core_mat.set_shader_parameter("intensity", 1.50)
-
-	_nitro_nozzle_mat = StandardMaterial3D.new()
-	_nitro_nozzle_mat.albedo_color = Color(0.92, 0.98, 1.0, 0.92)
-	_nitro_nozzle_mat.emission_enabled = true
-	_nitro_nozzle_mat.emission = Color("#00E5FF")
-	_nitro_nozzle_mat.emission_energy_multiplier = 3.2
-	_nitro_nozzle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_nitro_nozzle_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_nitro_nozzle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_nitro_nozzle_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-
-	var tube_out := CylinderMesh.new()
-	tube_out.cap_top = false
-	tube_out.cap_bottom = false
-	tube_out.top_radius = 0.06
-	tube_out.bottom_radius = 0.25
-	tube_out.height = 2.40
-	tube_out.radial_segments = 16
-	tube_out.rings = 8
-
-	var tube_in := CylinderMesh.new()
-	tube_in.cap_top = false
-	tube_in.cap_bottom = false
-	tube_in.top_radius = 0.03
-	tube_in.bottom_radius = 0.13
-	tube_in.height = 1.45
-	tube_in.radial_segments = 12
-	tube_in.rings = 6
-
-	var nozzle_m := SphereMesh.new()
-	nozzle_m.radius = 0.11
-	nozzle_m.height = 0.22
-	nozzle_m.radial_segments = 10
-	nozzle_m.rings = 6
-
-	for side_idx in 2:
-		var sx: float = -0.40 if side_idx == 0 else 0.40
-		var mount := Node3D.new()
-		mount.position = Vector3(sx, 0.0, 0.0)
-		var noz := MeshInstance3D.new()
-		noz.mesh = nozzle_m
-		noz.material_override = _nitro_nozzle_mat
-		noz.scale = Vector3(1.12, 0.85, 0.50)
-		noz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mount.add_child(noz)
-		var fo := MeshInstance3D.new()
-		fo.mesh = tube_out
-		fo.material_override = _nitro_plume_mat
-		fo.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-		fo.position = Vector3(0.0, 0.0, -1.18)
-		fo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mount.add_child(fo)
-		var fi := MeshInstance3D.new()
-		fi.mesh = tube_in
-		fi.material_override = _nitro_core_mat
-		fi.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-		fi.position = Vector3(0.0, 0.0, -0.72)
-		fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mount.add_child(fi)
-		nitro_flames.add_child(mount)
-		if side_idx == 0:
-			_nitro_left = mount
-		else:
-			_nitro_right = mount
-
-	# These effects belong to the road, not the flipping/squashing chassis.
 	_ground_fx = Node3D.new()
 	add_child(_ground_fx)
-	# Soft radial ground reflection cast onto asphalt behind the exhausts
-	_nitro_ground_glow = MeshInstance3D.new()
-	var ngm := PlaneMesh.new()
-	ngm.size = Vector2(2.6, 5.2)
-	_nitro_ground_glow.mesh = ngm
-	var ng_grad := Gradient.new()
-	ng_grad.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 0.42), Color(1.0, 1.0, 1.0, 0.0)])
-	var ng_tex := GradientTexture2D.new()
-	ng_tex.gradient = ng_grad
-	ng_tex.fill = GradientTexture2D.FILL_RADIAL
-	ng_tex.fill_from = Vector2(0.5, 0.5)
-	ng_tex.fill_to = Vector2(0.5, 0.0)
-	_nitro_ground_mat = StandardMaterial3D.new()
-	_nitro_ground_mat.albedo_color = Color("#00D4FF")
-	_nitro_ground_mat.albedo_texture = ng_tex
-	_nitro_ground_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_nitro_ground_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_nitro_ground_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_nitro_ground_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	_nitro_ground_glow.material_override = _nitro_ground_mat
-	_nitro_ground_glow.visible = false
-	_nitro_ground_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_ground_fx.add_child(_nitro_ground_glow)
-
-	nitro_flames.visible = false
-	body_pivot.add_child(nitro_flames)
+	_build_exhaust()
+	_tail_spill = MeshInstance3D.new()
+	var tail_patch := PlaneMesh.new()
+	tail_patch.size = Vector2(1.0, 3.6)
+	_tail_spill.mesh = tail_patch
+	_tail_spill_mat.shader = preload("res://shaders/drive/vehicle_spill.gdshader")
+	_tail_spill.material_override = _tail_spill_mat
+	_tail_spill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tail_spill.hide()
+	_ground_fx.add_child(_tail_spill)
 
 	# Parking's dipped headlights, without extra shadow maps on mobile.
 	headlight_beams = Node3D.new()
 	headlight_beams.name = "DippedLights"
 	for side: float in [-1.0, 1.0]:
 		var light := SpotLight3D.new()
-		light.position.x = side * 0.64
-		light.basis = Basis.looking_at(Vector3(side * 0.035, -0.14, 1.0).normalized())
+		light.basis = Basis.looking_at(Vector3(side * 0.055, -0.09, 1.0).normalized())
 		light.light_color = ParkingLighting.HEAD_COLOUR
-		light.spot_range = 21.0
-		light.spot_angle = 19.0
+		light.spot_range = 29.0
+		light.spot_angle = 22.0
 		light.spot_angle_attenuation = 1.6
 		light.spot_attenuation = 0.5
 		light.shadow_enabled = false
@@ -532,26 +410,61 @@ func _build_flat_tire_vfx() -> void:
 		_flat_vfx_root.add_child(mi)
 		_splash_pool.append({"node": mi, "mat": wmat, "vel": Vector3.ZERO, "life": 0.0, "max_life": 0.6})
 
-	# 18 kinetic plasma streak particles ejected from dual exhausts during Nitro / Turbo
-	var nst_m := BoxMesh.new()
-	nst_m.size = Vector3(0.045, 0.045, 0.68)
-	for i in 18:
-		var mi := MeshInstance3D.new()
-		mi.mesh = nst_m
-		var stmat := StandardMaterial3D.new()
-		stmat.albedo_color = Color(0.2, 0.9, 1.0, 0.85)
-		stmat.emission_enabled = true
-		stmat.emission = Color("#00E5FF")
-		stmat.emission_energy_multiplier = 3.2
-		stmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		stmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		stmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		stmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		mi.material_override = stmat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visible = false
-		_flat_vfx_root.add_child(mi)
-		_nitro_streaks.append({"node": mi, "mat": stmat, "vel": Vector3.ZERO, "life": 0.0, "max_life": 0.28})
+
+func _build_exhaust() -> void:
+	# Two camera-facing ribbons and the sparks share a single submission.
+	var jets := MultiMesh.new()
+	jets.transform_format = MultiMesh.TRANSFORM_3D
+	jets.mesh = QuadMesh.new()
+	jets.instance_count = 2 if _reduce_motion else 2 + EXHAUST_SPARKS
+	for i in jets.instance_count:
+		jets.set_instance_transform(i, Transform3D.IDENTITY)
+	jets.custom_aabb = AABB(Vector3(-1.6, -0.65, -6.5), Vector3(3.2, 1.3, 7.0))
+	_nitro_plume_mat.shader = preload("res://shaders/drive/exhaust.gdshader")
+	_nitro_plume_mat.set_shader_parameter("motion", 0.0 if _reduce_motion else 1.0)
+	nitro_flames = MultiMeshInstance3D.new()
+	nitro_flames.multimesh = jets
+	nitro_flames.material_override = _nitro_plume_mat
+	nitro_flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body_pivot.add_child(nitro_flames)
+
+	var patch := PlaneMesh.new()
+	patch.size = Vector2(4.0, 5.0)
+	_nitro_ground_mat.shader = preload("res://shaders/drive/exhaust_spill.gdshader")
+	_nitro_ground_glow = MeshInstance3D.new()
+	_nitro_ground_glow.mesh = patch
+	_nitro_ground_glow.material_override = _nitro_ground_mat
+	_nitro_ground_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ground_fx.add_child(_nitro_ground_glow)
+	_stop_exhaust()
+
+
+func _stop_exhaust() -> void:
+	_nitro_power = 0.0
+	nitro_flames.hide()
+	_nitro_ground_glow.hide()
+
+
+func _tick_exhaust(delta: float) -> void:
+	var active := nitro_time > 0.0 or turbo_time > 0.0
+	if not active and _nitro_power <= 0.0:
+		return
+	if active:
+		var mix_target := float(turbo_time > 0.0)
+		_nitro_turbo_mix = move_toward(_nitro_turbo_mix, mix_target, 6.0 * delta) if nitro_flames.visible else mix_target
+	var power := (0.40 if is_braking() else 1.0) if active else 0.0
+	_nitro_power = move_toward(_nitro_power, power, delta * (11.0 if active else 7.0))
+	if _nitro_power <= 0.0:
+		_stop_exhaust()
+		return
+	nitro_flames.show()
+	_nitro_ground_glow.visible = not is_airborne and body_pivot.visible
+	var clock := 0.0 if _reduce_motion else _bob_clock
+	_nitro_plume_mat.set_shader_parameter("clock", clock)
+	_nitro_plume_mat.set_shader_parameter("hot", _nitro_turbo_mix)
+	_nitro_plume_mat.set_shader_parameter("throttle", _nitro_power)
+	_nitro_ground_mat.set_shader_parameter("hot", _nitro_turbo_mix)
+	_nitro_ground_mat.set_shader_parameter("throttle", _nitro_power * (0.74 + 0.09 * sin(clock * 23.0) + 0.26 * _light_strength))
 
 
 func _spawn_detached_tire() -> void:
@@ -643,8 +556,9 @@ func reset_run() -> void:
 	_evolve_anim = 0.0
 	_landing_squash = 0.0
 	_ground_fx.transform = Transform3D.IDENTITY
+	_tail_spill.hide()
 	set_headlights(0.0)
-	_nitro_ground_glow.visible = false
+	_stop_exhaust()
 	peak_tier = start_tier
 	position = Vector3(GameConfig.lane_x(lane), 0.0, 0.0)
 	body_pivot.position = Vector3.ZERO
@@ -712,6 +626,7 @@ func _set_stop_lamps(lit: bool) -> void:
 	_stop_material.emission_enabled = lit
 	var glow_strength := 1.0 if lit else 0.3 * _light_strength
 	_stop_glow_material.set_shader_parameter("strength", glow_strength)
+	_tail_spill_mat.set_shader_parameter("intensity", (0.24 + 0.24 * _light_strength) if lit else 0.14 * _light_strength)
 	for glow in _stop_glows:
 		glow.visible = glow_strength > 0.01
 
@@ -750,14 +665,16 @@ func set_tier(new_tier: int, animate: bool = true) -> void:
 	_body_shader = body.get_active_material(0) as ShaderMaterial if body != null else null
 
 	var dims := GameConfig.get_car_dims(car_tier)
-	var exhaust_sx := clampf(dims.x * 0.42, 0.34, 0.48)
-	nitro_flames.position = Vector3(0.0, 0.34, -dims.y + 0.04)
-	if _nitro_left != null:
-		_nitro_left.position.x = -exhaust_sx
-	if _nitro_right != null:
-		_nitro_right.position.x = exhaust_sx
-	_nitro_ground_glow.position = Vector3(0, 0.05, -dims.y - 2.06)
-	headlight_beams.position = Vector3(0.0, 0.69, dims.y + 0.07)
+	_tail_spill.scale.x = dims.x * 3.6
+	_tail_spill.position = Vector3(0, 0.05, -dims.y - 1.55)
+	var exhaust_sx := clampf(dims.x * 0.48, 0.36, 0.56)
+	nitro_flames.position = Vector3(0.0, 0.34, -dims.y - 0.025)
+	_nitro_plume_mat.set_shader_parameter("spread", exhaust_sx)
+	_nitro_ground_mat.set_shader_parameter("spread", exhaust_sx)
+	_nitro_ground_glow.position = Vector3(0, 0.048, -dims.y - 1.45)
+	headlight_beams.position = Vector3(0.0, 0.82 if car_id in ["cyber", "pickup", "suv"] else 0.65, dims.y + 0.07)
+	for i in 2:
+		headlight_beams.get_child(i).position.x = dims.x * (0.68 if i == 1 else -0.68)
 	_update_headlights()
 	_mount_stop_lamps()
 	_shield_base_scale = Vector3(dims.x * 1.48, 1.02, dims.y * 1.24)
@@ -1168,7 +1085,8 @@ func tick(delta: float) -> void:
 		position.x = lerpf(position.x, GameConfig.lane_x(lane), clampf(delta * 6.0, 0.0, 1.0))
 		position.y = 0.0
 		_ground_fx.transform = Transform3D.IDENTITY
-		_nitro_ground_glow.visible = false
+		_stop_exhaust()
+		_tail_spill.hide()
 		body_pivot.position.y = 0.0
 		body_pivot.scale = Vector3.ONE
 		body_pivot.visible = true
@@ -1178,7 +1096,6 @@ func tick(delta: float) -> void:
 			shield_rim.visible = false
 		if magnet_rig != null:
 			magnet_rig.visible = false
-		nitro_flames.visible = false
 		fever_glow.visible = false
 		return
 
@@ -1404,57 +1321,8 @@ func tick(delta: float) -> void:
 						mi.visible = true
 						break
 
-	nitro_flames.visible = nitro_time > 0.0 or turbo_time > 0.0
-	_nitro_ground_glow.visible = nitro_flames.visible and not is_airborne and body_pivot.visible
-	var target_mix := 1.0 if turbo_time > 0.0 else 0.0
-	_nitro_turbo_mix = lerpf(_nitro_turbo_mix, target_mix, clampf(delta * 8.0, 0.0, 1.0))
-	if nitro_flames.visible:
-		if _nitro_plume_mat != null:
-			_nitro_plume_mat.set_shader_parameter("turbo_mix", _nitro_turbo_mix)
-		if _nitro_core_mat != null:
-			_nitro_core_mat.set_shader_parameter("turbo_mix", _nitro_turbo_mix)
-		var gcol := Color("#00D4FF").lerp(Color("#FFA53C"), _nitro_turbo_mix)
-		if _nitro_nozzle_mat != null:
-			_nitro_nozzle_mat.emission = Color("#00E5FF").lerp(Color("#FFE082"), _nitro_turbo_mix)
-		if _nitro_ground_mat != null:
-			_nitro_ground_mat.albedo_color = Color(gcol.r, gcol.g, gcol.b, 0.36 + sin(_bob_clock * 28.0) * 0.06)
-		var fz := 0.95 + absf(sin(_bob_clock * 34.0)) * 0.22 + _nitro_turbo_mix * 0.16
-		var fxy := 0.96 + sin(_bob_clock * 44.0) * 0.07
-		nitro_flames.scale = Vector3(fxy, fxy, fz)
-		_nitro_streak_t -= delta
-		if _nitro_streak_t <= 0.0 and is_inside_tree():
-			_nitro_streak_t = 0.028
-			var dims_n := get_half_dims()
-			var esx := clampf(dims_n.x * 0.42, 0.34, 0.48)
-			for side_s: float in [-1.0, 1.0]:
-				for st_d: Dictionary in _nitro_streaks:
-					if float(st_d.life) <= 0.0:
-						var smi: MeshInstance3D = st_d.node
-						var smat: StandardMaterial3D = st_d.mat
-						var sc := Color("#00E5FF").lerp(Color("#FFD166"), _nitro_turbo_mix)
-						smat.albedo_color = Color(sc.r, sc.g, sc.b, 0.88)
-						smat.emission = sc
-						smi.global_position = global_position + Vector3(side_s * esx + _rng.randf_range(-0.10, 0.10), 0.34 + _rng.randf_range(-0.08, 0.08), -dims_n.y - 0.18)
-						st_d.vel = Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-0.25, 0.45), speed * 0.30 - _rng.randf_range(16.0, 26.0))
-						st_d.max_life = _rng.randf_range(0.18, 0.28)
-						st_d.life = st_d.max_life
-						smi.scale = Vector3(1.0, 1.0, _rng.randf_range(0.85, 1.45))
-						smi.visible = true
-						break
-	for st_d: Dictionary in _nitro_streaks:
-		if float(st_d.life) > 0.0:
-			st_d.life = float(st_d.life) - delta
-			var smi: MeshInstance3D = st_d.node
-			if float(st_d.life) <= 0.0:
-				smi.visible = false
-			else:
-				smi.global_position += (st_d.vel as Vector3) * delta
-				var a := float(st_d.life) / float(st_d.max_life)
-				var smat: StandardMaterial3D = st_d.mat
-				smat.albedo_color.a = a * 0.88
-				smi.scale.x = a
-				smi.scale.y = a
-
+	_tick_exhaust(delta)
+	_tail_spill.visible = not is_airborne and body_pivot.visible and (braking_now or _light_strength > 0.22) and not nitro_flames.visible
 	fever_glow.visible = fever_active
 	if fever_glow.visible:
 		var fg := 0.94 + sin(_bob_clock * 10.0) * 0.08

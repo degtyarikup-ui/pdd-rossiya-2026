@@ -54,6 +54,7 @@ var mistakes_run: Array[Dictionary] = []
 # Camera & juice state
 var _cam_shake := 0.0
 var _question_lift := 0.0
+var _boost_framing := 0.0
 var _hitstop := 0.0
 var _title_orbit := -0.72
 var _reduce_motion := false
@@ -982,6 +983,7 @@ func start_run() -> void:
 	mistakes_run.clear()
 	_cam_shake = 0.0
 	_question_lift = 0.0
+	_boost_framing = 0.0
 	_hitstop = 0.0
 	_auto_lane_cd = 0.0
 	_force_q_pending = _cli_force_question
@@ -1247,7 +1249,7 @@ func _process(delta: float) -> void:
 				_title_orbit += dt * 0.24
 			player.tick(dt)
 			road_world.tick(dt, player.position.z, 0.0)
-			player.set_headlights(road_world.get_headlight_strength())
+			_sync_headlights()
 		_update_camera(dt)
 	elif state == GameState.GAMEOVER and in_garage and showroom != null:
 		showroom.tick(dt)
@@ -1297,8 +1299,7 @@ func _process(delta: float) -> void:
 			_branch_time = maxf(0.0, _branch_time - sim_dt)
 			if _branch_time <= 0.0:
 				_end_road_branch(true)
-		var night_s := road_world.get_headlight_strength()
-		player.set_headlights(night_s)
+		var night_s := _sync_headlights()
 		traffic.tick(sim_dt, player, question_bank, night_s)
 		if chase_on:
 			traffic.set_heli_source_pos(road_world.get_vice_heli_nose_pos())
@@ -1408,6 +1409,13 @@ func _process(delta: float) -> void:
 				img.save_png(abs_path)
 				print("[SHOT] Saved %s (%dx%d)" % [abs_path, img.get_width(), img.get_height()])
 			get_tree().quit(0)
+
+
+func _sync_headlights() -> float:
+	var strength := road_world.get_headlight_strength()
+	player.set_headlights(strength)
+	road_world.project_headlights(player.headlight_beams, strength)
+	return strength
 
 
 func _update_effect_hud() -> void:
@@ -1945,8 +1953,11 @@ func _update_camera(dt: float) -> void:
 
 	var c_stats := GameConfig.get_car_stats(player.car_tier)
 	var target_fov := 60.0 + float(c_stats.fov_add) + clampf((player.speed - 28.0) * 0.28, 0.0, 12.0)
-	if player.nitro_time > 0.0 or player.turbo_time > 0.0:
+	var boosting := player.nitro_time > 0.0 or player.turbo_time > 0.0
+	if boosting:
 		target_fov += 6.5
+	# Leave room between the tips of the jets and the speed readout.
+	_boost_framing = lerpf(_boost_framing, float(boosting and not _reduce_motion), 1.0 - exp(-dt * 7.0))
 	if player.is_doing_stunt():
 		target_fov += 4.0
 	target_fov = minf(target_fov, 88.0)
@@ -1982,6 +1993,7 @@ func _update_camera(dt: float) -> void:
 		var slope := maxf(0.18, tan(rear_angle - _question_lift))
 		dyn_dist = maxf(dyn_dist + _question_lift * 8.0, car_length + 3.65 / slope)
 		height = 0.15 + (dyn_dist - car_length) * slope
+	dyn_dist += 1.36 * _boost_framing
 	var cam_y := height + player.pos_y * 0.52
 	var cam_z := player.position.z - dyn_dist
 	camera.position = Vector3(follow_x, cam_y, cam_z) + shake + speed_vib

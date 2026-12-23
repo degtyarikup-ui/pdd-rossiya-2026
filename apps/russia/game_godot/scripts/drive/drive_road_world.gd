@@ -25,8 +25,6 @@ var curb_glow_mat: StandardMaterial3D
 var curb_glow_mat_alt: StandardMaterial3D
 var _street_glow_mat: ShaderMaterial
 var _lamp_glows: MultiMeshInstance3D
-var _lamp_pools: MultiMeshInstance3D
-var _lamp_pool_mat: StandardMaterial3D
 var _palm_multi: MultiMesh
 var _palm_counts: Array[int] = []
 const PALM_PER_CHUNK := 18
@@ -58,9 +56,7 @@ const WINTER_DRIFT_PER_CHUNK := 10
 var _winter_festive_multi: MultiMesh
 var _winter_festive_counts: Array[int] = []
 const WINTER_FESTIVE_PER_CHUNK := 2
-var _night_cone_multi: MultiMesh
-var _night_cone_counts: Array[int] = []
-const NIGHT_CONE_PER_CHUNK := 6
+const LAMPS_PER_CHUNK := 4
 var _lamp_halos: MultiMesh
 var _lamp_counts: Array[int] = []
 var _decorations: Array[Array] = []
@@ -395,7 +391,7 @@ func _build_pools() -> void:
 	_decorations.append([lg_node, _lifeguard_counts])
 	_decorations.append([ns_node, _neon_sign_counts])
 
-	# Seasonal roadside pools (Summer flowers/umbrellas, Autumn leaf piles/benches, Winter snowmen/drifts/spruces, Night lamp cones/lit windows)
+	# Seasonal roadside pools (Summer flowers/umbrellas, Autumn leaf piles/benches, Winter snowmen/drifts/spruces, night streetlights)
 	var vcol_mat := StandardMaterial3D.new()
 	vcol_mat.vertex_color_use_as_albedo = true
 	vcol_mat.roughness = 0.80
@@ -422,7 +418,7 @@ func _build_pools() -> void:
 		var cnt: Array[int] = []
 		cnt.resize(TOTAL_CHUNKS)
 		cnt.fill(0)
-		if pname != "StreetLights" and pname != "Pool_NightLampPools":
+		if pname != "StreetLights":
 			_decorations.append([mmi, cnt])
 		return {"multi": mm, "counts": cnt, "node": mmi}
 
@@ -441,34 +437,13 @@ func _build_pools() -> void:
 	var wf: Dictionary = make_pool.call("Pool_WinterFestive", _create_winter_festive_mesh(), WINTER_FESTIVE_PER_CHUNK, vcol_mat)
 	_winter_festive_multi = wf.multi; _winter_festive_counts = wf.counts
 
-	# Soft radial warm pools flat on road/sidewalk under staggered night streetlamps (zero harsh triangle cones!)
-	var pool_mesh := PlaneMesh.new()
-	pool_mesh.size = Vector2(8.5, 13.5)
-	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(1.0, 0.68, 0.35, 0.27), Color(1.0, 0.85, 0.52, 0.0)])
-	var gtex := GradientTexture2D.new()
-	gtex.gradient = grad
-	gtex.fill = GradientTexture2D.FILL_RADIAL
-	gtex.fill_from = Vector2(0.5, 0.5)
-	gtex.fill_to = Vector2(0.5, 0.0)
-	var pool_mat := StandardMaterial3D.new()
-	pool_mat.albedo_color = Color.WHITE
-	pool_mat.albedo_texture = gtex
-	pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pool_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pool_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	var nc: Dictionary = make_pool.call("Pool_NightLampPools", pool_mesh, NIGHT_CONE_PER_CHUNK, pool_mat, false)
-	_night_cone_multi = nc.multi; _night_cone_counts = nc.counts
-
-	_lamp_pool_mat = pool_mat
+	# Only the small halos are transparent. The road and pavement receive light in their own shader.
 	_street_glow_mat = ShaderMaterial.new()
 	_street_glow_mat.shader = preload("res://shaders/drive/street_light.gdshader")
 	var halo_mesh := QuadMesh.new()
-	halo_mesh.size = Vector2(2.8, 2.8)
-	var halos: Dictionary = make_pool.call("StreetLights", halo_mesh, NIGHT_CONE_PER_CHUNK, _street_glow_mat, false)
+	halo_mesh.size = Vector2(4.8, 6.2)
+	var halos: Dictionary = make_pool.call("StreetLights", halo_mesh, LAMPS_PER_CHUNK, _street_glow_mat, false)
 	_lamp_glows = halos.node
-	_lamp_pools = nc.node
 	_lamp_halos = halos.multi
 	_lamp_counts = halos.counts
 
@@ -1401,7 +1376,7 @@ func _create_road_mesh(with_verge: bool = true) -> ArrayMesh:
 	var verge_col := Color("#466838")
 
 	# Main carriageway asphalt
-	_add_quad(st, -rh, rh, z0, z1, 0.0, asphalt_col, "asphalt")
+	_add_quad(st, -rh, rh, z0, z1, 0.0, asphalt_col, "asphalt", not with_verge)
 
 	# Solid outer white lines
 	for side: float in [-1.0, 1.0]:
@@ -1426,7 +1401,7 @@ func _create_road_mesh(with_verge: bool = true) -> ArrayMesh:
 	for side: float in [-1.0, 1.0]:
 		var inner := side * rh
 		var outer := side * (rh + sw)
-		_add_quad(st, minf(inner, outer), maxf(inner, outer), z0, z1, 0.16, sidewalk_col, "pavement")
+		_add_quad(st, minf(inner, outer), maxf(inner, outer), z0, z1, 0.16, sidewalk_col, "pavement", not with_verge)
 		# Vertical kerb wall
 		_add_kerb(st, inner, z0, z1, 0.0, 0.16, kerb_col, side)
 		# Verge grass strip (omitted on bridges so water shows right beside the railing!)
@@ -1438,12 +1413,13 @@ func _create_road_mesh(with_verge: bool = true) -> ArrayMesh:
 	return st.commit()
 
 
-func _add_quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float, col: Color, kind: String) -> void:
+func _add_quad(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float, col: Color, kind: String, bridge := false) -> void:
 	var layer := float(_scenery.layer_of(kind)) if not kind.is_empty() else 0.0
 	var period := float(_scenery.kinds[kind].period) if layer > 0.0 else 1.0
 	var uv2 := Vector2(layer, 0.0)
 	# Alpha 0.5 marks seasonal snow-capped surfaces (grass verge turns snowy in winter)
-	var v_alpha := 0.5 if kind == "grass" else 0.0
+	# Fixed paint below 0.25 can encode which lamp spacing to use per section.
+	var v_alpha := 0.5 if kind == "grass" else (0.125 if bridge else 0.0)
 	var v_col := Color(col.r, col.g, col.b, v_alpha)
 
 	var p00 := Vector3(x0, y, z0)
@@ -1540,8 +1516,7 @@ func _reset_slot_props(slot: int) -> void:
 		[_winter_snowman_multi, _winter_snowman_counts, WINTER_SNOWMAN_PER_CHUNK],
 		[_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK],
 		[_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK],
-		[_night_cone_multi, _night_cone_counts, NIGHT_CONE_PER_CHUNK],
-		[_lamp_halos, _lamp_counts, NIGHT_CONE_PER_CHUNK],
+		[_lamp_halos, _lamp_counts, LAMPS_PER_CHUNK],
 		[_blocks, _block_counts, BLOCKS_PER_CHUNK],
 		[_contacts, _contact_counts, CONTACTS_PER_CHUNK],
 	]:
@@ -1636,6 +1611,13 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 		# Enclosed tunnel chunk — skip outer buildings & trees
 		return
 
+	if zone == "bridge":
+		# Match the four fittings of this bridge deck, without placing extra city poles.
+		for side: float in [-1.0, 1.0]:
+			for offset: float in [15.0, 45.0]:
+				var lamp := Vector3(side * (GameConfig.ROAD_HALF - 0.32), 5.35, z0 + offset)
+				_put_season_prop(_lamp_halos, _lamp_counts, LAMPS_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, lamp))
+
 	var season_dict: Dictionary = _season_palettes.get(season_name, {})
 	var canopy_raw = season_dict.get("canopy", ["#4E8B3D", "#5FA047"])
 	var birch_raw = season_dict.get("birch", ["#69A64C", "#7FB65A"])
@@ -1650,16 +1632,15 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 			# In bridge zone, keep right (-X) side open over the river!
 			if zone == "bridge" and side < 0.0:
 				continue
-			# Staggered street lamps every 2nd row (~30m spacing) so night road feels clean & airy
+			# Stagger every 20 m, repeating after 40 m on each side.
 			var has_lamp := (side < 0.0) == (posmod(chunk_idx * 3 + row_i, 2) == 0)
-			if has_lamp:
+			if has_lamp and zone != "bridge":
 				var lamp_x := side * (GameConfig.ROAD_HALF + 0.9)
 				var lamp_rot := PI if side < 0.0 else 0.0
 				_put_prop("street/lamp", slot, Transform3D(Basis(Vector3.UP, lamp_rot), Vector3(lamp_x, 0.16, z)), Color("#C8D0DC"), snow_a)
 				# The diffuser in street/lamp sits 1.23 m in from its pole.
 				var lamp := Vector3(lamp_x - side * 1.23, 5.15, z)
-				_put_season_prop(_lamp_halos, _lamp_counts, NIGHT_CONE_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, lamp))
-				_put_season_prop(_night_cone_multi, _night_cone_counts, NIGHT_CONE_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, Vector3(lamp.x, 0.045, z)))
+				_put_season_prop(_lamp_halos, _lamp_counts, LAMPS_PER_CHUNK, slot, Transform3D(Basis.IDENTITY, lamp))
 
 			# Furniture from Parking sits on the outer edge, clear of driveways and lamps.
 			if not is_vice and zone != "bridge" and (posmod(chunk_idx * 3 + row_i, 3) == (0 if side > 0 else 1)):
@@ -1971,6 +1952,20 @@ func get_lightning_flash() -> float:
 	return 0.0 if _still else _lightning_flash
 
 
+func project_headlights(mount: Node3D, power: float) -> void:
+	# Project the dipped pattern from the moving lamp cluster. During a stunt,
+	# only the real spotlights should hit objects that the car points at.
+	if power < 0.01:
+		scenery_mat.set_shader_parameter("beam_strength", 0.0)
+		return
+	var fwd := mount.global_basis.z.normalized()
+	var focus := power * (1.0 - smoothstep(0.08, 0.34, absf(fwd.y))) * clampf(mount.global_basis.y.y, 0.0, 1.0)
+	focus *= 1.0 - smoothstep(1.1, 2.8, mount.global_position.y)
+	var pos := mount.global_position
+	scenery_mat.set_shader_parameter("headlights", Vector4(pos.x, pos.z, fwd.x, fwd.z))
+	scenery_mat.set_shader_parameter("beam_strength", focus)
+
+
 func get_headlight_strength() -> float:
 	if _storm_active:
 		return 1.0
@@ -2150,9 +2145,8 @@ func _apply_atmosphere(instant: bool = false) -> void:
 		curb_glow_mat_alt.emission_energy_multiplier = _cur_glow * 3.5
 	if _street_glow_mat != null:
 		_lamp_glows.visible = lamps > 0.01
-		_lamp_pools.visible = lamps > 0.01
 		_street_glow_mat.set_shader_parameter("intensity", lamps)
-		_lamp_pool_mat.albedo_color.a = lamps
+		_street_glow_mat.set_shader_parameter("mist", clampf(_cur_rain + _cur_snow_fx * 0.5, 0.0, 1.0))
 	for i in curb_glow_nodes.size():
 		curb_glow_nodes[i].visible = _cur_glow > 0.05 and not zone_tunnel_nodes[i].visible
 	if ground_node != null and ground_node.material_override is StandardMaterial3D:
@@ -2510,6 +2504,9 @@ func _build_ambient_life() -> void:
 	(_vice_heli_lamp as MeshInstance3D).mesh = lamp_m; (_vice_heli_lamp as MeshInstance3D).material_override = lamp_mat
 	_vice_heli_lamp.position = Vector3(0.0, -1.05, -2.35)
 	_vice_heli.add_child(_vice_heli_lamp)
+	var glow := ParkingHeadlightGlow.make(Color("#FFF2D6"), 2.6)
+	glow.position = _vice_heli_lamp.position + Vector3(0.0, -0.16, -0.42)
+	_vice_heli.add_child(glow)
 	# Main rotor + translucent spinning blur disc + tail rotor
 	_vice_heli_rotor = Node3D.new(); _vice_heli_rotor.position = Vector3(0.0, 1.55, 0.0)
 	var r_blade := MeshInstance3D.new(); var rbm := BoxMesh.new(); rbm.size = Vector3(10.6, 0.12, 0.36)
@@ -2675,7 +2672,7 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 		_vice_heli.visible = is_vice and _vice_chase_active
 		if _vice_heli.visible:
 			var dx_h := _vice_heli_target_x - _vice_heli.position.x
-			_vice_heli.position = Vector3(lerpf(_vice_heli.position.x, _vice_heli_target_x, clampf(delta * 4.5, 0.0, 1.0)), 16.8 + sin(_ambient_clock * 1.8) * 0.45, player_z + 32.0)
+			_vice_heli.position = Vector3(lerpf(_vice_heli.position.x, _vice_heli_target_x, clampf(delta * 4.5, 0.0, 1.0)), 12.45 + sin(_ambient_clock * 1.8) * 0.38, player_z + 36.0)
 			_vice_heli.rotation.z = lerpf(_vice_heli.rotation.z, clampf(dx_h * -0.05, -0.22, 0.22), clampf(delta * 6.0, 0.0, 1.0))
 			_vice_heli.rotation.x = lerpf(_vice_heli.rotation.x, 0.14, clampf(delta * 4.0, 0.0, 1.0))
 			if _vice_heli_rotor != null:

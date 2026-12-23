@@ -90,11 +90,15 @@ func _test_drive_assets_complete() -> void:
 		"car_finish.gdshader",
 		"drive_scenery.gdshader",
 		"drive_sky.gdshader",
+		"exhaust.gdshader",
+		"exhaust_spill.gdshader",
 		"glitch_overlay.gdshader",
 		"hologram_beam.gdshader",
 		"magnet_field.gdshader",
 		"precipitation.gdshader",
 		"puddle.gdshader",
+		"searchlight.gdshader",
+		"searchlight_pool.gdshader",
 		"shield_dome.gdshader",
 		"smoke_puff.gdshader",
 		"spark_streak.gdshader",
@@ -102,6 +106,7 @@ func _test_drive_assets_complete() -> void:
 		"street_light.gdshader",
 		"studio_backdrop.gdshader",
 		"studio_plinth.gdshader",
+		"vehicle_spill.gdshader",
 		"vice_ocean.gdshader",
 	]
 	for s in drive_shaders:
@@ -1271,6 +1276,36 @@ func _test_v10_roadworks_heli_beam_and_cancel() -> void:
 	assert_true(beam_top.distance_to(nose) < 0.25, "Beam top must anchor directly to helicopter nose lamp (err=%.2fm)" % beam_top.distance_to(nose))
 	assert_true(beam_bot.distance_to(spot_pos) < 0.25, "Beam bottom must anchor directly to asphalt spot (err=%.2fm)" % beam_bot.distance_to(spot_pos))
 
+	assert_true(tg._heli_beam.mesh is QuadMesh and not tg._heli_light.shadow_enabled, "Helicopter uses a single slice without a shadow map")
+	assert_true(tg._heli_light.global_position.distance_to(nose) < 0.01, "The moving spotlight tracks the nose")
+	var catches := {"count": 0}
+	tg.chase_spotlight_caught.connect(func(): catches.count += 1)
+	p.position.x = GameConfig.lane_x(0)
+	p.speed = 50.0
+	for i in 180:
+		tg._tick_heli_spotlight(1.0 / 60.0, p)
+	assert_true(catches.count == 1 and p.speed < 50.0, "The passing searchlight reaches the lane and catches once")
+	for protection in ["turbo", "nitro", "dodge"]:
+		tg.set_vice_scenario("chase", p.position.z)
+		p.turbo_time = 3.0 if protection == "turbo" else 0.0
+		p.nitro_time = 3.0 if protection == "nitro" else 0.0
+		p.position.x = GameConfig.lane_x(0)
+		for i in 180:
+			if protection == "dodge" and i == 114:
+				p.position.x = GameConfig.lane_x(2)
+			tg._tick_heli_spotlight(1.0 / 60.0, p)
+		assert_true(catches.count == 1, protection + " prevents a catch")
+	tg.set_vice_scenario("festival", p.position.z)
+	assert_true(not tg._heli_light.is_visible_in_tree() and not tg._heli_beam.is_visible_in_tree(), "Leaving chase hides the light and shaft")
+	rw.project_headlights(p.headlight_beams, 1.0)
+	assert_true(rw.scenery_mat.get_shader_parameter("beam_strength") > 0.95, "Dipped lights reach the road")
+	p.body_pivot.rotation.x = PI
+	rw.project_headlights(p.headlight_beams, 1.0)
+	assert_true(is_zero_approx(rw.scenery_mat.get_shader_parameter("beam_strength")), "No inverted road projection during a flip")
+	p.body_pivot.rotation.x = 0.0
+	rw.project_headlights(p.headlight_beams, 0.0)
+	assert_true(is_zero_approx(rw.scenery_mat.get_shader_parameter("beam_strength")), "Daylight clears road projection")
+
 	# 4. Brake overrides Nitro / Express Corridor so player can always slow down for cameras & red lights!
 	p.grant_buff("nitro_ram")
 	p.express_branch_active = true
@@ -1312,6 +1347,8 @@ func _test_v11_palms_bridge_detour_seasons() -> void:
 	rw.set_forced_zone("bridge")
 	rw.set_forced_biome("summer")
 	rw.rebuild_around(0.0)
+	for slot in rw.TOTAL_CHUNKS:
+		assert_true(rw._lamp_counts[slot] == 4 and rw.prop_counts["street/lamp"][slot] == 0, "Each deck has four lit fixtures and no extra street poles")
 	var bridge_props_placed := 0
 	for prop_name: String in rw.prop_pools:
 		if prop_name == "street/lamp":
@@ -1346,11 +1383,12 @@ func _test_v11_palms_bridge_detour_seasons() -> void:
 
 	rw.set_forced_biome("neon_rain")
 	rw.rebuild_around(0.0)
-	var ng_c := 0
-	var halo_count := 0
-	for c: int in rw._night_cone_counts: ng_c += c
-	for c: int in rw._lamp_counts: halo_count += c
-	assert_true(ng_c > 0 and ng_c == halo_count, "Night lighting pairs a diffuser and road pool at each street lamp")
+	for slot in rw.TOTAL_CHUNKS:
+		assert_true(rw._lamp_counts[slot] == 3 and rw._lamp_counts[slot] == rw.prop_counts["street/lamp"][slot], "A halo is attached to every city diffuser")
+		for j in rw._lamp_counts[slot]:
+			var pos: Vector3 = rw.prop_pools["street/lamp"].placements[slot][j][0].origin
+			var expected := 30.0 if pos.x > 0.0 else 10.0
+			assert_true(is_equal_approx(fposmod(pos.z, 40.0), expected), "Road illumination and actual staggered lamps are in phase")
 	assert_true(rw.scenery_mat.get_shader_parameter("window_layer") == rw._scenery.layer_of("window") and rw.scenery_mat.get_shader_parameter("lamps") == 1.0, "Night lights use the authored glass layer")
 
 	# 4. Detour uses yellow directional chevron arrow (no green rectangle DetourBeacon)
@@ -1456,7 +1494,7 @@ func _test_v12_pdd_rhythm_night_summer() -> void:
 
 	# 6. Staggered night lamp pools (<=6/chunk) & reduced summer density (<=2 umbrellas, <=4 flowers/chunk)
 	var rw = _RoadWorld.new()
-	assert_true(rw.NIGHT_CONE_PER_CHUNK <= 6, "Night lamp pools must be thinned to <=6 per chunk")
+	assert_true(rw.LAMPS_PER_CHUNK <= 6, "Night lamp pools must be thinned to <=6 per chunk")
 	assert_true(rw.SUMMER_UMBRELLA_PER_CHUNK <= 2, "Summer umbrellas must be curated to <=2 per chunk")
 	assert_true(rw.SUMMER_FLOWER_PER_CHUNK <= 4, "Summer flowerbeds must be curated to <=4 per chunk")
 	rw.free()
@@ -1556,11 +1594,14 @@ func _test_v14_nitro_and_gantry_deconflict() -> void:
 	add_child(p)
 	p.debug_start_tier = 0
 	p.reset_run()
-	assert_true(p._nitro_plume_mat is ShaderMaterial and p._nitro_core_mat is ShaderMaterial, "Nitro plumes must use animated ShaderMaterial")
-	assert_true(p._nitro_ground_glow != null and p._nitro_streaks.size() >= 12, "Nitro must include ground glow pool & >=12 plasma streaks")
-	var mini_sx = p._nitro_right.position.x
-	p.set_tier(7, false) # Cybercar
-	var cyber_sx = p._nitro_right.position.x
+	assert_true(p.nitro_flames is MultiMeshInstance3D and p.nitro_flames.material_override is ShaderMaterial, "Dual streams use one shader draw")
+	var count: int = p.nitro_flames.multimesh.instance_count
+	assert_true(count == (2 if p._reduce_motion else 18), "Two jets and 16 GPU sparks, omitting sparks under reduced motion")
+	assert_true(p._nitro_ground_glow.material_override is ShaderMaterial, "Twin exhaust glow uses one road patch")
+	var mini_sx: float = p._nitro_plume_mat.get_shader_parameter("spread")
+	p.set_tier(7, false)
+	var cyber_sx: float = p._nitro_plume_mat.get_shader_parameter("spread")
+	assert_true(is_equal_approx(cyber_sx, p._nitro_ground_mat.get_shader_parameter("spread")), "Exhaust and road reflection spacing match")
 	assert_true(cyber_sx > mini_sx, "Dual exhaust width must adapt dynamically from Mini (%.2f) to Cybercar (%.2f)" % [mini_sx, cyber_sx])
 	p.grant_buff("nitro_ram")
 	for f in 10:
@@ -1571,6 +1612,14 @@ func _test_v14_nitro_and_gantry_deconflict() -> void:
 	for f in 35:
 		p.tick(1.0 / 60.0)
 	assert_true(p._nitro_turbo_mix > 0.75, "Turbo Overcharge must blend turbo_mix toward 1.0 (molten-gold)")
+
+	p.turbo_time = 0.0
+	p.nitro_time = 0.0
+	p.tick(1.0 / 60.0)
+	assert_true(p._nitro_power > 0.0 and p._nitro_power < 1.0, "Jets ease out on release")
+	for i in 12:
+		p.tick(1.0 / 60.0)
+	assert_true(not p.nitro_flames.visible and not p._nitro_ground_glow.visible, "No idle jets or light left on the road")
 
 	# 2. Overlapping gantry prevention (SpeedCamera + TrafficLight auto-separate >= 45m)
 	var tg = _TrafficAndGates.new()

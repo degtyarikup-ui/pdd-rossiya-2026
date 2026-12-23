@@ -29,6 +29,9 @@ uniform float window_layer = -1.0;
 uniform float night = 0.0;
 uniform float twilight = 0.0;
 uniform float lamps = 0.0;
+uniform vec4 headlights = vec4(0.0); // lamp cluster XZ and forward XZ
+uniform float beam_strength = 0.0;
+varying vec2 beam_position;
 uniform float tunnel = 0.0;
 uniform float clock = 0.0;
 uniform vec3 sky_tint : source_color;
@@ -45,6 +48,9 @@ varying float up;
 
 void vertex() {
 	surface_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 delta = surface_position.xz - headlights.xy;
+	vec2 forward = headlights.zw;
+	beam_position = vec2(dot(delta, vec2(forward.y, -forward.x)), dot(delta, forward));
 	if (abs(UV2.x - foliage_layer) < 0.25) {
 		// Phase belongs to the tree, so neighbouring crowns sway independently.
 		float phase = dot(MODEL_MATRIX[3].xz, vec2(0.41, 0.78));
@@ -56,6 +62,26 @@ void vertex() {
 	up = normalize(MODEL_NORMAL_MATRIX * NORMAL).y;
 	tint = INSTANCE_CUSTOM.rgb;
 	snow = INSTANCE_CUSTOM.a > 0.0001 ? INSTANCE_CUSTOM.a : plain_snow;
+}
+
+// Two overlapping dipped beams with a lower cutoff on the oncoming side.
+// The real spots on the car illuminate vehicles, bollards and the verge.
+float dipped(vec2 p) {
+	float z = max(0.0, p.y);
+	float centre = abs(p.x + 0.018 * z);
+	float dx = (centre - 0.67 - z * 0.045) / (0.46 + z * 0.145);
+	float spread = centre / (0.92 + 0.29 * z);
+	float fall = smoothstep(0.0, 1.7, z) * (1.0 - smoothstep(6.0, 29.0, z));
+	float cutoff = 16.0 + 4.8 * smoothstep(-0.8, 1.1, -p.x);
+	float focus = exp2(-dx * dx * 1.35) * (1.0 - smoothstep(cutoff - 4.0, cutoff + 4.0, z));
+	return (focus * 0.62 + exp2(-spread * spread * 1.4) * 0.67) * fall;
+}
+
+// Both sides of bridges have paired fittings. City lamps are staggered.
+float lamp_offset(vec2 pos, bool bridge) {
+	float period = bridge ? 30.0 : 40.0;
+	float start = bridge ? 15.0 : (pos.x > 0.0 ? 30.0 : 10.0);
+	return mod(pos.y - start + period * 0.5, period) - period * 0.5;
 }
 
 void fragment() {
@@ -75,7 +101,9 @@ void fragment() {
 	vec3 light = vec3(0.0);
 	if (layer >= 0) {
 		bool asphalt = abs(UV2.x - asphalt_layer) < 0.25;
-		if (asphalt || abs(UV2.x - pavement_layer) < 0.25) {
+		bool street = asphalt || abs(UV2.x - pavement_layer) < 0.25;
+		bool bridge = COLOR.a > 0.08 && COLOR.a < 0.20;
+		if (street) {
 			detail_uv = surface_position.xz / texture_periods[layer];
 		}
 		float side = step(0.5, UV2.y);
@@ -102,7 +130,21 @@ void fragment() {
 			light = lit * mix(vec3(0.34, 0.57, 0.80), vec3(1.0, 0.68, 0.34), step(0.18, fract(pane * 7.3)));
 			light *= (0.44 + 0.39 * fract(pane * 12.0)) * (1.0 - far * 0.7);
 		}
+		float grain = clamp(1.0 + (fine - 0.5) * 1.8 + (large - 0.5) * 1.4, 0.6, 1.3);
+		if (street && lamps > 0.005 && tunnel < 0.99) {
+			float cross_road = abs(surface_position.x) - (road_half - 0.8);
+			float along = lamp_offset(surface_position.xz, bridge);
+			float dist = cross_road * cross_road * 0.094 + along * along * 0.038;
+			float pool = exp2(-dist) + 0.40 * exp2(-dist * 0.32);
+			// The closest row changes at the median. Feather the end of its pool.
+			pool *= smoothstep(0.0, 2.8, abs(surface_position.x));
+			light += vec3(0.19, 0.115, 0.054) * pool * grain * lamps * (1.0 - tunnel);
+		}
 		if (asphalt) {
+			if (beam_strength > 0.01 && beam_position.y > 0.0 && beam_position.y < 29.0) {
+				float beam = dipped(beam_position) * beam_strength;
+				light += vec3(0.225, 0.242, 0.266) * beam * grain * (1.0 - 0.20 * wetness);
+			}
 			// Soft darkening near the kerb and subtle tyre wear in each lane.
 			float lateral = abs(surface_position.x);
 			float kerb = smoothstep(road_half - 0.8, road_half, lateral);
@@ -134,17 +176,20 @@ void fragment() {
 				light += wetness * sky_tint * (0.09 + 0.29 * sheen) * (0.54 + 0.66 * rough);
 				// Reflect the staggered 5.16 m lamps in road space, broken up by asphalt grain.
 				vec2 hit = surface_position.xz + ray.xz * (5.16 / max(CAMERA_POSITION_WORLD.y, 1.0));
-				float offset = hit.x > 0.0 ? 30.0 : 10.0;
-				float dz = mod(hit.y - offset + 20.0, 40.0) - 20.0;
-				float dx = abs(hit.x) - (road_half - 0.33) + (rough - 0.5) * 1.2;
-				float glint = exp2(-dx * dx * 1.55 - dz * dz * 0.012);
-				light += lamps * wetness * vec3(0.73, 0.45, 0.20) * glint * rough;
+				float dz = lamp_offset(hit, bridge);
+				float dx = abs(hit.x) - (road_half - 0.33) + (rough - 0.5) * 0.95;
+				float glint = exp2(-dx * dx * 2.8 - dz * dz * 0.012);
+				glint += 0.66 * exp2(-dx * dx * 15.0 - dz * dz * 0.087);
+				light += lamps * wetness * vec3(0.88, 0.53, 0.24) * glint * rough;
 			}
 			light += vec3(0.24, 0.13, 0.065) * twilight * smoothstep(0.28, 0.95, VIEW.z) * (1.0 - kerb) * 0.32;
 		}
 	} else if (surface_position.y < 0.06 && COLOR.r > 0.8) {
 		// Retroreflective road paint remains legible at night.
-		light += COLOR.rgb * (0.33 * night + 0.11 * tunnel);
+		light += COLOR.rgb * (0.20 * night + 0.09 * tunnel);
+		if (beam_strength > 0.01 && beam_position.y > 0.0 && beam_position.y < 29.0) {
+			light += COLOR.rgb * dipped(beam_position) * beam_strength * 0.54;
+		}
 	}
 	EMISSION = light;
 	ALBEDO = clamp(base, 0.0, 1.0);
