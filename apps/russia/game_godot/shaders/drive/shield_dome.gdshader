@@ -4,31 +4,53 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled, 
 uniform float clock = 0.0;
 uniform float strength = 1.0;
 uniform float impact = 0.0;
+uniform float rounding = 0.13;
 
-varying float shine;
-varying float wave;
+varying vec2 lattice;
+varying float sweep;
 
 void vertex() {
-	// Light runs down the shoulders in pairs. On a hit the plates separate.
-	float order = (1.0 - UV2.y) * 0.5;
-	shine = smoothstep(0.52, 1.0, cos(clock * 2.42 - order * 5.2));
-	wave = (1.0 - smoothstep(0.08, 0.46, abs(order - 1.0 + impact))) * step(0.001, impact);
-	VERTEX += vec3(UV2.x, UV2.y * 0.72, UV2.y * 0.694) * wave * (1.0 - impact) * 0.23;
+	// Equal-area projection centred on the chase view. The grid is attached
+	// to the shell, without a UV seam or a pinched pole above the roof.
+	vec3 n = VERTEX;
+	vec2 plane = vec2(n.x, dot(n.yz, vec2(0.72, 0.694)));
+	float depth = dot(n.yz, vec2(0.694, -0.72));
+	lattice = 5.32 * plane * inversesqrt(max(0.20, 1.0 + depth));
+	sweep = fract(clock * 0.37);
+
+	// Broaden the shoulders for the larger cars.
+	vec3 square = VERTEX * VERTEX;
+	VERTEX *= 1.0 + rounding * (1.0 - square);
+	NORMAL = normalize(NORMAL / (1.0 + rounding * (1.0 - 3.0 * square)));
+}
+
+vec2 hex_offset(vec2 p) {
+	const vec2 pitch = vec2(1.0, 1.7320508);
+	vec2 a = mod(p, pitch) - 0.5 * pitch;
+	vec2 b = mod(p + 0.5 * pitch, pitch) - 0.5 * pitch;
+	return dot(a,a) < dot(b,b) ? a : b;
 }
 
 void fragment() {
-	float v = UV.y;
-	float side = min(UV.x, 1.0 - UV.x);
-	float inset = abs(0.5 - UV.x) * 0.14;
-	float join = 1.0 - smoothstep(0.0, 0.048, side);
-	float bevel = 1.0 - smoothstep(0.31, 0.34, v + inset);
-	float lip = 1.0 - smoothstep(0.016, 0.098, abs(v - 0.27 + inset));
-	float facet = 1.0 - smoothstep(0.45, 0.50, v);
-	float trim = 1.0 - smoothstep(0.01, 0.052, abs(v - 0.58 + 1.8 * inset));
-	float bright = 0.28 * shine + 0.60 * wave;
-	vec3 blue = mix(vec3(0.02, 0.29, 0.99), vec3(0.065, 0.76, 1.0), facet * 0.56 + bright);
-	vec3 col = mix(blue, vec3(0.49, 0.97, 1.0), bevel * 0.64 + join * 0.48);
-	ALBEDO = mix(col, vec3(0.94, 1.0, 1.0), min(1.0, lip * (0.61 + shine) + wave * 0.77 + trim * shine));
-	float mask = smoothstep(-0.45, 0.04, v) * (1.0 - smoothstep(0.42, 1.04 + wave * 0.3, v));
-	ALPHA = strength * mask * min(1.0, 0.42 + bright + facet * 0.26 + bevel * 0.44 + lip + join * 0.42 + trim * shine);
+	vec2 local = hex_offset(lattice);
+	vec2 cell = lattice - local;
+	vec2 q = abs(local);
+	float dist = 0.5 - max(q.x, dot(q, vec2(0.5, 0.8660254)));
+	float aa = clamp(0.5 * length(fwidth(lattice)), 0.008, 0.12);
+	float line = 1.0 - smoothstep(0.023 - aa, 0.023 + aa, dist);
+	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float rim = 1.0 - smoothstep(0.12, 0.76, facing);
+	float lip = 1.0 - smoothstep(0.08, 0.26, facing);
+	// Fade over the car, including the high roof of the SUV.
+	float field = smoothstep(1.94, 3.61, length(lattice));
+	float row = cell.y + 0.36 * abs(cell.x);
+	float pulse = 1.0 - smoothstep(0.15, 1.6, abs(row - 7.0 + 14.0 * sweep));
+	float wave = (1.0 - smoothstep(0.4, 2.6, abs(row + 5.0 - 10.0 * impact))) * step(0.001, impact);
+	float energy = field * (0.53 + 0.22 * pulse);
+	float edge = line * (energy + wave * 0.60);
+	float charge = field * (0.04 + pulse * 0.20);
+	vec3 blue = mix(vec3(0.015, 0.28, 0.95), vec3(0.035, 0.66, 1.0), rim * 0.66 + pulse * 0.28);
+	float frost = min(1.0, edge * 1.26 + lip * 0.82 + wave * 0.55);
+	ALBEDO = mix(blue, vec3(0.82, 0.99, 1.0), frost);
+	ALPHA = strength * min(1.0, 0.018 + rim * 0.54 + lip * 0.42 + charge + edge + wave * 0.46);
 }

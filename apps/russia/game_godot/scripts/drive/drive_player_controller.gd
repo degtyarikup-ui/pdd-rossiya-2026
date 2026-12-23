@@ -58,7 +58,7 @@ var _ground_fx: Node3D
 var _contact: MeshInstance3D
 var _light_strength := 0.0
 var _body_shader: ShaderMaterial
-var shield_plates: MeshInstance3D
+var shield_dome: MeshInstance3D
 var _shield_base_scale := Vector3.ONE
 var _shield_mat := ShaderMaterial.new()
 var _shield_age := 0.0
@@ -148,52 +148,23 @@ func _ready() -> void:
 	set_tier(SaveData.selected_car_tier, false)
 
 
-# A swept, open shield. In cross section each plate has a folded outer lip,
-# a broad face and a recessed inner edge. All twelve plates share one surface.
-static func _shield_mesh() -> ArrayMesh:
-	var rim := PackedVector2Array([
-		Vector2(0, 1.01), Vector2(0.56, 0.87), Vector2(0.95, 0.76),
-		Vector2(1.0, 0.12), Vector2(0.99, -0.40), Vector2(0.80, -0.81),
-		Vector2(0, -1.08), Vector2(-0.80, -0.81), Vector2(-0.99, -0.40),
-		Vector2(-1.0, 0.12), Vector2(-0.95, 0.76), Vector2(-0.56, 0.87),
-	])
-	var profile := PackedVector3Array([
-		# Radius, depth, distance across the bevel in UV.
-		Vector3(0.85, -0.58, -0.5), Vector3(1.0, 0.0, 0.0),
-		Vector3(0.957, 0.22, 0.17), Vector3(0.86, 0.46, 0.49),
-		Vector3(0.65, 0.73, 1.0), Vector3(0.40, 0.98, 1.4),
-	])
-	var up := Vector3(0, 0.72, 0.694).normalized()
-	var front := up.cross(Vector3.RIGHT)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in rim.size():
-		var a := rim[i]
-		var b := rim[(i + 1) % rim.size()]
-		var mid := (a + b) * 0.5
-		for k in profile.size() - 1:
-			for corner: int in [0, 2, 1, 2, 3, 1]:
-				var t := float(corner % 2)
-				var band := profile[k + (corner >> 1)]
-				var point := a.lerp(b, lerpf(0.017, 0.983, t)) * band.x
-				st.set_uv(Vector2(t, band.z))
-				st.set_uv2(mid)
-				st.add_vertex(Vector3.RIGHT * point.x + up * point.y + front * band.y)
-	return st.commit()
-
-
 func _build_vfx_nodes() -> void:
 	_stop_glow_material.shader = preload("res://shaders/drive/stop_glow.gdshader")
 
 	# Keep both fields level through a bank, stunt or invulnerability blink.
-	shield_plates = MeshInstance3D.new()
-	shield_plates.name = "ShieldPlates"
-	shield_plates.mesh = _shield_mesh()
+	shield_dome = MeshInstance3D.new()
+	shield_dome.name = "ShieldDome"
+	var shell := SphereMesh.new()
+	shell.radius = 1.0
+	shell.height = 2.0
+	shell.radial_segments = 48
+	shell.rings = 26
+	shield_dome.mesh = shell
 	_shield_mat.shader = preload("res://shaders/drive/shield_dome.gdshader")
-	shield_plates.material_override = _shield_mat
-	shield_plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shield_plates.hide()
-	add_child(shield_plates)
+	shield_dome.material_override = _shield_mat
+	shield_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shield_dome.hide()
+	add_child(shield_dome)
 
 	magnet_rig = MeshInstance3D.new()
 	magnet_rig.name = "MagnetRig"
@@ -202,7 +173,9 @@ func _build_vfx_nodes() -> void:
 	magnet_rig.mesh = field
 	_magnet_field_mat.shader = preload("res://shaders/drive/magnet_field.gdshader")
 	magnet_rig.material_override = _magnet_field_mat
-	magnet_rig.position.y = 0.58
+	magnet_rig.position = Vector3(0.0, 0.31, 0.22)
+	# Draw the ripples beneath the transparent shield, even while changing lanes.
+	_magnet_field_mat.render_priority = -1
 	magnet_rig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	magnet_rig.hide()
 	add_child(magnet_rig)
@@ -640,11 +613,11 @@ func set_tier(new_tier: int, animate: bool = true) -> void:
 	_update_headlights()
 	_mount_stop_lamps()
 	var tall := car_id in ["suv", "pickup", "cyber"]
-	shield_plates.position = Vector3(0.0, 1.00 if tall else 0.86, -0.40 if tall else -0.21)
-	_shield_base_scale = Vector3(dims.x + (0.82 if tall else 0.66),
-			1.51 if tall else 1.21, dims.y + (0.94 if tall else 0.61))
-	shield_plates.scale = _shield_base_scale
-	magnet_rig.scale = Vector3(dims.x + 2.34, 1.0, dims.y + 0.94)
+	shield_dome.position = Vector3(0.0, 0.94 if tall else 0.82, -0.16)
+	_shield_mat.set_shader_parameter("rounding", 0.24 if tall else 0.13)
+	_shield_base_scale = Vector3(dims.x + 0.61, 1.44 if tall else 1.21, dims.y + 0.59)
+	shield_dome.scale = _shield_base_scale
+	magnet_rig.scale = Vector3(dims.x + 2.54, 1.0, dims.y + 2.80)
 
 	if animate:
 		_evolve_anim = 1.0
@@ -1237,8 +1210,8 @@ func tick(delta: float) -> void:
 		body_pivot.scale = Vector3(squash_xz, squash_y, squash_xz)
 		evolve_ring.visible = false
 
-	# Invulnerability blink
-	if invuln_time > 0.0:
+	# Keep the car visible through the shield impact before the immunity blink.
+	if invuln_time > 0.0 and _shield_hit <= 0.0:
 		body_pivot.visible = fmod(invuln_time * 16.0, 1.0) > 0.32
 	else:
 		body_pivot.visible = true
@@ -1256,7 +1229,7 @@ func _reset_fields() -> void:
 	_shield_age = 0.0
 	_shield_hit = 0.0
 	_magnet_age = 0.0
-	shield_plates.hide()
+	shield_dome.hide()
 	magnet_rig.hide()
 
 
@@ -1264,8 +1237,8 @@ func _tick_fields(delta: float) -> void:
 	if shield_time > 0.0:
 		_shield_hit = 0.0
 	_shield_hit = maxf(0.0, _shield_hit - delta)
-	shield_plates.visible = shield_time > 0.0 or _shield_hit > 0.0
-	if shield_plates.visible:
+	shield_dome.visible = shield_time > 0.0 or _shield_hit > 0.0
+	if shield_dome.visible:
 		_shield_age += delta
 		var entry := 1.0 if _reduce_motion else smoothstep(0.0, 0.24, _shield_age)
 		var impact := _shield_hit / SHIELD_RELEASE
@@ -1274,8 +1247,8 @@ func _tick_fields(delta: float) -> void:
 		if impact > 0.0:
 			fade = smoothstep(0.0, 0.88, impact)
 			size = 1.0 + 0.26 * (1.0 - impact * impact)
-		shield_plates.scale = _shield_base_scale * size
-		shield_plates.rotation.y = _yaw
+		shield_dome.scale = _shield_base_scale * size
+		shield_dome.rotation.y = _yaw
 		_shield_mat.set_shader_parameter("strength", fade)
 		_shield_mat.set_shader_parameter("impact", impact)
 		_shield_mat.set_shader_parameter("clock", 0.0 if _reduce_motion else _shield_age)
@@ -1288,6 +1261,7 @@ func _tick_fields(delta: float) -> void:
 		var entry := 1.0 if _reduce_motion else smoothstep(0.0, 0.19, _magnet_age)
 		magnet_rig.rotation.y = _yaw
 		_magnet_field_mat.set_shader_parameter("strength", entry * smoothstep(0.0, 0.42, magnet_time))
+		_magnet_field_mat.set_shader_parameter("reduced", _reduce_motion)
 		_magnet_field_mat.set_shader_parameter("clock", 0.0 if _reduce_motion else _magnet_age)
 	else:
 		_magnet_age = 0.0

@@ -3,30 +3,29 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 
 uniform float clock = 0.0;
 uniform float strength = 1.0;
+uniform bool reduced = false;
+
 varying vec2 field;
-varying float phase;
+varying vec3 radii;
+varying vec3 gain;
 
 void vertex() {
 	field = VERTEX.xz;
-	phase = fract(0.82 * clock + 0.31);
-}
-
-// Mirrored, tapered flux lines travel from the adjacent lanes to the car.
-vec2 arc(vec2 p, float age) {
-	float z = p.y / (0.64 + 0.24 * age);
-	float span = max(0.0, 1.0 - z*z);
-	float life = smoothstep(0.0, 0.31, age) * (1.0 - smoothstep(0.65, 1.0, age));
-	float path = 0.86 - 0.44 * age - z*z * 0.24;
-	float d = abs(p.x - path);
-	float line = 1.0 - smoothstep(0.0, 0.024 * span + 0.008, d);
-	float haze = exp2(-d*d * 178.0);
-	return vec2(line, haze) * span * life;
+	// Start outside. Stagger the first three waves as well as the loop.
+	float cycle = reduced ? 0.86 : 0.66 * clock + 0.065;
+	vec3 age = fract(max(vec3(0.0), cycle - vec3(0.0, 1.0, 2.0) / 3.0));
+	radii = 0.93 - 0.62 * age;
+	gain = smoothstep(0.0, 0.21, age) * (1.0 - smoothstep(0.61, 1.0, age));
 }
 
 void fragment() {
-	vec2 p = vec2(abs(field.x), field.y);
-	vec2 flux = arc(p, phase) + arc(p, fract(phase + 0.5));
-	vec3 warm = mix(vec3(1.0, 0.72, 0.16), vec3(1.0, 0.15, 0.025), smoothstep(0.48, 0.82, p.x));
-	ALBEDO = warm * (flux.y * 0.46 + flux.x) + vec3(0.54, 0.53, 0.30) * flux.x;
-	ALPHA = strength;
+	float r = length(field);
+	vec3 d = r - radii;
+	// The sharp edge leads, with a longer, softer wake on the outside.
+	vec3 core = 1.0 - smoothstep(0.001, 0.009 + fwidth(r) * 0.72, abs(d));
+	vec3 trail = d - 0.065;
+	vec3 glow = exp2(-385.0 * d*d) + 0.31 * exp2(-105.0 * trail*trail);
+	vec3 gold = mix(vec3(1.0, 0.66, 0.12), vec3(1.0, 0.19, 0.018), smoothstep(0.49, 0.89, r));
+	ALBEDO = (gold + vec3(0.20, 0.16, 0.09)) * dot(core, gain) + gold * 0.28 * dot(glow, gain);
+	ALPHA = 0.85 * strength * (1.0 - smoothstep(0.92, 1.0, r));
 }

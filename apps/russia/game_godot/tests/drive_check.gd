@@ -1102,20 +1102,25 @@ func _test_buff_fields() -> void:
 	p.grant_buff("magnet")
 	for i in 20:
 		p.tick(1.0 / 60.0)
-	assert_true(p.shield_plates.visible and p.magnet_rig.visible, "Buffs can coexist")
-	assert_true(p.shield_plates.mesh is ArrayMesh and p.shield_plates.mesh.get_surface_count() == 1,
-			"Shield plates share one faceted mesh")
-	var mini: Vector3 = p.shield_plates.scale
+	assert_true(p.shield_dome.visible and p.magnet_rig.visible, "Buffs can coexist")
+	assert_true(p.shield_dome.mesh is SphereMesh and p.shield_dome.mesh.get_surface_count() == 1,
+			"Shield uses one round shell")
+	assert_true(p.magnet_rig.scale.x > p.shield_dome.scale.x and p.magnet_rig.scale.z > p.shield_dome.scale.z,
+			"Magnet field surrounds the shield on both axes")
+	assert_true(p._magnet_field_mat.render_priority < p._shield_mat.render_priority,
+			"Magnetic waves render beneath the shield")
+	var mini: Vector3 = p.shield_dome.scale
 	p.set_tier(7, false)
-	assert_true(p.shield_plates.scale.z > mini.z and p.shield_plates.scale.x > mini.x, "Shield fits longer cars")
+	assert_true(p.shield_dome.scale.z > mini.z and p.shield_dome.scale.x > mini.x, "Shield fits longer cars")
 	var hp_before: int = p.hp
 	assert_true(p.take_collision_hit() == "shield" and p.hp == hp_before, "Shield absorbs one hit")
-	p.tick(0.06)
-	assert_true(not p.has_shield() and p.shield_plates.visible and p._shield_hit > 0.0,
+	p.tick(0.03)
+	assert_true(p.body_pivot.visible, "Car stays visible through shield impact")
+	assert_true(not p.has_shield() and p.shield_dome.visible and p._shield_hit > 0.0,
 			"Release wave does not extend protection")
 	for i in 20:
 		p.tick(1.0 / 60.0)
-	assert_true(not p.shield_plates.visible and p.magnet_rig.visible, "Shield release is independent of magnet")
+	assert_true(not p.shield_dome.visible and p.magnet_rig.visible, "Shield release is independent of magnet")
 	p.magnet_time = 0.01
 	p.tick(0.02)
 	assert_true(not p.magnet_rig.visible, "Magnet expires without residual light")
@@ -1125,12 +1130,13 @@ func _test_buff_fields() -> void:
 	p.grant_buff("magnet")
 	p.tick(0.1)
 	assert_true(p._shield_mat.get_shader_parameter("clock") == 0.0 and
-			p._magnet_field_mat.get_shader_parameter("clock") == 0.0, "Reduced motion freezes field animation")
+			p._magnet_field_mat.get_shader_parameter("clock") == 0.0 and
+			p._magnet_field_mat.get_shader_parameter("reduced"), "Reduced motion keeps static magnet rings")
 	p.take_collision_hit()
 	p.tick(0.02)
-	assert_true(not p.shield_plates.visible, "Reduced motion skips expanding impact wave")
+	assert_true(not p.shield_dome.visible, "Reduced motion skips expanding impact wave")
 	p.reset_run()
-	assert_true(not p.shield_plates.visible and not p.magnet_rig.visible, "Reset turns both effects off")
+	assert_true(not p.shield_dome.visible and not p.magnet_rig.visible, "Reset turns both effects off")
 	p.free()
 
 
