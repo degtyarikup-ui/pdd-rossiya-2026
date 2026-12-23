@@ -962,10 +962,7 @@ func _spawn_water_spray(is_ice: bool) -> void:
 func trigger_brake(dur: float = 1.15) -> void:
 	if not is_driving or is_dead:
 		return
-	var was := is_braking()
 	brake_time = maxf(brake_time, dur)
-	if not was:
-		SoundFX.play_event("brake")
 
 
 func is_braking() -> bool:
@@ -1117,6 +1114,8 @@ func tick(delta: float) -> void:
 	if braking_now != _was_braking:
 		_was_braking = braking_now
 		_set_stop_lamps(braking_now)
+		if braking_now:
+			SoundFX.play_event("brake")
 		brake_changed.emit(braking_now)
 
 	_upgrade_surge_t = maxf(0.0, _upgrade_surge_t - delta)
@@ -1197,7 +1196,7 @@ func tick(delta: float) -> void:
 					_wave_mat.albedo_color = Color(wc.r, wc.g, wc.b, 0.9)
 					_wave_mat.emission = wc
 			spawn_spark_burst(global_position + Vector3(0.0, 0.12, 0.0), 18 if was_stunt else 10)
-			SoundFX.play_event("stunt_land" if was_stunt else "jump", 0.85)
+			SoundFX.play_event("stunt_land", 0.87 if was_stunt else 1.13)
 			stunt_landed.emit(was_stunt)
 			jump_landed.emit()
 	position.y = pos_y

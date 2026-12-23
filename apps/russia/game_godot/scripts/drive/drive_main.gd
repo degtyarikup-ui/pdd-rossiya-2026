@@ -479,6 +479,7 @@ func _connect_signals() -> void:
 		_update_camera(1.0)
 	)
 	hud.garage_closed.connect(func():
+		SoundFX.road.cancel_preview()
 		in_garage = false
 		showroom.visible = false
 		road_world.set_showroom_mode(false)
@@ -892,7 +893,6 @@ func _enter_vice_city(endless: bool, custom_dur: float = -1.0, forced_scenario: 
 	traffic.clear_for_vice_city(player.position.z)
 	traffic.vice_city_mode = true
 	player.vice_city_boost = true
-	SoundFX.vice_city_active = true
 	SoundFX.set_bgm_biome("vice_city")
 	SoundFX.play_event("portal")
 
@@ -933,7 +933,6 @@ func _exit_vice_city() -> void:
 		traffic.set_vice_scenario("festival", player.position.z)
 		road_world.set_vice_chase_active(false)
 		player.vice_city_boost = false
-		SoundFX.vice_city_active = false
 		SoundFX.driving_active = false
 		state = GameState.GAMEOVER
 		_complete_run_gameover(50, Ui.t("driveSprintFinish"))
@@ -945,7 +944,6 @@ func _exit_vice_city() -> void:
 	traffic.vice_city_mode = false
 	traffic.set_vice_scenario("festival", player.position.z)
 	player.vice_city_boost = false
-	SoundFX.vice_city_active = false
 	road_world.set_forced_biome(_debug_biome_override)
 	if _debug_biome_override.is_empty():
 		road_world.set_biome(_saved_pre_vice_biome if _saved_pre_vice_biome != "vice_city" else "summer", true)
@@ -989,7 +987,6 @@ func start_run() -> void:
 	_force_q_pending = _cli_force_question
 	_force_q_timer = 0.0
 	SoundFX.stop_voice()
-	SoundFX.vice_city_active = false
 	question_bank.reset_deck()
 	question_bank.reset_run_history()
 	player.reset_run()
@@ -1003,9 +1000,8 @@ func start_run() -> void:
 	traffic.suppress_auto_capsules = false
 	traffic.reset_run(_cli_force_question)
 	state = GameState.PLAYING
+	SoundFX.road.begin_run(GameConfig.get_car_id(player.car_tier), player.speed)
 	SoundFX.driving_active = true
-	SoundFX.fever_active = false
-	SoundFX.nitro_active = false
 	_stop_question_voice()
 	Host.usage_start("drive")
 	hud.show_playing()
@@ -1015,7 +1011,6 @@ func start_run() -> void:
 func go_to_title() -> void:
 	state = GameState.TITLE
 	SoundFX.driving_active = false
-	SoundFX.vice_city_active = false
 	_stop_question_voice()
 	vice_bonus_time = 0.0
 	_vice_total_dur = 0.0
@@ -1318,16 +1313,16 @@ func _process(delta: float) -> void:
 		# Score ticks with distance
 		score += player.speed * sim_dt * 0.85 * _score_multiplier()
 
-		var cur_car_stats := GameConfig.get_car_stats(player.car_tier)
-		SoundFX.engine_speed = player.speed
-		SoundFX.engine_tier_pitch = float(cur_car_stats.motor_pitch)
-		SoundFX.engine_profile = String(cur_car_stats.get("engine_profile", "sedan"))
-		SoundFX.nitro_active = player.nitro_time > 0.0 or player.turbo_time > 0.0
-		SoundFX.fever_active = player.fever_active
-		SoundFX.flat_tire_active = player.flat_tire_time > 0.0
-		SoundFX.in_tunnel = road_world.is_in_tunnel()
-		SoundFX.on_bridge = road_world.current_zone == "bridge" and road_world.current_biome != "vice_city"
-		SoundFX.rain_level = road_world.get_rain_intensity()
+		SoundFX.road.car_id = GameConfig.get_car_id(player.car_tier)
+		SoundFX.road.speed = player.speed
+		SoundFX.road.braking = player.is_braking()
+		SoundFX.road.airborne = player.is_airborne
+		SoundFX.road.boost = player.nitro_time > 0.0 or player.turbo_time > 0.0 or player.fever_active
+		SoundFX.road.flat_tire = player.flat_tire_time > 0.0
+		SoundFX.road.tunnel = road_world.is_in_tunnel()
+		SoundFX.road.bridge = road_world.current_zone == "bridge" and not _is_in_vice_city()
+		SoundFX.road.rain = road_world.get_rain_intensity()
+		SoundFX.road.chase = chase_on
 		SoundFX.set_bgm_biome(road_world.current_biome)
 		SoundFX.voice_duck_active = (not _voice_clip.is_empty() and not _voice_paused) or (SoundFX._voice_player != null and SoundFX._voice_player.playing)
 		if player.flat_tire_time > 0.0:
@@ -1710,7 +1705,6 @@ func _tick_audit_showcase(dt: float) -> void:
 		_audit_stage = 8
 		state = GameState.GAMEOVER
 		SoundFX.driving_active = false
-		SoundFX.vice_city_active = false
 		_complete_run_gameover(50, Ui.t("driveSprintFinish"))
 
 
@@ -1833,7 +1827,6 @@ func _tick_full_showcase(dt: float) -> void:
 		_full_stage = 17
 		state = GameState.GAMEOVER
 		SoundFX.driving_active = false
-		SoundFX.vice_city_active = false
 		road_world.set_vice_chase_active(false)
 		_complete_run_gameover(50, Ui.t("driveSprintFinish"))
 

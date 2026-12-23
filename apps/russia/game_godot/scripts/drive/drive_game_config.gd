@@ -205,59 +205,59 @@ const CAR_DIMS: Dictionary = {
 	"cyber": Vector2(1.02, 2.71),
 }
 
-## Balanced arcade speed, handling, camera FOV, motor pitch, rank requirement, unlock price & unique perks per car (0..7)
+## Balanced arcade speed, handling, camera FOV, rank requirement, unlock price & unique perks per car (0..7)
 const CAR_STATS: Array[Dictionary] = [
 	{
-		"base_speed": 27.0, "max_speed": 33.0, "lane_speed": 14.0, "fov_add": 0.0, "price": 0, "required_rank_idx": 0, "motor_pitch": 0.90, "engine_profile": "compact",
+		"base_speed": 27.0, "max_speed": 33.0, "lane_speed": 14.0, "fov_add": 0.0, "price": 0, "required_rank_idx": 0,
 		"perk_id": "nimble", "perk_title": "Ловкий старт", "perk_desc": "+15% заряд Турбо, манёвренный руль",
 		"speed_rating": 0.34, "handling_rating": 0.62, "bonus_rating": 0.30,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.15, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 29.5, "max_speed": 35.5, "lane_speed": 14.8, "fov_add": 1.5, "price": 250, "required_rank_idx": 1, "motor_pitch": 0.98, "engine_profile": "compact",
+		"base_speed": 29.5, "max_speed": 35.5, "lane_speed": 14.8, "fov_add": 1.5, "price": 250, "required_rank_idx": 1,
 		"perk_id": "city_star", "perk_title": "Городской бонус", "perk_desc": "+20% ★ за звёзды на трассе",
 		"speed_rating": 0.44, "handling_rating": 0.68, "bonus_rating": 0.48,
 		"extra_hp": 0, "star_mult": 1.20, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 32.0, "max_speed": 38.5, "lane_speed": 15.8, "fov_add": 3.0, "price": 600, "required_rank_idx": 2, "motor_pitch": 1.06, "engine_profile": "sedan",
+		"base_speed": 32.0, "max_speed": 38.5, "lane_speed": 15.8, "fov_add": 3.0, "price": 600, "required_rank_idx": 2,
 		"perk_id": "pdd_scholar", "perk_title": "Знаток ПДД", "perk_desc": "+35% ★ за верные ответы ПДД",
 		"speed_rating": 0.54, "handling_rating": 0.72, "bonus_rating": 0.62,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.35, "turbo_rate": 1.0, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 35.0, "max_speed": 41.5, "lane_speed": 17.0, "fov_add": 4.5, "price": 1100, "required_rank_idx": 3, "motor_pitch": 1.16, "engine_profile": "sedan",
+		"base_speed": 35.0, "max_speed": 41.5, "lane_speed": 17.0, "fov_add": 4.5, "price": 1100, "required_rank_idx": 3,
 		"perk_id": "turbo_rush", "perk_title": "Турбо-драйв", "perk_desc": "Турбо заряжается на 35% быстрее",
 		"speed_rating": 0.72, "handling_rating": 0.80, "bonus_rating": 0.58,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.35, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 37.5, "max_speed": 44.0, "lane_speed": 17.2, "fov_add": 6.0, "price": 1750, "required_rank_idx": 4, "motor_pitch": 1.04, "engine_profile": "sedan",
+		"base_speed": 37.5, "max_speed": 44.0, "lane_speed": 17.2, "fov_add": 6.0, "price": 1750, "required_rank_idx": 4,
 		"perk_id": "steady_shield", "perk_title": "Защищённый старт", "perk_desc": "Энергощит на 10 с в начале заезда",
 		"speed_rating": 0.74, "handling_rating": 0.76, "bonus_rating": 0.72,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.10,
 		"start_shield": true, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 40.0, "max_speed": 46.5, "lane_speed": 18.2, "fov_add": 7.5, "price": 2500, "required_rank_idx": 5, "motor_pitch": 0.90, "engine_profile": "truck",
+		"base_speed": 40.0, "max_speed": 46.5, "lane_speed": 18.2, "fov_add": 7.5, "price": 2500, "required_rank_idx": 5,
 		"perk_id": "reinforced", "perk_title": "Усиленный кузов", "perk_desc": "4 жизни вместо 3",
 		"speed_rating": 0.82, "handling_rating": 0.82, "bonus_rating": 0.78,
 		"extra_hp": 1, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 43.0, "max_speed": 49.5, "lane_speed": 19.0, "fov_add": 9.0, "price": 3400, "required_rank_idx": 6, "motor_pitch": 0.84, "engine_profile": "truck",
+		"base_speed": 43.0, "max_speed": 49.5, "lane_speed": 19.0, "fov_add": 9.0, "price": 3400, "required_rank_idx": 6,
 		"perk_id": "heavy_ram", "perk_title": "Тяжёлый таран", "perk_desc": "Баффы и Турбо длятся на 40% дольше",
 		"speed_rating": 0.90, "handling_rating": 0.86, "bonus_rating": 0.86,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.40,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 46.0, "max_speed": 52.5, "lane_speed": 21.0, "fov_add": 11.0, "price": 4800, "required_rank_idx": 7, "motor_pitch": 1.35, "engine_profile": "electric",
+		"base_speed": 46.0, "max_speed": 52.5, "lane_speed": 21.0, "fov_add": 11.0, "price": 4800, "required_rank_idx": 7,
 		"perk_id": "cyber_core", "perk_title": "Кибер-ядро", "perk_desc": "Пассивный магнит (7 м) и +25% ★",
 		"speed_rating": 1.0, "handling_rating": 1.0, "bonus_rating": 1.0,
 		"extra_hp": 0, "star_mult": 1.25, "pdd_star_mult": 1.15, "turbo_rate": 1.20, "buff_dur_mult": 1.20,

@@ -540,8 +540,11 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			if dx < (p_dims.x + v_dims.x + 1.35) and not player.is_airborne:
 				v.near_missed = true
 				if player.speed > 26.0:
-					SoundFX.play_event("near_miss")
+					SoundFX.pass_vehicle(px - n.position.x, player.speed - float(v.speed), true)
 					near_miss.emit(100)
+			elif dx < 5.5 and not player.is_airborne and not bool(v.get("pass_played", false)):
+				v.pass_played = true
+				SoundFX.pass_vehicle(px - n.position.x, player.speed - float(v.speed), false)
 
 		if n.position.z < pz - 32.0:
 			n.queue_free()

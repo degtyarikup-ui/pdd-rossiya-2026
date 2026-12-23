@@ -45,6 +45,11 @@
   создают искры. Флаг `--reduce-motion` отключает искры и отдаление камеры.
 - В погоне луч меняет цвет при захвате. Из пятна можно уйти перестроением.
   Турбо и нитро защищают от замедления. Радиус пятна и зона захвата задаются `SEARCH_RADIUS`.
+- Звук мотора собирается из двух зацикленных записей на машину. При добавлении машины
+  положите в `game_godot/drive_sfx/` файлы `<id>_coast.ogg` и `<id>_load.ogg`,
+  включите Loop при импорте и добавьте источники в [SOURCES.md](../../game_godot/drive_sfx/SOURCES.md).
+  Передачи, акустика тоннеля и звуки дороги настраиваются в `drive_road_audio.gd`.
+  Проверка микшера запускается через `godot --headless --path game_godot --script res://tests/drive_audio_check.gd`.
 - Для проверки из `game_godot/` запустите `godot --headless --script res://tests/drive_check.gd`.
   Аналогично запустите `drive_vehicle_check.gd` для машин и `drive_showroom_check.gd` для гаража.
   С флагом `--drive-debug` отладка доступна в настройках.

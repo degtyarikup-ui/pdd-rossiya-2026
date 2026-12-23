@@ -1,12 +1,13 @@
 extends Node
 
-const RATE := 22050.0
+const RoadAudio := preload("res://scripts/drive/drive_road_audio.gd")
 const SFX_POOL_SIZE := 10
 const SFX_FILES := {
 	"swipe": "res://drive_sfx/drive_swipe.wav",
 	"star": "res://drive_sfx/star.wav",
 	"near_miss": "res://drive_sfx/near_miss.wav",
 	"turbo": "res://drive_sfx/turbo.wav",
+	"electric_boost": "res://drive_sfx/electric_boost.wav",
 	"turbo_ready": "res://drive_sfx/turbo_ready.wav",
 	"brake": "res://drive_sfx/brake.wav",
 	"jump": "res://drive_sfx/jump.wav",
@@ -32,9 +33,10 @@ const SFX_FILES := {
 	"tick": "res://drive_sfx/tick.wav",
 	"mission_done": "res://drive_sfx/mission_done.wav",
 	"rank_up": "res://drive_sfx/rank_up.wav",
-	"streak_wav": "res://drive_sfx/streak.wav",
-	"swipe_wav": "res://drive_sfx/swipe.wav",
-	"message_wav": "res://drive_sfx/message.wav",
+	"shift": "res://drive_sfx/shift.wav",
+	"ui_click": "res://drive_sfx/ui_click.wav",
+	"question": "res://drive_sfx/question.wav",
+	"pass": "res://drive_sfx/pass.wav",
 }
 
 const BGM_TRACKS := {
@@ -44,7 +46,7 @@ const BGM_TRACKS := {
 	"neon_rain": "res://drive_sfx/drive_bgm_night.ogg",
 	"vice_city": "res://drive_sfx/drive_bgm_vice.ogg",
 }
-const BGM_BASE_DB := -10.5
+const BGM_BASE_DB := -13.0
 const COIN_MIN_INTERVAL_SEC := 0.085
 const COIN_STREAK_RESET_SEC := 0.75
 const COIN_PENTATONIC_PITCHES: Array[float] = [0.94, 1.0, 1.06, 1.12, 1.19, 1.26]
@@ -55,20 +57,13 @@ const BGM_LPF_OPEN_HZ := 20500.0
 const BGM_LPF_CLOSED_HZ := 260.0
 const BGM_BUS_NAMES: Array[StringName] = [&"DriveBgmA", &"DriveBgmB"]
 
-const ENGINE_PROFILES := {
-	"compact": {"lo": 68.0, "hi": 168.0, "h2": 0.30, "h3": 0.12, "lp": 520.0, "gain": 0.075},
-	"sedan": {"lo": 58.0, "hi": 152.0, "h2": 0.34, "h3": 0.16, "lp": 600.0, "gain": 0.082},
-	"truck": {"lo": 42.0, "hi": 106.0, "h2": 0.42, "h3": 0.22, "lp": 420.0, "gain": 0.095},
-	"electric": {"lo": 115.0, "hi": 340.0, "h2": 0.20, "h3": 0.08, "lp": 1200.0, "gain": 0.055},
-}
-
+var road := RoadAudio.new()
+var _pass_cooldown := 0.0
 var _is_headless := false
 var _active := false
 var _initialized := false
 var _host_muted := false
 var _no_haptics := false
-var _gen_player: AudioStreamPlayer
-var _playback: AudioStreamGeneratorPlayback
 var _voice_player: AudioStreamPlayer
 var _bgm_streams: Dictionary = {}
 var _bgm_decks: Array[AudioStreamPlayer] = []
@@ -91,56 +86,17 @@ var _coin_player: AudioStreamPlayer
 var _coin_cooldown := 0.0
 var _coin_idle_t := 0.0
 var _coin_step := 0
-var _buffer := PackedVector2Array()
 
-var engine_speed := 0.0
-var engine_tier_pitch := 1.0
-var engine_profile := "compact"
 var driving_active := false
-var nitro_active := false
-var fever_active := false
-var vice_city_active := false
-var flat_tire_active := false
-var rain_level := 0.0
-var in_tunnel := false
-var on_bridge := false
 var voice_duck_active := false
 
 var _duck_gain := 1.0
-var _drive_env := 0.0
-var _tunnel_mix := 0.0
-var _bridge_mix := 0.0
-var _rain_mix := 0.0
-var _vice_mix := 0.0
-var _engine_phase := 0.0
-var _engine_phase2 := 0.0
-var _engine_lp := 0.0
-var _engine_lp2 := 0.0
-var _road_lp := 0.0
-var _road_lp2 := 0.0
-var _rain_lp := 0.0
-var _wind_lp := 0.0
-var _tunnel_delay_buf := PackedFloat32Array()
-var _tunnel_delay_idx := 0
-var _flap_phase := 0.0
-var _flap_env := 0.0
-var _rng := RandomNumberGenerator.new()
 var _tts_used := false
 
 
 func _ready() -> void:
-	_rng.randomize()
 	_is_headless = DisplayServer.get_name() == "headless"
-	_tunnel_delay_buf.resize(int(RATE * 0.065))
-	_tunnel_delay_buf.fill(0.0)
 	set_process(false)
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_RESUMED and _active and not _is_headless:
-		if _gen_player != null and _gen_player.playing:
-			_gen_player.stop()
-		_playback = null
 
 
 func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> void:
@@ -197,30 +153,17 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 		if _bgm_streams.has(_bgm_biome):
 			_bgm_decks[0].stream = _bgm_streams[_bgm_biome]
 
-		var gen := AudioStreamGenerator.new()
-		gen.mix_rate = RATE
-		gen.buffer_length = 0.22
-		_gen_player = AudioStreamPlayer.new()
-		_gen_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
-		_gen_player.stream = gen
-		_gen_player.volume_db = -4.0
-		add_child(_gen_player)
+		road.setup(self)
 	set_process(true)
-	if not _host_muted and SaveData.sound_enabled:
-		_start_gen()
 
 
 func deactivate() -> void:
 	_active = false
 	driving_active = false
-	nitro_active = false
-	fever_active = false
-	vice_city_active = false
-	flat_tire_active = false
+	road.stop()
+	_pass_cooldown = 0.0
 	voice_duck_active = false
-	rain_level = 0.0
-	in_tunnel = false
-	on_bridge = false
+	_duck_gain = 1.0
 	stop_voice()
 	for deck in _bgm_decks:
 		if is_instance_valid(deck):
@@ -243,23 +186,11 @@ func deactivate() -> void:
 	_coin_cooldown = 0.0
 	_coin_idle_t = 0.0
 	_coin_step = 0
-	if _gen_player != null and _gen_player.playing:
-		_gen_player.stop()
-	_playback = null
 	set_process(false)
 
 
-func _start_gen() -> void:
-	if _gen_player == null:
-		return
-	_gen_player.play()
-	_playback = _gen_player.get_stream_playback() as AudioStreamGeneratorPlayback
-
-
 func _exit_tree() -> void:
-	if _gen_player != null:
-		_gen_player.stop()
-		_gen_player.stream = null
+	road.stop()
 	if _voice_player != null:
 		_voice_player.stop()
 		_voice_player.stream = null
@@ -278,7 +209,6 @@ func _exit_tree() -> void:
 			p.stream = null
 	_sfx_pool.clear()
 	_sfx_streams.clear()
-	_playback = null
 
 
 func is_sound_active() -> bool:
@@ -300,11 +230,8 @@ func set_sound_enabled(val: bool) -> void:
 			if is_instance_valid(deck) and deck.playing:
 				deck.stop()
 		_bgm_gain = 0.0
-		if _gen_player != null and _gen_player.playing:
-			_gen_player.stop()
-		_playback = null
-	elif _active and not _is_headless:
-		_start_gen()
+		road.stop()
+		stop_voice()
 
 
 func set_voice_enabled(val: bool) -> void:
@@ -371,8 +298,10 @@ func play_event(kind: String, pitch: float = 1.0) -> void:
 		return
 	var p := clampf(pitch, 0.65, 1.45)
 	match kind:
+		"ui_click":
+			_play_sfx("ui_click", randf_range(0.97, 1.03), -14.0)
 		"swipe":
-			_play_sfx("swipe", p * randf_range(0.96, 1.04), -10.5)
+			_play_sfx("swipe", p * randf_range(0.96, 1.04), -14.0, RoadAudio.ROAD_BUS)
 		"coin":
 			var cp := consume_coin_sfx_pitch()
 			if cp < 0.0:
@@ -381,33 +310,30 @@ func play_event(kind: String, pitch: float = 1.0) -> void:
 			if _coin_player != null and star_stream != null:
 				_coin_player.stream = star_stream
 				_coin_player.pitch_scale = cp
-				_coin_player.volume_db = -12.5
+				_coin_player.volume_db = -13.5 + linear_to_db(_duck_gain)
 				_coin_player.play()
 			else:
 				_play_sfx("star", cp, -12.5)
-		"near_miss":
-			_play_sfx("near_miss", p * randf_range(0.94, 1.06), -8.0)
-			buzz(10)
 		"correct":
-			_play_sfx("correct", p, -6.5)
+			_play_sfx("correct", p, -9.0)
 			buzz(18)
 		"evolve":
-			_play_sfx("evolve", p, -5.5)
+			_play_sfx("evolve", p, -8.5)
 			buzz(32)
 		"question_pickup":
-			_play_sfx("message_wav", 1.0, -7.5)
+			_play_sfx("question", 1.0, -9.5)
 			buzz(20)
 		"jump":
 			_play_sfx("jump", p, -7.5)
 			buzz(20)
 		"nitro":
-			_play_sfx("turbo", p, -5.5)
+			_play_sfx("electric_boost" if road.car_id == "cyber" else "turbo", p, -7.5, RoadAudio.ROAD_BUS)
 			buzz(40)
 		"stunt":
 			_play_sfx("stunt", p, -6.5)
 			buzz(28)
 		"stunt_land":
-			_play_sfx("stunt_land", p, -5.5)
+			_play_sfx("stunt_land", p, -6.5 if p < 1.0 else -10.5, RoadAudio.ROAD_BUS)
 			buzz(45)
 		"portal":
 			_play_sfx("portal", p, -5.0)
@@ -439,10 +365,10 @@ func play_event(kind: String, pitch: float = 1.0) -> void:
 			_play_sfx("glitch", p, -8.0)
 			buzz(50)
 		"thunder":
-			_play_sfx("thunder", randf_range(0.90, 1.06), -5.0)
+			_play_sfx("thunder", randf_range(0.90, 1.06), -8.5)
 			buzz(65)
 		"siren_chirp":
-			_play_sfx("siren_chirp", p, -9.5)
+			_play_sfx("siren_chirp", p, -12.5)
 			buzz(40)
 		"camera_flash":
 			_play_sfx("camera_flash", p, -7.5)
@@ -451,7 +377,7 @@ func play_event(kind: String, pitch: float = 1.0) -> void:
 			_play_sfx("camera_ok", p, -7.5)
 			buzz(18)
 		"brake":
-			_play_sfx("brake", randf_range(0.94, 1.05), -10.5)
+			_play_sfx("brake", randf_range(0.94, 1.05), -12.5, RoadAudio.ROAD_BUS)
 		"mission_done":
 			_play_sfx("mission_done", p, -6.0)
 			buzz(30)
@@ -472,7 +398,20 @@ func play_event(kind: String, pitch: float = 1.0) -> void:
 			buzz(55)
 
 
-func _play_sfx(key: String, pitch: float = 1.0, volume_db: float = -3.0) -> void:
+func pass_vehicle(side: float, relative_speed: float, near: bool) -> void:
+	if not _active or _is_headless or not is_sound_active():
+		return
+	if near:
+		buzz(10)
+	if _pass_cooldown > 0.0 or (not near and relative_speed < 6.0):
+		return
+	_pass_cooldown = 0.25
+	var pitch := clampf(0.86 + relative_speed * 0.009, 0.87, 1.28)
+	var bus := RoadAudio.PASS_LEFT if side < 0.0 else RoadAudio.PASS_RIGHT
+	_play_sfx("near_miss" if near else "pass", pitch, -9.5 if near else -15.0, bus)
+
+
+func _play_sfx(key: String, pitch: float = 1.0, volume_db: float = -3.0, bus: StringName = &"Master") -> void:
 	if _sfx_pool.is_empty():
 		return
 	var stream: AudioStream = _sfx_streams.get(key)
@@ -481,8 +420,9 @@ func _play_sfx(key: String, pitch: float = 1.0, volume_db: float = -3.0) -> void
 	var p: AudioStreamPlayer = _sfx_pool[_sfx_pool_idx]
 	_sfx_pool_idx = (_sfx_pool_idx + 1) % _sfx_pool.size()
 	p.stream = stream
+	p.bus = bus
 	p.pitch_scale = pitch
-	p.volume_db = volume_db
+	p.volume_db = volume_db + linear_to_db(lerpf(0.37, 1.0, _duck_gain))
 	p.play()
 
 
@@ -497,108 +437,11 @@ func _process(delta: float) -> void:
 	_update_coin_sfx_step(delta)
 	_update_duck_step(delta)
 	_update_bgm(delta)
-	if not _active or _is_headless or _host_muted or not SaveData.sound_enabled or _gen_player == null:
+	if not _active or _is_headless or not is_sound_active():
 		return
-	if _playback == null or not _gen_player.playing:
-		_start_gen()
-	if _playback == null:
-		return
-	var frames := _playback.get_frames_available()
-	if frames <= 0:
-		return
-	frames = mini(frames, 2048)
-	_buffer.resize(frames)
-	var prof: Dictionary = ENGINE_PROFILES.get(engine_profile, ENGINE_PROFILES.sedan)
-	var lo_hz: float = float(prof.lo)
-	var hi_hz: float = float(prof.hi)
-	var h2: float = float(prof.h2)
-	var h3: float = float(prof.h3)
-	var lp_base: float = float(prof.lp)
-	var eng_gain: float = float(prof.gain)
-	var is_ev := engine_profile == "electric"
-	var speed_norm := clampf(engine_speed / 54.0, 0.0, 1.35)
-	# Gentle simulated 4-speed gear modulation for combustion engines
-	var rpm := speed_norm
-	if not is_ev:
-		var gear_pos := fmod(clampf(engine_speed, 0.0, 58.0) / 14.5, 1.0)
-		rpm = clampf(speed_norm * 0.55 + gear_pos * 0.45, 0.0, 1.15)
-	var base_hz := lerpf(lo_hz, hi_hz, rpm) * clampf(engine_tier_pitch, 0.80, 1.45) + (28.0 if nitro_active else 0.0)
-	var lp_hz := clampf(lp_base + rpm * (720.0 if not is_ev else 600.0) + (380.0 if nitro_active else 0.0), 220.0, 2400.0)
-	var lp_alpha := 1.0 - exp(-TAU * lp_hz / RATE)
-	var dt := 1.0 / RATE
-	var drive_target := 1.0 if driving_active else 0.0
-	var tun_target := 1.0 if in_tunnel else 0.0
-	var br_target := 1.0 if on_bridge else 0.0
-	var rain_target := clampf(rain_level, 0.0, 1.0) * (0.30 if in_tunnel else 1.0)
-	var vice_target := 1.0 if vice_city_active else 0.0
-	var ramp_k := 1.0 / (RATE * 0.14)
-	var delay_len := _tunnel_delay_buf.size()
-
-	for i in frames:
-		_drive_env = move_toward(_drive_env, drive_target, ramp_k)
-		_tunnel_mix = move_toward(_tunnel_mix, tun_target, ramp_k * 0.5)
-		_bridge_mix = move_toward(_bridge_mix, br_target, ramp_k * 0.4)
-		_rain_mix = move_toward(_rain_mix, rain_target, ramp_k * 0.35)
-		_vice_mix = move_toward(_vice_mix, vice_target, ramp_k * 0.35)
-
-		var out := 0.0
-		if _drive_env > 0.001:
-			# 1. Warm class-appropriate motor
-			_engine_phase = fmod(_engine_phase + base_hz * dt, 1.0)
-			var eng_raw := 0.0
-			if is_ev:
-				_engine_phase2 = fmod(_engine_phase2 + base_hz * 1.498 * dt, 1.0)
-				eng_raw = sin(TAU * _engine_phase) * 0.56 + sin(TAU * _engine_phase2) * h2 + sin(TAU * _engine_phase * 2.0) * h3
-			else:
-				var saw := 2.0 * _engine_phase - 1.0
-				eng_raw = sin(TAU * _engine_phase) * 0.50 + saw * h2 + sin(TAU * _engine_phase * 2.0) * h3
-			_engine_lp += (eng_raw - _engine_lp) * lp_alpha
-			_engine_lp2 += (_engine_lp - _engine_lp2) * lp_alpha
-			var turbo_boost := 1.42 if nitro_active else (1.12 if fever_active else 1.0)
-			var eng_sample := _engine_lp2 * eng_gain * turbo_boost
-
-			# 2. Road tire roll + open bridge wind hush
-			var wn := _rng.randf_range(-1.0, 1.0)
-			_road_lp += (wn - _road_lp) * 0.045
-			_road_lp2 += (_road_lp - _road_lp2) * 0.08
-			var road_sample := _road_lp2 * clampf(speed_norm, 0.0, 1.2) * 0.055
-
-			_wind_lp += (wn - _wind_lp) * 0.025
-			var wind_sample := (_wind_lp * 0.6 + _road_lp * 0.4) * (0.015 + _bridge_mix * 0.048) * clampf(speed_norm, 0.2, 1.2)
-
-			var mix := eng_sample + road_sample + wind_sample
-
-			# 3. Subtle tunnel comb-delay resonance (gives unmistakable enclosed acoustics)
-			if _tunnel_mix > 0.01 and delay_len > 0:
-				var delayed := _tunnel_delay_buf[_tunnel_delay_idx]
-				_tunnel_delay_buf[_tunnel_delay_idx] = mix + delayed * 0.34
-				_tunnel_delay_idx = (_tunnel_delay_idx + 1) % delay_len
-				mix = mix + delayed * 0.42 * _tunnel_mix
-			elif delay_len > 0:
-				_tunnel_delay_buf[_tunnel_delay_idx] = 0.0
-				_tunnel_delay_idx = (_tunnel_delay_idx + 1) % delay_len
-
-			# 4. Soft rhythmic tire-flap when flat tire debuff is active
-			if flat_tire_active:
-				var prev_flap := _flap_phase
-				_flap_phase = fmod(_flap_phase + clampf(engine_speed / 4.2, 4.0, 10.5) * dt, 1.0)
-				if _flap_phase < prev_flap:
-					_flap_env = 1.0
-				if _flap_env > 0.008:
-					mix += (sin(TAU * _flap_phase * 85.0) * 0.11 + _road_lp * 0.08) * _flap_env
-					_flap_env *= 0.992
-
-			out += mix * _drive_env
-
-		# 6. Soft steady rain ambience (muted under tunnel roof)
-		if _rain_mix > 0.01:
-			var rn := _rng.randf_range(-1.0, 1.0)
-			_rain_lp += (rn - _rain_lp) * 0.14
-			out += (rn * 0.12 + _rain_lp * 0.88) * 0.055 * _rain_mix
-
-		var s := clampf(out * _duck_gain, -0.92, 0.92)
-		_buffer[i] = Vector2(s, s)
-	_playback.push_buffer(_buffer)
+	_pass_cooldown = maxf(0.0, _pass_cooldown - delta)
+	if road.update(delta, driving_active, _duck_gain):
+		_play_sfx("shift", randf_range(0.95, 1.04), -23.5, RoadAudio.ROAD_BUS)
 
 
 func _ensure_bgm_buses() -> void:

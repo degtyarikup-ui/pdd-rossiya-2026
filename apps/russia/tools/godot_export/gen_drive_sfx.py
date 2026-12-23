@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate warm, mobile-friendly SFX for Drive & master/export them through Ardour 9.
+"""Rebuild the legacy Drive SFX demo in Ardour 9. Game recordings are in drive_sfx/SOURCES.md.
 
 Workflow:
   1. Synthesize 29 warm, tactile, non-fatiguing 44.1 kHz stereo raw SFX WAVs
@@ -15,7 +15,7 @@ Workflow:
   4. Render the entire timeline through Ardour 9's real engine via `ardour9-export`.
   5. Verify every slot has real rendered audio, slice cleanly with smooth fades,
      normalize to calm headroom, downsample to 22050 Hz 16-bit mono WAV, and save
-     to `game_godot/drive_sfx/<name>.wav`.
+     to `output/drive_sfx_ardour/legacy/<name>.wav`.
 
 Existing app-shared files (`streak.wav`, `swipe.wav`, `message.wav`) are NOT touched.
 """
@@ -40,8 +40,8 @@ TAIL_S = 0.18
 TAU = math.tau
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT_DIR = ROOT / "game_godot" / "drive_sfx"
 ARDOUR_ROOT = ROOT / "output" / "drive_sfx_ardour"
+OUT_DIR = ARDOUR_ROOT / "legacy"
 SESSION_NAME = "DriveSFX"
 SESSION_DIR = ARDOUR_ROOT / SESSION_NAME
 AUDIOFILES_DIR = SESSION_DIR / "interchange" / SESSION_NAME / "audiofiles"

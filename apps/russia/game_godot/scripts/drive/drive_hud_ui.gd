@@ -262,6 +262,7 @@ func _make_label(text: String, font: Font, size: int, color: Color = GameConfig.
 
 func _make_button(text: String, bg: Color, text_col: Color, font_size: int = 15, radius: int = 12, min_h: int = 46) -> Button:
 	var b := Button.new()
+	b.pressed.connect(SoundFX.play_event.bind("ui_click"))
 	b.text = text
 	b.custom_minimum_size = Vector2(0, min_h)
 	b.focus_mode = Control.FOCUS_NONE
@@ -283,6 +284,7 @@ func _make_button(text: String, bg: Color, text_col: Color, font_size: int = 15,
 func _icon_button(code: int, title: String, bg: Color, fg: Color, side: int = 44) -> Button:
 	var button := MiniGameResults.chrome_button(code, title, fg, bg, side, 24)
 	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(SoundFX.play_event.bind("ui_click"))
 	return button
 
 
@@ -1056,6 +1058,7 @@ func close_garage() -> void:
 
 func _switch_garage_tab(tab: String) -> void:
 	if _garage_tab != tab:
+		SoundFX.road.cancel_preview()
 		# Uncommitted previews belong to their tab, including locked paint.
 		if _preview_tier != SaveData.selected_car_tier or _preview_skin != SaveData.selected_skin:
 			_preview_tier = SaveData.selected_car_tier
@@ -1094,6 +1097,8 @@ func _car_name(tier: int) -> String:
 
 func _step_car(step: int) -> void:
 	_preview_tier = posmod(_preview_tier + step, GameConfig.CAR_TIERS.size())
+	if SoundFX.is_sound_active():
+		SoundFX.road.preview(GameConfig.get_car_id(_preview_tier))
 	garage_preview_changed.emit(_preview_tier, _preview_skin)
 	_refresh_garage_content()
 
