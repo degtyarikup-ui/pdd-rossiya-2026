@@ -892,6 +892,7 @@ func _enter_vice_city(endless: bool, custom_dur: float = -1.0, forced_scenario: 
 	traffic.vice_city_mode = true
 	player.vice_city_boost = true
 	SoundFX.vice_city_active = true
+	SoundFX.set_bgm_biome("vice_city")
 	SoundFX.play_event("portal")
 
 	# Pick scenario: forced -> sprint starts at festival -> rotating without immediate repeat!
@@ -995,6 +996,7 @@ func start_run() -> void:
 	if _debug_biome_override.is_empty():
 		road_world.set_biome("summer", true)
 	road_world.rebuild_around(0.0)
+	SoundFX.set_bgm_biome(road_world.current_biome, true)
 	traffic.exam_mode = exam_mode
 	traffic.suppress_auto_capsules = false
 	traffic.reset_run(_cli_force_question)
@@ -1325,6 +1327,7 @@ func _process(delta: float) -> void:
 		SoundFX.in_tunnel = road_world.is_in_tunnel()
 		SoundFX.on_bridge = road_world.current_zone == "bridge" and road_world.current_biome != "vice_city"
 		SoundFX.rain_level = road_world.get_rain_intensity()
+		SoundFX.set_bgm_biome(road_world.current_biome)
 		SoundFX.voice_duck_active = (not _voice_clip.is_empty() and not _voice_paused) or (SoundFX._voice_player != null and SoundFX._voice_player.playing)
 		if player.flat_tire_time > 0.0:
 			_cam_shake = maxf(_cam_shake, 0.24)

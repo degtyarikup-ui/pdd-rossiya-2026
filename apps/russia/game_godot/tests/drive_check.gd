@@ -1659,18 +1659,41 @@ func _test_v15_polish_all_7() -> void:
 	tg_q.free()
 	p.free()
 
-	# 4. Sound overhaul: all SFX files load, BGM exists (<3 MB) & ducking lowers gain smoothly
+	# 4. Sound overhaul: all SFX files load, all 5 biome BGM tracks exist (<3 MB, looping) & crossfade/ducking work smoothly
 	for key: String in _sound_fx.SFX_FILES:
 		var spath: String = _sound_fx.SFX_FILES[key]
 		assert_true(ResourceLoader.exists(spath), "Missing SFX WAV file: %s" % spath)
-	assert_true(ResourceLoader.exists(_sound_fx.BGM_PATH), "Missing looping background beat: %s" % _sound_fx.BGM_PATH)
-	var bgm_stream := load(_sound_fx.BGM_PATH)
-	assert_true(bgm_stream is AudioStreamOggVorbis, "BGM must load as AudioStreamOggVorbis")
-	var bgm_abs := ProjectSettings.globalize_path(_sound_fx.BGM_PATH)
-	var bgm_f := FileAccess.open(bgm_abs, FileAccess.READ)
-	assert_true(bgm_f != null and bgm_f.get_length() > 100000 and bgm_f.get_length() < 3 * 1024 * 1024, "BGM file must be between 100 KB and 3 MB")
-	if bgm_f != null:
-		bgm_f.close()
+	var req_bgm_biomes: Array[String] = ["summer", "autumn", "winter", "neon_rain", "vice_city"]
+	for b_id: String in req_bgm_biomes:
+		assert_true(_sound_fx.BGM_TRACKS.has(b_id), "BGM_TRACKS missing biome: %s" % b_id)
+		var bpath: String = String(_sound_fx.BGM_TRACKS[b_id])
+		assert_true(ResourceLoader.exists(bpath), "Missing looping background beat for %s: %s" % [b_id, bpath])
+		var bstream := load(bpath)
+		assert_true(bstream is AudioStreamOggVorbis, "BGM %s must load as AudioStreamOggVorbis" % b_id)
+		if bstream is AudioStreamOggVorbis:
+			assert_true((bstream as AudioStreamOggVorbis).loop, "BGM %s must have loop=true" % b_id)
+		var babs := ProjectSettings.globalize_path(bpath)
+		var bf := FileAccess.open(babs, FileAccess.READ)
+		assert_true(bf != null and bf.get_length() > 100000 and bf.get_length() < 3 * 1024 * 1024, "BGM %s must be between 100 KB and 3 MB" % b_id)
+		if bf != null:
+			bf.close()
+	# Smooth crossfade state machine checks
+	_sound_fx.set_bgm_biome("summer", true)
+	assert_true(_sound_fx.get_active_bgm_biome() == "summer" and _sound_fx.get_bgm_xfade() == 1.0, "Immediate BGM switch to summer must finish immediately")
+	_sound_fx.set_bgm_biome("autumn")
+	assert_true(_sound_fx.get_active_bgm_biome() == "autumn", "Active BGM biome should switch to autumn")
+	assert_true(_sound_fx.get_bgm_xfade() < 0.01 and _sound_fx.get_bgm_xfade_duration() >= 2.0, "Seasonal BGM crossfade must start at 0 with >=2s duration")
+	_sound_fx._update_bgm(0.5)
+	_sound_fx._update_bgm(0.5)
+	var mid_xfade: float = _sound_fx.get_bgm_xfade()
+	assert_true(mid_xfade > 0.25 and mid_xfade < 0.65, "BGM crossfade after 1.0s should be mid-transition (got %.2f)" % mid_xfade)
+	_sound_fx._update_bgm(2.0)
+	assert_true(_sound_fx.get_bgm_xfade() >= 0.99, "BGM crossfade must finish after full duration")
+	_sound_fx.set_bgm_biome("vice_city")
+	assert_true(_sound_fx.get_bgm_xfade_duration() <= 1.5, "Vice City BGM crossfade should be brisk (<=1.5s)")
+	_sound_fx._update_bgm(1.3)
+	assert_true(_sound_fx.get_bgm_xfade() >= 0.99 and _sound_fx.get_active_bgm_biome() == "vice_city", "Vice City BGM crossfade must finish cleanly")
+	_sound_fx.set_bgm_biome("summer", true)
 	_sound_fx.voice_duck_active = true
 	for _i in 20:
 		_sound_fx._update_duck_step(0.05)

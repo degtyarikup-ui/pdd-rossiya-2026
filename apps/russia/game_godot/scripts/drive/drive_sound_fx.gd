@@ -37,8 +37,16 @@ const SFX_FILES := {
 	"message_wav": "res://drive_sfx/message.wav",
 }
 
-const BGM_PATH := "res://drive_sfx/drive_bgm.ogg"
+const BGM_TRACKS := {
+	"summer": "res://drive_sfx/drive_bgm_summer.ogg",
+	"autumn": "res://drive_sfx/drive_bgm_autumn.ogg",
+	"winter": "res://drive_sfx/drive_bgm_winter.ogg",
+	"neon_rain": "res://drive_sfx/drive_bgm_night.ogg",
+	"vice_city": "res://drive_sfx/drive_bgm_vice.ogg",
+}
 const BGM_BASE_DB := -10.5
+const BGM_XFADE_SEASON_SEC := 2.6
+const BGM_XFADE_VICE_SEC := 1.15
 
 const ENGINE_PROFILES := {
 	"compact": {"lo": 68.0, "hi": 168.0, "h2": 0.30, "h3": 0.12, "lp": 520.0, "gain": 0.075},
@@ -55,8 +63,14 @@ var _no_haptics := false
 var _gen_player: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
 var _voice_player: AudioStreamPlayer
-var _bgm_player: AudioStreamPlayer
+var _bgm_streams: Dictionary = {}
+var _bgm_decks: Array[AudioStreamPlayer] = []
+var _bgm_deck_biomes: Array[String] = ["", ""]
+var _bgm_active_deck := 0
+var _bgm_biome := "summer"
 var _bgm_gain := 0.0
+var _bgm_xfade := 1.0
+var _bgm_xfade_dur := BGM_XFADE_SEASON_SEC
 var _sfx_streams: Dictionary = {}
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_pool_idx := 0
@@ -138,14 +152,27 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 		_voice_player.volume_db = 1.5
 		add_child(_voice_player)
 
-		_bgm_player = AudioStreamPlayer.new()
-		_bgm_player.volume_db = -80.0
-		if ResourceLoader.exists(BGM_PATH):
-			var bgm_stream := load(BGM_PATH) as AudioStream
-			if bgm_stream is AudioStreamOggVorbis:
-				(bgm_stream as AudioStreamOggVorbis).loop = true
-			_bgm_player.stream = bgm_stream
-		add_child(_bgm_player)
+		_bgm_streams.clear()
+		for biome_id: String in BGM_TRACKS:
+			var bpath: String = BGM_TRACKS[biome_id]
+			if ResourceLoader.exists(bpath):
+				var bgm_stream := load(bpath) as AudioStream
+				if bgm_stream is AudioStreamOggVorbis:
+					(bgm_stream as AudioStreamOggVorbis).loop = true
+				if bgm_stream != null:
+					_bgm_streams[biome_id] = bgm_stream
+
+		_bgm_decks.clear()
+		for _i in 2:
+			var deck := AudioStreamPlayer.new()
+			deck.volume_db = -80.0
+			deck.pitch_scale = 1.0
+			add_child(deck)
+			_bgm_decks.append(deck)
+		_bgm_active_deck = 0
+		_bgm_deck_biomes = [_bgm_biome, ""]
+		if _bgm_streams.has(_bgm_biome):
+			_bgm_decks[0].stream = _bgm_streams[_bgm_biome]
 
 		var gen := AudioStreamGenerator.new()
 		gen.mix_rate = RATE
@@ -172,9 +199,11 @@ func deactivate() -> void:
 	in_tunnel = false
 	on_bridge = false
 	stop_voice()
-	if _bgm_player != null and _bgm_player.playing:
-		_bgm_player.stop()
+	for deck in _bgm_decks:
+		if is_instance_valid(deck) and deck.playing:
+			deck.stop()
 	_bgm_gain = 0.0
+	_bgm_xfade = 1.0
 	for p in _sfx_pool:
 		if is_instance_valid(p) and p.playing:
 			p.stop()
@@ -198,9 +227,12 @@ func _exit_tree() -> void:
 	if _voice_player != null:
 		_voice_player.stop()
 		_voice_player.stream = null
-	if _bgm_player != null:
-		_bgm_player.stop()
-		_bgm_player.stream = null
+	for deck in _bgm_decks:
+		if is_instance_valid(deck):
+			deck.stop()
+			deck.stream = null
+	_bgm_decks.clear()
+	_bgm_streams.clear()
 	for p in _sfx_pool:
 		if is_instance_valid(p):
 			p.stop()
@@ -223,8 +255,10 @@ func set_sound_enabled(val: bool) -> void:
 		for p in _sfx_pool:
 			if is_instance_valid(p) and p.playing:
 				p.stop()
-		if _bgm_player != null and _bgm_player.playing:
-			_bgm_player.stop()
+		for deck in _bgm_decks:
+			if is_instance_valid(deck) and deck.playing:
+				deck.stop()
+		_bgm_gain = 0.0
 		if _gen_player != null and _gen_player.playing:
 			_gen_player.stop()
 		_playback = null
@@ -498,18 +532,92 @@ func _process(delta: float) -> void:
 	_playback.push_buffer(_buffer)
 
 
+func set_bgm_biome(biome_id: String, immediate: bool = false) -> void:
+	var target := biome_id if BGM_TRACKS.has(biome_id) else "summer"
+	if immediate:
+		_bgm_biome = target
+		_bgm_xfade = 1.0
+		_bgm_xfade_dur = BGM_XFADE_SEASON_SEC
+		_bgm_deck_biomes[_bgm_active_deck] = target
+		_bgm_deck_biomes[1 - _bgm_active_deck] = ""
+		if not _is_headless and _bgm_decks.size() == 2:
+			var other_deck := _bgm_decks[1 - _bgm_active_deck]
+			if other_deck.playing:
+				other_deck.stop()
+			var active_deck := _bgm_decks[_bgm_active_deck]
+			var next_stream: AudioStream = _bgm_streams.get(target)
+			if active_deck.stream != next_stream:
+				var was_playing := active_deck.playing
+				active_deck.stream = next_stream
+				if was_playing and next_stream != null:
+					active_deck.play(0.0)
+		return
+	if target == _bgm_biome:
+		return
+	_bgm_xfade_dur = BGM_XFADE_VICE_SEC if (target == "vice_city" or _bgm_biome == "vice_city") else BGM_XFADE_SEASON_SEC
+	var old_idx := _bgm_active_deck
+	var new_idx := 1 - _bgm_active_deck
+	var prev_pos := 0.0
+	if not _is_headless and _bgm_decks.size() == 2 and _bgm_decks[old_idx].playing:
+		prev_pos = _bgm_decks[old_idx].get_playback_position()
+	var can_resume_other := (not _is_headless and _bgm_decks.size() == 2 and _bgm_deck_biomes[new_idx] == target and _bgm_decks[new_idx].playing)
+	if can_resume_other:
+		_bgm_xfade = clampf(1.0 - _bgm_xfade, 0.0, 1.0)
+	else:
+		_bgm_xfade = 0.0
+		_bgm_deck_biomes[new_idx] = target
+		if not _is_headless and _bgm_decks.size() == 2:
+			var next_deck := _bgm_decks[new_idx]
+			var next_stream: AudioStream = _bgm_streams.get(target)
+			next_deck.stream = next_stream
+			if _bgm_gain > 0.01 and next_stream != null:
+				var stream_len := maxf(0.1, next_stream.get_length())
+				next_deck.play(fmod(prev_pos, stream_len))
+	_bgm_active_deck = new_idx
+	_bgm_biome = target
+
+
+func get_active_bgm_biome() -> String:
+	return _bgm_biome
+
+
+func get_bgm_xfade() -> float:
+	return _bgm_xfade
+
+
+func get_bgm_xfade_duration() -> float:
+	return _bgm_xfade_dur
+
+
 func _update_bgm(delta: float) -> void:
-	if _bgm_player == null or _bgm_player.stream == null or _is_headless:
+	if _bgm_xfade < 1.0:
+		_bgm_xfade = minf(1.0, _bgm_xfade + delta / maxf(0.1, _bgm_xfade_dur))
+	if _is_headless or _bgm_decks.size() < 2:
 		return
 	var should_play := _active and driving_active and not _host_muted and SaveData.sound_enabled
-	var target_gain := (1.18 if vice_city_active else 1.0) if should_play else 0.0
+	var target_gain := (1.12 if _bgm_biome == "vice_city" else 1.0) if should_play else 0.0
 	var rate := 2.4 if should_play else 4.0
 	_bgm_gain = move_toward(_bgm_gain, target_gain, delta * rate)
-	if _bgm_gain > 0.01:
-		if not _bgm_player.playing:
-			_bgm_player.play()
-		var eff := clampf(_bgm_gain * _duck_gain, 0.0001, 1.25)
-		_bgm_player.volume_db = BGM_BASE_DB + linear_to_db(eff)
-		_bgm_player.pitch_scale = 1.03 if vice_city_active else 1.0
-	elif _bgm_player.playing:
-		_bgm_player.stop()
+	var active_w := sin(_bgm_xfade * PI * 0.5)
+	var old_w := cos(_bgm_xfade * PI * 0.5)
+
+	var active_deck := _bgm_decks[_bgm_active_deck]
+	var desired_stream: AudioStream = _bgm_streams.get(_bgm_biome)
+	if active_deck.stream != desired_stream:
+		active_deck.stream = desired_stream
+	var eff_a := _bgm_gain * _duck_gain * active_w
+	if eff_a > 0.005 and active_deck.stream != null:
+		if not active_deck.playing:
+			active_deck.play()
+		active_deck.volume_db = BGM_BASE_DB + linear_to_db(clampf(eff_a, 0.0001, 1.25))
+		active_deck.pitch_scale = 1.0
+	elif active_deck.playing and _bgm_gain <= 0.005:
+		active_deck.stop()
+
+	var old_deck := _bgm_decks[1 - _bgm_active_deck]
+	var eff_o := _bgm_gain * _duck_gain * old_w
+	if eff_o > 0.005 and _bgm_xfade < 0.999 and old_deck.playing:
+		old_deck.volume_db = BGM_BASE_DB + linear_to_db(clampf(eff_o, 0.0001, 1.25))
+		old_deck.pitch_scale = 1.0
+	elif old_deck.playing:
+		old_deck.stop()
