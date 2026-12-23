@@ -24,6 +24,7 @@ const JUMP_VY := 13.8
 const GRAVITY := 28.0
 const STOP_RED := Color("#FF2416")
 const EXHAUST_SPARKS := 16
+const SHIELD_RELEASE := 0.28
 const TAIL_RED := Color("#7F1D1D")
 
 var max_hp := MAX_HP
@@ -57,14 +58,14 @@ var _ground_fx: Node3D
 var _contact: MeshInstance3D
 var _light_strength := 0.0
 var _body_shader: ShaderMaterial
-var shield_dome: MeshInstance3D
-var shield_rim: MeshInstance3D
+var shield_plates: MeshInstance3D
 var _shield_base_scale := Vector3.ONE
-var magnet_rig: Node3D
-var magnet_ring: MeshInstance3D
-var _magnet_field_mat: ShaderMaterial
-var _magnet_orb_a: MeshInstance3D
-var _magnet_orb_b: MeshInstance3D
+var _shield_mat := ShaderMaterial.new()
+var _shield_age := 0.0
+var _shield_hit := 0.0
+var magnet_rig: MeshInstance3D
+var _magnet_field_mat := ShaderMaterial.new()
+var _magnet_age := 0.0
 var nitro_flames: MultiMeshInstance3D
 var _nitro_plume_mat := ShaderMaterial.new()
 var _nitro_ground_glow: MeshInstance3D
@@ -102,7 +103,6 @@ var turbo_charge := 0.0
 var _turbo_ready_emitted := false
 var turbo_time := 0.0
 var _near_miss_kick_t := 0.0
-var _magnet_spark_t := 0.0
 var fever_active := false
 
 var _flat_vfx_root: Node3D
@@ -120,7 +120,6 @@ var _detached_tires: Array[Dictionary] = []
 var _spark_spawn_t := 0.0
 var _smoke_spawn_t := 0.0
 var _flat_tug_done := false
-var _shield_mat: ShaderMaterial
 var _rng := RandomNumberGenerator.new()
 
 var _skin_color := Color("#0574F8")
@@ -149,102 +148,64 @@ func _ready() -> void:
 	set_tier(SaveData.selected_car_tier, false)
 
 
+# A swept, open shield. In cross section each plate has a folded outer lip,
+# a broad face and a recessed inner edge. All twelve plates share one surface.
+static func _shield_mesh() -> ArrayMesh:
+	var rim := PackedVector2Array([
+		Vector2(0, 1.01), Vector2(0.56, 0.87), Vector2(0.95, 0.76),
+		Vector2(1.0, 0.12), Vector2(0.99, -0.40), Vector2(0.80, -0.81),
+		Vector2(0, -1.08), Vector2(-0.80, -0.81), Vector2(-0.99, -0.40),
+		Vector2(-1.0, 0.12), Vector2(-0.95, 0.76), Vector2(-0.56, 0.87),
+	])
+	var profile := PackedVector3Array([
+		# Radius, depth, distance across the bevel in UV.
+		Vector3(0.85, -0.58, -0.5), Vector3(1.0, 0.0, 0.0),
+		Vector3(0.957, 0.22, 0.17), Vector3(0.86, 0.46, 0.49),
+		Vector3(0.65, 0.73, 1.0), Vector3(0.40, 0.98, 1.4),
+	])
+	var up := Vector3(0, 0.72, 0.694).normalized()
+	var front := up.cross(Vector3.RIGHT)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in rim.size():
+		var a := rim[i]
+		var b := rim[(i + 1) % rim.size()]
+		var mid := (a + b) * 0.5
+		for k in profile.size() - 1:
+			for corner: int in [0, 2, 1, 2, 3, 1]:
+				var t := float(corner % 2)
+				var band := profile[k + (corner >> 1)]
+				var point := a.lerp(b, lerpf(0.017, 0.983, t)) * band.x
+				st.set_uv(Vector2(t, band.z))
+				st.set_uv2(mid)
+				st.add_vertex(Vector3.RIGHT * point.x + up * point.y + front * band.y)
+	return st.commit()
+
+
 func _build_vfx_nodes() -> void:
 	_stop_glow_material.shader = preload("res://shaders/drive/stop_glow.gdshader")
 
-	# Shield Dome (hi-tech fitted hexagonal ellipsoid + crisp base perimeter ring)
-	shield_dome = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 1.0
-	sm.height = 2.0
-	sm.radial_segments = 28
-	sm.rings = 18
-	shield_dome.mesh = sm
-	_shield_mat = ShaderMaterial.new()
-	_shield_mat.shader = load("res://shaders/drive/shield_dome.gdshader")
-	_shield_mat.set_shader_parameter("shield_color", Color("#0574F8"))
-	shield_dome.material_override = _shield_mat
-	shield_dome.position = Vector3(0.0, 0.72, 0.0)
-	shield_dome.visible = false
-	body_pivot.add_child(shield_dome)
+	# Keep both fields level through a bank, stunt or invulnerability blink.
+	shield_plates = MeshInstance3D.new()
+	shield_plates.name = "ShieldPlates"
+	shield_plates.mesh = _shield_mesh()
+	_shield_mat.shader = preload("res://shaders/drive/shield_dome.gdshader")
+	shield_plates.material_override = _shield_mat
+	shield_plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shield_plates.hide()
+	add_child(shield_plates)
 
-	shield_rim = MeshInstance3D.new()
-	var srm := TorusMesh.new()
-	srm.inner_radius = 0.96
-	srm.outer_radius = 1.00
-	shield_rim.mesh = srm
-	var sr_mat := StandardMaterial3D.new()
-	sr_mat.albedo_color = Color(0.20, 0.72, 1.0, 0.72)
-	sr_mat.emission_enabled = true
-	sr_mat.emission = Color("#38B6FF")
-	sr_mat.emission_energy_multiplier = 2.0
-	sr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sr_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	sr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shield_rim.material_override = sr_mat
-	shield_rim.position = Vector3(0.0, 0.10, 0.0)
-	shield_rim.visible = false
-	body_pivot.add_child(shield_rim)
-
-	# Magnet Rig (electromagnetic ground field shader + razor-thin counter-rotating orbital rings)
-	magnet_rig = Node3D.new()
+	magnet_rig = MeshInstance3D.new()
 	magnet_rig.name = "MagnetRig"
-	magnet_rig.visible = false
-	body_pivot.add_child(magnet_rig)
-
-	var mf_disc := MeshInstance3D.new()
-	var mpm := PlaneMesh.new()
-	mpm.size = Vector2(6.6, 6.6)
-	mf_disc.mesh = mpm
-	_magnet_field_mat = ShaderMaterial.new()
-	_magnet_field_mat.shader = load("res://shaders/drive/magnet_field.gdshader")
-	mf_disc.material_override = _magnet_field_mat
-	mf_disc.position = Vector3(0.0, 0.08, 0.0)
-	mf_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	magnet_rig.add_child(mf_disc)
-
-	var orb_blue_mat := StandardMaterial3D.new()
-	orb_blue_mat.albedo_color = Color(0.02, 0.45, 0.97, 0.85)
-	orb_blue_mat.emission_enabled = true
-	orb_blue_mat.emission = GameConfig.ACCENT
-	orb_blue_mat.emission_energy_multiplier = 2.2
-	orb_blue_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	orb_blue_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	orb_blue_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	var orb_gold_mat := StandardMaterial3D.new()
-	orb_gold_mat.albedo_color = Color(1.0, 0.65, 0.24, 0.85)
-	orb_gold_mat.emission_enabled = true
-	orb_gold_mat.emission = GameConfig.GOLD
-	orb_gold_mat.emission_energy_multiplier = 2.4
-	orb_gold_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	orb_gold_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	orb_gold_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	var thin_tm := TorusMesh.new()
-	thin_tm.inner_radius = 1.62
-	thin_tm.outer_radius = 1.67
-	thin_tm.rings = 32
-	thin_tm.ring_segments = 8
-
-	_magnet_orb_a = MeshInstance3D.new()
-	_magnet_orb_a.mesh = thin_tm
-	_magnet_orb_a.material_override = orb_blue_mat
-	_magnet_orb_a.position = Vector3(0.0, 0.82, 0.0)
-	_magnet_orb_a.rotation_degrees = Vector3(18.0, 0.0, 14.0)
-	_magnet_orb_a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	magnet_rig.add_child(_magnet_orb_a)
-
-	_magnet_orb_b = MeshInstance3D.new()
-	_magnet_orb_b.mesh = thin_tm
-	_magnet_orb_b.material_override = orb_gold_mat
-	_magnet_orb_b.position = Vector3(0.0, 0.82, 0.0)
-	_magnet_orb_b.rotation_degrees = Vector3(-18.0, 0.0, -14.0)
-	_magnet_orb_b.scale = Vector3(1.12, 1.0, 1.12)
-	_magnet_orb_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	magnet_rig.add_child(_magnet_orb_b)
-
-	magnet_ring = _magnet_orb_a
+	var field := PlaneMesh.new()
+	field.size = Vector2(2.0, 2.0)
+	magnet_rig.mesh = field
+	_magnet_field_mat.shader = preload("res://shaders/drive/magnet_field.gdshader")
+	magnet_rig.material_override = _magnet_field_mat
+	magnet_rig.position.y = 0.58
+	magnet_rig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	magnet_rig.hide()
+	add_child(magnet_rig)
 
 	# Fever underglow ring
 	fever_glow = MeshInstance3D.new()
@@ -520,6 +481,7 @@ func reset_run() -> void:
 	nitro_time = 0.0
 	shield_time = 0.0
 	magnet_time = 0.0
+	_reset_fields()
 	invuln_time = 0.0
 	invert_time = 0.0
 	flat_tire_time = 0.0
@@ -677,11 +639,12 @@ func set_tier(new_tier: int, animate: bool = true) -> void:
 		headlight_beams.get_child(i).position.x = dims.x * (0.68 if i == 1 else -0.68)
 	_update_headlights()
 	_mount_stop_lamps()
-	_shield_base_scale = Vector3(dims.x * 1.48, 1.02, dims.y * 1.24)
-	if shield_dome != null:
-		shield_dome.scale = _shield_base_scale
-	if shield_rim != null:
-		shield_rim.scale = Vector3(dims.x * 1.46, 1.0, dims.y * 1.20)
+	var tall := car_id in ["suv", "pickup", "cyber"]
+	shield_plates.position = Vector3(0.0, 1.00 if tall else 0.86, -0.40 if tall else -0.21)
+	_shield_base_scale = Vector3(dims.x + (0.82 if tall else 0.66),
+			1.51 if tall else 1.21, dims.y + (0.94 if tall else 0.61))
+	shield_plates.scale = _shield_base_scale
+	magnet_rig.scale = Vector3(dims.x + 2.34, 1.0, dims.y + 0.94)
 
 	if animate:
 		_evolve_anim = 1.0
@@ -1045,6 +1008,7 @@ func take_collision_hit() -> String:
 		return "ignore"
 	if shield_time > 0.0:
 		shield_time = 0.0
+		_shield_hit = SHIELD_RELEASE if not _reduce_motion else 0.0
 		invuln_time = 1.6
 		SoundFX.play_event("shield_break")
 		return "shield"
@@ -1088,11 +1052,7 @@ func tick(delta: float) -> void:
 		body_pivot.scale = Vector3.ONE
 		body_pivot.visible = true
 		body_pivot.rotation = Vector3.ZERO
-		shield_dome.visible = false
-		if shield_rim != null:
-			shield_rim.visible = false
-		if magnet_rig != null:
-			magnet_rig.visible = false
+		_reset_fields()
 		fever_glow.visible = false
 		return
 
@@ -1283,49 +1243,54 @@ func tick(delta: float) -> void:
 	else:
 		body_pivot.visible = true
 
-	# Power-up VFX animations
-	shield_dome.visible = shield_time > 0.0
-	if shield_rim != null:
-		shield_rim.visible = shield_dome.visible
-	if shield_dome.visible:
-		var pulse := 1.0 + sin(_bob_clock * 5.0) * 0.025
-		shield_dome.scale = _shield_base_scale * pulse
-		if _shield_mat != null:
-			_shield_mat.set_shader_parameter("clock", _bob_clock)
-		if shield_rim != null:
-			shield_rim.scale = Vector3(_shield_base_scale.x * pulse * 0.98, 1.0, _shield_base_scale.z * pulse * 0.98)
-
-	if magnet_rig != null:
-		magnet_rig.visible = magnet_time > 0.0
-		if magnet_rig.visible:
-			if _magnet_field_mat != null:
-				_magnet_field_mat.set_shader_parameter("clock", _bob_clock)
-			if _magnet_orb_a != null:
-				_magnet_orb_a.rotation.y += delta * 3.8
-			if _magnet_orb_b != null:
-				_magnet_orb_b.rotation.y -= delta * 3.2
-			_magnet_spark_t -= delta
-			if _magnet_spark_t <= 0.0 and is_inside_tree():
-				_magnet_spark_t = 0.14
-				var ang := _rng.randf() * TAU
-				var r_s := _rng.randf_range(3.2, 4.4)
-				var s_org := global_position + Vector3(cos(ang) * r_s, 0.85, sin(ang) * r_s)
-				for sp: Dictionary in _spark_pool:
-					if float(sp.life) <= 0.0:
-						var mi: MeshInstance3D = sp.node
-						mi.global_position = s_org
-						sp.vel = (global_position + Vector3(0.0, 0.85, 0.0) - s_org).normalized() * 14.0 + Vector3(0.0, 0.0, speed)
-						sp.max_life = 0.24
-						sp.life = 0.24
-						mi.visible = true
-						break
-
+	_tick_fields(delta)
 	_tick_exhaust(delta)
 	_tail_spill.visible = not is_airborne and body_pivot.visible and (braking_now or _light_strength > 0.22) and not nitro_flames.visible
 	fever_glow.visible = fever_active
 	if fever_glow.visible:
 		var fg := 0.94 + sin(_bob_clock * 10.0) * 0.08
 		fever_glow.scale = Vector3(fg, 1.0, fg)
+
+
+func _reset_fields() -> void:
+	_shield_age = 0.0
+	_shield_hit = 0.0
+	_magnet_age = 0.0
+	shield_plates.hide()
+	magnet_rig.hide()
+
+
+func _tick_fields(delta: float) -> void:
+	if shield_time > 0.0:
+		_shield_hit = 0.0
+	_shield_hit = maxf(0.0, _shield_hit - delta)
+	shield_plates.visible = shield_time > 0.0 or _shield_hit > 0.0
+	if shield_plates.visible:
+		_shield_age += delta
+		var entry := 1.0 if _reduce_motion else smoothstep(0.0, 0.24, _shield_age)
+		var impact := _shield_hit / SHIELD_RELEASE
+		var fade := smoothstep(0.0, 0.46, shield_time) * entry
+		var size := 0.91 + 0.09 * entry
+		if impact > 0.0:
+			fade = smoothstep(0.0, 0.88, impact)
+			size = 1.0 + 0.26 * (1.0 - impact * impact)
+		shield_plates.scale = _shield_base_scale * size
+		shield_plates.rotation.y = _yaw
+		_shield_mat.set_shader_parameter("strength", fade)
+		_shield_mat.set_shader_parameter("impact", impact)
+		_shield_mat.set_shader_parameter("clock", 0.0 if _reduce_motion else _shield_age)
+	else:
+		_shield_age = 0.0
+
+	magnet_rig.visible = magnet_time > 0.0
+	if magnet_rig.visible:
+		_magnet_age += delta
+		var entry := 1.0 if _reduce_motion else smoothstep(0.0, 0.19, _magnet_age)
+		magnet_rig.rotation.y = _yaw
+		_magnet_field_mat.set_shader_parameter("strength", entry * smoothstep(0.0, 0.42, magnet_time))
+		_magnet_field_mat.set_shader_parameter("clock", 0.0 if _reduce_motion else _magnet_age)
+	else:
+		_magnet_age = 0.0
 
 
 func spawn_spark_burst(origin: Vector3, count: int = 10) -> void:

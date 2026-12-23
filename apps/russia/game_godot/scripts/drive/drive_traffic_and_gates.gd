@@ -593,7 +593,8 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 
 	# Update 3D Stars (with active Magnet OR passive car perk magnet pull!)
 	_pickups.begin_frame(delta, pz, coins.size())
-	var mag_radius := 18.0 if player.has_magnet() else player.get_passive_magnet_radius()
+	var has_mag := player.has_magnet()
+	var mag_radius := 18.0 if has_mag else player.get_passive_magnet_radius()
 	i = 0
 	while i < coins.size():
 		var c: Dictionary = coins[i]
@@ -601,10 +602,12 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 		if not is_instance_valid(n):
 			coins.remove_at(i)
 			continue
+		var pull := Vector3.ZERO
 		if mag_radius > 0.1:
 			var to_p := Vector3(px, py + 0.9, pz) - n.position
 			if to_p.length() < mag_radius:
-				n.position += to_p.normalized() * (46.0 if player.has_magnet() else 28.0) * delta
+				pull = to_p.normalized() * (46.0 if has_mag else 28.0)
+				n.position += pull * delta
 		if n.position.distance_to(Vector3(px, py + 0.8, pz)) < 2.25:
 			_pickups.collect(n.position, "star")
 			n.queue_free()
@@ -615,11 +618,10 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			n.queue_free()
 			coins.remove_at(i)
 			continue
-		_pickups.star(n.position, c.phase, c.airborne)
+		_pickups.star(n.position, c.phase, c.airborne, pull if has_mag else Vector3.ZERO)
 		i += 1
 
 	# Update hearts (gentle sway facing camera so Heart silhouette always reads clearly!)
-	var has_mag := player.has_magnet()
 	i = 0
 	while i < hearts.size():
 		var h: Dictionary = hearts[i]

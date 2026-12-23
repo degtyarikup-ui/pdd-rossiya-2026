@@ -18,6 +18,7 @@ var _batch := MultiMesh.new()
 var _stars := MultiMesh.new()
 var _star_count := 0
 var _sparks := MultiMesh.new()
+var _streaks := 0
 var _bursts: Array[Dictionary] = []
 var _shown := 0
 var _reduced := false
@@ -90,6 +91,7 @@ func begin_frame(dt: float, player_z: float, coin_count: int) -> void:
 		if b.age >= 1.0:
 			_bursts.remove_at(i)
 	_shown = 0
+	_streaks = 0
 	_star_count = 0
 	if not _reduced:
 		_clock = fmod(_clock + dt, TAU * 10.0)
@@ -100,7 +102,7 @@ func begin_frame(dt: float, player_z: float, coin_count: int) -> void:
 func end_frame() -> void:
 	_batch.visible_instance_count = _shown
 	_stars.visible_instance_count = _star_count
-	var count := 0
+	var count := _streaks
 	for b: Dictionary in _bursts:
 		var center: Vector3 = b.pos
 		# Carry sparks along briefly so they stay by the bonnet at high speed.
@@ -135,6 +137,7 @@ func collect(pos: Vector3, kind: String) -> void:
 
 
 func clear() -> void:
+	_streaks = 0
 	_shown = 0
 	_batch.visible_instance_count = 0
 	_star_count = 0
@@ -155,7 +158,7 @@ func _illuminate(pos: Vector3, kind: String, scale: float, ground: bool) -> void
 
 # Keep collision nodes independent of the render batch. A trail of 40 stars
 # uses one draw call even when some are in mid-air or following the magnet.
-func star(pos: Vector3, phase: float, airborne: bool) -> void:
+func star(pos: Vector3, phase: float, airborne: bool, pull: Vector3) -> void:
 	var distance := pos.z - _player_z
 	if distance >= 126.0 or distance < -8.0:
 		return
@@ -169,6 +172,15 @@ func star(pos: Vector3, phase: float, airborne: bool) -> void:
 	_stars.set_instance_transform(_star_count, Transform3D(face, pos))
 	_star_count += 1
 	_illuminate(pos, "star", 0.56, not airborne and pos.y < 1.4)
+	if not _reduced and not pull.is_zero_approx() and _streaks < MAX_SPARKS / 2:
+		# Stretch an existing glint along the pull. Reserve half the pool for impacts.
+		var tail := -pull.normalized()
+		var side := tail.cross(Vector3(0.0, 0.48, -1.0)).normalized()
+		if not side.is_zero_approx():
+			var axes := Basis(tail * 1.62, side * 0.19, tail.cross(side))
+			_sparks.set_instance_transform(_streaks, Transform3D(axes, pos + tail * 0.88))
+			_sparks.set_instance_custom_data(_streaks, Color(1.0, 0.52, 0.06, 0.88))
+			_streaks += 1
 
 
 func pose(root: Node3D, item: Node3D, kind: String, phase: float, base_y: float) -> void:

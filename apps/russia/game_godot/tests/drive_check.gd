@@ -63,6 +63,7 @@ func _run() -> void:
 	_test_v7_garage_and_vice_variety()
 	_test_v8_flow_pickups_puddles_chase_branches()
 	_test_road_pickups()
+	_test_buff_fields()
 	_test_v9_tunnel_and_vice_heli()
 	_test_v10_roadworks_heli_beam_and_cancel()
 	_test_v11_palms_bridge_detour_seasons()
@@ -1091,6 +1092,48 @@ func _test_v7_garage_and_vice_variety() -> void:
 	hud.free()
 
 
+func _test_buff_fields() -> void:
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 0
+	p.reset_run()
+	p._reduce_motion = false
+	p.grant_buff("shield")
+	p.grant_buff("magnet")
+	for i in 20:
+		p.tick(1.0 / 60.0)
+	assert_true(p.shield_plates.visible and p.magnet_rig.visible, "Buffs can coexist")
+	assert_true(p.shield_plates.mesh is ArrayMesh and p.shield_plates.mesh.get_surface_count() == 1,
+			"Shield plates share one faceted mesh")
+	var mini: Vector3 = p.shield_plates.scale
+	p.set_tier(7, false)
+	assert_true(p.shield_plates.scale.z > mini.z and p.shield_plates.scale.x > mini.x, "Shield fits longer cars")
+	var hp_before: int = p.hp
+	assert_true(p.take_collision_hit() == "shield" and p.hp == hp_before, "Shield absorbs one hit")
+	p.tick(0.06)
+	assert_true(not p.has_shield() and p.shield_plates.visible and p._shield_hit > 0.0,
+			"Release wave does not extend protection")
+	for i in 20:
+		p.tick(1.0 / 60.0)
+	assert_true(not p.shield_plates.visible and p.magnet_rig.visible, "Shield release is independent of magnet")
+	p.magnet_time = 0.01
+	p.tick(0.02)
+	assert_true(not p.magnet_rig.visible, "Magnet expires without residual light")
+	p.reset_run()
+	p._reduce_motion = true
+	p.grant_buff("shield")
+	p.grant_buff("magnet")
+	p.tick(0.1)
+	assert_true(p._shield_mat.get_shader_parameter("clock") == 0.0 and
+			p._magnet_field_mat.get_shader_parameter("clock") == 0.0, "Reduced motion freezes field animation")
+	p.take_collision_hit()
+	p.tick(0.02)
+	assert_true(not p.shield_plates.visible, "Reduced motion skips expanding impact wave")
+	p.reset_run()
+	assert_true(not p.shield_plates.visible and not p.magnet_rig.visible, "Reset turns both effects off")
+	p.free()
+
+
 func _test_road_pickups() -> void:
 	var tg = _TrafficAndGates.new()
 	add_child(tg)
@@ -1148,6 +1191,11 @@ func _test_road_pickups() -> void:
 	car.magnet_time = 3.0
 	tg.tick(0.05, car, bank)
 	assert_true(tg.coins[0].node.position.z < anchor.z, "Magnet still pulls batched stars")
+	if not art._reduced:
+		assert_true(art._streaks > 0 and art._streaks <= art.MAX_SPARKS / 2, "Pulled stars share the spark budget")
+	car.magnet_time = 0.0
+	tg.tick(0.016, car, bank)
+	assert_true(art._sparks.visible_instance_count == 0, "Streaks stop when pull ends")
 	tg.reset_run(false)
 	assert_true(art._stars.visible_instance_count == 0 and art._batch.visible_instance_count == 0,
 			"Run reset clears the entire pickup batch")
