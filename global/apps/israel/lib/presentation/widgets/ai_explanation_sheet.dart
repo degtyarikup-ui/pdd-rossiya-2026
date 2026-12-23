@@ -28,6 +28,26 @@ class AiExplanationSheet extends StatefulWidget {
     this.officialExplanation,
   });
 
+  static Future<void> showForQuestion({
+    required BuildContext context,
+    required Map question,
+    required String fallbackId,
+    required bool Function() isCurrent,
+  }) async {
+    final choices = (question['answers'] as List).cast<Map>();
+    final correct = choices.indexWhere((a) => a['correct'] == true || a['is_correct'] == true);
+    if (correct < 0 || !isCurrent()) return;
+    await show(
+      context: context,
+      questionId: question['id']?.toString() ?? fallbackId,
+      questionText: question['question']?.toString() ?? '',
+      answers: [for (final choice in choices) choice['text']?.toString() ?? ''],
+      correctAnswerIndex: correct,
+      officialExplanation: question['comment']?.toString(),
+      isCurrent: isCurrent,
+    );
+  }
+
   static Future<void> show({
     required BuildContext context,
     required String questionId,
@@ -35,7 +55,9 @@ class AiExplanationSheet extends StatefulWidget {
     required List<String> answers,
     required int correctAnswerIndex,
     String? officialExplanation,
+    bool Function()? isCurrent,
   }) async {
+    if (isCurrent != null && !isCurrent()) return;
     HapticFeedbackHelper.tap();
 
     return showModalBottomSheet<void>(

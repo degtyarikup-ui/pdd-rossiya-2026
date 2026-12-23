@@ -196,6 +196,15 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet>
   Duration _priceRetryDelay = const Duration(seconds: 20);
   bool _pricesLoading = false;
   bool _pricesIncomplete = false;
+  Set<PremiumTier>? _storeTiers;
+
+  // Keep the selected term and recoverable receipts visible. A partial store
+  // response is never permission to switch the user to another subscription.
+  bool _showTier(PremiumTier tier) =>
+      !_storeShown ||
+      tier == _selectedTier ||
+      (_storeTiers?.contains(tier) ?? true) ||
+      IapService.instance.hasDeliveredProduct(tier);
 
   bool get _storeShown =>
       !kIsWeb &&
@@ -299,7 +308,11 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet>
 
   void _onIapChanged() {
     if (!mounted) return;
-    final complete = IapService.instance.hasCompleteStoreProducts;
+    final iap = IapService.instance;
+    final complete = iap.hasCompleteStoreProducts;
+    if (_storeShown && iap.hasStoreProducts) {
+      _storeTiers = PremiumTier.values.where(iap.hasProductFor).toSet();
+    }
     if (complete) {
       // The native store may finish after our bounded loading state ended.
       // Its late success must also stop the scheduled recovery query.
@@ -651,6 +664,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet>
                         _buildMethodSelector(colors),
                         const SizedBox(height: AppDimensions.spacingL),
                       ],
+                      if (_showTier(PremiumTier.monthly)) ...[
                       _buildTierCard(
                         tier: PremiumTier.monthly,
                         title: appL10n.paywallPlanMonth,
@@ -659,6 +673,8 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet>
                         colors: colors,
                       ),
                       const SizedBox(height: AppDimensions.spacingM),
+                      ],
+                      if (_showTier(PremiumTier.sixMonths)) ...[
                       _buildTierCard(
                         tier: PremiumTier.sixMonths,
                         title: appL10n.paywallPlanHalfYear,
@@ -667,6 +683,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet>
                         colors: colors,
                       ),
                       const SizedBox(height: AppDimensions.spacingM),
+                      ],
                       _buildReferralCard(colors),
                       const SizedBox(height: AppDimensions.spacingXXL),
                       if (reloadPrice && !loadingPrice && !_isLoading) ...[

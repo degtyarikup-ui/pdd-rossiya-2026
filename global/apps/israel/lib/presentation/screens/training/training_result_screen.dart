@@ -12,7 +12,7 @@ import 'package:pdd_israel/presentation/widgets/result_stage.dart';
 /// на вопрос «ну и как я прошёл?». Для экзамена результат был, а для билета —
 /// нет, хотя билет проходят ровно с тем же намерением.
 ///
-/// Оформление — общий завершающий экран игр ([ResultStage]): синий, если
+/// Общий экран результата [ResultStage] синий, если
 /// набор пройден с долей ошибок не выше экзаменационной, иначе красный.
 class TrainingResultScreen extends StatelessWidget {
   const TrainingResultScreen({
@@ -32,11 +32,10 @@ class TrainingResultScreen extends StatelessWidget {
   /// Вопросы, где ошиблись: по ним предлагаем пройти ещё раз.
   final List<Map<String, dynamic>> wrongQuestions;
 
-  /// Пройден ли набор по мерке экзамена: на билете из 20 — не больше двух
-  /// ошибок, на теме из 50 — не больше пяти.
+  /// Тот же порог, что на экране билетов и в статистике.
   static bool passed({required int total, required int wrong}) {
     final rules = CountryConfig.current.examRules;
-    return wrong * rules.mainCount <= rules.maxMistakes * total;
+    return total - wrong >= rules.passThreshold(total);
   }
 
   @override

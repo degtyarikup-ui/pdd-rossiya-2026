@@ -5,6 +5,7 @@ import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/data/models/rating_models.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/league_badge.dart';
 
@@ -33,6 +34,7 @@ class LeaguesScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(
+          forceMaterialTransparency: true,
           toolbarHeight: AppChromeIconButton.size + 2 * AppDimensions.spacingM,
           leadingWidth: AppChromeIconButton.size + AppDimensions.screenPadding,
           leading: Padding(
@@ -71,7 +73,7 @@ class LeaguesScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              0,
+              AppScrollFade.headerInset,
               AppDimensions.screenPadding,
               AppDimensions.spacingXL,
             ),
@@ -126,7 +128,7 @@ class LeaguesScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: caption),
               ),
             ],
-          ),
+          ).withScrollFade(underHeader: true),
         ),
       ),
     );

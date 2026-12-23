@@ -11,8 +11,11 @@ import 'package:pdd_israel/data/models/ticket_category.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/ai_explanation_sheet.dart';
+import 'package:pdd_israel/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_israel/presentation/widgets/question_image.dart';
+import 'package:pdd_israel/presentation/widgets/question_pager.dart';
 import 'package:pdd_israel/presentation/widgets/question_next_bottom_bar.dart';
+import 'package:pdd_israel/presentation/widgets/question_action_icon.dart';
 import 'package:pdd_israel/presentation/widgets/pdd_comment_text.dart';
 
 /// Разбор ошибок после экзамена: только вопросы с неверными ответами,
@@ -185,135 +188,131 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.screenPadding,
-                  vertical: AppDimensions.spacingM,
-                ),
-                child: Row(
-                  children: [
-                    AppChromeIconButton(
-                      icon: Icons.close_rounded,
-                      onTap: () {
-                        HapticFeedbackHelper.tap();
-                        Navigator.pop(context);
-                      },
-                    ),
-                    const SizedBox(width: AppDimensions.spacingM),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            appL10n.myMistakes,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: colors.primaryText,
-                            ),
-                          ),
-                          Text(
-                            appL10n.questionOfTotal(
-                              _currentPos + 1,
-                              _order.length,
-                            ),
-                            key: ValueKey<int>(_currentPos),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.secondaryText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+          child: QuestionPager(
+            header: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimensions.screenPadding,
+                vertical: AppDimensions.spacingM,
               ),
-              SizedBox(
-                height: 36,
-                child: ListView.builder(
-                  controller: _stripController,
-                  scrollDirection: Axis.horizontal,
-                  primary: false,
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimensions.screenPadding,
+              child: Row(
+                children: [
+                  AppChromeIconButton(
+                    icon: Icons.close_rounded,
+                    onTap: () {
+                      HapticFeedbackHelper.tap();
+                      Navigator.pop(context);
+                    },
                   ),
-                  itemCount: _order.length,
-                  itemBuilder: (context, pos) {
-                    final isCurrent = pos == _currentPos;
-                    final idx = _order[pos];
-                    final qMap = widget.questions[idx];
-                    final ansList = qMap['answers'] as List;
-                    final selI = widget.savedAnswers[idx];
-                    final correct =
-                        selI != null && (ansList[selI]['correct'] as bool);
+                  const SizedBox(width: AppDimensions.spacingM),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          appL10n.myMistakes,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: colors.primaryText,
+                          ),
+                        ),
+                        Text(
+                          appL10n.questionOfTotal(
+                            _currentPos + 1,
+                            _order.length,
+                          ),
+                          key: ValueKey<int>(_currentPos),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            numbers: ListView.builder(
+              controller: _stripController,
+              scrollDirection: Axis.horizontal,
+              primary: false,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimensions.screenPadding,
+              ),
+              itemCount: _order.length,
+              itemBuilder: (context, pos) {
+                final isCurrent = pos == _currentPos;
+                final idx = _order[pos];
+                final qMap = widget.questions[idx];
+                final ansList = qMap['answers'] as List;
+                final selI = widget.savedAnswers[idx];
+                final correct =
+                    selI != null && (ansList[selI]['correct'] as bool);
 
-                    Color bg;
-                    if (isCurrent) {
-                      bg = colors.accent;
-                    } else if (selI == null) {
-                      bg = colors.red;
-                    } else if (correct) {
-                      bg = colors.green;
-                    } else {
-                      bg = colors.red;
-                    }
+                Color bg;
+                if (isCurrent) {
+                  bg = colors.accent;
+                } else if (selI == null) {
+                  bg = colors.red;
+                } else if (correct) {
+                  bg = colors.green;
+                } else {
+                  bg = colors.red;
+                }
 
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => _goToStripIndex(pos),
+                return Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => _goToStripIndex(pos),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: bg,
                           borderRadius: BorderRadius.circular(6),
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: bg,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '${idx + 1}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.white,
-                              ),
-                            ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '${idx + 1}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.white,
                           ),
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-              Expanded(
-                child: Stack(
-                  children: [
-                    PageView.builder(
-                      controller: _pageController,
-                      itemCount: _order.length,
-                      onPageChanged: _onReviewPageChanged,
-                      itemBuilder: (context, pos) =>
-                          _buildReviewPage(context, pos),
                     ),
-                    if (ref.watch(practiceAccessProvider))
-                      Positioned(
-                        right: AppDimensions.screenPadding,
-                        bottom: AppDimensions.screenPadding,
-                        child: _buildAiFloatingButton(context, colors),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+                );
+              },
+            ),
+            controller: _pageController,
+            itemCount: _order.length,
+            onPageChanged: _onReviewPageChanged,
+            itemBuilder: _buildReviewPage,
           ),
+        ),
+        floatingActionButtonLocation: QuestionFloatingActions.location,
+        floatingActionButton: QuestionFloatingActions(
+          onTutorPressed: () {
+            final index = _order[_currentPos];
+            final tutorId = _currentQuestionId;
+
+            AiExplanationSheet.showForQuestion(
+              context: context,
+              question: widget.questions[index],
+              fallbackId: 'exam_q_$index',
+              isCurrent: () =>
+                  mounted &&
+                  _order[_currentPos] == index &&
+                  _currentQuestionId == tutorId,
+            );
+          },
         ),
         bottomNavigationBar: QuestionNextBottomBar(
           actionLabel: _currentPos >= _order.length - 1
@@ -353,8 +352,8 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
         imagePath != null && imagePath.isNotEmpty && imagePath != 'no_image';
     final selected = widget.savedAnswers[idx];
     final isUnanswered = selected == null;
-
     return SingleChildScrollView(
+      clipBehavior: Clip.none,
       key: ValueKey<int>(pos),
       padding: const EdgeInsets.all(AppDimensions.screenPadding),
       child: Column(
@@ -501,7 +500,11 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.lightbulb, color: colors.gold, size: 20),
+              QuestionActionIcon(
+                QuestionSymbol.hint,
+                color: colors.primaryText,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -554,59 +557,6 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
             ),
           ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildAiFloatingButton(BuildContext context, AppThemeColors colors) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedbackHelper.tap();
-          final idx = _order[_currentPos];
-          final q = widget.questions[idx];
-          final rawAnswers = q['answers'] as List? ?? [];
-          final answers = rawAnswers
-              .map((a) => (a as Map)['text']?.toString() ?? '')
-              .toList();
-          final correctIdx = rawAnswers.indexWhere(
-            (a) =>
-                a is Map && (a['correct'] == true || a['is_correct'] == true),
-          );
-          final comment = q['comment']?.toString() ?? '';
-          AiExplanationSheet.show(
-            context: context,
-            questionId: q['id']?.toString() ?? 'exam_q_$idx',
-            questionText: q['question']?.toString() ?? '',
-            answers: answers,
-            correctAnswerIndex: correctIdx >= 0 ? correctIdx : 0,
-            officialExplanation: comment,
-          );
-        },
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: colors.green,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: colors.green.withValues(alpha: 0.38),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: const Center(
-            child: Icon(
-              Icons.auto_awesome_rounded,
-              color: Colors.white,
-              size: 22,
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -12,7 +12,9 @@ import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/data/models/rating_models.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
+import 'package:pdd_israel/data/services/auth_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/screens/rating/leagues_screen.dart';
 import 'package:pdd_israel/presentation/screens/tickets/tickets_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
@@ -26,11 +28,7 @@ import 'package:share_plus/share_plus.dart';
 /// Единая таблица мест за неделю. Вкладка «Моя группа» есть только у
 /// учеников автошколы, переход в лиги — только из общего рейтинга.
 class RatingScreen extends ConsumerStatefulWidget {
-  const RatingScreen({
-    super.key,
-    this.initialTab = 0,
-    this.onOpenTickets,
-  });
+  const RatingScreen({super.key, this.initialTab = 0, this.onOpenTickets});
 
   final int initialTab;
   final VoidCallback? onOpenTickets;
@@ -42,10 +40,8 @@ class RatingScreen extends ConsumerStatefulWidget {
   }) {
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => RatingScreen(
-          initialTab: initialTab,
-          onOpenTickets: onOpenTickets,
-        ),
+        builder: (_) =>
+            RatingScreen(initialTab: initialTab, onOpenTickets: onOpenTickets),
       ),
     );
   }
@@ -204,7 +200,6 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
     }
   }
 
-
   Future<void> _shareRating(RatingOverview overview) async {
     HapticFeedbackHelper.tap();
     final leagueName = LeagueStyle.localizedName(overview.league.tier);
@@ -284,7 +279,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
             systemNavigationBarDividerColor: Colors.transparent,
             systemNavigationBarContrastEnforced: false,
           ),
-          child: Column(
+          child: AppHeaderColumn(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SafeArea(
@@ -379,6 +374,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                     ? const _GuestView()
                     : hasSchool
                     ? TabBarView(
+                        clipBehavior: Clip.none,
                         controller: tabController,
                         children: [
                           leagueBoard,
@@ -570,6 +566,7 @@ class _GuestView extends StatelessWidget {
     final colors = AppColors.of(context);
     return Center(
       child: SingleChildScrollView(
+        clipBehavior: Clip.none,
         padding: const EdgeInsets.fromLTRB(
           AppDimensions.screenPadding,
           AppDimensions.spacingM,
@@ -616,7 +613,7 @@ class _GuestView extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      ).withScrollFade(underHeader: true),
     );
   }
 }
@@ -876,6 +873,7 @@ class _RankedBoardState extends State<_RankedBoard> {
               // One finite board keeps the first three in the same scrollable
               // as everyone else. Jumping to rank 1 also works from the end.
               child: SingleChildScrollView(
+                clipBehavior: Clip.none,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
                   AppDimensions.screenPadding,
@@ -913,7 +911,7 @@ class _RankedBoardState extends State<_RankedBoard> {
                     if (widget.entries.isEmpty && me == null) widget.empty,
                   ],
                 ),
-              ),
+              ).withScrollFade(underHeader: true),
             ),
           ),
         ),
@@ -1222,7 +1220,13 @@ class _RatingRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   if (!compact) ...[
-                    UserAvatar(url: entry.avatarUrl, size: 34),
+                    if (isMe && AuthService.instance.currentUser != null)
+                      UserAvatar.profile(
+                        AuthService.instance.currentUser!,
+                        size: 34,
+                      )
+                    else
+                      UserAvatar(url: entry.avatarUrl, size: 34),
                     const SizedBox(width: 10),
                   ],
                   if (compact)
@@ -1266,9 +1270,7 @@ class _RatingRow extends StatelessWidget {
 }
 
 class _StartWeekCard extends StatelessWidget {
-  const _StartWeekCard({
-    required this.onOpenTickets,
-  });
+  const _StartWeekCard({required this.onOpenTickets});
 
   final VoidCallback onOpenTickets;
 
@@ -1325,6 +1327,7 @@ class _LoadState extends StatelessWidget {
     if (loading) return const Center(child: AppLoadingIndicator());
     return Center(
       child: SingleChildScrollView(
+        clipBehavior: Clip.none,
         padding: const EdgeInsets.all(AppDimensions.spacingXL),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1340,7 +1343,7 @@ class _LoadState extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      ).withScrollFade(underHeader: true),
     );
   }
 }

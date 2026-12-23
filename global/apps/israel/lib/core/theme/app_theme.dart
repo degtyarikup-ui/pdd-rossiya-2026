@@ -6,6 +6,8 @@ import 'package:pdd_israel/core/constants/app_dimensions.dart';
 class AppTheme {
   /// Фирменный шрифт приложения (см. секцию fonts в pubspec.yaml).
   static const String fontFamily = 'Onest';
+  // Standalone component styles do not inherit ThemeData's font fallback.
+  static const _fontFallback = ['NotoSansHebrew'];
 
   static ThemeData get lightTheme => _buildTheme(AppThemeColors.light);
 
@@ -26,11 +28,16 @@ class AppTheme {
             statusBarBrightness: Brightness.light,
           );
 
+    Color navigationColor(Set<WidgetState> states) =>
+        states.contains(WidgetState.selected)
+        ? c.white
+        : Color.lerp(c.secondaryText, c.primaryText, isDark ? .18 : .28)!;
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       fontFamily: fontFamily,
-      fontFamilyFallback: const ['NotoSansHebrew'],
+      fontFamilyFallback: _fontFallback,
       scaffoldBackgroundColor: c.background,
       primaryColor: c.accent,
       extensions: [c],
@@ -46,14 +53,20 @@ class AppTheme {
         onSurface: c.primaryText,
         outline: c.divider,
       ),
+      // Keep mouse hover and accessibility labels without touch popups.
+      tooltipTheme: const TooltipThemeData(
+        triggerMode: TooltipTriggerMode.manual,
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: c.background,
         elevation: 0,
+        scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
         systemOverlayStyle: overlayStyle,
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: _fontFallback,
           color: c.primaryText,
           fontSize: 20,
           fontWeight: FontWeight.w600,
@@ -129,6 +142,7 @@ class AppTheme {
           ),
           textStyle: const TextStyle(
             fontFamily: fontFamily,
+            fontFamilyFallback: _fontFallback,
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -144,6 +158,7 @@ class AppTheme {
           ),
           textStyle: const TextStyle(
             fontFamily: fontFamily,
+            fontFamilyFallback: _fontFallback,
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -157,26 +172,24 @@ class AppTheme {
         elevation: 0,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: c.cardBackground,
-        indicatorColor: c.lightAccent,
+        backgroundColor: Colors.transparent,
+        indicatorColor: Colors.transparent,
         elevation: 0,
-        height: 76,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           return TextStyle(
             fontFamily: fontFamily,
+            fontFamilyFallback: _fontFallback,
             fontSize: 12,
+            height: 1.15,
+            letterSpacing: -.18,
             fontWeight: FontWeight.w600,
-            color: states.contains(WidgetState.selected)
-                ? c.accent
-                : c.secondaryText,
+            color: navigationColor(states),
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
-          return IconThemeData(
-            color: states.contains(WidgetState.selected)
-                ? c.accent
-                : c.secondaryText,
-          );
+          return IconThemeData(color: navigationColor(states));
         }),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -184,6 +197,7 @@ class AppTheme {
         fillColor: c.searchFieldFill,
         hintStyle: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: _fontFallback,
           fontSize: 14,
           color: c.secondaryText,
         ),
@@ -209,6 +223,7 @@ class AppTheme {
         backgroundColor: isDark ? c.cardBackground : c.primaryText,
         contentTextStyle: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: _fontFallback,
           fontSize: 14,
           color: isDark ? c.primaryText : c.white,
         ),

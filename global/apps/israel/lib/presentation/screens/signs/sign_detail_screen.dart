@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 
 class SignDetailScreen extends StatelessWidget {
@@ -38,7 +39,7 @@ class SignDetailScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               Padding(
                 padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -84,7 +85,7 @@ class SignDetailScreen extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
-                    0,
+                    AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
                     24,
                   ),
@@ -213,7 +214,7 @@ class SignDetailScreen extends StatelessWidget {
                       ),
                     ],
                   ],
-                ),
+                ).withScrollFade(underHeader: true),
               ),
             ],
           ),

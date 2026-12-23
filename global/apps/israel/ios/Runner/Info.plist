@@ -5,7 +5,7 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a picture to attach to a support message.</string>
+	<string>Choose a photo for your profile or to send to support.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a picture for a support message.</string>
 	<key>CFBundleDevelopmentRegion</key>

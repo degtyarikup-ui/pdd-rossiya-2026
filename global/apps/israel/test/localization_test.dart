@@ -44,6 +44,10 @@ void main() {
           if (entry.key != 'ru') {
             expect(text, isNot(matches(RegExp('[А-Яа-яЁё]'))), reason: k);
           }
+          if (k == 'premiumBadgeShort') {
+            expect(text, 'PRO');
+            continue;
+          }
           if (entry.key == 'he' &&
               !const {
                 'B',

@@ -15,7 +15,7 @@ import 'package:pdd_israel/data/services/tts_service.dart';
 import 'package:pdd_israel/presentation/screens/feed/widgets/feed_card.dart';
 import 'package:pdd_israel/presentation/screens/feed/widgets/feed_streak_dialog.dart';
 import 'package:pdd_israel/presentation/widgets/ai_explanation_sheet.dart';
-import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/ai_tutor_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_israel/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/question_voice_toggle.dart';
@@ -303,25 +303,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
   }
 
   Future<void> _openAiChatForCurrentItem(FeedItem currentItem) async {
-    HapticFeedbackHelper.tap();
-    setState(() {
-      _isAiSheetOpen = true;
-    });
-
-    final qId = currentItem.rawQuestionId ?? currentItem.id;
-    await AiExplanationSheet.show(
-      context: context,
-      questionId: qId,
-      questionText: currentItem.questionText,
-      answers: currentItem.answers,
-      correctAnswerIndex: currentItem.correctAnswerIndex,
-      officialExplanation: currentItem.explanation,
-    );
-
-    if (mounted) {
-      setState(() {
-        _isAiSheetOpen = false;
-      });
+    if (_isAiSheetOpen) return;
+    final index = _currentIndex;
+    setState(() => _isAiSheetOpen = true);
+    try {
+      await AiExplanationSheet.show(
+        context: context,
+        isCurrent: () =>
+            mounted &&
+            _currentIndex == index &&
+            index < _items.length &&
+            _items[index].id == currentItem.id,
+        questionId: currentItem.rawQuestionId ?? currentItem.id,
+        questionText: currentItem.questionText,
+        answers: currentItem.answers,
+        correctAnswerIndex: currentItem.correctAnswerIndex,
+        officialExplanation: currentItem.explanation,
+      );
+    } finally {
+      if (mounted) setState(() => _isAiSheetOpen = false);
     }
   }
 
@@ -395,7 +395,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
 
   Widget _buildVoiceControl() => QuestionVoiceToggle(
     compact: true,
-    minHeight: AppChromeIconButton.size,
     onSheetVisibilityChanged: (visible) {
       if (mounted) setState(() => _isVoiceSheetOpen = visible);
     },
@@ -568,24 +567,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 1. AI Chat Button (Brand Green #10B981, visible even before answering)
-                  _buildFloatingActionButton(
-                    icon: Icons.auto_awesome_rounded,
-                    iconColor: Colors.white,
-                    backgroundColor: colors.green,
-                    onTap: () {
-                      final currentItem = _currentIndex < displayItems.length
-                          ? displayItems[_currentIndex]
-                          : null;
-                      if (currentItem != null) {
-                        _openAiChatForCurrentItem(currentItem);
-                      }
-                    },
-                    colors: colors,
-                  ),
-                  const SizedBox(height: 10),
-
-                  // 3. Favorite Toggle Button
+                  ...[
+                    AiTutorButton(
+                      size: 44,
+                      onPressed: () => _openAiChatForCurrentItem(currentItem),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   Consumer(
                     builder: (context, ref, _) {
                       final currentItem = _currentIndex < displayItems.length

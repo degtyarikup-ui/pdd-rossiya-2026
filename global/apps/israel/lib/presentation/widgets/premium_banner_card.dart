@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
@@ -148,7 +148,7 @@ class PremiumBannerCard extends ConsumerWidget {
                   );
 
                   // Keep actual layout space for the car, including at large
-                  // text scales. Its arrival animation only moves to the right.
+                  // text scales. Its arrival stays on the trailing edge.
                   if (expandedText) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -289,7 +289,7 @@ class _PremiumBannerArtworkState extends State<PremiumBannerArtwork>
             ),
           ),
         );
-        return Stack(
+        final artwork = Stack(
           clipBehavior: Clip.none,
           children: [
             Positioned(
@@ -327,6 +327,12 @@ class _PremiumBannerArtworkState extends State<PremiumBannerArtwork>
               ),
           ],
         );
+        // The profile and subscription banners crop the back of the car at
+        // the trailing edge. Mirror the overflow and the entrance together.
+        if (!contained && Directionality.of(context) == TextDirection.rtl) {
+          return Transform.flip(flipX: true, child: artwork);
+        }
+        return artwork;
       },
     );
   }

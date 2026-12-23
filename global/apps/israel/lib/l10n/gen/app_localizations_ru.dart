@@ -2681,4 +2681,92 @@ class AppLocalizationsRu extends AppLocalizations {
   String feedQuestionNumber(int number) {
     return 'Вопрос $number';
   }
+
+  @override
+  String get studyStatistics => 'Статистика';
+
+  @override
+  String statisticsCorrectOf(int count, int total) {
+    return 'Верно $count из $total';
+  }
+
+  @override
+  String get statisticsByDay => 'Ответы по дням';
+
+  @override
+  String statisticsPeriod(int days) {
+    return '$days дн.';
+  }
+
+  @override
+  String statisticsPeriodTotal(int days) {
+    return 'За $days дней';
+  }
+
+  @override
+  String get statisticsToday => 'сегодня';
+
+  @override
+  String get statisticsYesterday => 'вчера';
+
+  @override
+  String get statisticsPassed => 'Сдано';
+
+  @override
+  String statisticsTicket(int number) {
+    return 'Билет №$number';
+  }
+
+  @override
+  String get statisticsAnswers => 'Ответов';
+
+  @override
+  String statisticsAllTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Все $count темы',
+      many: 'Все $count тем',
+      few: 'Все $count темы',
+      one: 'Все темы ($count)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get statisticsWrong => 'Неверно';
+
+  @override
+  String get statisticsUnanswered => 'Без ответа';
+
+  @override
+  String get profileNickname => 'Никнейм';
+
+  @override
+  String get profileNicknameError =>
+      'Введите никнейм от 1 до 30 символов без знаков < и >';
+
+  @override
+  String get profilePhotoPick => 'Выбрать фото';
+
+  @override
+  String get profilePhotoProvider => 'Фото аккаунта';
+
+  @override
+  String get profilePhotoError =>
+      'Не удалось открыть фото. Выберите другое изображение.';
+
+  @override
+  String get profileVisibility =>
+      'Никнейм и фото профиля видны другим участникам рейтинга.';
+
+  @override
+  String get profileSave => 'Сохранить';
+
+  @override
+  String get profileSaveError =>
+      'Не удалось сохранить профиль. Попробуйте ещё раз.';
+
+  @override
+  String get premiumBadgeShort => 'PRO';
 }

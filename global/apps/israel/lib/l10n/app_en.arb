@@ -1089,5 +1089,65 @@
   "ministrySource": "Israel Ministry of Transport · CC BY · Source",
   "contactSupportDirectly": "Chat is currently unavailable. Contact us by email or Telegram.",
   "feedQuestionBadge": "Set {ticket} · Question {number}",
-  "feedQuestionNumber": "Question {number}"
+  "feedQuestionNumber": "Question {number}",
+  "studyStatistics": "Statistics",
+  "statisticsCorrectOf": "Correct {count} of {total}",
+  "@statisticsCorrectOf": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsByDay": "Daily answers",
+  "statisticsPeriod": "{days}d",
+  "@statisticsPeriod": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsPeriodTotal": "Last {days} days",
+  "@statisticsPeriodTotal": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsToday": "today",
+  "statisticsYesterday": "yesterday",
+  "statisticsPassed": "Passed",
+  "statisticsTicket": "Set {number}",
+  "@statisticsTicket": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsAnswers": "Answered",
+  "statisticsAllTopics": "{count, plural, one{All {count} topic} other{All {count} topics}}",
+  "@statisticsAllTopics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsWrong": "Incorrect",
+  "statisticsUnanswered": "Not answered",
+  "profileNickname": "Nickname",
+  "profileNicknameError": "Enter 1–30 characters without < or >",
+  "profilePhotoPick": "Choose photo",
+  "profilePhotoProvider": "Account photo",
+  "profilePhotoError": "Couldn’t open this photo. Choose another image.",
+  "profileVisibility": "Others can see your nickname and profile photo on the leaderboard.",
+  "profileSave": "Save",
+  "profileSaveError": "Couldn’t save your profile. Please try again.",
+  "premiumBadgeShort": "PRO"
 }

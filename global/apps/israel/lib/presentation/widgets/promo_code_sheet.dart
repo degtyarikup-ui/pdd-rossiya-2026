@@ -7,6 +7,7 @@ import 'package:pdd_israel/data/services/auth_service.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:pdd_israel/data/services/referral_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/premium_celebration_screen.dart';
 
@@ -266,7 +267,7 @@ class _PromoCodeSheetState extends State<PromoCodeSheet> {
               ],
             ],
           ),
-        ),
+        ).withScrollFade(backgroundColor: colors.cardBackground),
       ),
     );
   }

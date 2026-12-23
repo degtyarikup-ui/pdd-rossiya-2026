@@ -9,6 +9,7 @@ import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/data/models/rating_models.dart';
 import 'package:pdd_israel/data/services/rating_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/league_badge.dart';
 
 /// Итоговый лист недели: показывает переход между лигами и открытые покраски
@@ -237,7 +238,7 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
             ),
           ],
         ),
-      ),
+      ).withScrollFade(backgroundColor: colors.cardBackground),
     );
   }
 }

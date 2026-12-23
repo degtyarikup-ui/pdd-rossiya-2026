@@ -6,7 +6,9 @@ import 'package:pdd_israel/presentation/widgets/premium_plan_card.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
-import 'subscription_terms_test.dart' show appleProduct, playProduct;
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
+import 'israel_test_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -68,6 +70,9 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        InAppPurchase.instance;
+        InAppPurchasePlatform.instance = IsraelTestStore();
         debugDefaultTargetPlatformOverride = spec.$1 == 'play'
             ? TargetPlatform.android
             : TargetPlatform.iOS;
@@ -135,18 +140,14 @@ void main() {
           expect(find.byType(ExamScreen), findsOneWidget);
           nav.pop();
           await render();
-          final products = IapService.instance.products;
-          for (final months in [1, 6]) {
-            final product = spec.$1 == 'play'
-                ? playProduct(months)
-                : appleProduct(months);
-            products[product.id] = product;
-          }
-          addTearDown(products.clear);
+          // The sheet discards stale offers on open. Exercise its actual query,
+          // including the first cold start without any cached prices.
+          addTearDown(IapService.instance.products.clear);
           PremiumPlansSheet.show(
             tester.element(find.text(appL10n.topics).first),
           );
           await render();
+          expect(IapService.instance.hasCompleteStoreProducts, isTrue);
           expect(find.textContaining('39.90'), findsWidgets);
           expect(find.textContaining('99.90'), findsWidgets);
           expect(find.text(appL10n.paywallPlanMonth), findsWidgets);

@@ -18,6 +18,7 @@ class QuestionNumberChip extends StatelessWidget {
     required this.backgroundColor,
     required this.muted,
     required this.onTap,
+    this.trailingGap = 4,
   });
 
   /// Отображаемый номер (1-based).
@@ -31,11 +32,14 @@ class QuestionNumberChip extends StatelessWidget {
 
   final VoidCallback? onTap;
 
+  /// В полоске интервал входит в размер элемента, в сетке его задаёт родитель.
+  final double trailingGap;
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     return Padding(
-      padding: const EdgeInsets.only(right: 4),
+      padding: EdgeInsets.only(right: trailingGap),
       child: Material(
         color: Colors.transparent,
         child: InkWell(

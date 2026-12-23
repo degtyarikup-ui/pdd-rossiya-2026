@@ -5,8 +5,53 @@ import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/screens/support/support_chat_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
-/// Единая шапка главных разделов («Обучение», «Игры», «Профиль»):
+/// Закрепляет шапку раздела. Отступ после кнопок даёт место для размытия.
+class AppTabBody extends StatelessWidget {
+  const AppTabBody({
+    super.key,
+    required this.header,
+    required this.child,
+    this.headerPadding,
+    this.backgroundColor,
+  });
+
+  final Widget? header;
+  final Widget child;
+  final EdgeInsets? headerPadding;
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppHeaderColumn(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (header != null)
+          Padding(
+            padding:
+                headerPadding ??
+                EdgeInsets.fromLTRB(
+                  AppDimensions.screenPadding,
+                  MediaQuery.paddingOf(context).top + AppDimensions.spacingL,
+                  AppDimensions.screenPadding,
+                  AppDimensions.spacingL,
+                ),
+            child: header,
+          ),
+        Expanded(
+          child: AppScrollFade(
+            underHeader: header != null,
+            backgroundColor: backgroundColor,
+            child: child,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Единая шапка главных разделов («Обучение», «Профиль»):
 /// название раздела слева и ряд квадратных кнопок 40×40 справа.
 class AppTabHeader extends StatelessWidget {
   const AppTabHeader({super.key, required this.title, this.actions = const []});
@@ -90,7 +135,7 @@ class SupportChatChromeButton extends StatelessWidget {
   }
 }
 
-/// Кнопка рейтинга 40×40 в шапке разделов «Обучение» и «Игры».
+/// Кнопка рейтинга 40×40 в шапке раздела «Обучение».
 class RatingChromeButton extends StatelessWidget {
   const RatingChromeButton({
     super.key,

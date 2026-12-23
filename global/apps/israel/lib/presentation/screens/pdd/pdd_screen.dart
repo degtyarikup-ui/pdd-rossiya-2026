@@ -9,6 +9,7 @@ import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/data/sources/questions_data_source.dart';
 import 'package:pdd_israel/presentation/screens/signs/signs_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_israel/presentation/widgets/app_pill_search_field.dart';
@@ -73,7 +74,7 @@ class _PddScreenState extends ConsumerState<PddScreen> {
           systemNavigationBarDividerColor: Colors.transparent,
           systemNavigationBarContrastEnforced: false,
         ),
-        child: Column(
+        child: AppHeaderColumn(
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(
@@ -246,7 +247,12 @@ class _PddScreenState extends ConsumerState<PddScreen> {
         }
 
         return ListView(
-          padding: const EdgeInsets.all(AppDimensions.screenPadding),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.screenPadding,
+            AppScrollFade.headerInset + AppDimensions.screenPadding,
+            AppDimensions.screenPadding,
+            AppDimensions.screenPadding,
+          ),
           children: [
             ...filteredSections.map((section) {
               return Padding(
@@ -259,7 +265,7 @@ class _PddScreenState extends ConsumerState<PddScreen> {
               );
             }),
           ],
-        );
+        ).withScrollFade(underHeader: true);
       },
     );
   }
@@ -344,11 +350,10 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final ctx = _highlightKey.currentContext;
         if (ctx == null) return;
-        Scrollable.ensureVisible(
+        AppScrollFade.reveal(
           ctx,
           duration: const Duration(milliseconds: 350),
           curve: Curves.easeOutCubic,
-          alignment: 0,
         );
       });
     }
@@ -380,7 +385,7 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               Padding(
                 padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -412,7 +417,7 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
-                    0,
+                    AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
                     24,
                   ),
@@ -449,7 +454,7 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
                       );
                     }),
                   ],
-                ),
+                ).withScrollFade(underHeader: true),
               ),
             ],
           ),

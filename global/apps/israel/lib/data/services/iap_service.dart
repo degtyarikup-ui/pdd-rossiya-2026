@@ -1288,11 +1288,31 @@ class IapService extends ChangeNotifier {
       _restoreCompleter = completer;
       _restoreOwner = owner;
       await _iap.restorePurchases();
+      const storeWait = Duration(seconds: 35);
+      bool timeout() {
+        _report('iap.restore', code: 'timeout');
+        return false;
+      }
+
       final result = await completer.future.timeout(
-        const Duration(seconds: 35),
+        storeWait,
         onTimeout: () {
-          _report('iap.restore', code: 'timeout');
-          return false;
+          // Keep the short deadline for a silent store. Once a receipt has
+          // arrived, a slow verification may not even have tried its second
+          // route yet. Wait for it instead of prompting another restore.
+          if (_pendingVerification.isEmpty ||
+              AuthService.instance.currentUser?.id != owner) {
+            return timeout();
+          }
+          return completer.future.timeout(
+            NotifierApi.storeVerificationTimeout -
+                storeWait +
+                const Duration(seconds: 5),
+            onTimeout: () {
+              _lastFailure = PurchaseFailure.verificationPending;
+              return timeout();
+            },
+          );
         },
       );
       _restoreCompleter = null;
@@ -1378,11 +1398,27 @@ class IapService extends ChangeNotifier {
           final key =
               '${purchaseDetails.productID}:${purchaseDetails.purchaseID ?? purchaseDetails.verificationData.serverVerificationData}';
           final auth = AuthService.instance;
-          final pending = _pendingVerification.putIfAbsent(
+          var pending = _pendingVerification.putIfAbsent(
             key,
             () => (purchaseDetails, owner, onboardingOwner),
           );
+          // StoreKit 2 sets pendingCompletePurchase only on purchased events.
+          // A restore can replay the very same unverified transaction as
+          // restored. Keep the original object that still requires finish(),
+          // even if a retry or a failed acknowledgement comes after restore.
+          final sameAppleTransaction =
+              purchaseDetails is SK2PurchaseDetails &&
+              pending.$1 is SK2PurchaseDetails &&
+              purchaseDetails.purchaseID?.isNotEmpty == true;
+          if (sameAppleTransaction &&
+              purchaseDetails.pendingCompletePurchase &&
+              !pending.$1.pendingCompletePurchase) {
+            pending = (purchaseDetails, pending.$2, pending.$3);
+            _pendingVerification[key] = pending;
+          }
+          final toFinish = sameAppleTransaction ? pending.$1 : purchaseDetails;
           final currentUserId = auth.currentUser?.id;
+          final revision = auth.accountRevision;
           var foreignOwner = false;
           if (pending.$2 != null) {
             if (pending.$2!.startsWith('appstore:')) {
@@ -1406,7 +1442,7 @@ class IapService extends ChangeNotifier {
               await _clearOwner(purchaseDetails.productID);
             }
             if (purchaseDetails.status == PurchaseStatus.restored &&
-                !purchaseDetails.pendingCompletePurchase) {
+                !toFinish.pendingCompletePurchase) {
               _pendingVerification.remove(key);
             }
             final userInitiated =
@@ -1440,21 +1476,27 @@ class IapService extends ChangeNotifier {
           final price = _products[purchaseDetails.productID]?.price ?? '';
           final store = _store;
 
-          final verified = await PremiumService.instance.recordPurchase(
-            tier: tier,
-            price: price,
-            store: store,
-            transactionId: purchaseDetails.purchaseID,
-            fromOnboarding:
-                currentUserId != null &&
-                _ownerMatches(pending.$3, currentUserId) &&
-                _ownerMatches(pending.$2, currentUserId),
-            productId: purchaseDetails.productID,
-            purchaseToken:
-                purchaseDetails.verificationData.serverVerificationData,
-          );
-          if (!verified) {
-            final failure = PremiumService.instance.purchaseVerificationFailure;
+          // Owner lookup and rejection storage can both yield to a sign-in.
+          // Do not send this receipt with the next account's credentials.
+          final verified =
+              revision == auth.accountRevision &&
+              await PremiumService.instance.recordPurchase(
+                tier: tier,
+                price: price,
+                store: store,
+                transactionId: purchaseDetails.purchaseID,
+                fromOnboarding:
+                    currentUserId != null &&
+                    _ownerMatches(pending.$3, currentUserId) &&
+                    _ownerMatches(pending.$2, currentUserId),
+                productId: purchaseDetails.productID,
+                purchaseToken:
+                    purchaseDetails.verificationData.serverVerificationData,
+              );
+          if (!verified || revision != auth.accountRevision) {
+            final failure = revision == auth.accountRevision
+                ? PremiumService.instance.purchaseVerificationFailure
+                : PurchaseVerificationFailure.unavailable;
             _lastFailure = switch (failure) {
               PurchaseVerificationFailure.accountMismatch =>
                 PurchaseFailure.accountMismatch,
@@ -1476,7 +1518,7 @@ class IapService extends ChangeNotifier {
             }
             // Do not acknowledge a payment we could not deliver. The store
             // can redeliver it; the user can retry restoration after reconnecting.
-            if (failure == PurchaseVerificationFailure.unavailable) {
+            if (_lastFailure == PurchaseFailure.verificationPending) {
               _scheduleRetry();
             } else {
               // A rejected or expired subscription is not a network retry.
@@ -1502,9 +1544,9 @@ class IapService extends ChangeNotifier {
           // while the user is waiting for the purchase button to finish.
           _safeCompletePurchase(PurchaseResult.success);
           _safeCompleteRestore(true);
-          if (purchaseDetails.pendingCompletePurchase) {
+          if (toFinish.pendingCompletePurchase) {
             try {
-              await _iap.completePurchase(purchaseDetails);
+              await _iap.completePurchase(toFinish);
             } catch (error) {
               _report('iap.complete', error: error);
               _scheduleRetry();

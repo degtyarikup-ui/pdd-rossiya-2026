@@ -9,6 +9,7 @@ import 'package:pdd_israel/data/services/rating_service.dart';
 import 'package:pdd_israel/data/services/school_group_route.dart';
 import 'package:pdd_israel/data/services/school_group_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/auth_modal_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -268,11 +269,13 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
               ? appL10n.studentSchoolTitle
               : appL10n.studentSchoolJoinTitle)
         : group.name;
+    final hasHeader = Navigator.of(context).canPop();
     return Scaffold(
-      appBar: Navigator.of(context).canPop() ? AppBar() : null,
+      appBar: hasHeader ? AppBar(forceMaterialTransparency: true) : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
+            clipBehavior: hasHeader ? Clip.none : Clip.hardEdge,
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
@@ -470,7 +473,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
                 ),
               ),
             ),
-          ),
+          ).withScrollFade(underHeader: hasHeader),
         ),
       ),
     );

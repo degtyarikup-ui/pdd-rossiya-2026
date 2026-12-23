@@ -11,6 +11,7 @@ import 'package:pdd_israel/data/models/ticket_category.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/data/services/usage_reporter.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
@@ -68,7 +69,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       maxWidth: AppContentFrame.readingWidth,
       child: Scaffold(
         backgroundColor: colors.background,
-        body: Column(
+        body: AppHeaderColumn(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SafeArea(
@@ -140,7 +141,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                       final listBottomPad =
                           barVerticalPad * 2 + buttonHeight + bottomInset + 8;
 
-                      return Column(
+                      return AppHeaderColumn(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Padding(
@@ -182,7 +183,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                             child: ListView(
                               padding: EdgeInsets.fromLTRB(
                                 AppDimensions.screenPadding,
-                                0,
+                                AppScrollFade.headerInset,
                                 AppDimensions.screenPadding,
                                 listBottomPad,
                               ),
@@ -202,7 +203,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                                     );
                                   }),
                               ],
-                            ),
+                            ).withScrollFade(underHeader: true),
                           ),
                           _buildBottomPassAllBar(context, allQuestions),
                         ],

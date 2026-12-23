@@ -10,12 +10,16 @@ async function board(db,id,period,tier) {
         count(*) OVER () AS total
       FROM il_scores WHERE period=? AND league=?
     )
-    SELECT score,isMe,rank,total,json_extract(profile,'$.name') AS name,
+    SELECT score,isMe,rank,total,COALESCE(p.nickname,json_extract(profile,'$.name')) AS name, p.avatar_id,
            il_accounts.league AS league
-    FROM ranking JOIN il_accounts ON account=id
+    FROM ranking JOIN il_accounts ON ranking.account=il_accounts.id
+    LEFT JOIN il_profiles p ON p.account=il_accounts.id
     WHERE rank<=30 OR isMe ORDER BY rank`).bind(id,period,tier).all();
   const total = results[0]?.total || 0;
-  const entries = results.map(({isMe,score,rank,name,league})=>({isMe:Boolean(isMe),score,rank,name,league}));
+  const entries = results.map(({isMe,score,rank,name,league,avatar_id})=>({
+    isMe:Boolean(isMe),score,rank,name,league,
+    ...(avatar_id ? {avatarUrl:'https://pdd-israel-api.sergei-pdd.workers.dev/api/avatars/'+avatar_id+'.png'} : {})
+  }));
   return {total,me:entries.find(r=>r.isMe) || null,top:entries.slice(0,30)};
 }
 

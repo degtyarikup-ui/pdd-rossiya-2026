@@ -7,28 +7,8 @@ import 'package:pdd_israel/data/services/iap_service.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'israel_test_store.dart';
 import 'subscription_terms_test.dart' show appleProduct, playProduct;
-
-class _Store extends InAppPurchasePlatform {
-  @override
-  Future<bool> isAvailable() async => true;
-
-  @override
-  Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async {
-    expect(ids, {
-      'online.pdddrive.israel.sub.month',
-      'online.pdddrive.israel.sub.6months',
-    });
-    final play = defaultTargetPlatform == TargetPlatform.android;
-    return ProductDetailsResponse(
-      productDetails: [
-        if (play) playProduct(1) else appleProduct(1),
-        if (play) playProduct(6) else appleProduct(6),
-      ],
-      notFoundIDs: [],
-    );
-  }
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,7 +40,7 @@ void main() {
         debugDefaultTargetPlatformOverride = TargetPlatform.linux;
         InAppPurchase.instance;
         debugDefaultTargetPlatformOverride = platform;
-        InAppPurchasePlatform.instance = _Store();
+        InAppPurchasePlatform.instance = IsraelTestStore();
         final unit = IapService.productRetryUnit;
         IapService.productRetryUnit = Duration.zero;
         store = IapService.forTesting(
@@ -167,7 +147,7 @@ void main() {
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
         InAppPurchase.instance;
         debugDefaultTargetPlatformOverride = platform;
-        InAppPurchasePlatform.instance = _Store();
+        InAppPurchasePlatform.instance = IsraelTestStore();
         final store = IapService.forTesting();
         addTearDown(store.dispose);
         expect(CountryConfig.storeSales, isTrue);

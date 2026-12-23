@@ -91,13 +91,8 @@ class ExamHeroCard extends StatefulWidget {
         }
       }
     }
-    return at(
-      Offset(
-        card.width - margin - reach * minScale,
-        card.height - margin - halfHeight * minScale,
-      ),
-      minScale,
-    );
+    // At large text scales the lettering can take the entire card width.
+    return Rect.zero;
   }
 
   /// Загрузить и инкрементировать индекс концепта для следующей сессии.
@@ -176,22 +171,23 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
               return Stack(
                 children: [
                   // Only mirror the placement. Keep the lettering and signs intact.
-                  Positioned.fromRect(
-                    rect: Directionality.of(context) == TextDirection.rtl
-                        ? Rect.fromLTWH(
-                            cardW - art.right,
-                            art.top,
-                            art.width,
-                            art.height,
-                          )
-                        : art,
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        key: const ValueKey('exam-hero-art'),
-                        painter: _buildPainterForConcept(_concept),
+                  if (!art.isEmpty)
+                    Positioned.fromRect(
+                      rect: Directionality.of(context) == TextDirection.rtl
+                          ? Rect.fromLTWH(
+                              cardW - art.right,
+                              art.top,
+                              art.width,
+                              art.height,
+                            )
+                          : art,
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: const ValueKey('exam-hero-art'),
+                          painter: _buildPainterForConcept(_concept),
+                        ),
                       ),
                     ),
-                  ),
 
                   // Текстовый контент (бейджи + заголовок)
                   Padding(
@@ -204,10 +200,10 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         // Верхний ряд бейджей
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               _buildBadge(widget.questionsBadge),
                               const SizedBox(width: _badgeGap),
@@ -219,7 +215,12 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
                         ),
 
                         // Заголовок «Экзамен»
-                        Row(children: [Text(appL10n.exam, style: titleStyle)]),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(appL10n.exam, style: titleStyle),
+                          ),
+                        ),
                       ],
                     ),
                   ),

@@ -1586,5 +1586,65 @@
         "type": "int"
       }
     }
-  }
+  },
+  "studyStatistics": "Статистика",
+  "statisticsCorrectOf": "Верно {count} из {total}",
+  "@statisticsCorrectOf": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsByDay": "Ответы по дням",
+  "statisticsPeriod": "{days} дн.",
+  "@statisticsPeriod": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsPeriodTotal": "За {days} дней",
+  "@statisticsPeriodTotal": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsToday": "сегодня",
+  "statisticsYesterday": "вчера",
+  "statisticsPassed": "Сдано",
+  "statisticsTicket": "Билет №{number}",
+  "@statisticsTicket": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsAnswers": "Ответов",
+  "statisticsAllTopics": "{count, plural, one{Все темы ({count})} few{Все {count} темы} many{Все {count} тем} other{Все {count} темы}}",
+  "@statisticsAllTopics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsWrong": "Неверно",
+  "statisticsUnanswered": "Без ответа",
+  "profileNickname": "Никнейм",
+  "profileNicknameError": "Введите никнейм от 1 до 30 символов без знаков < и >",
+  "profilePhotoPick": "Выбрать фото",
+  "profilePhotoProvider": "Фото аккаунта",
+  "profilePhotoError": "Не удалось открыть фото. Выберите другое изображение.",
+  "profileVisibility": "Никнейм и фото профиля видны другим участникам рейтинга.",
+  "profileSave": "Сохранить",
+  "profileSaveError": "Не удалось сохранить профиль. Попробуйте ещё раз.",
+  "premiumBadgeShort": "PRO"
 }

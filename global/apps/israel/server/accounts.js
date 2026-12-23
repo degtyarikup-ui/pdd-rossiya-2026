@@ -1,3 +1,4 @@
+import { editProfile, profileSettings } from './profile.js';
 import {ready,purchase,accountToken,subscriptionStatus} from './billing.js';
 import {promotion} from './config.js';
 import { awardLearningProgress } from './scoring.js';
@@ -52,6 +53,7 @@ export async function accountRequest(request, env, route, body, query) {
     requireThat(id == null || id === user.id,403,'wrong_account');
   }
   switch (route) {
+    case 'POST /api/user/profile': return editProfile(db,user,body);
     case 'GET /api/user/store/account-token':return json({accountToken:await accountToken(user.id)});
     case 'GET /api/user/store/status':return json({configured:ready(env,query.get('store'))});
     case 'POST /api/user/purchase':return purchase(env,user,body);
@@ -84,7 +86,8 @@ export async function accountRequest(request, env, route, body, query) {
         await db.prepare("UPDATE il_accounts SET profile=json_set(profile,'$.useDefaultAvatar',json(?)) WHERE id=?")
           .bind(JSON.stringify(body.useDefaultAvatar),user.id).run();
       }
-      return subscriptionStatus(request, env, user);
+      return subscriptionStatus(request, env, user, route==='POST /api/user/sync'
+        ? await profileSettings(db,user.id,body.knownAvatarId) : null);
     }
     default: throw new ApiError(501,'service_not_configured');
   }

@@ -12,6 +12,7 @@ import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/data/services/usage_reporter.dart';
 import 'package:pdd_israel/presentation/screens/training/training_result_screen.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
 /// Shuffle new runs once; restore saved runs by ID, including legacy order.
 List<Map<String, dynamic>> marathonQuestions(
@@ -247,7 +248,7 @@ class MarathonResumeDialog extends StatelessWidget {
               ),
             ],
           ),
-        ),
+        ).withScrollFade(backgroundColor: colors.cardBackground),
       ),
     );
   }

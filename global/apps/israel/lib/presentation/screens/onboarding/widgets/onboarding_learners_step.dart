@@ -6,6 +6,7 @@ import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
 class OnboardingLearnersStep extends StatefulWidget {
   const OnboardingLearnersStep({super.key});
@@ -181,7 +182,7 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
               ],
             ),
           ),
-        );
+        ).withScrollFade();
       },
     );
   }

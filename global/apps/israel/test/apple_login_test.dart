@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,9 @@ void main() {
   final saved = <Map<String, dynamic>>[];
 
   setUp(() {
+    TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+      AppLifecycleState.resumed,
+    );
     saved.clear();
     SharedPreferences.setMockInitialValues({});
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -34,6 +38,36 @@ void main() {
       auth.dispose();
     });
   });
+
+  test(
+    'Apple sign-in waits for the app and cannot present after cancellation',
+    () async {
+      var opened = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        opened++;
+        throw PlatformException(code: 'canceled');
+      });
+      final binding = TestWidgetsFlutterBinding.instance;
+      addTearDown(
+        () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final cancelled = auth.signInWithApple();
+      await Future<void>.delayed(Duration.zero);
+      expect(opened, 0);
+      auth.cancelSignIn();
+      await Future<void>.delayed(Duration.zero);
+      expect(await cancelled, isFalse);
+      final next = auth.signInWithApple();
+      await Future<void>.delayed(Duration.zero);
+      expect(opened, 0);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await Future<void>.delayed(Duration.zero);
+      expect(await next, isFalse);
+      expect(opened, 1);
+      expect(saved, isEmpty);
+    },
+  );
 
   for (final e in {
     'canceled': AuthFailure.cancelled,

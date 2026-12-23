@@ -7,6 +7,7 @@ import 'package:pdd_israel/data/services/auth_service.dart';
 import 'package:pdd_israel/data/services/school_login_route.dart';
 import 'package:pdd_israel/data/services/notifier_api.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/user_avatar.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -248,7 +249,7 @@ class _SchoolLoginPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
+              ).withScrollFade(),
             );
           },
         ),
@@ -276,13 +277,7 @@ class _AccountIdentity extends StatelessWidget {
     final detail = email.isNotEmpty ? email : provider;
     return Row(
       children: [
-        ExcludeSemantics(
-          child: UserAvatar(
-            url: user.avatarUrl,
-            useDefault: user.useDefaultAvatar,
-            size: 48,
-          ),
-        ),
+        ExcludeSemantics(child: UserAvatar.profile(user, size: 48)),
         const SizedBox(width: 14),
         Expanded(
           child: Column(

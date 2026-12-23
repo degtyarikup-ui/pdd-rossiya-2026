@@ -2647,4 +2647,89 @@ class AppLocalizationsEn extends AppLocalizations {
   String feedQuestionNumber(int number) {
     return 'Question $number';
   }
+
+  @override
+  String get studyStatistics => 'Statistics';
+
+  @override
+  String statisticsCorrectOf(int count, int total) {
+    return 'Correct $count of $total';
+  }
+
+  @override
+  String get statisticsByDay => 'Daily answers';
+
+  @override
+  String statisticsPeriod(int days) {
+    return '${days}d';
+  }
+
+  @override
+  String statisticsPeriodTotal(int days) {
+    return 'Last $days days';
+  }
+
+  @override
+  String get statisticsToday => 'today';
+
+  @override
+  String get statisticsYesterday => 'yesterday';
+
+  @override
+  String get statisticsPassed => 'Passed';
+
+  @override
+  String statisticsTicket(int number) {
+    return 'Set $number';
+  }
+
+  @override
+  String get statisticsAnswers => 'Answered';
+
+  @override
+  String statisticsAllTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'All $count topics',
+      one: 'All $count topic',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get statisticsWrong => 'Incorrect';
+
+  @override
+  String get statisticsUnanswered => 'Not answered';
+
+  @override
+  String get profileNickname => 'Nickname';
+
+  @override
+  String get profileNicknameError => 'Enter 1–30 characters without < or >';
+
+  @override
+  String get profilePhotoPick => 'Choose photo';
+
+  @override
+  String get profilePhotoProvider => 'Account photo';
+
+  @override
+  String get profilePhotoError =>
+      'Couldn’t open this photo. Choose another image.';
+
+  @override
+  String get profileVisibility =>
+      'Others can see your nickname and profile photo on the leaderboard.';
+
+  @override
+  String get profileSave => 'Save';
+
+  @override
+  String get profileSaveError =>
+      'Couldn’t save your profile. Please try again.';
+
+  @override
+  String get premiumBadgeShort => 'PRO';
 }

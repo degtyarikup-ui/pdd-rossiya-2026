@@ -4,6 +4,53 @@ const time = value => typeof value === 'number' && Number.isFinite(value)
   ? Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(value)))
   : typeof value === 'string' ? Math.max(0, Date.parse(value) || 0) : 0;
 
+// A local day can be yesterday or tomorrow UTC. Keep a one-day margin on
+// either side of the app's 30-day chart. Each app run owns a random counter.
+// Replaying a snapshot takes the maximum for that counter, never the sum.
+function mergeAnswerDays(left, right, reset, today) {
+  const days = {};
+  for (const source of [left, right]) {
+    for (const [date, writers] of Object.entries(object(source))) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const start = Date.parse(date + 'T00:00:00Z');
+      if (!Number.isFinite(start) || new Date(start).toISOString().slice(0, 10) !== date) continue;
+      const age = (today - start) / 86400000;
+      if (age < -1 || age > 30) continue;
+      for (const [id, raw] of Object.entries(object(writers))) {
+        if (!/^(?:[a-f0-9]{24}|v1[0-9]{10,16})$/.test(id)) continue;
+        const {count, firstAt} = object(raw);
+        if (!Number.isSafeInteger(count) || count < 1 || count > 100000 ||
+            !Number.isSafeInteger(firstAt) || firstAt <= reset) continue;
+        const bucket = days[date] ??= {};
+        const old = bucket[id];
+        if (!old || firstAt > old.firstAt || (firstAt === old.firstAt && count > old.count)) {
+          bucket[id] = {count, firstAt};
+        }
+      }
+    }
+  }
+  for (const bucket of Object.values(days)) {
+    const ids = Object.keys(bucket);
+    if (ids.length > 128) {
+      ids.sort((a, b) => bucket[b].firstAt - bucket[a].firstAt || (a < b ? -1 : a > b ? 1 : 0));
+      for (const id of ids.slice(128)) delete bucket[id];
+    }
+  }
+  return days;
+}
+
+function mergeDailyAnswers(ex, inc) {
+  const a = object(ex.dailyAnswers), b = object(inc.dailyAnswers);
+  // An older app can still reset progress without knowing about this field.
+  const resetAt = Math.max(time(a.resetAt ?? ex.resetAt), time(b.resetAt ?? inc.resetAt));
+  const today = Math.floor(Date.now() / 86400000) * 86400000;
+  const merged = {resetAt};
+  for (const key of ['b','a','c1','c','d','tractor']) {
+    merged[key] = mergeAnswerDays(a[key], b[key], resetAt, today);
+  }
+  return merged;
+}
+
 // Same merge contract as progress_snapshot.dart: the last answer wins;
 // explicit removals and resets survive delayed replies and older devices.
 export function mergeProgress(existing, incoming) {
@@ -26,6 +73,7 @@ export function mergeProgress(existing, incoming) {
     return result;
   };
   const out = {resetAt: reset};
+  if (ex.dailyAnswers || inc.dailyAnswers) out.dailyAnswers = mergeDailyAnswers(ex, inc);
   for (const suffix of ['B','A','C1','C','D','1']) {
     for (const prefix of ['questionProgress','ticketProgress']) out[prefix+suffix] = records(prefix+suffix);
     const states = records('favoriteStates'+suffix, true);

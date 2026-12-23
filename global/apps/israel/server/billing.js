@@ -165,7 +165,7 @@ export async function purchase(env, user, body) {
     premiumExpiresAt: new Date(status.results[0].premium_until).toISOString() });
 }
 
-export async function subscriptionStatus(request, env, user) {
+export async function subscriptionStatus(request, env, user, profile = null) {
   const now = Date.now();
   let expiry = user.premium_until;
   const paid = expiry > now && await env.IL_DB.prepare(
@@ -195,7 +195,7 @@ export async function subscriptionStatus(request, env, user) {
       premiumSource ??= pass.store;
     } else sandboxPass = undefined;
   }
-  return json({ok:true,isPremium:expiry > now,premiumSource,sandboxPass,
+  return json({ok:true,isPremium:expiry > now,premiumSource,sandboxPass,...(profile ? {profile} : {}),
     premiumExpiresAt:expiry ? new Date(expiry).toISOString() : null});
 }
 

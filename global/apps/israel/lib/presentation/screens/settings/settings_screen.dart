@@ -17,6 +17,7 @@ import 'package:pdd_israel/data/services/notification_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/core/config/build_info.dart';
 import 'package:pdd_israel/presentation/screens/onboarding/onboarding_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_toast.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -366,7 +367,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             systemNavigationBarDividerColor: Colors.transparent,
             systemNavigationBarContrastEnforced: false,
           ),
-          child: Column(
+          child: AppHeaderColumn(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SafeArea(
@@ -401,7 +402,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
-                    0,
+                    AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
                     32,
                   ),
@@ -730,7 +731,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ],
-                ),
+                ).withScrollFade(underHeader: true),
               ),
             ],
           ),

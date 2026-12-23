@@ -16,6 +16,7 @@ function fixture() {
   sql.exec(readFileSync(new URL('../migrations/0005_illustrations.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0006_subscription_checks.sql',import.meta.url),'utf8'));
   sql.exec(readFileSync(new URL('../migrations/0007_admin_switch.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../migrations/0008_profile.sql',import.meta.url),'utf8'));
   const limiter = {limit:()=>({success:true})};
   const env = {COUNTRY:'il',IL_LOGIN:limiter,IL_LIMIT:limiter,IL_SEND_LIMIT:limiter,IL_DB:{
     prepare(query) {
@@ -987,4 +988,60 @@ test('retry after rate limit resumes after a successful photo without sending it
   assert.equal(sent.filter(s=>s.method==='sendPhoto').length,1);
   assert.equal(sent.at(-1).text,text);
   assert.ok(sql.prepare('SELECT delivered FROM il_tg_queue').get().delivered);
+});
+
+test('IL profile accepts only owner edits, syncs photos and removes stale avatar links', async()=>{
+  const {call,sql} = fixture();
+  const id = 'apple_profile';
+  const headers = await login(sql,id);
+  const other = await login(sql,'google_other');
+  sql.prepare("UPDATE il_accounts SET profile=? WHERE id=?").run(JSON.stringify({name:'First',email:'a@example.invalid'}),id);
+  const edit = (fields,h=headers)=>call('/api/user/profile',{id,...fields},h);
+  assert.equal((await edit({nickname:'Nick'},{})).status,401);
+  assert.equal((await edit({nickname:'Nick'},other)).status,403);
+  for (const nickname of [' ',123,'<>','bad\u202e','\u200e','a'.repeat(31)])
+    assert.equal((await edit({nickname})).status,400);
+  assert.equal((await edit({avatar:'photo',photo:'data:image/jpeg,xyz'})).status,400);
+  assert.equal((await edit({avatar:'https://example.invalid'})).status,400);
+  const {deflateSync} = await import('node:zlib');
+  const {crc32} = await import('node:zlib');
+  function chunk(name,bytes){
+    const data = Buffer.concat([Buffer.from(name),bytes]);
+    const n=Buffer.alloc(4), crc=Buffer.alloc(4);
+    n.writeUInt32BE(bytes.length); crc.writeUInt32BE(crc32(data));
+    return Buffer.concat([n,data,crc]);
+  }
+  const parts = [Buffer.from('89504e470d0a1a0a','hex'),
+    chunk('IHDR',Buffer.from('000000a0000000a00806000000','hex')),
+    chunk('IDAT',deflateSync(Buffer.alloc(160*(1+160*4)))),chunk('IEND',Buffer.alloc(0))];
+  const photo=Buffer.concat(parts).toString('base64');
+  parts.splice(2,0,chunk('tEXt',Buffer.from('Comment\0sensitive metadata')));
+  const uploaded = await (await edit({avatar:'photo',photo:Buffer.concat(parts).toString('base64'),nickname:'  תמר  '})).json();
+  assert.equal(uploaded.profile.nickname,'תמר');
+  assert.equal(uploaded.profile.photo,photo);
+  const sync = async fields=>(await call('/api/user/sync',{id,...fields},headers)).json();
+  assert.deepEqual((await sync({})).profile,uploaded.profile);
+  assert.equal((await sync({knownAvatarId:uploaded.profile.avatarId})).profile.photo,undefined);
+  assert.equal((await edit({nickname:'יעל'})).status,200);
+  const {periods} = await import('../periods.js');
+  sql.prepare('INSERT INTO il_scores(period,account,league,points) VALUES(?,?,1,10)').run(periods(Date.now()).week,id);
+  const board = async()=> (await (await call('/api/user/rating/overview',undefined,other)).json()).cohort.top[0];
+  const row=await board();
+  assert.equal(row.name,'יעל'); assert.equal(row.photo,undefined); assert.equal(row.email,undefined);
+  const url=new URL(row.avatarUrl);
+  assert.equal(url.hostname,'pdd-israel-api.sergei-pdd.workers.dev');
+  const avatar=await call(url.pathname,undefined,{'x-pdd-app':''});
+  assert.equal(avatar.headers.get('content-type'),'image/png');
+  assert.deepEqual(Buffer.from(await avatar.arrayBuffer()),Buffer.from(photo,'base64'));
+  const reset=await (await edit({nickname:null,avatar:'default'})).json();
+  assert.equal(reset.profile.useDefaultAvatar,true);
+  assert.equal(reset.profile.revision,3);
+  assert.equal((await board()).name,'First');
+  assert.equal((await call(url.pathname)).status,404);
+  assert.equal((await edit({avatar:'photo',photo})).status,200);
+  const url2=new URL((await board()).avatarUrl);
+  assert.notEqual(url2.pathname,url.pathname);
+  assert.equal((await call('/api/user/delete',{userId:id},headers)).status,200);
+  assert.equal((await call(url2.pathname)).status,404);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_profiles').get().n,0);
 });

@@ -14,6 +14,7 @@ import 'package:pdd_israel/data/services/usage_reporter.dart';
 import 'package:pdd_israel/domain/services/mistakes_test_generator.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
@@ -55,7 +56,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
       maxWidth: AppContentFrame.readingWidth,
       child: Scaffold(
         backgroundColor: colors.background,
-        body: Column(
+        body: AppHeaderColumn(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SafeArea(
@@ -189,7 +190,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
             key: const PageStorageKey('mistakes-list'),
             padding: EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              0,
+              AppScrollFade.headerInset,
               AppDimensions.screenPadding,
               listBottomPad,
             ),
@@ -298,7 +299,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                     child: _buildQuestionCard(context, entry),
                   ),
             ],
-          ),
+          ).withScrollFade(underHeader: true),
         ),
         if (hasActiveMistakes)
           _buildBottomRepeatBar(context, [
@@ -633,6 +634,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
     final colors = AppColors.of(context);
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
+        clipBehavior: Clip.none,
         padding: const EdgeInsets.all(AppDimensions.screenPadding),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -680,7 +682,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
             ],
           ),
         ),
-      ),
+      ).withScrollFade(underHeader: true),
     );
   }
 

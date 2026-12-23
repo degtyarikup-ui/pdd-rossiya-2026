@@ -1,3 +1,4 @@
+import { profileSettings } from './profile.js';
 import { createRemoteJWKSet, jwtVerify, errors } from 'jose';
 import { ApiError, digest, hex, json, requireThat, text } from './http.js';
 
@@ -56,7 +57,8 @@ export async function login(env, body) {
   ]);
   const row = record.results[0];
   const user = {...JSON.parse(row.profile), createdAt: new Date(row.created).toISOString()};
-  return json({ok:true, token, expiresAt:new Date(expires).toISOString(), user});
+  return json({ok:true, token, expiresAt:new Date(expires).toISOString(), user,
+    profile:await profileSettings(db,profile.id)});
 }
 
 export async function session(request, db) {

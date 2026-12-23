@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/auth_modal_sheet.dart';
 
 /// A whole-tab placeholder for signed-out visitors: icon, pitch, sign-in.
@@ -91,7 +92,7 @@ class SignInRequiredView extends StatelessWidget {
                 ],
               ),
             ),
-          ),
+          ).withScrollFade(),
         ),
       ),
     );

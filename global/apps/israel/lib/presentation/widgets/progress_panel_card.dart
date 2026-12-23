@@ -4,284 +4,133 @@ import 'package:flutter/material.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/screens/statistics/statistics_style.dart';
+import 'package:pdd_israel/presentation/widgets/app_press_feedback.dart';
 
-/// Верх главного экрана: готовность к экзамену и четыре числа в одной
-/// карточке. Серия дней живёт в профиле, рядом с достижениями.
-///
-/// Раньше это были две белые плиты одинакового веса, а внутри — четыре
-/// цветные плитки. Ни один элемент не доминировал, и ответ на главный вопрос
-/// («я готов сдавать?») был набран самым мелким кеглем на экране.
-///
-/// Здесь цвет тратится один раз — на дугу готовности. Зелёный и красный
-/// остаются только на самих числах, без плашек, чтобы цвет снова означал
-/// состояние, а не категорию.
+/// Компактный вход в статистику. Доля верных ответов считается от всей базы
+/// выбранной категории, включая вопросы, на которые ещё не отвечали.
 class ProgressPanelCard extends StatelessWidget {
-  const ProgressPanelCard({super.key, required this.stats});
-
-  final Map<String, int> stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final correct = stats['correctAnswers'] ?? 0;
-    final answered = stats['answeredQuestions'] ?? 0;
-    final wrong = stats['wrongQuestions'] ?? 0;
-    final tickets = stats['passedTickets'] ?? 0;
-    final totalQuestions = stats['totalQuestions'] ?? 0;
-    final totalTickets = stats['totalTickets'] ?? 0;
-
-    final readiness = totalQuestions > 0
-        ? (correct / totalQuestions * 100).round()
-        : 0;
-    final remaining = math.max(0, totalQuestions - correct);
-
-    return Container(
-      padding: const EdgeInsets.all(AppDimensions.spacingL),
-      decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              ReadinessGauge(percent: readiness),
-              const SizedBox(width: AppDimensions.spacingL),
-              Expanded(
-                child: Text(
-                  remaining > 0
-                      ? appL10n.progressRemaining(remaining)
-                      : appL10n.progressAllDone,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                    letterSpacing: -0.1,
-                    color: colors.primaryText,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppDimensions.spacingL),
-          Divider(height: 1, thickness: 1, color: colors.divider),
-          const SizedBox(height: AppDimensions.spacingM),
-          Row(
-            children: [
-              _Micro(value: '$answered', label: appL10n.progressDone),
-              const _MicroDivider(),
-              _Micro(
-                value: '$correct',
-                label: appL10n.progressCorrect,
-                color: colors.green,
-              ),
-              const _MicroDivider(),
-              _Micro(
-                value: '$wrong',
-                label: appL10n.progressWrong,
-                color: colors.red,
-              ),
-              const _MicroDivider(),
-              _Micro(
-                value: '$tickets/$totalTickets',
-                label: appL10n.progressTickets,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Дуга готовности. Форма выбрана не случайно: это приборная шкала —
-/// из мира предмета, а не абстрактное кольцо.
-class ReadinessGauge extends StatelessWidget {
-  const ReadinessGauge({super.key, required this.percent});
-
-  final int percent;
-
-  static const double _width = 118;
-  static const double _arcHeight = 64;
-  static const double _totalHeight = _arcHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return SizedBox(
-      width: _width,
-      height: _totalHeight,
-      child: Stack(
-        children: [
-          // Дуга занимает только верх; подпись живёт под её концами, иначе
-          // скруглённые концы налезают на текст.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: CustomPaint(
-              size: const Size(_width, _arcHeight),
-              painter: _GaugePainter(
-                percent / 100,
-                trackColor: colors.divider,
-                fillColor: colors.accent,
-              ),
-            ),
-          ),
-          // Число — внутри полукруга. FittedBox страхует «100%»: оно шире
-          // «1%», а внутренний просвет дуги вверху сужается — без него
-          // длинное значение легло бы на саму дугу.
-          Positioned(
-            // По низу: нижняя граница цифр совпадает с нижним краем дуги.
-            bottom: 0,
-            left: 18,
-            right: 18,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text.rich(
-                    // Нижний выносной элемент шрифта исключён из разметки строки:
-                    // тогда нижняя граница блока совпадает с основанием цифр, и
-                    // «bottom: 0» ставит их ровно на уровень концов дуги. Иначе
-                    // пришлось бы угадывать размер выносного элемента константой.
-                    textHeightBehavior: const TextHeightBehavior(
-                      applyHeightToFirstAscent: false,
-                      applyHeightToLastDescent: false,
-                    ),
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '$percent',
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w700,
-                            height: 1,
-                            letterSpacing: -0.8,
-                            color: colors.primaryText,
-                          ),
-                        ),
-                        TextSpan(
-                          text: '%',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            height: 1,
-                            color: colors.primaryText,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GaugePainter extends CustomPainter {
-  _GaugePainter(
-    this.progress, {
-    required this.trackColor,
-    required this.fillColor,
+  const ProgressPanelCard({
+    super.key,
+    required this.stats,
+    required this.onTap,
   });
 
-  /// 0..1 — доля заполнения дуги.
-  final double progress;
-  final Color trackColor;
-  final Color fillColor;
+  final Map<String, int> stats;
+  final VoidCallback onTap;
 
-  static const double _stroke = 10;
+  static final _labelParts = RegExp(r'(\d+)|\D+');
+  static const _padding = EdgeInsetsDirectional.fromSTEB(16, 12, 10, 12);
+  static const _iconSize = 22.0;
+  static const _percentSize = 17.0;
+  static const _lineHeight = 1.2;
+  static const _railHeight = 6.0;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final radius = (size.width - _stroke) / 2;
-    final center = Offset(size.width / 2, size.height - _stroke / 2);
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    final track = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = _stroke
-      ..strokeCap = StrokeCap.round;
-
-    // Полукруг: от «9 часов» по часовой стрелке до «3 часов».
-    canvas.drawArc(rect, math.pi, math.pi, false, track);
-
-    if (progress <= 0) return;
-
-    final fill = Paint()
-      ..color = fillColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = _stroke
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawArc(rect, math.pi, math.pi * progress.clamp(0, 1), false, fill);
-  }
-
-  @override
-  bool shouldRepaint(_GaugePainter old) =>
-      old.progress != progress ||
-      old.trackColor != trackColor ||
-      old.fillColor != fillColor;
-}
-
-class _Micro extends StatelessWidget {
-  const _Micro({required this.value, required this.label, this.color});
-
-  final String value;
-  final String label;
-  final Color? color;
+  /// На главной оставшееся место поровну делят ряды режимов. Если крупный
+  /// текст переносится, карточка может расти и экран прокручивается целиком.
+  static double heightFor(TextScaler scaler) =>
+      _padding.vertical +
+      math.max(_iconSize, scaler.scale(_percentSize) * _lineHeight) +
+      AppDimensions.spacingS +
+      _railHeight;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Expanded(
-      child: Column(
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
-                letterSpacing: -0.3,
-                color: color ?? colors.primaryText,
+    final total = stats['totalQuestions'] ?? 0;
+    final correct = stats['correctAnswers'] ?? 0;
+    final complete = total > 0 && correct == total;
+    // Округление на последнем вопросе не должно досрочно заполнять шкалу.
+    final percent = total <= 0
+        ? 0
+        : complete
+        ? 100
+        : (100 * correct / total).round().clamp(0, 99);
+    // Пока нет данных, показываем вход в статистику без фиктивных «0 из 0».
+    final label = total > 0
+        ? appL10n.statisticsCorrectOf(correct, total)
+        : appL10n.studyStatistics;
+    return Semantics(
+      button: true,
+      label: appL10n.studyStatistics,
+      value: total > 0 ? '$label, $percent%' : null,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: AppPressFeedback(
+        pressedScale: .975,
+        child: Material(
+          color: colors.cardBackground,
+          borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: _padding,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    spacing: 5,
+                    children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              for (final part in _labelParts.allMatches(label))
+                                TextSpan(
+                                  text: part[0],
+                                  style: part[1] != null
+                                      ? const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        )
+                                      : null,
+                                ),
+                            ],
+                          ),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: colors.primaryText,
+                            height: _lineHeight,
+                            letterSpacing: -.2,
+                          ),
+                        ),
+                      ),
+                      if (total > 0)
+                        Text(
+                          '$percent%',
+                          style: TextStyle(
+                            fontSize: _percentSize,
+                            fontWeight: FontWeight.w700,
+                            color: colors.primaryText,
+                            height: _lineHeight,
+                            letterSpacing: -.45,
+                          ),
+                        ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: _iconSize,
+                        color: colors.secondaryText,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppDimensions.spacingS),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: LinearProgressIndicator(
+                      value: percent / 100,
+                      minHeight: _railHeight,
+                      borderRadius: BorderRadius.circular(_railHeight),
+                      color: complete ? colors.green : colors.accent,
+                      backgroundColor: colors.statisticsTrack,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              height: 1.1,
-              color: colors.secondaryText,
-            ),
-          ),
-        ],
+        ),
       ),
     );
-  }
-}
-
-class _MicroDivider extends StatelessWidget {
-  const _MicroDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Container(width: 1, height: 26, color: colors.divider);
   }
 }

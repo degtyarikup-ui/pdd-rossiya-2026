@@ -1,24 +1,19 @@
-import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'dart:math' as math;
-
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/data/models/achievement.dart';
-import 'package:pdd_israel/data/models/rating_models.dart';
 import 'package:pdd_israel/data/models/user_profile.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/data/services/progress_sync_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
-import 'package:pdd_israel/presentation/screens/rating/rating_screen.dart';
-import 'package:pdd_israel/presentation/widgets/league_badge.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/user_avatar.dart';
 import 'package:pdd_israel/presentation/widgets/achievement_labels.dart';
 import 'package:pdd_israel/presentation/screens/profile/widgets/achievement_badge.dart';
@@ -43,7 +38,6 @@ String _rankLevelLabel(int levelIndex) => switch (levelIndex) {
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
-
 
   void _showAchievementDetails(
     BuildContext context,
@@ -114,7 +108,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ],
           ),
-        ),
+        ).withScrollFade(backgroundColor: colors.cardBackground),
       ),
     );
   }
@@ -123,7 +117,6 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = AppColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final double topInset = MediaQuery.paddingOf(context).top;
     final currentUser = ref.watch(currentUserProvider);
     final achievementsAsync = ref.watch(achievementsProvider);
     final streak = ref.watch(streakProvider).valueOrNull;
@@ -134,78 +127,67 @@ class ProfileScreen extends ConsumerWidget {
     final unlockedCount = achievements.where((a) => a.isUnlocked).length;
     final totalCount = achievements.length;
 
-    return AppContentFrame(
-      maxWidth: AppContentFrame.readingWidth,
-      child: Scaffold(
-        backgroundColor: colors.background,
-        body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: isDark
-                ? Brightness.light
-                : Brightness.dark,
-            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-            systemStatusBarContrastEnforced: false,
-            systemNavigationBarColor: colors.cardBackground,
-            systemNavigationBarIconBrightness: isDark
-                ? Brightness.light
-                : Brightness.dark,
-            systemNavigationBarDividerColor: Colors.transparent,
-            systemNavigationBarContrastEnforced: false,
+    final screen = Scaffold(
+      backgroundColor: colors.background,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemStatusBarContrastEnforced: false,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: AppTabBody(
+          header: AppTabHeader(
+            title: appL10n.profile,
+            actions: [
+              const NotificationsBellButton(),
+              const SupportChatChromeButton(),
+              Builder(
+                builder: (context) {
+                  void openSettings() {
+                    HapticFeedbackHelper.tap();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsScreen(),
+                      ),
+                    );
+                  }
+
+                  return Semantics(
+                    button: true,
+                    label: appL10n.settings,
+                    onTap: openSettings,
+                    excludeSemantics: true,
+                    child: Tooltip(
+                      message: appL10n.settings,
+                      child: AppChromeIconButton(
+                        icon: Icons.settings_outlined,
+                        onTap: openSettings,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
           child: ListView(
             padding: EdgeInsets.fromLTRB(
               AppDimensions.screenPadding,
-              topInset + 16,
+              AppScrollFade.headerInset,
               AppDimensions.screenPadding,
-              32,
+              MediaQuery.paddingOf(context).bottom + AppDimensions.spacingXXXL,
             ),
             children: [
-              // Шапка: заголовок слева, кнопки уведомлений, поддержки и настроек справа
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppDimensions.spacingL),
-                child: AppTabHeader(
-                  title: appL10n.profile,
-                  actions: [
-                    const NotificationsBellButton(),
-                    const SupportChatChromeButton(),
-                    Builder(
-                      builder: (context) {
-                        void openSettings() {
-                          HapticFeedbackHelper.tap();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SettingsScreen(),
-                            ),
-                          );
-                        }
-
-                        return Semantics(
-                          button: true,
-                          label: appL10n.settings,
-                          onTap: openSettings,
-                          excludeSemantics: true,
-                          child: Tooltip(
-                            message: appL10n.settings,
-                            child: AppChromeIconButton(
-                              icon: Icons.settings_outlined,
-                              onTap: openSettings,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
               // Карточка аккаунта
               if (currentUser != null) ...[
-                _UserProfileCard(
-                  profile: currentUser,
-                  leagueTier: ref.watch(ratingOverviewProvider)?.league.tier,
-                ),
+                _UserProfileCard(profile: currentUser),
                 ValueListenableBuilder<bool>(
                   valueListenable: ProgressSyncService.instance.waitingForSync,
                   builder: (context, waiting, _) => waiting
@@ -229,43 +211,19 @@ class ProfileScreen extends ConsumerWidget {
               // Премиум-баннер
               if (CountryConfig.storeSales) const PremiumBannerCard(),
               const ProfileNoticeBanners(),
-              const SizedBox(height: AppDimensions.spacingM),
-
-              // Лига и рейтинг
-              _RatingProfileCard(
-                overview: ref.watch(ratingOverviewProvider),
-                isSignedIn: currentUser != null,
-              ),
-              const SizedBox(height: AppDimensions.spacingXL),
-
-              // Серия дней — над достижениями: привычка рядом с наградами за неё.
               if (streak != null) ...[
-                Padding(
-                  padding: const EdgeInsets.only(
-                    left: AppDimensions.spacingXS,
-                    bottom: AppDimensions.spacingS,
-                  ),
-                  child: Text(
-                    appL10n.streakTitle,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: colors.secondaryText,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
+                const SizedBox(height: AppDimensions.spacingM),
                 StreakCard(streak: streak),
-                const SizedBox(height: AppDimensions.spacingXL),
               ],
+              const SizedBox(height: AppDimensions.spacingXL),
 
               // Раздел «Достижения»
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(
-                      left: AppDimensions.spacingXS,
+                    padding: const EdgeInsetsDirectional.only(
+                      start: AppDimensions.spacingXS,
                       bottom: AppDimensions.spacingS,
                     ),
                     child: Text(
@@ -279,8 +237,8 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(
-                      right: AppDimensions.spacingXS,
+                    padding: const EdgeInsetsDirectional.only(
+                      end: AppDimensions.spacingXS,
                       bottom: AppDimensions.spacingS,
                     ),
                     child: Text(
@@ -336,14 +294,17 @@ class ProfileScreen extends ConsumerWidget {
         ),
       ),
     );
+    return AppContentFrame(
+      maxWidth: AppContentFrame.readingWidth,
+      child: screen,
+    );
   }
 }
 
 class _UserProfileCard extends StatelessWidget {
   final UserProfile profile;
-  final int? leagueTier;
 
-  const _UserProfileCard({required this.profile, this.leagueTier});
+  const _UserProfileCard({required this.profile});
 
   @override
   Widget build(BuildContext context) {
@@ -358,11 +319,7 @@ class _UserProfileCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            UserAvatar(
-              url: profile.avatarUrl,
-              useDefault: profile.useDefaultAvatar,
-              leagueTier: leagueTier,
-            ),
+            UserAvatar.profile(profile),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -370,6 +327,8 @@ class _UserProfileCard extends StatelessWidget {
                 children: [
                   Text(
                     profile.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -380,6 +339,9 @@ class _UserProfileCard extends StatelessWidget {
                     const SizedBox(height: 1),
                     Text(
                       profile.email,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
                         color: colors.secondaryText,
@@ -460,104 +422,6 @@ class _SignInCard extends StatelessWidget {
               size: 20,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RatingProfileCard extends StatelessWidget {
-  const _RatingProfileCard({
-    required this.overview,
-    required this.isSignedIn,
-  });
-
-  final RatingOverview? overview;
-  final bool isSignedIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tier = isSignedIn ? (overview?.league.tier ?? 1) : 3;
-    final style = LeagueStyle.of(tier);
-    final leagueName = LeagueStyle.localizedName(tier);
-    final fmt = NumberFormat.decimalPattern(
-      Localizations.localeOf(context).toLanguageTag(),
-    );
-    final rank = overview?.cohort.me?.rank;
-    final weekScore = overview?.weekScore ?? 0;
-
-    return Material(
-      color: colors.cardBackground,
-      borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      child: InkWell(
-        key: const ValueKey('profile-rating-card'),
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-        onTap: () {
-          HapticFeedbackHelper.tap();
-          unawaited(RatingScreen.show(context));
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              LeagueEmblem(tier: tier, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      appL10n.ratingTitle,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: colors.primaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      !isSignedIn
-                          ? appL10n.ratingGuestTitle
-                          : rank != null && rank > 0
-                          ? appL10n.ratingHomeLeaguePlace(leagueName, rank)
-                          : leagueName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: isSignedIn
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: isSignedIn
-                            ? style.ink(isDark)
-                            : colors.secondaryText,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isSignedIn && weekScore > 0) ...[
-                const SizedBox(width: 8),
-                Text(
-                  fmt.format(weekScore),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: colors.primaryText,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: colors.secondaryText,
-                size: 20,
-              ),
-            ],
-          ),
         ),
       ),
     );

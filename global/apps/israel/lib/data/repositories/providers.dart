@@ -37,8 +37,7 @@ final progressImportsProvider = StreamProvider<int>(
 
 final appDataRefreshProvider = StateProvider<int>((ref) => 0);
 
-/// True while a screen takes the whole window (the game's garage reveal):
-/// the home shell hides its bottom navigation.
+/// Hide bottom navigation while a screen takes the whole window.
 final fullscreenProvider = StateProvider<bool>((ref) => false);
 
 class AppSettingsController extends StateNotifier<AppSettings> {
@@ -134,7 +133,7 @@ class AppSettingsController extends StateNotifier<AppSettings> {
   }
 
   // Методы онбординга категории удалены вместе с модальным окном «На чём
-  // планируешь ездить?»: категория теперь по умолчанию A/B и меняется в
+  // планируешь ездить?»: категория теперь по умолчанию B и меняется в
   // настройках. Само поле vehicleOnboardingCompleted в AppSettings оставлено —
   // оно уже записано в SharedPreferences у существующих пользователей, и
   // выкидывать его из схемы значило бы ломать разбор их настроек.
@@ -168,6 +167,7 @@ final ttsServiceProvider = Provider<TtsService>((ref) {
 final unfinishedSessionProvider = FutureProvider<Map<String, dynamic>?>((
   ref,
 ) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -330,6 +330,7 @@ final markupProvider = FutureProvider<Map<String, List<Map<String, String>>>>((
 final trackedQuestionProgressProvider = FutureProvider<Map<String, dynamic>>((
   ref,
 ) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -349,13 +350,25 @@ final trackedQuestionProgressProvider = FutureProvider<Map<String, dynamic>>((
   };
 });
 
+final dailyAnswerCountsProvider = Provider.autoDispose<Map<DateTime, int>>((
+  ref,
+) {
+  ref.watch(progressOwnerProvider);
+  ref.watch(appDataRefreshProvider);
+  ref.watch(progressImportsProvider);
+  final category = ref.watch(
+    appSettingsProvider.select((settings) => settings.ticketCategory),
+  );
+  return ref.watch(progressDataSourceProvider).dailyAnswerCounts(category);
+});
+
 final statsProvider = FutureProvider<Map<String, int>>((ref) async {
   final progress = await ref.watch(trackedQuestionProgressProvider.future);
   final tickets = await ref.watch(ticketsProvider.future);
   // Несколько официальных вопросов повторяются в двух билетах с одним id.
   // Прогресс хранится по id, а счётчики считаются по местам в билетах:
   // ответ на такой вопрос засчитывается в обоих билетах, и итог сходится
-  // с общим числом вопросов (800 из 800, а не 794).
+  // с общим числом вопросов.
   int correct = 0;
   int answeredSlots = 0;
   for (final ticket in tickets) {
@@ -439,6 +452,7 @@ final favoriteQuestionProvider = FutureProvider.family<bool, String>((
   ref,
   questionId,
 ) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -449,6 +463,7 @@ final favoriteQuestionProvider = FutureProvider.family<bool, String>((
 });
 
 final favoriteQuestionsProvider = FutureProvider<List<String>>((ref) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final category = ref.watch(
@@ -459,6 +474,7 @@ final favoriteQuestionsProvider = FutureProvider<List<String>>((ref) async {
 });
 
 final streakProvider = FutureProvider<Streak>((ref) async {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final dataSource = ref.watch(progressDataSourceProvider);
@@ -467,6 +483,7 @@ final streakProvider = FutureProvider<Streak>((ref) async {
 
 final achievementsProvider =
     FutureProvider.autoDispose<List<AchievementProgress>>((ref) async {
+      ref.watch(progressOwnerProvider);
       ref.watch(appDataRefreshProvider);
       ref.watch(progressImportsProvider);
       final category = ref.watch(
@@ -533,6 +550,7 @@ final practiceAccessProvider = Provider<bool>((ref) {
 });
 
 final isPremiumProvider = Provider<bool>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   final service = ref.watch(premiumServiceProvider);
@@ -554,24 +572,28 @@ final isPremiumProvider = Provider<bool>((ref) {
 });
 
 final dailyCardsRemainingProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).remainingFreeCards;
 });
 
 final dailyFreeLimitProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).dailyFreeLimit;
 });
 
 final aiMessagesRemainingProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).remainingAiMessages;
 });
 
 final aiMessagesLimitProvider = Provider<int>((ref) {
+  ref.watch(progressOwnerProvider);
   ref.watch(appDataRefreshProvider);
   ref.watch(progressImportsProvider);
   return ref.watch(premiumServiceProvider).aiDailyLimit;
@@ -579,6 +601,7 @@ final aiMessagesLimitProvider = Provider<int>((ref) {
 
 final feedRepositoryProvider = Provider<FeedRepository>((ref) {
   final dataSource = ref.watch(questionsDataSourceProvider);
+  ref.watch(progressOwnerProvider);
   final progressSource = ref.watch(progressDataSourceProvider);
   return FeedRepository(dataSource, progressSource);
 });
@@ -602,6 +625,10 @@ final authServiceProvider = Provider<AuthService>((ref) {
   ref.onDispose(() => service.removeListener(ref.notifyListeners));
   return service;
 });
+
+final progressOwnerProvider = Provider<String?>(
+  (ref) => ref.watch(currentUserProvider.select((user) => user?.id)),
+);
 
 final currentUserProvider = Provider<UserProfile?>((ref) {
   final auth = ref.watch(authServiceProvider);

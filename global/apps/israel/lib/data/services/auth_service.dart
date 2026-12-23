@@ -798,6 +798,29 @@ class AuthService extends ChangeNotifier {
     }
     final AuthorizationCredentialAppleID credential;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      // Only present Apple authorization from an active app, once per tap.
+      // At startup the first lifecycle notification may not have arrived yet.
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        final resumed = Completer<void>();
+        final listener = AppLifecycleListener(
+          onResume: () {
+            if (!resumed.isCompleted) resumed.complete();
+          },
+        );
+        try {
+          await Future.any([
+            resumed.future,
+            attempt.cancelled.future,
+          ]).timeout(const Duration(seconds: 3), onTimeout: () {});
+        } finally {
+          listener.dispose();
+        }
+        if (!_wanted(attempt)) return false;
+        if (WidgetsBinding.instance.lifecycleState !=
+            AppLifecycleState.resumed) {
+          throw const _SignInAbandoned();
+        }
+      }
       credential = await _providerRequest(
         attempt,
         _iosAppleCredential,
@@ -979,6 +1002,7 @@ class AuthService extends ChangeNotifier {
   Future<bool> _acceptServerSession(
     _SignInAttempt attempt, {
     required UserProfile user,
+    Object? profile,
     required String token,
     required DateTime expiresAt,
   }) async {
@@ -1023,9 +1047,13 @@ class AuthService extends ChangeNotifier {
     }
     _sessionToken = token;
     _sessionExpiresAt = expiresAt;
-    _currentUser = user.withAvatarChoice(
-      avatarPrefs.getBool('default_avatar_${user.id}') ?? false,
+    final base = user.withProfile(
+      useDefault:
+          user.useDefaultAvatar ||
+          (avatarPrefs.getBool('default_avatar_${user.id}') ?? false),
     );
+    // Legacy sessions do not include independent profile settings.
+    _currentUser = base.withServerProfile(profile) ?? base;
     sessionIsTemporary = temporarySession;
     lastFailure = null;
     attempt.committed = true;
@@ -1133,7 +1161,8 @@ class AuthService extends ChangeNotifier {
           : AuthFailure.server;
       return false;
     }
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final user = UserProfile.fromMap(
       Map<String, dynamic>.from(data['user'] as Map),
     );
@@ -1152,6 +1181,7 @@ class AuthService extends ChangeNotifier {
     final accepted = await _acceptServerSession(
       attempt,
       user: user,
+      profile: data['profile'],
       token: token,
       expiresAt: expiry,
     );
@@ -1187,6 +1217,9 @@ class AuthService extends ChangeNotifier {
       _currentUser = null;
       sessionIsTemporary = false;
       ProgressSyncService.instance.cancel();
+      // Remove account state before any slow network or platform sign-out.
+      notifyListeners();
+      final premiumLogout = PremiumService.instance.onAuthChanged(null);
       await SupportChatService.clearAccountCache(oldUserId);
       if (hadSession && !wasDevSession) {
         unawaited(
@@ -1218,8 +1251,7 @@ class AuthService extends ChangeNotifier {
         _currentUser = null;
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(_prefKeyUser);
-        notifyListeners();
-        await PremiumService.instance.onAuthChanged(null);
+        await premiumLogout;
       } catch (e) {
         debugPrint('AuthService: sign out error: $e');
       }
@@ -1229,8 +1261,7 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  /// Removes the account on the server (profile, synced progress, game
-  /// score) and signs out locally. Returns whether the server confirmed.
+  /// Removes the account on the server and signs out locally after confirmation.
   Future<bool> deleteAccount() async {
     if (_deletingAccount || _currentUser == null) return false;
     cancelSignIn();
@@ -1274,6 +1305,8 @@ class AuthService extends ChangeNotifier {
       if (user != null) {
         try {
           final prefs = await SharedPreferences.getInstance();
+          await PremiumService.instance.forgetDeletedAccount(prefs, user.id);
+          await prefs.remove('default_avatar_${user.id}');
           await prefs.remove('rating_overview_cache_v1:${user.id}');
           await prefs.remove('rating_overview_v1:${user.id}');
         } catch (_) {}
@@ -1297,33 +1330,63 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<void> setDefaultAvatar(bool useDefault) async {
+  Future<bool> editProfile({
+    required String owner,
+    required int accountRevision,
+    String? name,
+    String? avatar,
+    Uint8List? photo,
+  }) async {
     final user = _currentUser;
-    if (user == null || user.avatarUrl?.isNotEmpty != true) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('default_avatar_${user.id}', useDefault);
-    if (_currentUser?.id != user.id) return;
-    _currentUser = user.withAvatarChoice(useDefault);
-    await _saveUser();
-    notifyListeners();
-    if (hasServerSession && BackendConfig.hasNotifier) {
-      try {
-        await http
-            .post(
-              NotifierApi.uri('/api/user/sync'),
-              headers: serverHeaders,
-              body: jsonEncode(_currentUser!.toMap()),
-            )
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {}
+    if (user == null ||
+        user.id != owner ||
+        accountRevision != _accountRevision ||
+        !hasServerSession) {
+      return false;
     }
+    try {
+      final response = await NotifierApi.post(
+        '/api/user/profile',
+        idempotent: false,
+        headers: serverHeaders,
+        body: jsonEncode({
+          'id': owner,
+          if (name != null) 'nickname': name == user.providerName ? null : name,
+          'avatar': ?avatar,
+          if (avatar == 'photo' && photo != null) 'photo': base64Encode(photo),
+        }),
+      );
+      if (response.statusCode != 200) return false;
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      return data['ok'] == true &&
+          await applyProfileSettings(data['profile'], accountRevision);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Profile edits and the background account sync can finish out of order.
+  Future<bool> applyProfileSettings(
+    Object? settings,
+    int accountRevision,
+  ) async {
+    final user = _currentUser;
+    if (user == null || accountRevision != _accountRevision) return false;
+    final updated = user.withServerProfile(settings);
+    if (updated == null) return false;
+    if (identical(user, updated)) return true;
+    _currentUser = updated;
+    notifyListeners();
+    await _saveUser();
+    return accountRevision == _accountRevision && _currentUser?.id == user.id;
   }
 
   Future<void> _saveUser() async {
     if (_currentUser == null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefKeyUser, _currentUser!.toJson());
+      final active = _currentUser;
+      if (active != null) await prefs.setString(_prefKeyUser, active.toJson());
     } catch (e) {
       debugPrint('AuthService: save user error: $e');
     }

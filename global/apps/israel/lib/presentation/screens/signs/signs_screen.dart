@@ -12,6 +12,7 @@ import 'package:pdd_israel/core/utils/safe_user_message.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/presentation/screens/signs/markup_category_screen.dart';
 import 'package:pdd_israel/presentation/screens/signs/sign_detail_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_israel/presentation/widgets/app_pill_search_field.dart';
@@ -86,7 +87,7 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
         const <String, List<Map<String, String>>>{};
     final colors = AppColors.of(context);
 
-    final content = Column(
+    final content = AppHeaderColumn(
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
@@ -250,7 +251,12 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
               }
 
               return ListView.builder(
-                padding: const EdgeInsets.all(AppDimensions.screenPadding),
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimensions.screenPadding,
+                  AppScrollFade.headerInset + AppDimensions.screenPadding,
+                  AppDimensions.screenPadding,
+                  AppDimensions.screenPadding,
+                ),
                 itemCount: filteredCategories.length,
                 itemBuilder: (context, index) {
                   final category = filteredCategories[index];
@@ -261,7 +267,7 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
                     child: _buildSignCategory(context, category),
                   );
                 },
-              );
+              ).withScrollFade(underHeader: true);
             },
             loading: () => const Center(child: AppLoadingIndicator()),
             error: (e, _) => Center(child: Text(dataLoadErrorMessage(e))),
@@ -397,7 +403,7 @@ class SignCategoryScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               Padding(
                 padding: const EdgeInsets.all(AppDimensions.screenPadding),
@@ -442,7 +448,10 @@ class SignCategoryScreen extends StatelessWidget {
                         : 2;
 
                     return GridView.builder(
-                      padding: const EdgeInsets.all(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppDimensions.screenPadding,
+                        AppScrollFade.headerInset + AppDimensions.screenPadding,
+                        AppDimensions.screenPadding,
                         AppDimensions.screenPadding,
                       ),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -570,7 +579,7 @@ class SignCategoryScreen extends StatelessWidget {
                           ),
                         );
                       },
-                    );
+                    ).withScrollFade(underHeader: true);
                   },
                 ),
               ),

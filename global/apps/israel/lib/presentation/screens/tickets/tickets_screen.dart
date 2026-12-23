@@ -11,6 +11,7 @@ import 'package:pdd_israel/core/utils/safe_user_message.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
@@ -117,7 +118,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
-          child: Column(
+          child: AppHeaderColumn(
             children: [
               _buildAppBar(context),
               Expanded(
@@ -136,7 +137,12 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                             ? AppDimensions.spacingS
                             : AppDimensions.screenPadding;
                         return GridView.builder(
-                          padding: EdgeInsets.all(gridPad),
+                          padding: EdgeInsets.fromLTRB(
+                            gridPad,
+                            AppScrollFade.headerInset + gridPad,
+                            gridPad,
+                            gridPad,
+                          ),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: crossAxisCount,
@@ -175,7 +181,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                                   .toList(),
                             );
                           },
-                        );
+                        ).withScrollFade(underHeader: true);
                       },
                     );
                   },

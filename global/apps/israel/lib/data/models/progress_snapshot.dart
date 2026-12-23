@@ -1,6 +1,8 @@
 import 'package:pdd_israel/data/models/ticket_category.dart';
 import 'dart:convert';
 
+import 'daily_answers.dart';
+
 const int maxSignsViewed = 1000;
 
 /// Offline changes are merged at import, rather than replaced by a snapshot
@@ -56,6 +58,27 @@ Map<String, dynamic> mergeProgressSnapshots(
   }
 
   final out = <String, dynamic>{...remote, 'resetAt': reset};
+  final localDaily = map(local['dailyAnswers']);
+  final remoteDaily = map(remote['dailyAnswers']);
+  final now = DateTime.now();
+  // Daily history has its own per-owner reset. Older clients only sent
+  // the reset on the enclosing progress snapshot.
+  int dailyReset(Map daily, Map snapshot) =>
+      time(daily['resetAt'] ?? snapshot['resetAt']);
+  final dailyCutoff = [
+    dailyReset(localDaily, local),
+    dailyReset(remoteDaily, remote),
+  ].reduce((a, b) => a > b ? a : b);
+  out['dailyAnswers'] = {
+    'resetAt': dailyCutoff,
+    for (final category in TicketCategory.values.map((c) => c.name))
+      category: mergeAnswerDays(
+        localDaily[category],
+        remoteDaily[category],
+        reset: dailyCutoff,
+        now: now,
+      ),
+  };
   for (final suffix in TicketCategory.values.map((c) => c.label)) {
     for (final prefix in ['questionProgress', 'ticketProgress']) {
       out['$prefix$suffix'] = records('$prefix$suffix');

@@ -5,6 +5,7 @@ import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/data/services/remote_notifications_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
 Color textOnNoticeAccent(Color accent) =>
     accent.computeLuminance() > .179 ? Colors.black : Colors.white;
@@ -169,7 +170,10 @@ class AppNoticeDialog extends StatelessWidget {
               maxWidth: 420,
               maxHeight: size.height * .85,
             ),
-            child: SingleChildScrollView(child: content),
+            child: AppScrollFade(
+              backgroundColor: colors.cardBackground,
+              child: SingleChildScrollView(child: content),
+            ),
           ),
           PositionedDirectional(
             top: 8,
@@ -241,8 +245,8 @@ extension on AppNoticeDialog {
   }
 }
 
-/// Home slot: text notices retain the statistics height; image notices size
-/// themselves from their source aspect ratio, independently of text scaling.
+/// Text notices keep room for their title, body and action independently of
+/// the compact statistics card. Images always use their source aspect ratio.
 class AppNoticeBannerSlot extends StatelessWidget {
   const AppNoticeBannerSlot({
     super.key,
@@ -258,6 +262,9 @@ class AppNoticeBannerSlot extends StatelessWidget {
   final VoidCallback onTap, onDismiss;
   final VoidCallback? onViewed;
 
+  // Preserve the previous text banner height (156 dp at standard text size).
+  static double textHeightFor(TextScaler scaler) => 128 + scaler.scale(28);
+
   @override
   Widget build(BuildContext context) {
     final banner = AppNoticeBanner(
@@ -269,17 +276,10 @@ class AppNoticeBannerSlot extends StatelessWidget {
       onViewed: onViewed,
     );
     if (notice.isImageBanner) return banner;
-    return Stack(
-      children: [
-        Visibility(
-          visible: false,
-          maintainSize: true,
-          maintainAnimation: true,
-          maintainState: true,
-          child: statistics,
-        ),
-        Positioned.fill(child: banner),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      height: textHeightFor(MediaQuery.textScalerOf(context)),
+      child: banner,
     );
   }
 }

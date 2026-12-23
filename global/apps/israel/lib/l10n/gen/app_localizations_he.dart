@@ -2580,4 +2580,83 @@ class AppLocalizationsHe extends AppLocalizations {
   String feedQuestionNumber(int number) {
     return 'שאלה $number';
   }
+
+  @override
+  String get studyStatistics => 'סטטיסטיקה';
+
+  @override
+  String statisticsCorrectOf(int count, int total) {
+    return '$count תשובות נכונות מתוך $total';
+  }
+
+  @override
+  String get statisticsByDay => 'תשובות לפי יום';
+
+  @override
+  String statisticsPeriod(int days) {
+    return '$days ימים';
+  }
+
+  @override
+  String statisticsPeriodTotal(int days) {
+    return 'ב־$days הימים האחרונים';
+  }
+
+  @override
+  String get statisticsToday => 'היום';
+
+  @override
+  String get statisticsYesterday => 'אתמול';
+
+  @override
+  String get statisticsPassed => 'עברו בהצלחה';
+
+  @override
+  String statisticsTicket(int number) {
+    return 'שאלון $number';
+  }
+
+  @override
+  String get statisticsAnswers => 'תשובות';
+
+  @override
+  String statisticsAllTopics(int count) {
+    return 'כל הנושאים ($count)';
+  }
+
+  @override
+  String get statisticsWrong => 'תשובה שגויה';
+
+  @override
+  String get statisticsUnanswered => 'ללא תשובה';
+
+  @override
+  String get profileNickname => 'כינוי';
+
+  @override
+  String get profileNicknameError =>
+      'יש להזין כינוי באורך 1–30 תווים ללא הסימנים < או >';
+
+  @override
+  String get profilePhotoPick => 'בחירת תמונה';
+
+  @override
+  String get profilePhotoProvider => 'תמונת החשבון';
+
+  @override
+  String get profilePhotoError =>
+      'לא ניתן לפתוח את התמונה. יש לבחור תמונה אחרת.';
+
+  @override
+  String get profileVisibility =>
+      'משתמשים אחרים יוכלו לראות את הכינוי והתמונה שלך בטבלת הדירוג.';
+
+  @override
+  String get profileSave => 'שמירה';
+
+  @override
+  String get profileSaveError => 'לא ניתן לשמור את הפרופיל. כדאי לנסות שוב.';
+
+  @override
+  String get premiumBadgeShort => 'PRO';
 }

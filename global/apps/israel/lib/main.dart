@@ -465,6 +465,9 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(progressOwnerProvider, (_, _) {
+      unawaited(_refreshStreakReminder());
+    });
     final appSettings = ref.watch(appSettingsProvider);
     updateAppLocale(Locale(appSettings.effectiveLanguageCode));
     ref.watch(ttsServiceProvider);

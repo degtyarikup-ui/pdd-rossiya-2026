@@ -1,6 +1,7 @@
 // Capture the production widgets into a local store kit, outside Git.
 // flutter test --no-pub --dart-define=SCHOOL_PILOT=false -r expanded test/store_screens.dart
 import 'dart:io';
+import 'package:pdd_israel/presentation/widgets/progress_panel_card.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -103,8 +104,9 @@ void main() {
               final bytes = await image.toByteData(
                 format: ui.ImageByteFormat.png,
               );
+              const out = String.fromEnvironment('IL_QA_OUTPUT',defaultValue: '../../../../output/Israel/Store');
               final path = File(
-                '../../../../output/Israel/Store/$lang/${spec.$1}/$name.png',
+                '$out/$lang/${spec.$1}/$name.png',
               );
               await path.parent.create(recursive: true);
               await path.writeAsBytes(bytes!.buffer.asUint8List());
@@ -116,6 +118,13 @@ void main() {
           final later = find.text(appL10n.notificationPromptLater);
           if (later.evaluate().isNotEmpty) await tester.tap(later.last);
           await render('01-home');
+          if (const bool.hasEnvironment('IL_QA_OUTPUT')) {
+            await tester.tap(find.byType(ProgressPanelCard).first);
+            await render('07-statistics');
+            expect(find.text(appL10n.studyStatistics), findsOneWidget);
+            Navigator.of(tester.element(find.text(appL10n.studyStatistics).first)).pop();
+            await render();
+          }
           await tester.tap(find.text(appL10n.topics).first);
           await render('03-topics');
           Navigator.of(tester.element(find.text(appL10n.topics).first)).pop();

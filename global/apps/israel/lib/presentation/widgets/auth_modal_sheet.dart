@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pdd_israel/data/services/error_reporter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/google_web_sign_in_button.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/auth_provider_button.dart';
@@ -175,6 +176,7 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
 
     return PopScope<bool>(
       onPopInvokedWithResult: (didPop, result) {
@@ -186,11 +188,7 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
       },
       child: Container(
         decoration: BoxDecoration(
-          color: widget.embedded
-              ? Colors.transparent
-              : isDark
-              ? const Color(0xFF1C1C1E)
-              : Colors.white,
+          color: widget.embedded ? Colors.transparent : sheetColor,
           borderRadius: widget.embedded
               ? BorderRadius.circular(AppDimensions.cardRadius)
               : const BorderRadius.vertical(top: Radius.circular(24)),
@@ -342,7 +340,7 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
                 ),
               ),
             ),
-          ),
+          ).withScrollFade(backgroundColor: sheetColor),
         ),
       ),
     );

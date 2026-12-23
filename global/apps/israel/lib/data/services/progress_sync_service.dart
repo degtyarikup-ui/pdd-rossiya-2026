@@ -73,6 +73,7 @@ class ProgressSyncService with WidgetsBindingObserver {
     }
     _observedAccount = _auth.currentUser?.id;
     _observedAuthRevision = _auth.accountRevision;
+    dataSource.profileChanged();
     unawaited(_resume());
   }
 
@@ -147,10 +148,13 @@ class ProgressSyncService with WidgetsBindingObserver {
     cancel();
     _observedAccount = _auth.currentUser?.id;
     _observedAuthRevision = _auth.accountRevision;
+    _dataSource?.profileChanged();
     final context = _context();
     if (context != null) {
       unawaited(() async {
         try {
+          await _restore(context);
+          if (!_current(context)) return;
           await _stored(() async {
             final outbox = await _load(context.id);
             if (!_current(context) || !outbox.blocked) return;
@@ -163,6 +167,7 @@ class ProgressSyncService with WidgetsBindingObserver {
           if (_current(context)) await syncWithServer();
         } catch (error) {
           _deferred(error);
+          _arm(context, _retryBase);
         }
       }());
     }
@@ -259,6 +264,8 @@ class ProgressSyncService with WidgetsBindingObserver {
     _restoringGeneration = context.generation;
     return _restoration = () async {
       try {
+        await context.source.claimGuestAnswers(context.id);
+        if (!_current(context)) return;
         final snapshot = await _stored(() async {
           final outbox = await _load(context.id);
           return outbox.pending ? outbox.snapshot : null;
@@ -354,6 +361,7 @@ class ProgressSyncService with WidgetsBindingObserver {
         '/api/user/progress/sync',
         idempotent: true,
         headers: context.headers,
+        stillWanted: () => _current(context),
         body: jsonEncode({
           'userId': context.id,
           'progress': jsonDecode(attempt.snapshot),
@@ -520,6 +528,7 @@ class ProgressSyncService with WidgetsBindingObserver {
         '/api/user/progress',
         query: {'userId': context.id},
         headers: context.headers,
+        stillWanted: () => _current(context),
       );
       if (response.statusCode != 200 || !_current(context)) return;
       final body = jsonDecode(response.body);
@@ -534,7 +543,30 @@ class ProgressSyncService with WidgetsBindingObserver {
     }
   }
 
-  static String _snapshot(ProgressDataSource source) {
+  /// Only an exact copy of one account's saved snapshot can disambiguate
+  /// legacy shared progress. No request or change to the outbox is needed.
+  static bool matchesSavedProgress(
+    SharedPreferences prefs,
+    String id,
+    ProgressDataSource source,
+  ) {
+    try {
+      final raw = prefs.getString(_prefix + Uri.encodeComponent(id));
+      if (raw == null) return false;
+      final outbox = _ProgressOutbox.decode(raw);
+      // Version 12 and earlier have no daily counter fields.
+      bool matches(String snapshot) => outbox.pending
+          ? snapshot == outbox.snapshot
+          : outbox.acknowledged > 0 &&
+                outbox.acknowledgedHash == _hash(snapshot);
+      return matches(_snapshot(source, legacy: true)) ||
+          matches(_snapshot(source));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static String _snapshot(ProgressDataSource source, {bool legacy = false}) {
     Object? canonical(Object? value, {bool root = false}) {
       if (value is Map) {
         final keys =
@@ -552,7 +584,9 @@ class ProgressSyncService with WidgetsBindingObserver {
           : value;
     }
 
-    return jsonEncode(canonical(source.exportProgressSnapshot(), root: true));
+    final data = source.exportProgressSnapshot();
+    if (legacy) data.remove('dailyAnswers');
+    return jsonEncode(canonical(data, root: true));
   }
 
   static void _deferred(Object error) =>

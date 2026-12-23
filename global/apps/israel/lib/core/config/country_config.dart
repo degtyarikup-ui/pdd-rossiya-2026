@@ -61,8 +61,10 @@ class ExamRules {
   /// Минут на основной блок — для бейджей на главной.
   int get totalMinutes => totalSeconds ~/ 60;
 
-  /// Минимум верных ответов, чтобы билет из [totalQuestions] считался сданным.
-  int passThreshold(int totalQuestions) => totalQuestions - maxMistakes;
+  /// Для последнего неполного билета и тематических наборов сохраняем
+  /// допустимую долю ошибок экзамена, округляя число ошибок вниз.
+  int passThreshold(int totalQuestions) =>
+      totalQuestions - (totalQuestions * maxMistakes ~/ mainCount);
 }
 
 class CountryConfig {

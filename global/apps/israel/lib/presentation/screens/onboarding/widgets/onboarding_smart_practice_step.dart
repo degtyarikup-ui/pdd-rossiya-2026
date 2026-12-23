@@ -5,6 +5,7 @@ import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
 /// Экран 2 онбординга: наглядный прогресс по темам и практика без воды.
 class OnboardingSmartPracticeStep extends StatefulWidget {
@@ -196,7 +197,7 @@ class _OnboardingSmartPracticeStepState
               ),
             ),
           ),
-        );
+        ).withScrollFade();
       },
     );
   }
@@ -284,11 +285,10 @@ class _TopicProgressPreviewCard extends StatelessWidget {
                   width: thumbSize,
                   height: thumbSize,
                   color: colors.gray,
+                  padding: const EdgeInsets.all(5),
                   child: Image.asset(
                     imageAsset,
-                    width: thumbSize,
-                    height: thumbSize,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     errorBuilder: (_, _, _) => Icon(
                       Icons.traffic_rounded,
                       color: colors.accent,

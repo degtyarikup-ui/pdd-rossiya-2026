@@ -1,3 +1,4 @@
+import { avatarResponse } from './profile.js';
 import { acceptSwitch } from './admin_switch.js';
 import { refreshReceipts } from './billing.js';
 import { publicPage } from "./public_pages.js";
@@ -46,6 +47,7 @@ async function handle(request, env) {
     return json({ok:true,app:'il',api:1});
   }
   requireThat(!query.has('app') || query.get('app') === 'il',403,'wrong_country');
+  if (request.method==='GET' && path.startsWith('/api/avatars/')) return avatarResponse(db,path);
   if (route === 'GET /api/app-update') {
     const row = await db.prepare('SELECT payload FROM il_releases WHERE platform=?').bind(query.get('platform')).first();
     return json({ok:true,release:row ? {...JSON.parse(row.payload),app:'il',packageId:'online.pdddrive.israel'} : null});
@@ -63,12 +65,12 @@ async function handle(request, env) {
   }
   // Public app marker prevents a misrouted client. It grants no read access.
   requireThat(request.headers.get('x-pdd-app') === 'online.pdddrive.israel',403,'wrong_app');
-  if (['POST /','POST /api/support/send','POST /api/auth/session','POST /api/user/promo/claim'].includes(route)) {
+  if (['POST /','POST /api/support/send','POST /api/auth/session','POST /api/user/profile','POST /api/user/promo/claim'].includes(route)) {
     requireThat((await env.IL_SEND_LIMIT.limit({key:ip+path})).success,429,'rate_limited');
   }
   let body = {};
   if (request.method === 'POST' && route !== 'POST /api/auth/logout') {
-    const max = path === '/api/support/send' ? 14100000 : path === '/api/user/progress/sync' ? 8100000 : path === '/api/ai/chat' ? 65536 : 32768;
+    const max = path === '/api/support/send' ? 14100000 : path === '/api/user/progress/sync' ? 8100000 : path === '/api/user/profile' ? 180000 : path === '/api/ai/chat' ? 65536 : 32768;
     body = await readBody(request,max);
     requireThat(body.country == null || body.country === 'il',403,'wrong_country');
   }

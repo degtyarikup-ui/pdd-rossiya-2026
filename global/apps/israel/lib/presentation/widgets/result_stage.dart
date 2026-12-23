@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
 /// Общий завершающий экран: итог игры, билета, темы, экзамена.
 ///
@@ -282,7 +283,7 @@ class _ResultStageState extends State<ResultStage>
                                 ],
                               ),
                             ),
-                          ),
+                          ).withScrollFade(backgroundColor: Colors.transparent),
                         ),
                         const SizedBox(height: 12),
                         for (final (i, action) in widget.actions.indexed) ...[

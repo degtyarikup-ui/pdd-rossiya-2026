@@ -8,6 +8,7 @@ import 'package:pdd_israel/core/theme/app_theme.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/data/services/sound_effects_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
 /// The shared full-screen frame for daily activity, achievement and Premium
 /// celebrations.
@@ -284,6 +285,8 @@ class _CelebrationScreenState extends State<CelebrationScreen>
                                     ],
                                   ),
                                 ),
+                              ).withScrollFade(
+                                backgroundColor: Colors.transparent,
                               );
                             },
                           ),

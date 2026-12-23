@@ -18,17 +18,20 @@ import 'package:pdd_israel/core/constants/question_swipe_motion.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/core/utils/question_number_strip_scroll.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
-import 'package:pdd_israel/presentation/widgets/report_question_dialog.dart';
 import 'package:pdd_israel/presentation/widgets/completion_review_prompt.dart';
 import 'package:pdd_israel/data/models/ticket_category.dart';
 import 'package:pdd_israel/data/services/sound_effects_service.dart';
 import 'package:pdd_israel/data/services/tts_service.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/question_image.dart';
+import 'package:pdd_israel/presentation/widgets/question_pager.dart';
+import 'package:pdd_israel/presentation/widgets/question_action_icon.dart';
 import 'package:pdd_israel/presentation/widgets/question_number_chip.dart';
 import 'package:pdd_israel/presentation/widgets/question_next_bottom_bar.dart';
 import 'package:pdd_israel/presentation/widgets/question_voice_toggle.dart';
 import 'package:pdd_israel/presentation/widgets/ai_explanation_sheet.dart';
+import 'package:pdd_israel/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_israel/presentation/widgets/pdd_comment_text.dart';
 import 'package:pdd_israel/presentation/screens/training/training_result_screen.dart';
 
@@ -382,21 +385,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     }
   }
 
-  /// Открывает форму жалобы на вопрос. Данные вопроса подставляются сами.
-  Future<void> _reportQuestion(Map<String, dynamic> question) async {
-    HapticFeedbackHelper.tap();
-    final topics = question['topic'];
-    await showReportQuestionDialog(
-      context: context,
-      questionId: (question['variantId'] ?? question['id']) as String? ?? '',
-      questionText: question['question'] as String?,
-      ticketNumber: question['ticketNumber'] as int?,
-      category: _category.name,
-      topic: topics is List && topics.isNotEmpty ? '${topics.first}' : null,
-      mode: widget.title,
-    );
-  }
-
   void _toggleHint() {
     HapticFeedbackHelper.tap();
     setState(() => _showHint = !_showHint);
@@ -519,13 +507,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       enabled: voiceShouldPlay,
     );
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (didPop) return;
-        _stopVoiceAndPop(result);
-      },
-      child: QuestionKeyboardShortcuts(
+    return QuestionKeyboardShortcuts(
         answerCount: answers.length,
         onAnswer: _submitAnswer,
         onPrevious: () => _goToQuestion(_currentIndex - 1),
@@ -539,41 +521,46 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           maxWidth: AppContentFrame.catalogueWidth,
           child: Scaffold(
             backgroundColor: colors.background,
+            extendBody: true,
             body: SafeArea(
+              bottom: false,
+              child: QuestionPager(
+                header: _buildAppBar(context),
+                numbers: _buildQuestionNumbers(context),
+                controller: _pageController,
+                itemCount: _unlockedCount,
+                onPageChanged: _onQuestionPageChanged,
+                itemBuilder: _buildTrainingQuestionPage,
+              ),
+            ),
+            floatingActionButtonLocation: QuestionFloatingActions.location,
+            floatingActionButton: QuestionFloatingActions(
+              onTutorPressed: () {
+                final index = _currentIndex;
+                _invalidateVoicePlayback();
+                AiExplanationSheet.showForQuestion(
+                  context: context,
+                  question: widget.questions[index],
+                  fallbackId: 'q_$index',
+                  isCurrent: () =>
+                      mounted &&
+                      _currentIndex == index &&
+                      identical(widget.questions[index], question),
+                );
+              },
+            ),
+            bottomNavigationBar: AppFrostedBar(
+              bottom: true,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildAppBar(context),
-                  SizedBox(
-                    height: 36,
-                    width: double.infinity,
-                    child: ClipRect(child: _buildQuestionNumbers(context)),
-                  ),
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        PageView.builder(
-                          controller: _pageController,
-                          itemCount: _unlockedCount,
-                          onPageChanged: _onQuestionPageChanged,
-                          itemBuilder: _buildTrainingQuestionPage,
-                        ),
-                        if (ref.watch(practiceAccessProvider))
-                          Positioned(
-                            right: AppDimensions.screenPadding,
-                            bottom: AppDimensions.screenPadding,
-                            child: _buildAiFloatingButton(context, colors),
-                          ),
-                      ],
-                    ),
-                  ),
                   const QuestionKeyboardHint(training: true),
+                  _buildBottomBar(context, hasHint: hasHint),
                 ],
               ),
             ),
-            bottomNavigationBar: _buildBottomBar(context, hasHint: hasHint),
           ),
         ),
-      ),
     );
   }
 
@@ -632,8 +619,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           _buildCommentCard(
             context,
             title: appL10n.hint,
-            icon: Icons.lightbulb_outline,
-            accentColor: colors.gold,
+            accentColor: colors.accent,
             comment: comment,
             pddPoints: pddPoints,
           ),
@@ -643,8 +629,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           _buildCommentCard(
             context,
             title: appL10n.comment,
-            icon: Icons.lightbulb,
-            accentColor: colors.gold,
+            accentColor: colors.primaryText,
             comment: comment,
             pddPoints: pddPoints,
           ),
@@ -864,7 +849,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   Widget _buildCommentCard(
     BuildContext context, {
     required String title,
-    required IconData icon,
     required Color accentColor,
     required String comment,
     required List<dynamic> pddPoints,
@@ -881,7 +865,11 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
         children: [
           Row(
             children: [
-              Icon(icon, color: accentColor, size: 20),
+              QuestionActionIcon(
+                QuestionSymbol.hint,
+                color: accentColor,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -938,68 +926,15 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     );
   }
 
-  Widget _buildAiFloatingButton(BuildContext context, AppThemeColors colors) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedbackHelper.tap();
-          final q = widget.questions[_currentIndex];
-          final rawAnswers = q['answers'] as List? ?? [];
-          final answers = rawAnswers
-              .map((a) => (a as Map)['text']?.toString() ?? '')
-              .toList();
-          final correctIdx = rawAnswers.indexWhere(
-            (a) =>
-                a is Map && (a['correct'] == true || a['is_correct'] == true),
-          );
-          final comment = q['comment']?.toString() ?? '';
-          AiExplanationSheet.show(
-            context: context,
-            questionId: q['id']?.toString() ?? 'q_$_currentIndex',
-            questionText: q['question']?.toString() ?? '',
-            answers: answers,
-            correctAnswerIndex: correctIdx >= 0 ? correctIdx : 0,
-            officialExplanation: comment,
-          );
-        },
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: colors.green,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: colors.green.withValues(alpha: 0.38),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: const Center(
-            child: Icon(
-              Icons.auto_awesome_rounded,
-              color: Colors.white,
-              size: 22,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildBottomBar(BuildContext context, {required bool hasHint}) {
-    final colors = AppColors.of(context);
     final isAnswered = _isAnswerSubmitted;
     final isAllComplete = _isAllAnswered;
     final questionId = _currentIndex < widget.questions.length
         ? widget.questions[_currentIndex]['id'] as String? ?? ''
         : '';
-
     if (isAnswered) {
       return QuestionNextBottomBar(
+        backgroundColor: Colors.transparent,
         actionLabel: isAllComplete
             ? appL10n.finishButton
             : appL10n.nextQuestion,
@@ -1015,71 +950,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      color: colors.cardBackground,
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: hasHint ? _toggleHint : null,
-                    style: ButtonStyle(
-                      foregroundColor: WidgetStateProperty.all(colors.gold),
-                      overlayColor: WidgetStateProperty.resolveWith((states) {
-                        if (states.contains(WidgetState.pressed) ||
-                            states.contains(WidgetState.hovered) ||
-                            states.contains(WidgetState.focused)) {
-                          return colors.goldLightSurface;
-                        }
-                        return Colors.transparent;
-                      }),
-                      shape: WidgetStateProperty.all(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                    icon: Icon(
-                      _showHint ? Icons.lightbulb : Icons.lightbulb_outline,
-                      color: colors.gold,
-                    ),
-                    label: Text(
-                      _showHint ? appL10n.hideHint : appL10n.showHint,
-                      style: TextStyle(color: colors.gold),
-                    ),
-                  ),
-                ),
-                if (questionId.isNotEmpty)
-                  IconButton(
-                    onPressed: _favoriteSaving ? null : _toggleFavorite,
-                    icon: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        _isFavorite ? Icons.star : Icons.star_border,
-                        key: ValueKey(_isFavorite),
-                        color: _isFavorite ? colors.gold : colors.secondaryText,
-                      ),
-                    ),
-                    tooltip: _isFavorite
-                        ? appL10n.removeFromFavorites
-                        : appL10n.addToFavorites,
-                  ),
-                IconButton(
-                  onPressed: () =>
-                      _reportQuestion(widget.questions[_currentIndex]),
-                  icon: Icon(Icons.flag_outlined, color: colors.secondaryText),
-                  tooltip: appL10n.reportQuestionTooltip,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    return QuestionNextBottomBar.hint(
+      backgroundColor: Colors.transparent,
+      expanded: _showHint,
+      onToggleHint: hasHint ? _toggleHint : null,
+      isFavorite: _isFavorite,
+      onToggleFavorite: _favoriteSaving ? null : _toggleFavorite,
+      showFavorite: questionId.isNotEmpty,
     );
   }
 }

@@ -27,6 +27,7 @@ import 'package:pdd_israel/presentation/widgets/completion_review_prompt.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_israel/presentation/widgets/question_image.dart';
+import 'package:pdd_israel/presentation/widgets/question_pager.dart';
 import 'package:pdd_israel/presentation/widgets/question_number_chip.dart';
 import 'package:pdd_israel/presentation/widgets/question_voice_toggle.dart';
 import 'package:pdd_israel/presentation/widgets/result_share.dart';
@@ -746,134 +747,14 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
             body: SafeArea(
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.screenPadding,
-                      vertical: AppDimensions.spacingM,
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final closeButton = AppChromeIconButton(
-                          icon: Icons.close_rounded,
-                          onTap: _confirmLeaveExam,
-                        );
-                        final title = Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _additionalPhase
-                                    ? appL10n.examAdditionalTitle
-                                    : appL10n.exam,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.primaryText,
-                                ),
-                              ),
-                              Text(
-                                _currentIndex >= _mainCount
-                                    ? appL10n.examAdditionalQuestionOfTotal(
-                                        _currentIndex - _mainCount + 1,
-                                        _additionalQuestionsCount,
-                                      )
-                                    : appL10n.questionOfTotal(
-                                        _currentIndex + 1,
-                                        _examQuestions.length,
-                                      ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colors.secondaryText,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                        final timer = Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _remainingTime < 120
-                                ? colors.redLight
-                                : colors.accentSurface10,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.timer_outlined,
-                                size: 18,
-                                color: _remainingTime < 120
-                                    ? colors.red
-                                    : colors.accent,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                _formatTime(_remainingTime),
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: _remainingTime < 120
-                                      ? colors.red
-                                      : colors.accent,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                        const voice = QuestionVoiceToggle();
-                        const gap = SizedBox(width: AppDimensions.spacingM);
-                        if (constraints.maxWidth < 340 ||
-                            (constraints.maxWidth < 400 &&
-                                MediaQuery.textScalerOf(context).scale(16) >
-                                    22)) {
-                          return Column(
-                            children: [
-                              Row(
-                                children: [closeButton, gap, title, gap, voice],
-                              ),
-                              const SizedBox(height: 8),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: timer,
-                              ),
-                            ],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            closeButton,
-                            gap,
-                            title,
-                            gap,
-                            timer,
-                            gap,
-                            voice,
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                  SizedBox(
-                    height: 36,
-                    width: double.infinity,
-                    child: ClipRect(child: _buildQuestionNumbers()),
-                  ),
                   Expanded(
-                    child: PageView.builder(
+                    child: QuestionPager(
+                      header: _buildExamHeader(colors),
+                      numbers: _buildQuestionNumbers(),
                       controller: _pageController!,
                       itemCount: _examQuestions.length,
                       onPageChanged: _onExamPageChanged,
-                      itemBuilder: (context, pageIndex) {
-                        return _buildExamQuestionPage(pageIndex);
-                      },
+                      itemBuilder: (_, index) => _buildExamQuestionPage(index),
                     ),
                   ),
                   const QuestionKeyboardHint(),
@@ -885,6 +766,102 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       ),
     );
   }
+
+  Widget _buildExamHeader(AppThemeColors colors) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppDimensions.screenPadding,
+      vertical: AppDimensions.spacingM,
+    ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final closeButton = AppChromeIconButton(
+          icon: Icons.close_rounded,
+          onTap: _confirmLeaveExam,
+        );
+        final title = Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _additionalPhase ? appL10n.examAdditionalTitle : appL10n.exam,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.primaryText,
+                ),
+              ),
+              Text(
+                _currentIndex >= _mainCount
+                    ? appL10n.examAdditionalQuestionOfTotal(
+                        _currentIndex - _mainCount + 1,
+                        _additionalQuestionsCount,
+                      )
+                    : appL10n.questionOfTotal(
+                        _currentIndex + 1,
+                        _examQuestions.length,
+                      ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: colors.secondaryText),
+              ),
+            ],
+          ),
+        );
+        final timer = Container(
+          height: AppChromeIconButton.size,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: _remainingTime < 120
+                ? colors.redLight
+                : colors.accentSurface10,
+            borderRadius: BorderRadius.circular(AppChromeIconButton.radius),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.timer_outlined,
+                size: 18,
+                color: _remainingTime < 120 ? colors.red : colors.accent,
+              ),
+              const SizedBox(width: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _formatTime(_remainingTime),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w600,
+                    color: _remainingTime < 120 ? colors.red : colors.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+        final compact = constraints.maxWidth < 360;
+        final voice = QuestionVoiceToggle(compact: compact);
+        final gap = SizedBox(
+          width: compact ? AppDimensions.spacingS : AppDimensions.spacingM,
+        );
+        if (constraints.maxWidth < 310 ||
+            (constraints.maxWidth < 400 &&
+                MediaQuery.textScalerOf(context).scale(16) > 22)) {
+          return Column(
+            children: [
+              Row(children: [closeButton, gap, title, gap, voice]),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: timer),
+            ],
+          );
+        }
+        return Row(children: [closeButton, gap, title, gap, timer, gap, voice]);
+      },
+    ),
+  );
 
   Widget _buildExamQuestionPage(int pageIndex) {
     final colors = AppColors.of(context);

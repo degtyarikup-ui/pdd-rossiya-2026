@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdd_israel/data/sources/profile_preferences.dart';
 import 'package:pdd_israel/data/models/achievement.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/data/services/auth_service.dart';
@@ -15,6 +15,7 @@ import 'package:pdd_israel/l10n/l10n.dart';
 final achievementAwardServiceProvider = Provider<AchievementAwardService>((
   ref,
 ) {
+  ref.watch(progressOwnerProvider);
   final category = ref.watch(
     appSettingsProvider.select((s) => s.ticketCategory),
   );
@@ -50,6 +51,13 @@ class AchievementAwardService {
     this.activity,
   });
 
+  final _owner = ProfilePreferences.owner;
+  final _generation = ProfilePreferences.generation;
+  bool get _current =>
+      _owner == ProfilePreferences.owner &&
+      _generation == ProfilePreferences.generation;
+  late final Future<ProfilePreferences> _store = ProfilePreferences.current();
+
   final String scope;
   final ProgressDataSource? activity;
   final Future<List<AchievementProgress>> Function() load;
@@ -61,17 +69,20 @@ class AchievementAwardService {
 
   Future<void> _startActivity() async {
     await prepare();
-    await activity?.recordActivity();
+    if (_current) await activity?.recordActivity();
   }
 
   Future<Streak?> pendingStreak() async {
     await _activityWrite;
+    if (!_current) return null;
     return activity?.pendingStreakCelebration();
   }
 
   Future<void> acknowledgeStreak(Streak streak) async {
     final day = streak.lastActiveDate;
-    if (day != null) await activity?.acknowledgeStreakCelebration(day);
+    if (_current && day != null) {
+      await activity?.acknowledgeStreakCelebration(day);
+    }
   }
 
   static String dayKey(DateTime day) =>
@@ -79,7 +90,7 @@ class AchievementAwardService {
 
   Future<Map<String, dynamic>?> nativeStreak(DateTime started) async {
     final data = activity;
-    if (data == null) return null;
+    if (!_current || data == null) return null;
     final before = await data.loadStreak(now: started);
     final projected = before.withActivity(started);
     final pending = await data.pendingStreakCelebration();
@@ -101,7 +112,7 @@ class AchievementAwardService {
   /// never book the projection sent to the engine.
   Future<void> recordNativeActivity(Map summary, DateTime started) async {
     final data = activity;
-    if (data == null) return;
+    if (!_current || data == null) return;
     final today = Streak.day(DateTime.now());
     final first = Streak.day(started);
     final days = <DateTime>{first};
@@ -116,10 +127,11 @@ class AchievementAwardService {
     }
     final ordered = days.toList()..sort();
     for (final day in ordered) {
+      if (!_current) return;
       await data.recordActivity(date: day);
     }
     final presented = summary['streak_celebrated_day'];
-    if (presented is String) {
+    if (_current && presented is String) {
       final day = DateTime.tryParse(presented);
       if (day != null && days.contains(Streak.day(day))) {
         await data.acknowledgeStreakCelebration(day);
@@ -133,8 +145,10 @@ class AchievementAwardService {
 
   Future<void> _prepare() async {
     try {
+      if (!_current) return;
       final progress = await load();
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _store;
+      if (!_current) return;
       if (prefs.containsKey(storageKey)) {
         // Ачивки, добавленные обновлением, тоже начинают с текущего уровня:
         // уже набранное не превращается в пачку поздравлений.
@@ -161,9 +175,10 @@ class AchievementAwardService {
     try {
       await prepare();
       await _activityWrite;
+      if (!_current) return [];
       final current = await load();
-      final prefs = await SharedPreferences.getInstance();
-      if (!prefs.containsKey(storageKey)) return [];
+      final prefs = await _store;
+      if (!_current || !prefs.containsKey(storageKey)) return [];
       final shown = _read(prefs);
       // One card for the highest newly reached tier of each achievement.
       return current.where((a) => a.level > (shown[a.id.name] ?? 0)).toList();
@@ -172,13 +187,15 @@ class AchievementAwardService {
     }
   }
 
-  Map<String, int> _read(SharedPreferences prefs) {
+  Map<String, int> _read(ProfilePreferences prefs) {
     final raw = jsonDecode(prefs.getString(storageKey) ?? '{}') as Map;
     return raw.map((key, value) => MapEntry('$key', (value as num).toInt()));
   }
 
   Future<void> acknowledge(AchievementId id, int level) async {
-    final prefs = await SharedPreferences.getInstance();
+    if (!_current) return;
+    final prefs = await _store;
+    if (!_current) return;
     final shown = _read(prefs);
     if (level <= (shown[id.name] ?? 0)) return;
     shown[id.name] = level;
@@ -187,6 +204,8 @@ class AchievementAwardService {
 
   Future<Map<String, int>> receipts() async {
     await prepare();
-    return _read(await SharedPreferences.getInstance());
+    if (!_current) return {};
+    final prefs = await _store;
+    return _current ? _read(prefs) : {};
   }
 }

@@ -1089,5 +1089,65 @@
   "ministrySource": "משרד התחבורה · CC BY · מקור",
   "contactSupportDirectly": "הצ׳אט אינו זמין כרגע. אפשר לפנות אלינו בדוא״ל או בטלגרם.",
   "feedQuestionBadge": "שאלון {ticket} · שאלה {number}",
-  "feedQuestionNumber": "שאלה {number}"
+  "feedQuestionNumber": "שאלה {number}",
+  "studyStatistics": "סטטיסטיקה",
+  "statisticsCorrectOf": "{count} תשובות נכונות מתוך {total}",
+  "@statisticsCorrectOf": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsByDay": "תשובות לפי יום",
+  "statisticsPeriod": "{days} ימים",
+  "@statisticsPeriod": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsPeriodTotal": "ב־{days} הימים האחרונים",
+  "@statisticsPeriodTotal": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsToday": "היום",
+  "statisticsYesterday": "אתמול",
+  "statisticsPassed": "עברו בהצלחה",
+  "statisticsTicket": "שאלון {number}",
+  "@statisticsTicket": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsAnswers": "תשובות",
+  "statisticsAllTopics": "כל הנושאים ({count})",
+  "@statisticsAllTopics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsWrong": "תשובה שגויה",
+  "statisticsUnanswered": "ללא תשובה",
+  "profileNickname": "כינוי",
+  "profileNicknameError": "יש להזין כינוי באורך 1–30 תווים ללא הסימנים < או >",
+  "profilePhotoPick": "בחירת תמונה",
+  "profilePhotoProvider": "תמונת החשבון",
+  "profilePhotoError": "לא ניתן לפתוח את התמונה. יש לבחור תמונה אחרת.",
+  "profileVisibility": "משתמשים אחרים יוכלו לראות את הכינוי והתמונה שלך בטבלת הדירוג.",
+  "profileSave": "שמירה",
+  "profileSaveError": "לא ניתן לשמור את הפרופיל. כדאי לנסות שוב.",
+  "premiumBadgeShort": "PRO"
 }
