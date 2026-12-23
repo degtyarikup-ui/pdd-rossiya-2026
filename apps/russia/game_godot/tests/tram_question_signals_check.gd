@@ -92,7 +92,8 @@ func check_ticket(sid: String) -> void:
 		await process_frame
 		return
 	signals.set_process(false)
-	check(signals.side == "" and lights_match(signals, false), sid + ": distant approach has no turn lights")
+	check(signals.side == "R", sid + ": distant approach shows the saved turn")
+	check_pulses(signals, sid + " on approach")
 	check(Fleet.actor_signal_side(actor) == "R", sid + ": saved intention is right")
 	world.traffic.clear()
 	world.drive.pos = sit.global_transform * sit.network.stop_point()

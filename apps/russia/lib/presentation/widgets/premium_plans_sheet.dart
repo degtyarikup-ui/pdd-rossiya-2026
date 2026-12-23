@@ -159,6 +159,9 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
   Duration _priceRetryDelay = const Duration(seconds: 20);
   bool _pricesLoading = false;
   bool _pricesIncomplete = false;
+  // A storefront may sell only part of the catalogue. Keep the last visible
+  // set while fresh ProductDetails are in flight, never reuse them to pay.
+  Set<PremiumTier>? _storeTiers;
 
   bool get _storeShown =>
       PaywallButtons.managed && IapService.instance.supportsStoreBilling;
@@ -237,7 +240,11 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
 
   void _onIapChanged() {
     if (!mounted) return;
-    final complete = IapService.instance.hasCompleteStoreProducts;
+    final iap = IapService.instance;
+    final complete = iap.hasCompleteStoreProducts;
+    if (_storeShown && iap.hasStoreProducts) {
+      _storeTiers = PremiumTier.offered.where(iap.hasProductFor).toSet();
+    }
     if (complete) {
       // The native store may finish after our bounded loading state ended.
       // Its late success must also stop the scheduled recovery query.
@@ -245,6 +252,15 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
       _priceRetryDelay = const Duration(seconds: 20);
     }
     setState(() => _pricesIncomplete = !complete);
+  }
+
+  bool _showTier(PremiumTier tier) {
+    if (kIsWeb) return _catalog?.supports(tier) ?? true;
+    // Never silently switch a selected duration or hide a delivered receipt
+    // that can still be verified when the store stops returning its product.
+    return tier == _selectedTier ||
+        (_storeTiers?.contains(tier) ?? true) ||
+        IapService.instance.hasDeliveredProduct(tier);
   }
 
   /// Понятный текст при неудачной покупке. Сырой текст магазина не показываем:
@@ -611,7 +627,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                       title,
                       const SizedBox(height: AppDimensions.spacingXXL),
                       for (final tier in PremiumTier.offered)
-                        if (!kIsWeb || (_catalog?.supports(tier) ?? true)) ...[
+                        if (_showTier(tier)) ...[
                           _buildTierCard(
                             tier: tier,
                             title: tier.title,

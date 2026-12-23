@@ -57,4 +57,7 @@ func run() -> void:
 	check(float(at.get(20.0, 0.0)) > 10.0, sit.id + " brakes late: %.1f m/s 20 m out" % float(at.get(20.0, 0.0)))
 	check(float(at.get(6.0, 99.0)) < 10.0, sit.id + " has slowed down 6 m out (%.1f m/s)" % float(at.get(6.0, 99.0)))
 	print("question brake: ", checks, " checks, ", failures, " failures")
+	world.queue_free()
+	await process_frame
+	await process_frame
 	quit(1 if failures else 0)

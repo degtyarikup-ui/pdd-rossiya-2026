@@ -74,8 +74,8 @@ fi
 # A release always contains games rebuilt from these sources. Missing templates
 # or a failed export are release errors; an older local pack cannot be reused.
 case "$TARGET" in
-  aab|apk|rustore-apk) ./scripts/godot_android_assets.sh ;;
-  ipa) ./scripts/godot_ios_assets.sh ;;
+  aab|apk|rustore-apk) PDD_STORE_BUILD=1 ./scripts/godot_android_assets.sh ;;
+  ipa) PDD_STORE_BUILD=1 ./scripts/godot_ios_assets.sh ;;
 esac
 
 # Контент страны обязан лежать внутри артефакта. Проверка дешёвая, а цена

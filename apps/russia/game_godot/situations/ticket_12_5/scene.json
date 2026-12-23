@@ -2611,9 +2611,7 @@
  "segmentLength": 0,
  "spec": {
   "maneuver": "uturn",
-  "yieldTo": [
-   "yard_car"
-  ],
+  "yieldTo": [],
   "paths": {
    "uturn": [
     [
@@ -3034,10 +3032,13 @@
    "staysPut": false,
    "paint": "#B9C0C7",
    "way": "left",
+   "driverSignal": "none",
+   "turnSignal": "auto",
    "hazards": false
   }
  ],
  "playerPlacement": "street",
+ "annotations": [],
  "showPlayerGuide": false,
  "questionView": {
   "centre": [

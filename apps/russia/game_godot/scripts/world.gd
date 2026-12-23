@@ -218,7 +218,7 @@ func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 		get_tree().change_scene_to_file.call_deferred("res://violator.tscn")
 		return
-	if _has_arg("--drive") or _has_arg("--mode=drive"):
+	if (_has_arg("--drive") or _has_arg("--mode=drive")) and ResourceLoader.exists("res://drive.tscn"):
 		process_mode = Node.PROCESS_MODE_DISABLED
 		get_tree().change_scene_to_file.call_deferred("res://drive.tscn")
 		return
@@ -4317,7 +4317,10 @@ func _update_occlusion(delta := 1.0/60.0) -> void:
 func _departure_path(start: Vector3, toward: Vector3, hw: float, hl: float, local_frame := Transform3D()) -> PackedVector3Array:
 	var result := PackedVector3Array()
 	var at := start
-	var direction := toward.normalized()
+	# Footprints and support masks are horizontal. The slope of the final
+	# authored segment must not shorten the truck's front and rear overhangs.
+	var direction := Vector3(toward.x, 0.0, toward.z).normalized()
+	if direction.is_zero_approx(): return result
 	for i in 180:
 		var best := Vector3.ZERO
 		var found := false

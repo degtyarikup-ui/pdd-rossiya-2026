@@ -50,6 +50,9 @@ fi
 if ! godot --headless --path "$STAGE/game_godot" --script res://tests/drive_check.gd >>"$LOG" 2>&1 || grep -Eq '^(SCRIPT ERROR:|ERROR:)' "$LOG"; then
   tail -60 "$LOG"; echo "Ошибка проверки Драйва; журнал: $LOG"; exit 1
 fi
+if [[ "${PDD_STORE_BUILD:-}" == 1 ]]; then
+  python3 tools/godot_export/store_snapshot.py "$STAGE/game_godot"
+fi
 if ! godot --headless --path "$STAGE/game_godot" --export-pack "iOS" "$PACKAGE/game.pck" >>"$LOG" 2>&1 || grep -Eq '^(SCRIPT ERROR:|ERROR:)' "$LOG"; then
   tail -60 "$LOG"; echo "Ошибка экспорта Godot; полный журнал: $LOG"; exit 1
 fi

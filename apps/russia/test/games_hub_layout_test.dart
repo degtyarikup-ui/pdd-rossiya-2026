@@ -19,7 +19,6 @@ const _cardKeys = [
   'games-card-crossroads',
   'games-card-violator',
   'games-card-parking',
-  'games-card-drive',
   'games-card-city',
 ];
 
@@ -159,6 +158,28 @@ void main() {
     expect(city.bottom, lessThanOrEqualTo(bottom));
   }
 
+  testWidgets('Drive stays out of the public catalogue in every locale', (
+    tester,
+  ) async {
+    for (final language in ['ru', 'en', 'kk']) {
+      for (final premium in [false, true]) {
+        await open(tester, locale: Locale(language), premium: premium);
+        expect(
+          find.byKey(const ValueKey('games-card-drive'), skipOffstage: false),
+          findsNothing,
+        );
+        expect(
+          find.text(appL10n.gamesDriveTitle, skipOffstage: false),
+          findsNothing,
+        );
+        for (final key in _cardKeys) {
+          expect(find.byKey(ValueKey(key)), findsOneWidget);
+        }
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('All seven covers fit regular screens without extra scroll', (
     tester,
   ) async {
@@ -220,9 +241,6 @@ void main() {
     final violator = tester.getRect(
       find.byKey(const ValueKey('games-card-violator')),
     );
-    final drive = tester.getRect(
-      find.byKey(const ValueKey('games-card-drive')),
-    );
     final city = tester.getRect(find.byKey(const ValueKey('games-card-city')));
     expect(signs.top, closeTo(roadSigns.top, 0.1));
     expect(signs.right, lessThan(roadSigns.left));
@@ -231,10 +249,10 @@ void main() {
     expect(regulator.right, lessThan(crossroads.left));
     expect(violator.top, greaterThanOrEqualTo(crossroads.bottom));
     expect(parking.top, closeTo(violator.top, 0.1));
-    expect(drive.top, greaterThanOrEqualTo(violator.bottom));
+    expect(violator.right, lessThan(parking.left));
     expect(city.left, closeTo(signs.left, 0.1));
     expect(city.right, closeTo(roadSigns.right, 0.1));
-    expect(city.top, greaterThanOrEqualTo(drive.bottom));
+    expect(city.top, greaterThanOrEqualTo(parking.bottom));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

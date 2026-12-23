@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// App Store, который сначала не отдаёт тарифы, а потом начинает.
 class SilentStore extends InAppPurchasePlatform {
   bool selling = false;
+  bool monthly = false;
   int queries = 0;
 
   @override
@@ -27,6 +28,15 @@ class SilentStore extends InAppPurchasePlatform {
     queries++;
     return ProductDetailsResponse(
       productDetails: [
+        if (monthly)
+          ProductDetails(
+            id: IapService.productIdMonth,
+            title: 'Month',
+            description: 'Month',
+            price: '145 ₽',
+            rawPrice: 145,
+            currencyCode: 'RUB',
+          ),
         if (selling)
           ProductDetails(
             id: IapService.productId3Months,
@@ -98,6 +108,36 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  testWidgets('iOS offers only the approved quarter until more plans arrive', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    store.selling = true;
+    await openPaywall(tester);
+    expect(find.text('290,00 ₽'), findsOneWidget);
+    expect(find.text('Оформить подписку'), findsOneWidget);
+    expect(placeholder, findsNothing);
+    expect(find.byKey(const ValueKey('premium-plan-monthly')), findsNothing);
+    expect(find.byKey(const ValueKey('premium-plan-sixMonths')), findsNothing);
+
+    store.monthly = true;
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('145 ₽'), findsOneWidget);
+    expect(find.text('290,00 ₽'), findsOneWidget);
+    expect(placeholder, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('premium-plan-monthly')));
+    await tester.pump();
+    store.monthly = false;
+    await tester.pump(const Duration(seconds: 41));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Обновить цену'), findsOneWidget);
+    expect(find.text('Оформить подписку'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('обновление цены загружает выбранный тариф без начала покупки', (
     tester,

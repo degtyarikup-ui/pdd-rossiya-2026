@@ -862,6 +862,9 @@ func update_resolution(dt: float, player: Drive, local_pos: Vector3) -> void:
 			var port: Dictionary = departures[key]
 			var toward: Vector3 = port.out
 			var remaining: float = (port.p-local_pos).dot(toward)
+			# An internal dead end has no street beyond its boundary. Its
+			# projected axis can cross another road much farther down the map.
+			if port.get("dead_end", false) and remaining < -player.half_length: continue
 			var lateral: float = absf((local_pos-port.p).dot(SceneStitch.right(toward)))
 			var world_tangent: Vector3 = situation.basis*toward
 			var error := wrapf(player.yaw-SceneStitch.yaw(world_tangent),-PI,PI)

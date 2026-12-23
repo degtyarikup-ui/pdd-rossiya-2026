@@ -3193,9 +3193,7 @@
   "requiredStop": null,
   "speedLimit": null,
   "maneuver": "uturn",
-  "yieldTo": [
-   "yard_car"
-  ],
+  "yieldTo": [],
   "legend": [
    {
     "label": "Вы на разворот",

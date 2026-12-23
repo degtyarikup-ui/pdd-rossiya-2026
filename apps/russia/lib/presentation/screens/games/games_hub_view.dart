@@ -16,7 +16,9 @@ import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 
 /// Mini games that are not ready for release: their cards are not shown. The screens,
 /// progress and leaderboards stay in the code; add a card id here to hide a game.
-const hiddenGames = <String>{};
+const hiddenGames = <String>{
+  if (!bool.fromEnvironment('GAME_DEBUG')) 'drive',
+};
 
 /// Free players see a greyscale cover with a locked PRO badge. Tapping it
 /// opens the paywall for that game. A purchase starts the selected game.

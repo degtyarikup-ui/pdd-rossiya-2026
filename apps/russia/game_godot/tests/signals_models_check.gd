@@ -127,8 +127,21 @@ func run() -> void:
 			var config: Dictionary=data.lights[i]
 			var source: Node3D=load("res://situations/%s/light_%d.glb" % [id,i]).instantiate()
 			var shared:=TrafficSignal.make(config)
-			for name in ["lamp_red","lamp_yellow","lamp_green"]:
-				check(relative(shared.find_child(name,true,false),shared).origin.distance_to(relative(source.find_child(name,true,false),source).origin)<.0001,id+" saved "+name+" anchor")
+			var offset := Vector3.ZERO
+			if config.get("mount") == "cantilever":
+				# Archived lamps are relative to the head. The current model
+				# also includes the arm, measured from the roadside post.
+				offset.x = float(config.reach) * (-1.0 if config.armSide == "left" else 1.0)
+				offset.y = float(config.clearance) - 2.6
+			if config.get("reversible"):
+				var head := TrafficSignal.in_assembly(shared)
+				check(head.position.is_equal_approx(offset), id+" lane control mount")
+				check(head.get_meta("reversible") == config.reversible, id+" saved lane control state")
+				for name in ["red","green","yellow_left","yellow_right"]:
+					check(head.find_child("lamp_reverse_"+name,true,false)!=null,id+" lane control "+name)
+			else:
+				for name in ["lamp_red","lamp_yellow","lamp_green"]:
+					check(relative(shared.find_child(name,true,false),shared).origin.distance_to(relative(source.find_child(name,true,false),source).origin + offset)<.0001,id+" saved "+name+" anchor")
 			shared=RoadBuild.light_with_signs(shared,config.get("mountedSigns",[]),config.get("mountedMainRoad",[]))
 			shared.position=Situation._v(config.pos);shared.rotation.y=config.yaw;shared.scale=Vector3.ONE*float(config.scale)
 			check(shared.position.is_equal_approx(Situation._v(config.pos)) and is_equal_approx(shared.rotation.y,config.yaw) and shared.scale.is_equal_approx(Vector3.ONE*float(config.scale)),id+" saved mast pos/yaw/scale")

@@ -2623,6 +2623,11 @@ func _spawn_procedural_car() -> void:
 	elif violation_schedule_timer >= VIOLATION_EVERY:
 		violation_schedule_timer -= VIOLATION_EVERY
 		v_type = _pick_appropriate_violation(lane)
+		if v_type == "" and two_way and lane != 0:
+			# The northbound lane has no daytime offence on green. Try the
+			# turning approach before giving up this opportunity on easy.
+			lane = 0
+			v_type = _pick_appropriate_violation(lane)
 		if v_type == "":
 			# Hand the offence to a main-road car instead.
 			lane = (0 if randf() < 0.5 else LANE_NORTH) if two_way else randi() % 2
@@ -2783,7 +2788,9 @@ func _pick_appropriate_violation(lane: int) -> String:
 	cands[VIOLATION_WRONG_LANE_TURN] = 0.55
 	# (On the easy level's narrow arm only when someone is about to cross: otherwise the turner
 	# would find the crosswalk empty and the offence would never happen.)
-	if not two_way or _west_walker_ready():
+	# Don't stake the opening move on a pedestrian still being in the
+	# crossing when the first car arrives. Easy has no lane offences.
+	if (two_way and _west_walker_ready()) or (not two_way and not offence_counts.is_empty()):
 		cands[VIOLATION_PEDESTRIAN_YIELD] = 1.0
 	if effective_time_for_choice() >= 20.0:
 		cands[VIOLATION_EMERGENCY_YIELD] = 0.7

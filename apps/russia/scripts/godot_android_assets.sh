@@ -53,6 +53,9 @@ if ! godot --headless --path "$STAGE/game_godot" --script res://tests/drive_chec
   tail -60 "$LOG"; echo "Ошибка проверки Драйва; журнал: $LOG"; exit 1
 fi
 # This APK is only a container for res:// assets, so no signing key is needed.
+if [[ "${PDD_STORE_BUILD:-}" == 1 ]]; then
+  python3 tools/godot_export/store_snapshot.py "$STAGE/game_godot"
+fi
 python3 - "$STAGE/game_godot/export_presets.cfg" <<'PY'
 from pathlib import Path
 import sys
