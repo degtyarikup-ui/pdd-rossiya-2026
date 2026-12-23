@@ -112,6 +112,7 @@ var _slalom_streak := 0
 var _surge_waves_left := 0
 var _last_event_kind := ""
 var _last_bus_warn := false
+var _next_ramp_id := 1
 
 # Active PDD Question Gate state
 var active_gate: Dictionary = {} # { z, count, lane_to_answer: Array[int], question, nodes, answer_time, total_dist, resolved, cleanup_z }
@@ -358,6 +359,9 @@ func clear_for_vice_city(player_z: float) -> void:
 			if is_instance_valid(n):
 				n.queue_free()
 		arr.clear()
+	for ri in range(ramps.size() - 1, -1, -1):
+		_remove_ramp_at(ri)
+	_cleanup_orphan_air_coins()
 	_clear_active_gate()
 	for vi in range(vehicles.size() - 1, -1, -1):
 		var vd: Dictionary = vehicles[vi]
@@ -1040,6 +1044,15 @@ func _is_lane_clear_for_spawn(lane_idx: int, z: float, back_margin: float = 16.0
 			var d := rn.position.z - z
 			if d > -back_margin and d < front_margin:
 				return false
+	for rb: Dictionary in police_roadblocks:
+		for u: Dictionary in rb.get("units", []):
+			if bool(u.get("hit", false)):
+				continue
+			if int(u.get("lane", -1)) == lane_idx:
+				var uz := float(rb.z) + float(u.get("z_off", 0.0))
+				var d := uz - z
+				if d > -back_margin and d < front_margin:
+					return false
 	return true
 
 
@@ -1139,11 +1152,11 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 		if not near_gate and not _is_near_road_event(_next_ramp_z, 26.0, 18.0):
 			var r_lane := _rng.randi_range(0, GameConfig.LANE_COUNT - 1)
 			if not _is_inside_bus_lane(r_lane, _next_ramp_z) and _is_lane_clear_for_spawn(r_lane, _next_ramp_z, 26.0, 20.0):
-				_spawn_ramp(r_lane, _next_ramp_z)
+				var rid := _spawn_ramp(r_lane, _next_ramp_z)
 				var arc_cnt := 7 if vice_city_mode else 5
 				for k in arc_cnt:
 					var arc_t := float(k) / float(arc_cnt - 1)
-					_spawn_coin(GameConfig.lane_x(r_lane), 1.4 + sin(arc_t * PI) * (3.6 if vice_city_mode else 3.1), _next_ramp_z + 6.0 + float(k) * 5.0)
+					_spawn_coin(GameConfig.lane_x(r_lane), 1.4 + sin(arc_t * PI) * (3.6 if vice_city_mode else 3.1), _next_ramp_z + 6.0 + float(k) * 5.0, rid)
 		if vice_city_mode:
 			match vice_scenario:
 				"slalom":
@@ -1164,7 +1177,7 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 		var row_z := _next_coin_z
 		if has_active_question() and active_gate.lane_to_answer[c_lane] < 0 and row_z < float(active_gate.z):
 			row_z = minf(row_z, float(active_gate.z) - 16.0 - float(c_cnt - 1) * 4.2)
-		if gate_safe and not _is_inside_bus_lane(c_lane, row_z) and _is_lane_clear_for_spawn(c_lane, row_z, 8.0, 18.0):
+		if gate_safe and not _is_inside_bus_lane(c_lane, row_z) and _is_lane_clear_for_spawn(c_lane, row_z, 8.0, float(c_cnt) * 4.2 + 8.0):
 			for k in c_cnt:
 				_spawn_coin(GameConfig.lane_x(c_lane), 0.9, row_z + float(k) * 4.2)
 		if vice_city_mode and vice_scenario == "festival":
@@ -1323,16 +1336,100 @@ func _resolve_gantry_z(z: float, min_sep: float = 48.0) -> float:
 	return out_z
 
 
+func _remove_ramp_at(idx: int) -> void:
+	if idx < 0 or idx >= ramps.size():
+		return
+	var rd: Dictionary = ramps[idx]
+	var rid: int = int(rd.get("id", -1))
+	var rn: Node3D = rd.get("node")
+	if is_instance_valid(rn):
+		rn.queue_free()
+	ramps.remove_at(idx)
+	if rid > 0:
+		for ci in range(coins.size() - 1, -1, -1):
+			if int(coins[ci].get("ramp_id", -1)) == rid:
+				var cn: Node3D = coins[ci].get("node")
+				if is_instance_valid(cn):
+					cn.queue_free()
+				coins.remove_at(ci)
+
+
+func _cleanup_orphan_air_coins() -> void:
+	for ci in range(coins.size() - 1, -1, -1):
+		var cd: Dictionary = coins[ci]
+		var cn: Node3D = cd.get("node")
+		if not is_instance_valid(cn):
+			coins.remove_at(ci)
+			continue
+		if cn.position.y <= 1.25 and not bool(cd.get("airborne", false)):
+			continue
+		var rid: int = int(cd.get("ramp_id", -1))
+		var has_support := false
+		for rd: Dictionary in ramps:
+			var rn: Node3D = rd.get("node")
+			if not is_instance_valid(rn):
+				continue
+			if rid > 0 and int(rd.get("id", -1)) != rid:
+				continue
+			if absf(rn.position.x - cn.position.x) < 1.85 and cn.position.z >= rn.position.z + 1.0 and cn.position.z <= rn.position.z + 46.0:
+				has_support = true
+				break
+		if not has_support:
+			cn.queue_free()
+			coins.remove_at(ci)
+
+
+func _is_coin_spot_blocked(x: float, y: float, z: float) -> bool:
+	if y > 1.35:
+		return false
+	for o: Dictionary in obstacles:
+		if bool(o.get("hit", false)):
+			continue
+		if absf(GameConfig.lane_x(int(o.get("lane", -1))) - x) < 1.85 and absf(float(o.get("z", 0.0)) - z) < 5.8:
+			return true
+	for rb: Dictionary in police_roadblocks:
+		for u: Dictionary in rb.get("units", []):
+			if bool(u.get("hit", false)):
+				continue
+			var uz := float(rb.z) + float(u.get("z_off", 0.0))
+			if absf(GameConfig.lane_x(int(u.get("lane", -1))) - x) < 1.85 and absf(uz - z) < 5.8:
+				return true
+	for r: Dictionary in ramps:
+		var rn: Node3D = r.get("node")
+		if is_instance_valid(rn) and absf(rn.position.x - x) < 1.85 and absf(rn.position.z - z) < 4.5:
+			return true
+	return false
+
+
+func _clear_coins_at_barrier(lane_idx: int, z: float, half_z: float = 5.8) -> void:
+	var lx := GameConfig.lane_x(lane_idx)
+	for ci in range(coins.size() - 1, -1, -1):
+		var cn: Node3D = coins[ci].get("node")
+		if not is_instance_valid(cn):
+			coins.remove_at(ci)
+			continue
+		if cn.position.y <= 1.35 and absf(cn.position.x - lx) < 1.85 and absf(cn.position.z - z) <= half_z:
+			cn.queue_free()
+			coins.remove_at(ci)
+
+
 func _clear_props_around_event(z: float, before: float = 22.0, after: float = 14.0) -> void:
-	for arr in [obstacles, ramps]:
-		for i in range(arr.size() - 1, -1, -1):
-			var d: Dictionary = arr[i]
-			var n: Node3D = d.get("node")
-			if is_instance_valid(n):
-				var dz := n.position.z - z
-				if dz >= -before and dz <= after:
-					n.queue_free()
-					arr.remove_at(i)
+	for i in range(obstacles.size() - 1, -1, -1):
+		var d: Dictionary = obstacles[i]
+		var n: Node3D = d.get("node")
+		if is_instance_valid(n):
+			var dz := n.position.z - z
+			if dz >= -before and dz <= after:
+				n.queue_free()
+				obstacles.remove_at(i)
+	for i in range(ramps.size() - 1, -1, -1):
+		var rd: Dictionary = ramps[i]
+		var rn: Node3D = rd.get("node")
+		if is_instance_valid(rn):
+			var dz := rn.position.z - z
+			if dz >= -before and dz <= after:
+				_remove_ramp_at(i)
+	_cleanup_orphan_air_coins()
 
 
 func _is_inside_bus_lane(lane_idx: int, z: float) -> bool:
@@ -1582,13 +1679,17 @@ func _spawn_roadwork(lane_idx: int, z: float) -> void:
 	root.add_child(face)
 
 	add_child(root)
+	_clear_coins_at_barrier(lane_idx, z, 5.8)
 	obstacles.append({
 		"node": root, "lane": lane_idx, "z": z, "hit": false,
 		"vel": Vector3.ZERO, "spin": Vector3.ZERO, "beacon": beacon,
 	})
 
 
-func _spawn_ramp(lane_idx: int, z: float) -> void:
+func _spawn_ramp(lane_idx: int, z: float) -> int:
+	_clear_coins_at_barrier(lane_idx, z, 4.5)
+	var rid := _next_ramp_id
+	_next_ramp_id += 1
 	var root := Node3D.new()
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
 
@@ -1678,7 +1779,8 @@ func _spawn_ramp(lane_idx: int, z: float) -> void:
 			root.add_child(strip)
 
 	add_child(root)
-	ramps.append({"node": root, "used": false})
+	ramps.append({"node": root, "used": false, "id": rid, "lane": lane_idx, "z": z})
+	return rid
 
 
 func _create_star_mesh() -> ArrayMesh:
@@ -1690,7 +1792,9 @@ func _create_star_mesh() -> ArrayMesh:
 	return _extrude_polygon_2d(points, 0.14)
 
 
-func _spawn_coin(x: float, y: float, z: float) -> void:
+func _spawn_coin(x: float, y: float, z: float, ramp_id: int = -1) -> bool:
+	if _is_coin_spot_blocked(x, y, z):
+		return false
 	var root := Node3D.new()
 	root.position = Vector3(x, y, z)
 	var star := MeshInstance3D.new()
@@ -1700,7 +1804,8 @@ func _spawn_coin(x: float, y: float, z: float) -> void:
 	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(star)
 	add_child(root)
-	coins.append({"node": root, "phase": fmod(z * 0.19, TAU)})
+	coins.append({"node": root, "phase": fmod(z * 0.19, TAU), "ramp_id": ramp_id, "airborne": y > 1.25})
+	return true
 
 
 func _extrude_polygon_2d(pts: Array[Vector2], depth: float) -> ArrayMesh:
@@ -2030,7 +2135,7 @@ func trigger_question_now(player: PlayerController, question_bank: QuestionBank,
 	var gate_clear_to := gate_z + 32.0
 
 	if gate_clear_to > gate_clear_from:
-		for arr in [vehicles, obstacles, ramps, puddles, emergency_vehicles, powerups]:
+		for arr in [vehicles, obstacles, puddles, emergency_vehicles, powerups]:
 			for ei in range(arr.size() - 1, -1, -1):
 				var ed: Dictionary = arr[ei]
 				if is_instance_valid(ed.get("node")):
@@ -2038,6 +2143,13 @@ func trigger_question_now(player: PlayerController, question_bank: QuestionBank,
 					if ez >= gate_clear_from and ez <= gate_clear_to:
 						(ed.node as Node3D).queue_free()
 						arr.remove_at(ei)
+		for ri in range(ramps.size() - 1, -1, -1):
+			var rd: Dictionary = ramps[ri]
+			if is_instance_valid(rd.get("node")):
+				var rz := (rd.node as Node3D).position.z
+				if rz >= gate_clear_from and rz <= gate_clear_to:
+					_remove_ramp_at(ri)
+		_cleanup_orphan_air_coins()
 
 	# Reserve corridor beyond fog horizon & past gate via Road Director
 	var c_max := gate_z + 120.0
@@ -3438,6 +3550,10 @@ func _spawn_police_roadblock(z: float, forced_variant: int = -1) -> void:
 	esc_lbl.position = Vector3(GameConfig.lane_x(open_lane), 2.1, -0.5)
 	esc_lbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	root.add_child(esc_lbl)
+
+	# Clear any existing ground coins trapped inside blocked roadblock units
+	for u: Dictionary in units:
+		_clear_coins_at_barrier(int(u.lane), z + float(u.z_off), 5.8)
 
 	# Trail of stars in the open escape lane
 	for k in 3:

@@ -1715,6 +1715,67 @@ func _test_v15_polish_all_7() -> void:
 		_sound_fx._update_duck_step(0.05)
 	assert_true(_sound_fx.get_duck_gain() > 0.95, "Background gain must recover after voice stops")
 
+	# 4b. Coin anti-spam throttle & gentle pentatonic walk
+	_sound_fx._coin_cooldown = 0.0
+	_sound_fx._coin_idle_t = 0.0
+	_sound_fx._coin_step = 0
+	var cp1: float = _sound_fx.consume_coin_sfx_pitch()
+	assert_true(cp1 >= 0.90 and cp1 <= 1.05, "First coin pitch should be calm near 1.0 (got %.2f)" % cp1)
+	var cp_spam: float = _sound_fx.consume_coin_sfx_pitch()
+	assert_true(cp_spam < 0.0, "Immediate back-to-back coin SFX must be throttled")
+	_sound_fx._update_coin_sfx_step(0.10)
+	var cp2: float = _sound_fx.consume_coin_sfx_pitch()
+	assert_true(cp2 > cp1 and cp2 <= 1.30, "Next coin after cooldown must step gently up pentatonic scale (got %.2f)" % cp2)
+	_sound_fx._update_coin_sfx_step(0.85)
+	assert_true(_sound_fx._coin_step == 0, "Coin pentatonic step must reset after idle gap")
+
+	# 4c. Coin spawn bug fixes: zero coins inside barriers/roadblocks & zero floating coins without ramp
+	var tg_c = _TrafficAndGates.new()
+	add_child(tg_c)
+	tg_c.reset_run()
+	assert_true(tg_c._spawn_coin(GameConfig.lane_x(1), 0.9, 98.0), "Ground coin before roadwork spawns")
+	assert_true(tg_c._spawn_coin(GameConfig.lane_x(1), 0.9, 100.0), "Ground coin at roadwork spawns before barrier")
+	assert_true(tg_c._spawn_coin(GameConfig.lane_x(1), 0.9, 102.0), "Ground coin after roadwork spawns before barrier")
+	assert_true(tg_c._spawn_coin(GameConfig.lane_x(2), 0.9, 100.0), "Neighbor lane coin spawns")
+	tg_c._spawn_roadwork(1, 100.0)
+	var lane1_near := 0
+	var lane2_near := 0
+	for c_d: Dictionary in tg_c.coins:
+		var cn: Node3D = c_d.node
+		if is_instance_valid(cn) and absf(cn.position.z - 100.0) <= 5.8:
+			if absf(cn.position.x - GameConfig.lane_x(1)) < 1.85:
+				lane1_near += 1
+			elif absf(cn.position.x - GameConfig.lane_x(2)) < 1.85:
+				lane2_near += 1
+	assert_true(lane1_near == 0 and lane2_near == 1, "Roadwork must clear lane 1 coins (got %d) and keep neighbor lane (got %d)" % [lane1_near, lane2_near])
+	assert_true(not tg_c._spawn_coin(GameConfig.lane_x(1), 0.9, 100.5), "Spawning coin inside roadwork barrier must be blocked")
+
+	tg_c._spawn_police_roadblock(160.0, 1)
+	var rb_blocked_coins := 0
+	for rb_d: Dictionary in tg_c.police_roadblocks:
+		for u_d: Dictionary in rb_d.get("units", []):
+			var ul := int(u_d.get("lane", -1))
+			var uz := float(rb_d.z) + float(u_d.get("z_off", 0.0))
+			assert_true(not tg_c._spawn_coin(GameConfig.lane_x(ul), 0.9, uz), "Spawning coin inside police roadblock unit must be blocked")
+			for c_d: Dictionary in tg_c.coins:
+				var cn: Node3D = c_d.node
+				if is_instance_valid(cn) and cn.position.y <= 1.35 and absf(cn.position.x - GameConfig.lane_x(ul)) < 1.85 and absf(cn.position.z - uz) <= 5.8:
+					rb_blocked_coins += 1
+	assert_true(rb_blocked_coins == 0, "Police roadblock must contain 0 ground coins inside blocked units")
+
+	var test_rid: int = tg_c._spawn_ramp(2, 220.0)
+	for k in 5:
+		var arc_t := float(k) / 4.0
+		assert_true(tg_c._spawn_coin(GameConfig.lane_x(2), 1.4 + sin(arc_t * PI) * 3.1, 226.0 + float(k) * 5.0, test_rid), "Ramp arc coin %d should spawn" % k)
+	tg_c._clear_props_around_event(220.0, 22.0, 14.0)
+	var orphan_air := 0
+	for c_d: Dictionary in tg_c.coins:
+		var cn: Node3D = c_d.node
+		if is_instance_valid(cn) and cn.position.y > 1.25:
+			orphan_air += 1
+	assert_true(orphan_air == 0, "Removing a ramp must remove its airborne arc coins (found %d orphans)" % orphan_air)
+	tg_c.free()
+
 	# 5. DebugPanel scroll fix & active zone highlight
 	var dp = _DebugPanel.new()
 	add_child(dp)

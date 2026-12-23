@@ -620,7 +620,7 @@ func _connect_signals() -> void:
 		score += 25.0 * vice_m * branch_m * _score_multiplier()
 		player.add_turbo_charge(0.04)
 		_advance_mission("collect_stars", gained)
-		SoundFX.play_event("coin", clampf(0.95 + float(combo) * 0.05, 0.95, 1.4))
+		SoundFX.play_event("coin")
 	)
 	traffic.powerup_collected.connect(func(kind: String):
 		player.grant_buff(kind)

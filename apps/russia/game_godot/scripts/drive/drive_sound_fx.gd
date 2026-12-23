@@ -45,6 +45,9 @@ const BGM_TRACKS := {
 	"vice_city": "res://drive_sfx/drive_bgm_vice.ogg",
 }
 const BGM_BASE_DB := -10.5
+const COIN_MIN_INTERVAL_SEC := 0.085
+const COIN_STREAK_RESET_SEC := 0.75
+const COIN_PENTATONIC_PITCHES: Array[float] = [0.94, 1.0, 1.06, 1.12, 1.19, 1.26]
 const BGM_XFADE_SEASON_SEC := 2.8
 const BGM_XFADE_VICE_IN_SEC := 0.85
 const BGM_XFADE_VICE_OUT_SEC := 1.6
@@ -84,6 +87,10 @@ var _bgm_outgoing_pitch := 1.0
 var _sfx_streams: Dictionary = {}
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_pool_idx := 0
+var _coin_player: AudioStreamPlayer
+var _coin_cooldown := 0.0
+var _coin_idle_t := 0.0
+var _coin_step := 0
 var _buffer := PackedVector2Array()
 
 var engine_speed := 0.0
@@ -162,6 +169,10 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 		_voice_player.volume_db = 1.5
 		add_child(_voice_player)
 
+		_coin_player = AudioStreamPlayer.new()
+		_coin_player.volume_db = -12.5
+		add_child(_coin_player)
+
 		_bgm_streams.clear()
 		for biome_id: String in BGM_TRACKS:
 			var bpath: String = BGM_TRACKS[biome_id]
@@ -227,6 +238,11 @@ func deactivate() -> void:
 	for p in _sfx_pool:
 		if is_instance_valid(p) and p.playing:
 			p.stop()
+	if _coin_player != null and _coin_player.playing:
+		_coin_player.stop()
+	_coin_cooldown = 0.0
+	_coin_idle_t = 0.0
+	_coin_step = 0
 	if _gen_player != null and _gen_player.playing:
 		_gen_player.stop()
 	_playback = null
@@ -247,6 +263,9 @@ func _exit_tree() -> void:
 	if _voice_player != null:
 		_voice_player.stop()
 		_voice_player.stream = null
+	if _coin_player != null:
+		_coin_player.stop()
+		_coin_player.stream = null
 	for deck in _bgm_decks:
 		if is_instance_valid(deck):
 			deck.stop()
@@ -275,6 +294,8 @@ func set_sound_enabled(val: bool) -> void:
 		for p in _sfx_pool:
 			if is_instance_valid(p) and p.playing:
 				p.stop()
+		if _coin_player != null and _coin_player.playing:
+			_coin_player.stop()
 		for deck in _bgm_decks:
 			if is_instance_valid(deck) and deck.playing:
 				deck.stop()
@@ -328,99 +349,126 @@ func _update_duck_step(dt: float) -> void:
 	_duck_gain = move_toward(_duck_gain, target, dt * rate)
 
 
+func _update_coin_sfx_step(delta: float) -> void:
+	_coin_cooldown = maxf(0.0, _coin_cooldown - delta)
+	_coin_idle_t += delta
+	if _coin_idle_t >= COIN_STREAK_RESET_SEC:
+		_coin_step = 0
+
+
+func consume_coin_sfx_pitch() -> float:
+	if _coin_cooldown > 0.0:
+		return -1.0
+	_coin_cooldown = COIN_MIN_INTERVAL_SEC
+	_coin_idle_t = 0.0
+	var pitch: float = COIN_PENTATONIC_PITCHES[_coin_step % COIN_PENTATONIC_PITCHES.size()]
+	_coin_step = mini(_coin_step + 1, COIN_PENTATONIC_PITCHES.size() - 1)
+	return pitch
+
+
 func play_event(kind: String, pitch: float = 1.0) -> void:
 	if not _active or _is_headless or _host_muted or not SaveData.sound_enabled:
 		return
-	var p := clampf(pitch, 0.65, 1.65)
+	var p := clampf(pitch, 0.65, 1.45)
 	match kind:
 		"swipe":
-			_play_sfx("swipe", p * randf_range(0.96, 1.06), -6.5)
+			_play_sfx("swipe", p * randf_range(0.96, 1.04), -10.5)
 		"coin":
-			_play_sfx("star", p, -5.5)
+			var cp := consume_coin_sfx_pitch()
+			if cp < 0.0:
+				return
+			var star_stream: AudioStream = _sfx_streams.get("star")
+			if _coin_player != null and star_stream != null:
+				_coin_player.stream = star_stream
+				_coin_player.pitch_scale = cp
+				_coin_player.volume_db = -12.5
+				_coin_player.play()
+			else:
+				_play_sfx("star", cp, -12.5)
 		"near_miss":
-			_play_sfx("near_miss", p * randf_range(0.94, 1.08), -3.5)
+			_play_sfx("near_miss", p * randf_range(0.94, 1.06), -8.0)
 			buzz(10)
 		"correct":
-			_play_sfx("correct", p, -2.5)
+			_play_sfx("correct", p, -6.5)
 			buzz(18)
 		"evolve":
-			_play_sfx("evolve", p, -1.5)
+			_play_sfx("evolve", p, -5.5)
 			buzz(32)
 		"question_pickup":
-			_play_sfx("message_wav", 1.04, -3.5)
+			_play_sfx("message_wav", 1.0, -7.5)
 			buzz(20)
 		"jump":
-			_play_sfx("jump", p, -3.5)
+			_play_sfx("jump", p, -7.5)
 			buzz(20)
 		"nitro":
-			_play_sfx("turbo", p, -1.5)
+			_play_sfx("turbo", p, -5.5)
 			buzz(40)
 		"stunt":
-			_play_sfx("stunt", p, -2.5)
+			_play_sfx("stunt", p, -6.5)
 			buzz(28)
 		"stunt_land":
-			_play_sfx("stunt_land", p, -2.0)
+			_play_sfx("stunt_land", p, -5.5)
 			buzz(45)
 		"portal":
-			_play_sfx("portal", p, -2.0)
+			_play_sfx("portal", p, -5.0)
 			buzz(36)
 		"shield_on":
-			_play_sfx("shield_on", p, -3.5)
+			_play_sfx("shield_on", p, -7.0)
 			buzz(16)
 		"shield_break":
-			_play_sfx("shield_break", p, -2.0)
+			_play_sfx("shield_break", p, -5.5)
 			buzz(35)
 		"smash":
-			_play_sfx("smash", p * randf_range(0.92, 1.08), -2.0)
+			_play_sfx("smash", p * randf_range(0.92, 1.06), -5.0)
 			buzz(30)
 		"crash":
-			_play_sfx("crash", p, -1.0)
+			_play_sfx("crash", p, -4.5)
 			buzz(60)
 		"wrong":
-			_play_sfx("wrong", p, -2.5)
+			_play_sfx("wrong", p, -7.0)
 			buzz(70)
 		"tick":
-			_play_sfx("tick", p, -6.0)
+			_play_sfx("tick", p, -11.0)
 		"heart":
-			_play_sfx("heart", p, -3.5)
+			_play_sfx("heart", p, -7.5)
 			buzz(18)
 		"blowout":
-			_play_sfx("blowout", p, -1.0)
+			_play_sfx("blowout", p, -4.5)
 			buzz(95)
 		"glitch":
-			_play_sfx("glitch", p, -3.5)
+			_play_sfx("glitch", p, -8.0)
 			buzz(50)
 		"thunder":
-			_play_sfx("thunder", randf_range(0.90, 1.08), -1.5)
+			_play_sfx("thunder", randf_range(0.90, 1.06), -5.0)
 			buzz(65)
 		"siren_chirp":
-			_play_sfx("siren_chirp", p, -4.5)
+			_play_sfx("siren_chirp", p, -9.5)
 			buzz(40)
 		"camera_flash":
-			_play_sfx("camera_flash", p, -3.0)
+			_play_sfx("camera_flash", p, -7.5)
 			buzz(55)
 		"camera_ok":
-			_play_sfx("camera_ok", p, -3.5)
+			_play_sfx("camera_ok", p, -7.5)
 			buzz(18)
 		"brake":
-			_play_sfx("brake", randf_range(0.94, 1.05), -6.5)
+			_play_sfx("brake", randf_range(0.94, 1.05), -10.5)
 		"mission_done":
-			_play_sfx("mission_done", p, -2.0)
+			_play_sfx("mission_done", p, -6.0)
 			buzz(30)
 		"rank_up":
-			_play_sfx("rank_up", p, -1.0)
+			_play_sfx("rank_up", p, -5.0)
 			buzz(45)
 		"splash":
-			_play_sfx("splash", randf_range(0.92, 1.12), -4.5)
+			_play_sfx("splash", randf_range(0.92, 1.08), -8.0)
 			buzz(16)
 		"turbo_ready":
-			_play_sfx("turbo_ready", p, -3.0)
+			_play_sfx("turbo_ready", p, -7.0)
 			buzz(24)
 		"slalom_ring":
-			_play_sfx("star", clampf(pitch, 0.95, 1.48), -3.5)
+			_play_sfx("star", clampf(pitch, 0.95, 1.28), -8.5)
 			buzz(18)
 		"roadblock_bump":
-			_play_sfx("roadblock_bump", p, -1.5)
+			_play_sfx("roadblock_bump", p, -5.0)
 			buzz(55)
 
 
@@ -446,6 +494,7 @@ func buzz(ms: int) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_coin_sfx_step(delta)
 	_update_duck_step(delta)
 	_update_bgm(delta)
 	if not _active or _is_headless or _host_muted or not SaveData.sound_enabled or _gen_player == null:
