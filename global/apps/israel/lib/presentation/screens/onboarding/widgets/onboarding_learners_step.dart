@@ -1,6 +1,5 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
@@ -49,38 +48,28 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final l10n = context.l10n;
-    final config = CountryConfig.current;
-    final photos = config.onboardingLearnerPhotos;
+    final rows = CountryConfig.onboardingLearnerRows;
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final largeText = textScale > 1.3;
-
-    final row1 = <String>[
-      if (photos.isNotEmpty) photos[0],
-      if (photos.length > 1) photos[1],
-      if (photos.length > 3) photos[3],
-      if (photos.length > 2) photos[2],
-      if (photos.length > 4) photos[4],
-    ];
-    final row2 = <String>[
-      if (photos.length > 7) photos[7],
-      if (photos.length > 5) photos[5],
-      if (photos.length > 9) photos[9],
-      if (photos.length > 6) photos[6],
-      if (photos.length > 8) photos[8],
-    ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
-        final singleRow = availableHeight < 500 || textScale > 1.65;
+        final compact = availableHeight < 500 || largeText;
         final rowGap = (availableHeight * 0.018).clamp(10.0, 15.0);
-        final double cardHeight = singleRow
-            ? math.min(172.0, math.max(118.0, availableHeight * 0.30))
-            : ((availableHeight - 266) / 2).clamp(138.0, 250.0);
+        final textSpace = 266 * textScale.clamp(1.0, 2.0);
+        final cardHeight = ((availableHeight - textSpace) / 2).clamp(
+          96.0,
+          250.0,
+        );
         final double cardWidth = (cardHeight * 0.77).roundToDouble();
         final topInset = (availableHeight * 0.014).clamp(4.0, 14.0);
-        final mosaicToStatsGap = (availableHeight * 0.042).clamp(20.0, 34.0);
-        final statsToTitleGap = (availableHeight * 0.032).clamp(18.0, 26.0);
+        final mosaicToStatsGap = compact
+            ? 12.0
+            : (availableHeight * 0.042).clamp(20.0, 34.0);
+        final statsToTitleGap = compact
+            ? 12.0
+            : (availableHeight * 0.032).clamp(18.0, 26.0);
         final bottomInset = (availableHeight * 0.028).clamp(14.0, 26.0);
 
         return SingleChildScrollView(
@@ -94,43 +83,37 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                 Padding(
                   padding: EdgeInsets.only(top: topInset),
                   child: ExcludeSemantics(
-                    child: AnimatedBuilder(
-                      animation: _curve,
-                      builder: (context, _) {
-                        final t = _curve.value;
-                        return Opacity(
-                          opacity: (0.35 + 0.65 * t).clamp(0.0, 1.0),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Transform.translate(
-                                offset: Offset(18 * (1 - t), 0),
-                                child: _PhotoStrip(
-                                  photos: singleRow ? [...row1, ...row2] : row1,
-                                  cardWidth: cardWidth,
-                                  cardHeight: cardHeight,
-                                  leadingInset: AppDimensions.screenPadding,
-                                  initialOffset: 0,
+                    child: FadeTransition(
+                      opacity: _curve.drive(Tween(begin: 0.35, end: 1.0)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < rows.length; i++) ...[
+                            if (i > 0) SizedBox(height: rowGap),
+                            AnimatedBuilder(
+                              animation: _curve,
+                              builder: (context, child) => Transform.translate(
+                                offset: Offset(
+                                  (i.isEven ? 18 : -18) * (1 - _curve.value),
+                                  0,
                                 ),
+                                child: child,
                               ),
-                              if (!singleRow && row2.isNotEmpty) ...[
-                                SizedBox(height: rowGap),
-                                Transform.translate(
-                                  offset: Offset(-18 * (1 - t), 0),
-                                  child: _PhotoStrip(
-                                    photos: row2,
-                                    cardWidth: cardWidth,
-                                    cardHeight: cardHeight,
-                                    leadingInset: 14,
-                                    initialOffset: (cardWidth * 0.44)
-                                        .roundToDouble(),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
+                              child: _PhotoStrip(
+                                photos: rows[i],
+                                cardWidth: cardWidth,
+                                cardHeight: cardHeight,
+                                leadingInset: i.isEven
+                                    ? AppDimensions.screenPadding
+                                    : 14,
+                                initialOffset: i.isEven
+                                    ? 0
+                                    : (cardWidth * 0.44).roundToDouble(),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -148,7 +131,8 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _LaurelStatsRow(
-                            largeText: largeText || constraints.maxWidth < 340,
+                            largeText:
+                                textScale > 2 || constraints.maxWidth < 320,
                           ),
                           SizedBox(height: statsToTitleGap),
                           Semantics(
@@ -156,7 +140,7 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                             child: Text(
                               l10n.onboardingHeroTitle,
                               style: TextStyle(
-                                fontSize: largeText ? 24 : 30,
+                                fontSize: compact ? 24 : 30,
                                 fontWeight: FontWeight.w800,
                                 height: 1.12,
                                 letterSpacing: -0.5,
@@ -221,17 +205,21 @@ class _PhotoStripState extends State<_PhotoStrip> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final cacheWidth =
+        (widget.cardWidth * MediaQuery.devicePixelRatioOf(context))
+            .ceil()
+            .clamp(1, 480);
 
     return SizedBox(
       height: widget.cardHeight,
       child: ListView.separated(
         controller: _scrollController,
-        shrinkWrap: true,
+        scrollCacheExtent: ScrollCacheExtent.pixels(widget.cardWidth + 14),
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.only(
-          left: widget.leadingInset,
-          right: AppDimensions.screenPadding,
+        padding: EdgeInsetsDirectional.only(
+          start: widget.leadingInset,
+          end: AppDimensions.screenPadding,
         ),
         itemCount: widget.photos.length,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
@@ -245,6 +233,7 @@ class _PhotoStripState extends State<_PhotoStrip> {
               color: colors.gray,
               child: Image.asset(
                 asset,
+                cacheWidth: cacheWidth,
                 width: widget.cardWidth,
                 height: widget.cardHeight,
                 fit: BoxFit.cover,

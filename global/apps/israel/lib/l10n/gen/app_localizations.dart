@@ -4284,7 +4284,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingHeroTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Теория вождения в Израиле'**
+  /// **'Теория вождения в Израиле'**
   String get onboardingHeroTitle;
 
   /// No description provided for @onboardingHeroSubtitle.

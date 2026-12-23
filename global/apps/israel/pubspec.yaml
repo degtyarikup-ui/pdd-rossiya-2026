@@ -97,6 +97,7 @@ flutter:
     - assets/images/category_icons/
     - assets/images/achievements/
     - assets/images/leagues/
+    - assets/images/onboarding/
     - assets/images/premium/
     - assets/icons/auth/
     - assets/audio/

@@ -175,25 +175,18 @@ class CountryConfig {
   /// Каталог изображений дорожной разметки.
   String get markupImagesDir => '$assetsRoot/images/markup';
 
-  /// Каталог фотографий выпускников с правами для экрана онбординга.
-  String get onboardingImagesDir => '$assetsRoot/images/onboarding';
-
-  /// Список путей к фотографиям выпускников для мозаики онбординга.
-  List<String> get onboardingLearnerPhotos => [
-    for (final n in [
-      3774,
-      3139,
-      3627,
-      3082,
-      3531,
-      3579,
-      3012,
-      3015,
-      3907,
-      3483,
+  /// Сгенерированные портреты. В каждом ряду чередуем планы и эмоции.
+  static final onboardingLearnerRows = [
+    for (final row in const [
+      [1, 15, 10, 4, 16, 8, 12, 2],
+      [6, 3, 11, 14, 9, 5, 13, 7],
     ])
-      'assets/content/media/$n.jpg',
+      [
+        for (final n in row)
+          'assets/images/onboarding/learner_${n.toString().padLeft(2, '0')}.webp',
+      ],
   ];
+
   static bool get storeSales =>
       !kIsWeb &&
       switch (defaultTargetPlatform) {

@@ -2552,7 +2552,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get onboardingHeroTitle => 'Теория вождения в Израиле';
+  String get onboardingHeroTitle => 'Теория вождения в Израиле';
 
   @override
   String get onboardingHeroSubtitle =>
