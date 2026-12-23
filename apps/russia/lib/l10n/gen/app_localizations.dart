@@ -6703,20 +6703,26 @@ abstract class AppLocalizations {
   /// No description provided for @driveGarageEngineInfo.
   ///
   /// In ru, this message translates to:
-  /// **'Скорость +4%, время турбо +15%'**
+  /// **'Скорость +2,5%, время турбо +10%'**
   String get driveGarageEngineInfo;
 
   /// No description provided for @driveGarageSuspensionInfo.
   ///
   /// In ru, this message translates to:
-  /// **'Управление +10%, занос короче на 14%'**
+  /// **'Управление +7%, занос короче на 10%'**
   String get driveGarageSuspensionInfo;
 
   /// No description provided for @driveGarageBonusInfo.
   ///
   /// In ru, this message translates to:
-  /// **'Звёзды +15%, время бонусов +18%'**
+  /// **'Звёзды +6%, время бонусов +12%'**
   String get driveGarageBonusInfo;
+
+  /// No description provided for @driveGarageRankRequired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нужно звание: {rank}'**
+  String driveGarageRankRequired(String rank);
 
   /// No description provided for @driveGarageMini.
   ///

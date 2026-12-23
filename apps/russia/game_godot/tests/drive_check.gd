@@ -68,6 +68,7 @@ func _run() -> void:
 	_test_v12_pdd_rhythm_night_summer()
 	_test_v13_ramps_tunnel_pdd_signs_debug()
 	_test_v14_nitro_and_gantry_deconflict()
+	_test_v15_polish_all_7()
 	_test_drive_assets_complete()
 	await _test_drive_hud()
 	await _test_integrated_drive_scene()
@@ -288,8 +289,7 @@ func _test_integrated_drive_scene() -> void:
 	for i in 4: await process_frame
 	assert_true(hud.menu_overlay.visible and hud._modes.visible, "The selected mode opens the list of modes")
 	assert_true(hud._sheet.get_global_rect().position.y >= 44.0, "The mode sheet must clear the status bar")
-	var locked: Button = hud._modes.get_child(2)
-	assert_true(locked.disabled and locked.accessibility_description.contains(str(GameConfig.VICE_STREAK_TRIGGER)), "Show the actual combo for locked sprint")
+	assert_true(hud._modes.get_child_count() == 2, "Mode sheet must show only Free Drive and Exam (no Vice City)")
 	hud._modes.get_child(1).pressed.emit()
 	assert_true(_save_data.selected_mode == "exam" and not hud.menu_overlay.visible, "Selection dismisses the mode sheet")
 	hud.btn_settings.pressed.emit()
@@ -306,9 +306,11 @@ func _test_integrated_drive_scene() -> void:
 	assert_true(drive.state == 1 and not hud.menu_overlay.visible, "Back resumes a paused run")
 	drive.go_to_title()
 	_save_data.vice_city_unlocked = true
-	_save_data.selected_mode = "vice"
+	_save_data.set_selected_mode("vice")
+	assert_true(_save_data.selected_mode != "vice", "Vice City must not be selectable as a main menu mode")
+	_save_data.selected_mode = "classic"
 	hud.restart_requested.emit()
-	assert_true(drive.vice_sprint_mode and drive.vice_bonus_time == GameConfig.VICE_SPRINT_DURATION, "Retry restarts the selected sprint")
+	assert_true(not drive.vice_sprint_mode and drive.state == 1, "Retry starts classic run without vice sprint")
 	drive.go_to_title()
 	_save_data.vice_city_unlocked = unlocked
 	_save_data.selected_mode = original_mode
@@ -641,11 +643,13 @@ func _test_v2_features() -> void:
 	assert_true(p.is_doing_stunt(), "Jumping with nitro active must start a ramp stunt")
 	p.free()
 
-	# 5. SaveData car ownership & Vice City unlock persistence
+	# 5. SaveData car ownership, rank gating & Vice City unlock persistence
 	var tmp := "user://test_pdd_road_v2.json"
 	var sd = load("res://scripts/drive/drive_save_data.gd").new()
 	sd.total_coins = 500
-	assert_true(sd.buy_or_select_car(1), "Should buy tier 1 hatch for 150 stars")
+	assert_true(not sd.buy_or_select_car(1), "Tier 1 hatch must require Cadet rank")
+	sd.total_score = int(GameConfig.DRIVER_RANKS[1].min_score)
+	assert_true(sd.buy_or_select_car(1), "Should buy tier 1 hatch once Cadet rank is met")
 	assert_true(sd.selected_car_tier == 1 and sd.is_car_unlocked(1), "Tier 1 should be unlocked & selected")
 	sd.unlock_vice_city()
 	assert_true(sd.save_data(tmp), "SaveData v2 write failed")
@@ -705,8 +709,9 @@ func _test_v4_features() -> void:
 	assert_true(rw.current_weather == "summer_rain", "_RoadWorld.set_weather failed")
 	rw.free()
 
-	# 4. Higher arcade speed curve, Turbo charge & redesigned Shield/Magnet VFX
-	assert_true(float(GameConfig.get_car_stats(7).base_speed) >= 55.0, "Cybercar base speed should be >= 55 m/s")
+	# 4. Balanced arcade speed curve, Turbo charge & redesigned Shield/Magnet VFX
+	assert_true(float(GameConfig.get_car_stats(7).base_speed) >= 45.0, "Cybercar base speed should be >= 45 m/s")
+	assert_true(float(GameConfig.get_car_stats(7).max_speed) <= 55.0, "Cybercar max speed should be <= 55 m/s for readable questions")
 	assert_true(ResourceLoader.exists("res://shaders/drive/shield_dome.gdshader"), "shield_dome.gdshader missing")
 	assert_true(ResourceLoader.exists("res://shaders/drive/magnet_field.gdshader"), "magnet_field.gdshader missing")
 	var p = _PlayerController.new()
@@ -840,18 +845,19 @@ func _test_v5_progression_and_variety() -> void:
 	# 1. Driver ranks & detailed run breakdown (Score trophies -> Stars currency!)
 	assert_true(GameConfig.DRIVER_RANKS.size() == 8, "Should have 8 driver ranks")
 	assert_true(GameConfig.get_rank_index(0) == 0, "Score 0 must be Novice")
-	assert_true(GameConfig.get_rank_index(3000) == 1, "Score 3000 must be Cadet")
+	assert_true(GameConfig.get_rank_index(4500) == 1, "Score 4500 must be Cadet")
 	var sd = load("res://scripts/drive/drive_save_data.gd").new()
 	sd.reset_progress()
-	var bd: Dictionary = sd.record_run_detailed(3000, 1200, 50, 5, 6, 40)
+	var bd: Dictionary = sd.record_run_detailed(4500, 1200, 50, 5, 6, 40)
 	assert_true(bool(bd.is_new_record), "First run should be new record")
-	assert_true(int(bd.stars_from_score) == int(3000 / GameConfig.SCORE_PER_BONUS_STAR), "stars_from_score mismatch")
-	assert_true(int(bd.rank_up_stars) == 60, "Rank up to Cadet should grant +60 stars, got %d" % int(bd.rank_up_stars))
-	assert_true(int(bd.total_stars_gained) == 50 + int(bd.stars_from_score) + 60 + 40, "total_stars_gained sum mismatch")
+	assert_true(int(bd.stars_from_score) == int(4500 / GameConfig.SCORE_PER_BONUS_STAR), "stars_from_score mismatch")
+	assert_true(int(bd.rank_up_stars) == 40, "Rank up to Cadet should grant +40 stars, got %d" % int(bd.rank_up_stars))
+	assert_true(int(bd.total_stars_gained) == 50 + int(bd.stars_from_score) + 40 + 40, "total_stars_gained sum mismatch")
 	assert_true(sd.total_coins == int(bd.total_stars_gained), "total_coins should equal total_stars_gained")
 
-	# 2. Tuning purchases
-	sd.total_coins = 500
+	# 2. Tuning purchases (5 levels each!)
+	sd.total_coins = 800
+	assert_true(GameConfig.TUNING_MAX_LEVEL == 5, "TUNING_MAX_LEVEL must be 5")
 	assert_true(sd.buy_tuning("engine") and sd.get_tuning_level("engine") == 1, "Should buy engine tuning lvl 1")
 	assert_true(sd.buy_tuning("handling") and sd.get_tuning_level("handling") == 1, "Should buy handling tuning lvl 1")
 	assert_true(sd.buy_tuning("luck") and sd.get_tuning_level("luck") == 1, "Should buy luck tuning lvl 1")
@@ -1508,7 +1514,7 @@ func _test_v13_ramps_tunnel_pdd_signs_debug() -> void:
 	assert_true(lbl_70 != null and lbl_70.font_size >= 88, "2-digit speed sign must use crisp large font_size >= 88")
 
 	# 4. Exclusive PDD Mastery multipliers & Green Wave ideal driver mode + penalty speed check
-	assert_true(GameConfig.get_pdd_mastery_mult(0) == 1.0 and GameConfig.get_pdd_mastery_mult(5) == 4.0, "PDD mastery multipliers must scale 1.0 -> 4.0")
+	assert_true(GameConfig.get_pdd_mastery_mult(0) == 1.0 and GameConfig.get_pdd_mastery_mult(5) == 2.5, "PDD mastery multipliers must scale 1.0 -> 2.5")
 	var p = _PlayerController.new()
 	add_child(p)
 	p.debug_start_tier = 2
@@ -1596,3 +1602,103 @@ func _test_v14_nitro_and_gantry_deconflict() -> void:
 
 	tg.free()
 	p.free()
+
+
+func _test_v15_polish_all_7() -> void:
+	# 1. Vice City removed from main menu modes; old save "vice" migrates to "classic"
+	assert_true(not GameConfig.GAME_MODES.has("vice"), "GAME_MODES must not include vice")
+	assert_true(GameConfig.GAME_MODES.size() == 2, "GAME_MODES must contain only classic and exam")
+	var tmp_m := "user://test_pdd_mode_migrate.json"
+	var f := FileAccess.open(tmp_m, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"selected_mode": "vice", "unlocked_cars": [0, 7], "selected_car_tier": 7, "total_score": 0}))
+	f.close()
+	var sd_m = load("res://scripts/drive/drive_save_data.gd").new()
+	sd_m.load_data(tmp_m)
+	assert_true(sd_m.selected_mode == "classic", "Saved mode 'vice' must migrate to 'classic'")
+	assert_true(sd_m.is_car_unlocked(7) and sd_m.selected_car_tier == 7, "Previously owned cars must be preserved regardless of rank")
+	assert_true(not sd_m.is_car_rank_met(5), "Rank gate must block unowned higher-tier cars at score 0")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_m))
+	sd_m.free()
+
+	# 2. Tuning has 5 levels each and respects TUNING_MAX_LEVEL
+	for spec: Dictionary in GameConfig.TUNING_SPECS:
+		assert_true((spec.prices as Array).size() == 5, "Tuning track %s must have 5 levels" % String(spec.key))
+
+	# 3. Question focus mode slows Cybercar to readable cruise speed & dynamic reading time
+	var p = _PlayerController.new()
+	add_child(p)
+	p.debug_start_tier = 7
+	p.reset_run()
+	p.speed = 50.0
+	p.question_focus_active = true
+	for _i in 90:
+		p.tick(1.0 / 60.0)
+	assert_true(p.speed <= 31.0, "Question focus must slow Cybercar to <=31 m/s (got %.1f)" % p.speed)
+	var short_t: float = _TrafficAndGates.compute_question_answer_time({"question": "Можно?", "answers": ["Да", "Нет"]})
+	var long_t: float = _TrafficAndGates.compute_question_answer_time({
+		"question": "В каком случае водитель обязан уступить дорогу пешеходам на нерегулируемом перекрёстке и продолжить движение?",
+		"answers": ["Вариант первый с длинным описанием", "Вариант второй с длинным описанием", "Вариант третий", "Вариант четвёртый"],
+		"image": "q_test.jpg",
+	})
+	assert_true(long_t > short_t + 2.5, "Long question with image must get noticeably more time (%.1f vs %.1f)" % [long_t, short_t])
+	p.free()
+
+	# 4. Sound overhaul: all SFX files load & ducking lowers gain smoothly
+	for key: String in _sound_fx.SFX_FILES:
+		var spath: String = _sound_fx.SFX_FILES[key]
+		assert_true(ResourceLoader.exists(spath), "Missing SFX WAV file: %s" % spath)
+	_sound_fx.voice_duck_active = true
+	for _i in 20:
+		_sound_fx._update_duck_step(0.05)
+	assert_true(_sound_fx.get_duck_gain() < 0.45, "Voice ducking must lower background gain (got %.2f)" % _sound_fx.get_duck_gain())
+	_sound_fx.voice_duck_active = false
+	for _i in 30:
+		_sound_fx._update_duck_step(0.05)
+	assert_true(_sound_fx.get_duck_gain() > 0.95, "Background gain must recover after voice stops")
+
+	# 5. DebugPanel scroll fix & active zone highlight
+	var dp = _DebugPanel.new()
+	add_child(dp)
+	assert_true(dp._scroll != null and dp._scroll.scroll_deadzone >= 10, "DebugPanel ScrollContainer must set scroll_deadzone >= 10")
+	assert_true(dp._car_btns[0].mouse_filter == Control.MOUSE_FILTER_PASS, "DebugPanel buttons inside ScrollContainer must use MOUSE_FILTER_PASS")
+	dp.sync_state(0, "", "normal", false, false, false, "bridge")
+	assert_true(dp._selected_zone == "bridge" and dp._zone_btns.has("bridge"), "DebugPanel must track and highlight active zone")
+	dp.free()
+
+	# 6. Bridge water shader, seasonal boats/balloons, Ferris wheel lights & Tunnel portals
+	assert_true(ResourceLoader.exists("res://shaders/drive/bridge_water.gdshader"), "bridge_water.gdshader missing")
+	var rw = _RoadWorld.new()
+	var env := Environment.new()
+	var sun := DirectionalLight3D.new()
+	add_child(rw)
+	rw.setup(env, sun)
+	rw.set_forced_zone("bridge")
+	rw.set_forced_biome("summer")
+	rw.tick(0.016, 0.0, 0.0)
+	assert_true(rw._bridge_boats[0].visible, "Bridge sailboats must be visible in summer")
+	assert_true(float(rw._bridge_water_mat.get_shader_parameter("ice_amount")) < 0.1, "Bridge water must not be frozen in summer")
+	rw.set_forced_biome("winter")
+	rw.tick(0.016, 0.0, 0.0)
+	assert_true(not rw._bridge_boats[0].visible, "Bridge sailboats must be hidden in winter")
+	assert_true(float(rw._bridge_water_mat.get_shader_parameter("ice_amount")) > 0.9, "Bridge water must freeze into ice in winter")
+	rw.set_forced_zone("park")
+	rw.tick(0.016, 0.0, 0.0)
+	assert_true(not rw._park_balloons[0].visible, "Park hot-air balloons must be hidden in winter")
+	assert_true(rw._ferris_lights_node != null and rw._ferris_lights_node.visible, "Ferris wheel festive lights must turn on in winter")
+	rw.set_forced_biome("neon_rain")
+	rw.tick(0.016, 0.0, 0.0)
+	assert_true(not rw._park_balloons[0].visible, "Park hot-air balloons must be hidden at night")
+	assert_true(rw._ferris_lights_node.visible, "Ferris wheel lights must shine at night")
+	# Tunnel portals appear on entry/exit chunk boundaries
+	rw.set_forced_biome("summer")
+	rw.set_forced_zone("")
+	var p_chunk: int = int(GameConfig.ZONE_DISTANCE * 3.0 / GameConfig.CHUNK_LENGTH)
+	rw.rebuild_around(float(p_chunk) * GameConfig.CHUNK_LENGTH)
+	var p_slot := posmod(p_chunk, rw.TOTAL_CHUNKS)
+	assert_true(rw.zone_tunnel_portal_in_nodes[p_slot].visible, "Tunnel entry portal must be visible at tunnel start chunk")
+	var last_t_chunk: int = p_chunk + int(GameConfig.ZONE_DISTANCE / GameConfig.CHUNK_LENGTH) - 1
+	rw.rebuild_around(float(last_t_chunk) * GameConfig.CHUNK_LENGTH)
+	var last_slot := posmod(last_t_chunk, rw.TOTAL_CHUNKS)
+	assert_true(rw.zone_tunnel_portal_out_nodes[last_slot].visible, "Tunnel exit portal must be visible at tunnel end chunk")
+	rw.free()
+	sun.free()

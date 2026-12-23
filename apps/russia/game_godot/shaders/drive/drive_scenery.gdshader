@@ -113,8 +113,18 @@ void fragment() {
 			vec3 edge = mix(vec3(0.018, 0.16, 0.29), vec3(0.45, 0.055, 0.19), vice_sand * step(0.0, surface_position.x));
 			light += rail * edge * max(night, vice_sand) * (1.0 - tunnel);
 			if (tunnel > 0.001) {
+				// Strong warm overhead lamp pools spaced every 15m matching arched ribs
 				float pool = 0.5 + 0.5 * cos((surface_position.z - 6.0) * 0.418879);
-				light += tunnel * vec3(0.12, 0.105, 0.075) * (0.28 + 0.72 * pool) * (1.0 - kerb);
+				float lane_hi = exp(-abs(surface_position.x - 3.6) * 0.32) + exp(-abs(surface_position.x + 3.6) * 0.32);
+				light += tunnel * vec3(0.18, 0.15, 0.105) * (0.30 + 0.70 * pool) * (0.65 + 0.45 * lane_hi) * (1.0 - kerb * 0.6);
+				// Subtle orange safety curb reflection inside tunnel
+				light += tunnel * vec3(0.16, 0.09, 0.02) * exp(-abs(road_half - lateral) * 3.8);
+			}
+			// Winter snow frost accumulation along outer road shoulders (never inside tunnel!)
+			if (s > 0.01 && tunnel < 0.5) {
+				float frost = smoothstep(road_half - 1.15, road_half - 0.05, lateral);
+				float clump = 0.65 + 0.35 * sin(surface_position.z * 0.27 + surface_position.x * 1.1);
+				base = mix(base, vec3(0.84, 0.89, 0.94), frost * clump * s * 0.78);
 			}
 			if (wetness > 0.001) {
 				vec3 ray = surface_position - CAMERA_POSITION_WORLD;

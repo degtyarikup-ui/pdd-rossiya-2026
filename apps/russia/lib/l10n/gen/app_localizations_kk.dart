@@ -4002,13 +4002,18 @@ class AppLocalizationsKk extends AppLocalizations {
   String get driveGarageSuspension => 'Аспа';
 
   @override
-  String get driveGarageEngineInfo => 'Жылдамдық +4%, турбо уақыты +15%';
+  String get driveGarageEngineInfo => 'Жылдамдық +2,5%, турбо уақыты +10%';
 
   @override
-  String get driveGarageSuspensionInfo => 'Басқару +10%, сырғанау 14% қысқа';
+  String get driveGarageSuspensionInfo => 'Басқару +7%, сырғанау 10% қысқа';
 
   @override
-  String get driveGarageBonusInfo => 'Жұлдыздар +15%, бонус уақыты +18%';
+  String get driveGarageBonusInfo => 'Жұлдыздар +6%, бонус уақыты +12%';
+
+  @override
+  String driveGarageRankRequired(String rank) {
+    return 'Қажетті атақ: $rank';
+  }
 
   @override
   String get driveGarageMini => 'Мини';

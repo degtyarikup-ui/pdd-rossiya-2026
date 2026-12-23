@@ -4029,14 +4029,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get driveGarageSuspension => 'Подвеска';
 
   @override
-  String get driveGarageEngineInfo => 'Скорость +4%, время турбо +15%';
+  String get driveGarageEngineInfo => 'Скорость +2,5%, время турбо +10%';
 
   @override
-  String get driveGarageSuspensionInfo =>
-      'Управление +10%, занос короче на 14%';
+  String get driveGarageSuspensionInfo => 'Управление +7%, занос короче на 10%';
 
   @override
-  String get driveGarageBonusInfo => 'Звёзды +15%, время бонусов +18%';
+  String get driveGarageBonusInfo => 'Звёзды +6%, время бонусов +12%';
+
+  @override
+  String driveGarageRankRequired(String rank) {
+    return 'Нужно звание: $rank';
+  }
 
   @override
   String get driveGarageMini => 'Мини';

@@ -54,7 +54,7 @@ var _winter_snowman_counts: Array[int] = []
 const WINTER_SNOWMAN_PER_CHUNK := 3
 var _winter_drift_multi: MultiMesh
 var _winter_drift_counts: Array[int] = []
-const WINTER_DRIFT_PER_CHUNK := 6
+const WINTER_DRIFT_PER_CHUNK := 10
 var _winter_festive_multi: MultiMesh
 var _winter_festive_counts: Array[int] = []
 const WINTER_FESTIVE_PER_CHUNK := 2
@@ -71,6 +71,15 @@ var _contacts: MultiMesh
 var _contact_counts: Array[int] = []
 const CONTACTS_PER_CHUNK := 24
 var _bridge_embankment_mat: StandardMaterial3D
+var _bridge_water_mat: ShaderMaterial
+var _bridge_rail_mat: StandardMaterial3D
+var _bridge_accent_glow_mat: StandardMaterial3D
+var _bridge_lamp_glow_mat: StandardMaterial3D
+var _bridge_snow_mat: StandardMaterial3D
+var _bridge_viaduct_mat: StandardMaterial3D
+var _portal_hill_mat: StandardMaterial3D
+var _ferris_lights_mat: StandardMaterial3D
+var _ferris_lights_node: Node3D
 var _debug_bridge_min_x := INF
 var _vice_ocean_node: MeshInstance3D
 var _cur_vice := 0.0
@@ -106,6 +115,8 @@ var _forced_zone := ""
 var _showroom_mode := false
 var zone_bridge_nodes: Array[Node3D] = []
 var zone_tunnel_nodes: Array[Node3D] = []
+var zone_tunnel_portal_in_nodes: Array[Node3D] = []
+var zone_tunnel_portal_out_nodes: Array[Node3D] = []
 var _road_mesh_default: ArrayMesh
 var _road_mesh_bridge: ArrayMesh
 
@@ -142,6 +153,7 @@ var _cur_snow_fx := 0.0
 var _cur_leaves_fx := 0.0
 var _dusk := 0.0
 var _night := 0.0
+var _cur_autumn := 0.0
 var _under_cover := 0.0
 var _still := Host.user_args().has("--reduce-motion")
 var _cur_zenith := Color("#1457AD")
@@ -810,8 +822,9 @@ func _put_neon(slot: int, xf: Transform3D, col: Color) -> void:
 	_neon_sign_counts[slot] = used + 1
 
 
-# Bake the static local pieces once per material. Alternate two templates for
-# the service doors and share their meshes across the scrolling road slots.
+# Bake static local pieces once per material into a single clean triangle mesh.
+# Extracts VERTEX + NORMAL explicitly so indexed primitives (Box/Cylinder/Sphere)
+# and custom SurfaceTool meshes (tunnel vault/ribs) never drop on format mismatch.
 func _batch_structure(root: Node3D) -> void:
 	var groups := {}
 	for piece: MeshInstance3D in root.get_children():
@@ -820,11 +833,31 @@ func _batch_structure(root: Node3D) -> void:
 			var surface := SurfaceTool.new()
 			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 			groups[material] = surface
-		groups[material].append_from(piece.mesh, 0, piece.transform)
+		var st: SurfaceTool = groups[material]
+		var xf := piece.transform
+		var nxf := xf.basis.inverse().transposed()
+		var arrays := piece.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var has_norms := arrays[Mesh.ARRAY_NORMAL] != null and (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array).size() == verts.size()
+		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if has_norms else PackedVector3Array()
+		var has_idx := arrays[Mesh.ARRAY_INDEX] != null and (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0
+		if has_idx:
+			var idxs: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			for idx in idxs:
+				if has_norms:
+					st.set_normal((nxf * norms[idx]).normalized())
+				st.add_vertex(xf * verts[idx])
+		else:
+			for vi in verts.size():
+				if has_norms:
+					st.set_normal((nxf * norms[vi]).normalized())
+				st.add_vertex(xf * verts[vi])
 		piece.free()
 	for material: Material in groups:
+		var st_out: SurfaceTool = groups[material]
+		st_out.index()
 		var batch := MeshInstance3D.new()
-		batch.mesh = groups[material].commit()
+		batch.mesh = st_out.commit()
 		batch.material_override = material
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(batch)
@@ -838,6 +871,34 @@ func _build_chunks() -> void:
 	_bridge_embankment_mat = StandardMaterial3D.new()
 	_bridge_embankment_mat.albedo_color = Color("#466838")
 	_bridge_embankment_mat.roughness = 0.94
+
+	_bridge_water_mat = ShaderMaterial.new()
+	_bridge_water_mat.shader = preload("res://shaders/drive/bridge_water.gdshader")
+	_bridge_rail_mat = StandardMaterial3D.new()
+	_bridge_rail_mat.albedo_color = Color("#F2F6FC")
+	_bridge_rail_mat.roughness = 0.55
+	_bridge_accent_glow_mat = StandardMaterial3D.new()
+	_bridge_accent_glow_mat.albedo_color = GameConfig.ACCENT
+	_bridge_accent_glow_mat.emission_enabled = true
+	_bridge_accent_glow_mat.emission = Color("#38A5FF")
+	_bridge_accent_glow_mat.emission_energy_multiplier = 0.0
+	_bridge_accent_glow_mat.roughness = 0.42
+	_bridge_lamp_glow_mat = StandardMaterial3D.new()
+	_bridge_lamp_glow_mat.albedo_color = Color("#FFEAB8")
+	_bridge_lamp_glow_mat.emission_enabled = true
+	_bridge_lamp_glow_mat.emission = Color("#FFD685")
+	_bridge_lamp_glow_mat.emission_energy_multiplier = 0.15
+	_bridge_lamp_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_bridge_snow_mat = StandardMaterial3D.new()
+	_bridge_snow_mat.albedo_color = Color(0.92, 0.95, 0.98, 0.0)
+	_bridge_snow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_bridge_snow_mat.roughness = 0.92
+	_bridge_viaduct_mat = StandardMaterial3D.new()
+	_bridge_viaduct_mat.albedo_color = Color("#CBD5E1")
+	_bridge_viaduct_mat.roughness = 0.72
+	_portal_hill_mat = StandardMaterial3D.new()
+	_portal_hill_mat.albedo_color = Color("#466838")
+	_portal_hill_mat.roughness = 0.94
 
 	for slot in TOTAL_CHUNKS:
 		var mi := MeshInstance3D.new()
@@ -866,167 +927,227 @@ func _build_chunks() -> void:
 		if slot >= 2:
 			var bridge := zone_bridge_nodes[0].duplicate(0) as Node3D
 			var tunnel := zone_tunnel_nodes[slot % 2].duplicate(0) as Node3D
+			var p_in := zone_tunnel_portal_in_nodes[0].duplicate(0) as Node3D
+			var p_out := zone_tunnel_portal_out_nodes[0].duplicate(0) as Node3D
 			mi.add_child(bridge)
 			mi.add_child(tunnel)
+			mi.add_child(p_in)
+			mi.add_child(p_out)
 			zone_bridge_nodes.append(bridge)
 			zone_tunnel_nodes.append(tunnel)
+			zone_tunnel_portal_in_nodes.append(p_in)
+			zone_tunnel_portal_out_nodes.append(p_out)
 			continue
 
-		# Zone: Bridge railings, white-blue pylons & waterfront span
+		# Zone: Cable-Stayed Waterfront Bridge (twin 17m portal pylons, 5-cable fans, deck lamps, beacons, animated river/ice shader!)
 		var bridge_root := Node3D.new()
 		bridge_root.name = "BridgeZone_%d" % slot
 		bridge_root.visible = false
-		var rail_mat := StandardMaterial3D.new()
-		rail_mat.albedo_color = Color("#F2F6FC")
-		rail_mat.roughness = 0.55
-		var accent_mat := StandardMaterial3D.new()
-		accent_mat.albedo_color = GameConfig.ACCENT
-		accent_mat.roughness = 0.45
-		var rail_m := BoxMesh.new()
-		rail_m.size = Vector3(0.32, 0.92, CHUNK_LEN)
-		var cap_m := BoxMesh.new()
-		cap_m.size = Vector3(0.42, 0.14, CHUNK_LEN)
-		var pylon_m := BoxMesh.new()
-		pylon_m.size = Vector3(0.75, 11.5, 1.35)
-		var cable_m := BoxMesh.new()
-		cable_m.size = Vector3(0.10, 12.2, 0.10)
+		var steel_mat := StandardMaterial3D.new()
+		steel_mat.albedo_color = Color("#4B5B70")
+		steel_mat.metallic = 0.50
+		steel_mat.roughness = 0.45
+		var beacon_mat := StandardMaterial3D.new()
+		beacon_mat.albedo_color = Color("#FF3B30")
+		beacon_mat.emission_enabled = true
+		beacon_mat.emission = Color("#FF3B30")
+		beacon_mat.emission_energy_multiplier = 3.2
+		beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var conc_mat := StandardMaterial3D.new()
+		conc_mat.albedo_color = Color("#B8C2CF")
+		conc_mat.roughness = 0.85
+
+		var rail_m := BoxMesh.new(); rail_m.size = Vector3(0.38, 0.72, CHUNK_LEN)
+		var deck_side_m := BoxMesh.new(); deck_side_m.size = Vector3(0.75, 0.85, CHUNK_LEN)
+		var cap_m := BoxMesh.new(); cap_m.size = Vector3(0.46, 0.14, CHUNK_LEN)
+		var snow_cap_m := BoxMesh.new(); snow_cap_m.size = Vector3(0.56, 0.12, CHUNK_LEN)
+		var pylon_m := BoxMesh.new(); pylon_m.size = Vector3(0.92, 17.5, 1.55)
+		var pylon_bar_m := BoxMesh.new(); pylon_bar_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 3.8, 1.05, 1.25)
+		var pier_br_m := CylinderMesh.new(); pier_br_m.top_radius = 1.15; pier_br_m.bottom_radius = 1.45; pier_br_m.height = 4.6; pier_br_m.radial_segments = 10
+		var beacon_m := SphereMesh.new(); beacon_m.radius = 0.24; beacon_m.height = 0.48
+		var post_m := BoxMesh.new(); post_m.size = Vector3(0.14, 0.52, 0.14)
+		var lamp_pole_m := BoxMesh.new(); lamp_pole_m.size = Vector3(0.16, 5.4, 0.16)
+		var lamp_arm_m := BoxMesh.new(); lamp_arm_m.size = Vector3(1.55, 0.12, 0.18)
+		var lamp_head_m := BoxMesh.new(); lamp_head_m.size = Vector3(0.78, 0.14, 0.34)
+		var cable_m := BoxMesh.new(); cable_m.size = Vector3(0.14, 1.0, 0.14)
+
 		for side: float in [-1.0, 1.0]:
-			var rail := MeshInstance3D.new()
-			rail.mesh = rail_m
-			rail.material_override = rail_mat
-			rail.position = Vector3(side * (GameConfig.ROAD_HALF + 0.35), 0.56, CHUNK_LEN * 0.5)
-			rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var rail_x := side * (GameConfig.ROAD_HALF + 0.38)
+			var rail := MeshInstance3D.new(); rail.mesh = rail_m; rail.material_override = _bridge_rail_mat
+			rail.position = Vector3(rail_x, 0.50, CHUNK_LEN * 0.5)
 			bridge_root.add_child(rail)
-			var cap := MeshInstance3D.new()
-			cap.mesh = cap_m
-			cap.material_override = accent_mat
-			cap.position = Vector3(side * (GameConfig.ROAD_HALF + 0.35), 1.06, CHUNK_LEN * 0.5)
-			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var dside := MeshInstance3D.new(); dside.mesh = deck_side_m; dside.material_override = conc_mat
+			dside.position = Vector3(side * (GameConfig.ROAD_HALF + 0.65), -0.32, CHUNK_LEN * 0.5)
+			bridge_root.add_child(dside)
+			var cap := MeshInstance3D.new(); cap.mesh = cap_m; cap.material_override = _bridge_accent_glow_mat
+			cap.position = Vector3(rail_x, 0.94, CHUNK_LEN * 0.5)
 			bridge_root.add_child(cap)
-			for pz: float in [15.0, 45.0]:
-				var py := MeshInstance3D.new()
-				py.mesh = pylon_m
-				py.material_override = rail_mat
-				py.position = Vector3(side * (GameConfig.ROAD_HALF + 1.45), 5.6, pz)
-				py.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				bridge_root.add_child(py)
-				for off_z: float in [-6.0, 6.0]:
-					var cab := MeshInstance3D.new()
-					cab.mesh = cable_m
-					cab.material_override = rail_mat
-					cab.position = Vector3(side * (GameConfig.ROAD_HALF + 1.2), 5.8, pz + off_z * 0.85)
-					cab.rotation_degrees = Vector3(28.0 if off_z > 0.0 else -28.0, 0.0, 0.0)
-					cab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var scap := MeshInstance3D.new(); scap.mesh = snow_cap_m; scap.material_override = _bridge_snow_mat
+			scap.position = Vector3(rail_x, 1.05, CHUNK_LEN * 0.5)
+			bridge_root.add_child(scap)
+			# Vertical steel railing posts every 4m
+			var rpz := 2.0
+			while rpz < CHUNK_LEN:
+				var rp := MeshInstance3D.new(); rp.mesh = post_m; rp.material_override = steel_mat
+				rp.position = Vector3(rail_x, 1.18, rpz)
+				bridge_root.add_child(rp)
+				rpz += 4.0
+			# Bridge deck lamps (staggered)
+			for lz: float in [15.0, 45.0]:
+				var lp := MeshInstance3D.new(); lp.mesh = lamp_pole_m; lp.material_override = steel_mat
+				lp.position = Vector3(side * (GameConfig.ROAD_HALF + 0.95), 2.8, lz)
+				bridge_root.add_child(lp)
+				var la := MeshInstance3D.new(); la.mesh = lamp_arm_m; la.material_override = steel_mat
+				la.position = Vector3(side * (GameConfig.ROAD_HALF + 0.22), 5.5, lz)
+				bridge_root.add_child(la)
+				var lh := MeshInstance3D.new(); lh.mesh = lamp_head_m; lh.material_override = _bridge_lamp_glow_mat
+				lh.position = Vector3(side * (GameConfig.ROAD_HALF - 0.32), 5.42, lz)
+				bridge_root.add_child(lh)
+
+			# Main Cable-Stayed Pylon at z=30.0 (one monumental portal per 60m chunk!)
+			var py_z := 30.0
+			var py_x := side * (GameConfig.ROAD_HALF + 1.55)
+			var py := MeshInstance3D.new(); py.mesh = pylon_m; py.material_override = _bridge_rail_mat
+			py.position = Vector3(py_x, 8.6, py_z)
+			py.rotation_degrees.z = side * 4.5
+			bridge_root.add_child(py)
+			var py_glow := MeshInstance3D.new(); var pgm := BoxMesh.new(); pgm.size = Vector3(0.20, 15.8, 0.28)
+			py_glow.mesh = pgm; py_glow.material_override = _bridge_accent_glow_mat
+			py_glow.position = Vector3(side * (GameConfig.ROAD_HALF + 1.05), 8.2, py_z)
+			py_glow.rotation_degrees.z = side * 4.5
+			bridge_root.add_child(py_glow)
+			var bcn := MeshInstance3D.new(); bcn.mesh = beacon_m; bcn.material_override = beacon_mat
+			bcn.position = Vector3(side * (GameConfig.ROAD_HALF + 0.85), 17.6, py_z)
+			bridge_root.add_child(bcn)
+			# Underwater pier foundation under each pylon
+			var bpier := MeshInstance3D.new(); bpier.mesh = pier_br_m; bpier.material_override = conc_mat
+			bpier.position = Vector3(py_x, -2.1, py_z)
+			bridge_root.add_child(bpier)
+			# Fan of 5 tension cables on BOTH sides of the pylon anchored accurately to deck rail!
+			for ci in 5:
+				var top_pt := Vector3(side * (GameConfig.ROAD_HALF + 0.92), 10.6 + float(ci) * 1.25, py_z)
+				for dir_z: float in [-1.0, 1.0]:
+					var bot_pt := Vector3(rail_x, 1.05, py_z + dir_z * (6.0 + float(ci) * 5.2))
+					var span := bot_pt - top_pt
+					var clen := span.length()
+					var cab := MeshInstance3D.new(); cab.mesh = cable_m; cab.material_override = _bridge_rail_mat
+					cab.position = (top_pt + bot_pt) * 0.5
+					cab.scale = Vector3(1.0, clen, 1.0)
+					var up_dir := span.normalized()
+					var ref := Vector3.RIGHT if absf(up_dir.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD
+					var right_dir := up_dir.cross(ref).normalized()
+					var fwd_dir := right_dir.cross(up_dir).normalized()
+					cab.basis = Basis(right_dir, up_dir * clen, fwd_dir)
 					bridge_root.add_child(cab)
-		var water_m := PlaneMesh.new()
-		water_m.size = Vector2(180.0, CHUNK_LEN + 1.0)
-		var water_mi := MeshInstance3D.new()
-		water_mi.mesh = water_m
-		var wmat := StandardMaterial3D.new()
-		wmat.albedo_color = Color("#1F88C9")
-		wmat.roughness = 0.25
-		wmat.metallic = 0.25
-		water_mi.material_override = wmat
+
+		# Overhead portal crossbeam connecting twin pylons high above traffic
+		var pbar := MeshInstance3D.new(); pbar.mesh = pylon_bar_m; pbar.material_override = _bridge_rail_mat
+		pbar.position = Vector3(0.0, 15.8, 30.0)
+		bridge_root.add_child(pbar)
+		var pbar_g := MeshInstance3D.new(); var pbgm := BoxMesh.new(); pbgm.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 1.8, 0.22, 1.32)
+		pbar_g.mesh = pbgm; pbar_g.material_override = _bridge_accent_glow_mat
+		pbar_g.position = Vector3(0.0, 15.22, 30.0)
+		bridge_root.add_child(pbar_g)
+
+		# Animated seasonal river water / winter ice planes
+		var water_m := PlaneMesh.new(); water_m.size = Vector2(180.0, CHUNK_LEN + 1.0)
+		var water_mi := MeshInstance3D.new(); water_mi.mesh = water_m; water_mi.material_override = _bridge_water_mat
 		water_mi.position = Vector3(-(GameConfig.ROAD_HALF + 92.0), -0.55, CHUNK_LEN * 0.5)
-		water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bridge_root.add_child(water_mi)
-		# Narrower river channel immediately beside left bridge rail + solid granite embankment shore + seasonal land terrace!
-		var water_l := MeshInstance3D.new()
-		var wlm := PlaneMesh.new()
-		wlm.size = Vector2(20.0, CHUNK_LEN + 1.0)
-		water_l.mesh = wlm
-		water_l.material_override = wmat
-		water_l.position = Vector3(GameConfig.ROAD_HALF + 10.0, -0.55, CHUNK_LEN * 0.5)
-		water_l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var water_l := MeshInstance3D.new(); var wlm := PlaneMesh.new(); wlm.size = Vector2(22.0, CHUNK_LEN + 1.0)
+		water_l.mesh = wlm; water_l.material_override = _bridge_water_mat
+		water_l.position = Vector3(GameConfig.ROAD_HALF + 11.0, -0.55, CHUNK_LEN * 0.5)
 		bridge_root.add_child(water_l)
+
+		# Left embankment granite quay wall + parapet + buttresses + seasonal shore terrace
 		var quay_mat := StandardMaterial3D.new()
-		quay_mat.albedo_color = Color("#9AA5B4")
+		quay_mat.albedo_color = Color("#8D99A8")
 		quay_mat.roughness = 0.85
-		var quay := MeshInstance3D.new()
-		var qm := BoxMesh.new(); qm.size = Vector3(1.6, 1.8, CHUNK_LEN + 0.5)
+		var quay := MeshInstance3D.new(); var qm := BoxMesh.new(); qm.size = Vector3(1.8, 2.0, CHUNK_LEN + 0.5)
 		quay.mesh = qm; quay.material_override = quay_mat
-		quay.position = Vector3(28.4, -0.55, CHUNK_LEN * 0.5)
-		quay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		quay.position = Vector3(28.4, -0.45, CHUNK_LEN * 0.5)
 		bridge_root.add_child(quay)
-		var q_rail := MeshInstance3D.new()
-		var qrm := BoxMesh.new(); qrm.size = Vector3(0.45, 0.72, CHUNK_LEN + 0.5)
-		q_rail.mesh = qrm; q_rail.material_override = rail_mat
-		q_rail.position = Vector3(28.2, 0.65, CHUNK_LEN * 0.5)
-		q_rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var q_rail := MeshInstance3D.new(); var qrm := BoxMesh.new(); qrm.size = Vector3(0.50, 0.78, CHUNK_LEN + 0.5)
+		q_rail.mesh = qrm; q_rail.material_override = _bridge_rail_mat
+		q_rail.position = Vector3(28.1, 0.78, CHUNK_LEN * 0.5)
 		bridge_root.add_child(q_rail)
-		var shore := MeshInstance3D.new()
-		var shm := PlaneMesh.new(); shm.size = Vector2(80.0, CHUNK_LEN + 0.8)
+		var q_snow := MeshInstance3D.new(); var qsm := BoxMesh.new(); qsm.size = Vector3(0.62, 0.14, CHUNK_LEN + 0.5)
+		q_snow.mesh = qsm; q_snow.material_override = _bridge_snow_mat
+		q_snow.position = Vector3(28.1, 1.22, CHUNK_LEN * 0.5)
+		bridge_root.add_child(q_snow)
+		var shore := MeshInstance3D.new(); var shm := PlaneMesh.new(); shm.size = Vector2(82.0, CHUNK_LEN + 0.8)
 		shore.mesh = shm; shore.material_override = _bridge_embankment_mat
-		shore.position = Vector3(69.0, -0.05, CHUNK_LEN * 0.5)
-		shore.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shore.position = Vector3(70.0, -0.05, CHUNK_LEN * 0.5)
 		bridge_root.add_child(shore)
-		# Parallel railway viaduct along the right (-X) river span for the moving commuter Express Train!
-		var viaduct_m := BoxMesh.new()
-		viaduct_m.size = Vector3(4.8, 0.9, CHUNK_LEN + 0.5)
-		var v_mat := StandardMaterial3D.new()
-		v_mat.albedo_color = Color("#CBD5E1")
-		v_mat.roughness = 0.72
-		var viaduct := MeshInstance3D.new()
-		viaduct.mesh = viaduct_m
-		viaduct.material_override = v_mat
+
+		# Parallel railway viaduct along the right (-X) river span + catenary poles + snow edge!
+		var viaduct_m := BoxMesh.new(); viaduct_m.size = Vector3(5.0, 0.95, CHUNK_LEN + 0.5)
+		var viaduct := MeshInstance3D.new(); viaduct.mesh = viaduct_m; viaduct.material_override = _bridge_viaduct_mat
 		viaduct.position = Vector3(-23.5, 0.95, CHUNK_LEN * 0.5)
-		viaduct.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bridge_root.add_child(viaduct)
-		var rail_line_m := BoxMesh.new()
-		rail_line_m.size = Vector3(0.18, 0.14, CHUNK_LEN + 0.5)
+		var v_snow := MeshInstance3D.new(); var vsm := BoxMesh.new(); vsm.size = Vector3(5.2, 0.12, CHUNK_LEN + 0.5)
+		v_snow.mesh = vsm; v_snow.material_override = _bridge_snow_mat
+		v_snow.position = Vector3(-23.5, 1.46, CHUNK_LEN * 0.5)
+		bridge_root.add_child(v_snow)
+		var rail_line_m := BoxMesh.new(); rail_line_m.size = Vector3(0.18, 0.14, CHUNK_LEN + 0.5)
 		var rl_mat := StandardMaterial3D.new(); rl_mat.albedo_color = Color("#475569")
 		for rx: float in [-24.4, -22.6]:
-			var rl := MeshInstance3D.new()
-			rl.mesh = rail_line_m; rl.material_override = rl_mat
-			rl.position = Vector3(rx, 1.48, CHUNK_LEN * 0.5)
-			rl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var rl := MeshInstance3D.new(); rl.mesh = rail_line_m; rl.material_override = rl_mat
+			rl.position = Vector3(rx, 1.50, CHUNK_LEN * 0.5)
 			bridge_root.add_child(rl)
-		# Concrete viaduct support piers anchored solidly below the river surface!
-		var pier_m := CylinderMesh.new(); pier_m.top_radius = 0.72; pier_m.bottom_radius = 0.95; pier_m.height = 4.2; pier_m.radial_segments = 8
+		var pier_m := CylinderMesh.new(); pier_m.top_radius = 0.72; pier_m.bottom_radius = 0.98; pier_m.height = 4.4; pier_m.radial_segments = 10
+		var cat_pole_m := BoxMesh.new(); cat_pole_m.size = Vector3(0.20, 6.2, 0.20)
+		var cat_arm_m := BoxMesh.new(); cat_arm_m.size = Vector3(2.8, 0.12, 0.14)
 		for pz_v: float in [15.0, 45.0]:
 			for px_v: float in [-25.1, -21.9]:
-				var pier := MeshInstance3D.new()
-				pier.mesh = pier_m; pier.material_override = v_mat
+				var pier := MeshInstance3D.new(); pier.mesh = pier_m; pier.material_override = _bridge_viaduct_mat
 				pier.position = Vector3(px_v, -1.25, pz_v)
-				pier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				bridge_root.add_child(pier)
+			var cp := MeshInstance3D.new(); cp.mesh = cat_pole_m; cp.material_override = steel_mat
+			cp.position = Vector3(-25.6, 4.4, pz_v)
+			bridge_root.add_child(cp)
+			var ca := MeshInstance3D.new(); ca.mesh = cat_arm_m; ca.material_override = steel_mat
+			ca.position = Vector3(-24.2, 7.1, pz_v)
+			bridge_root.add_child(ca)
 		_batch_structure(bridge_root)
 		mi.add_child(bridge_root)
 		zone_bridge_nodes.append(bridge_root)
 
-		# Zone: Modern Urban Tunnel (arched ribs, pilasters, curbs w/ hazard markers, exit doors, jet turbines, LED lane boards)
+		# Zone: Curved Arched Urban Tunnel (smooth vaulted arch ceiling, tiled lower wall, jersey curbs, hazard chevrons, SOS fire niches, jet turbines, green LED arrows)
 		var tunnel_root := Node3D.new()
 		tunnel_root.name = "TunnelZone_%d" % slot
 		tunnel_root.visible = false
 		var wall_mat := StandardMaterial3D.new()
-		wall_mat.albedo_color = Color("#2C3542")
-		wall_mat.roughness = 0.80
+		wall_mat.albedo_color = Color("#2A3340")
+		wall_mat.roughness = 0.82
+		wall_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		var rib_mat := StandardMaterial3D.new()
-		rib_mat.albedo_color = Color("#465263")
-		rib_mat.roughness = 0.72
+		rib_mat.albedo_color = Color("#4B596B")
+		rib_mat.roughness = 0.70
+		rib_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		var curb_mat := StandardMaterial3D.new()
 		curb_mat.albedo_color = Color("#8D99A8")
 		curb_mat.roughness = 0.88
 		var tile_mat := StandardMaterial3D.new()
-		tile_mat.albedo_color = Color("#CFD8E3")
-		tile_mat.roughness = 0.50
+		tile_mat.albedo_color = Color("#D2DBE5")
+		tile_mat.roughness = 0.48
 		var light_mat := StandardMaterial3D.new()
 		light_mat.albedo_color = Color("#FFF0C9")
 		light_mat.emission_enabled = true
 		light_mat.emission = Color("#FFE3A3")
-		light_mat.emission_energy_multiplier = 2.0
+		light_mat.emission_energy_multiplier = 2.4
 		light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var exit_mat := StandardMaterial3D.new()
 		exit_mat.albedo_color = Color("#2BC280")
 		exit_mat.emission_enabled = true
 		exit_mat.emission = Color("#2BC280")
-		exit_mat.emission_energy_multiplier = 2.4
+		exit_mat.emission_energy_multiplier = 2.6
 		exit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var yel_mat := StandardMaterial3D.new()
 		yel_mat.albedo_color = Color("#FFD600")
 		yel_mat.emission_enabled = true
 		yel_mat.emission = Color("#FFA53C")
-		yel_mat.emission_energy_multiplier = 0.9
+		yel_mat.emission_energy_multiplier = 1.15
 		yel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var dark_steel_mat := StandardMaterial3D.new()
 		dark_steel_mat.albedo_color = Color("#1B212A")
@@ -1036,101 +1157,232 @@ func _build_chunks() -> void:
 		metal_mat.albedo_color = Color("#94A3B8")
 		metal_mat.metallic = 0.55
 		metal_mat.roughness = 0.35
+		var sos_mat := StandardMaterial3D.new()
+		sos_mat.albedo_color = Color("#F97316")
+		sos_mat.emission_enabled = true
+		sos_mat.emission = Color("#F97316")
+		sos_mat.emission_energy_multiplier = 0.65
+		sos_mat.roughness = 0.45
 
-		var twall_m := BoxMesh.new(); twall_m.size = Vector3(0.85, 13.0, CHUNK_LEN)
-		var tband_m := BoxMesh.new(); tband_m.size = Vector3(0.16, 2.2, CHUNK_LEN)
-		var tcurb_m := BoxMesh.new(); tcurb_m.size = Vector3(1.05, 1.10, CHUNK_LEN)
-		var tcove_m := BoxMesh.new(); tcove_m.size = Vector3(0.24, 0.18, CHUNK_LEN)
-		var tarch_m := BoxMesh.new(); tarch_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 4.8, 1.15, 1.65)
-		var tpil_m := BoxMesh.new(); tpil_m.size = Vector3(0.75, 12.6, 1.35)
-		var thaunch_m := BoxMesh.new(); thaunch_m.size = Vector3(2.8, 0.95, 1.45)
-		var tstrip_m := BoxMesh.new(); tstrip_m.size = Vector3(0.42, 0.14, 7.6)
-		var tceil_m := BoxMesh.new(); tceil_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 4.2, 0.4, CHUNK_LEN)
+		# Smooth 8-segment arched tunnel shell!
+		var arch_shell := MeshInstance3D.new()
+		arch_shell.mesh = _create_tunnel_vault_mesh(GameConfig.ROAD_HALF + 1.38, 7.6, 5.4, CHUNK_LEN, 10)
+		arch_shell.material_override = wall_mat
+		tunnel_root.add_child(arch_shell)
+
+		var twall_m := BoxMesh.new(); twall_m.size = Vector3(0.65, 8.0, CHUNK_LEN)
+		var tband_m := BoxMesh.new(); tband_m.size = Vector3(0.18, 2.55, CHUNK_LEN)
+		var tcurb_m := BoxMesh.new(); tcurb_m.size = Vector3(0.95, 1.05, CHUNK_LEN)
+		var tcove_m := BoxMesh.new(); tcove_m.size = Vector3(0.24, 0.16, CHUNK_LEN)
+		var tpil_m := BoxMesh.new(); tpil_m.size = Vector3(0.55, 7.8, 1.15)
+		var tstrip_m := BoxMesh.new(); tstrip_m.size = Vector3(0.46, 0.14, 7.8)
 		for side: float in [-1.0, 1.0]:
 			var tw := MeshInstance3D.new(); tw.mesh = twall_m; tw.material_override = wall_mat
-			tw.position = Vector3(side * (GameConfig.ROAD_HALF + 1.65), 6.5, CHUNK_LEN * 0.5)
-			tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tw)
+			tw.position = Vector3(side * (GameConfig.ROAD_HALF + 1.68), 4.0, CHUNK_LEN * 0.5)
+			tunnel_root.add_child(tw)
 			var tb := MeshInstance3D.new(); tb.mesh = tband_m; tb.material_override = tile_mat
-			tb.position = Vector3(side * (GameConfig.ROAD_HALF + 1.18), 2.6, CHUNK_LEN * 0.5)
-			tb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tb)
+			tb.position = Vector3(side * (GameConfig.ROAD_HALF + 1.24), 2.55, CHUNK_LEN * 0.5)
+			tunnel_root.add_child(tb)
 			var curb := MeshInstance3D.new(); curb.mesh = tcurb_m; curb.material_override = curb_mat
-			curb.position = Vector3(side * (GameConfig.ROAD_HALF + 0.85), 0.55, CHUNK_LEN * 0.5)
-			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(curb)
-			# Continuous warm recessed upper LED cove along wall-ceiling edge
+			curb.position = Vector3(side * (GameConfig.ROAD_HALF + 0.88), 0.52, CHUNK_LEN * 0.5)
+			tunnel_root.add_child(curb)
 			var cove := MeshInstance3D.new(); cove.mesh = tcove_m; cove.material_override = light_mat
-			cove.position = Vector3(side * (GameConfig.ROAD_HALF + 0.95), 11.4, CHUNK_LEN * 0.5)
-			cove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(cove)
+			cove.position = Vector3(side * (GameConfig.ROAD_HALF + 1.02), 7.45, CHUNK_LEN * 0.5)
+			tunnel_root.add_child(cove)
 
-		var tceil := MeshInstance3D.new(); tceil.mesh = tceil_m; tceil.material_override = wall_mat
-		tceil.position = Vector3(0.0, 12.8, CHUNK_LEN * 0.5)
-		tceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tceil)
-
-		# Reflective yellow-black hazard panels along safety curb every 7.5m
+		# Reflective yellow-black hazard panels along safety curb every 7.5m + low glowing cat-eye reflectors
 		var haz_m := BoxMesh.new(); haz_m.size = Vector3(0.10, 0.42, 1.15)
+		var cat_m := BoxMesh.new(); cat_m.size = Vector3(0.08, 0.10, 0.34)
 		var hz := 3.75
 		var h_i := 0
 		while hz < CHUNK_LEN:
 			for side_h: float in [-1.0, 1.0]:
 				var hmi := MeshInstance3D.new(); hmi.mesh = haz_m
 				hmi.material_override = yel_mat if h_i % 2 == 0 else dark_steel_mat
-				hmi.position = Vector3(side_h * (GameConfig.ROAD_HALF + 0.30), 0.72, hz)
-				hmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(hmi)
+				hmi.position = Vector3(side_h * (GameConfig.ROAD_HALF + 0.34), 0.72, hz)
+				tunnel_root.add_child(hmi)
+				var cat := MeshInstance3D.new(); cat.mesh = cat_m; cat.material_override = yel_mat
+				cat.position = Vector3(side_h * (GameConfig.ROAD_HALF - 0.05), 0.08, hz)
+				tunnel_root.add_child(cat)
 			hz += 7.5
 			h_i += 1
 
-		# Arched ribs, pilasters, corner haunches, jet ventilation turbines, green lane boards & EXIT doors
-		var turb_m := CylinderMesh.new(); turb_m.top_radius = 0.70; turb_m.bottom_radius = 0.70; turb_m.height = 3.2; turb_m.radial_segments = 10
-		var ring_m := CylinderMesh.new(); ring_m.top_radius = 0.56; ring_m.bottom_radius = 0.56; ring_m.height = 3.32; ring_m.radial_segments = 10
-		var board_m := BoxMesh.new(); board_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 0.4, 0.65, 0.28)
+		# Vaulted structural arch ribs, pilasters, jet ventilation turbines, green LED lane boards & SOS/EXIT niches
+		var rib_ring_mesh := _create_tunnel_rib_mesh(GameConfig.ROAD_HALF + 1.18, 7.6, 5.15, 0.95, 10)
+		var turb_m := CylinderMesh.new(); turb_m.top_radius = 0.68; turb_m.bottom_radius = 0.68; turb_m.height = 3.1; turb_m.radial_segments = 10
+		var ring_m := CylinderMesh.new(); ring_m.top_radius = 0.54; ring_m.bottom_radius = 0.54; ring_m.height = 3.24; ring_m.radial_segments = 10
+		var board_m := BoxMesh.new(); board_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 0.2, 0.68, 0.28)
 		var led_m := BoxMesh.new(); led_m.size = Vector3(0.56, 0.44, 0.34)
-		var door_m := BoxMesh.new(); door_m.size = Vector3(0.18, 2.55, 1.48)
-		var sign_m := BoxMesh.new(); sign_m.size = Vector3(0.20, 0.42, 1.20)
+		var door_m := BoxMesh.new(); door_m.size = Vector3(0.22, 2.55, 1.52)
+		var sign_m := BoxMesh.new(); sign_m.size = Vector3(0.22, 0.44, 1.24)
+		var sos_m := BoxMesh.new(); sos_m.size = Vector3(0.28, 1.65, 0.58)
 		var az := 6.0
 		var rib_i := 0
 		while az < CHUNK_LEN:
-			var arch := MeshInstance3D.new(); arch.mesh = tarch_m; arch.material_override = rib_mat
-			arch.position = Vector3(0.0, 12.0, az)
-			arch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(arch)
+			var arch := MeshInstance3D.new(); arch.mesh = rib_ring_mesh; arch.material_override = rib_mat
+			arch.position = Vector3(0.0, 0.0, az)
+			tunnel_root.add_child(arch)
 			for side_c: float in [-1.0, 1.0]:
 				var pil := MeshInstance3D.new(); pil.mesh = tpil_m; pil.material_override = rib_mat
-				pil.position = Vector3(side_c * (GameConfig.ROAD_HALF + 1.30), 6.3, az)
-				pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(pil)
-				var hch := MeshInstance3D.new(); hch.mesh = thaunch_m; hch.material_override = rib_mat
-				hch.position = Vector3(side_c * (GameConfig.ROAD_HALF + 0.15), 11.35, az)
-				hch.rotation_degrees.z = side_c * -42.0
-				hch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(hch)
-			for lx: float in [-3.6, 3.6]:
+				pil.position = Vector3(side_c * (GameConfig.ROAD_HALF + 1.26), 3.9, az)
+				tunnel_root.add_child(pil)
+			for lx: float in [-3.5, 3.5]:
 				var lst := MeshInstance3D.new(); lst.mesh = tstrip_m; lst.material_override = light_mat
-				lst.position = Vector3(lx, 12.35, az)
-				lst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(lst)
-			# Every 30m: twin jet ventilation turbines + overhead green LED lane status board + emergency exit door
+				lst.position = Vector3(lx, 12.02, az)
+				tunnel_root.add_child(lst)
+			# Every 30m: twin jet ventilation turbines + overhead green LED lane status board + emergency EXIT & SOS niche
 			if rib_i % 2 == 1:
-				for tx: float in [-3.4, 3.4]:
+				for tx: float in [-3.2, 3.2]:
 					var turb := MeshInstance3D.new(); turb.mesh = turb_m; turb.material_override = metal_mat
-					turb.rotation_degrees.x = 90.0; turb.position = Vector3(tx, 10.95, az)
-					turb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(turb)
+					turb.rotation_degrees.x = 90.0; turb.position = Vector3(tx, 10.65, az)
+					tunnel_root.add_child(turb)
 					var tring := MeshInstance3D.new(); tring.mesh = ring_m; tring.material_override = dark_steel_mat
-					tring.rotation_degrees.x = 90.0; tring.position = Vector3(tx, 10.95, az)
-					tring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(tring)
+					tring.rotation_degrees.x = 90.0; tring.position = Vector3(tx, 10.65, az)
+					tunnel_root.add_child(tring)
 				var board := MeshInstance3D.new(); board.mesh = board_m; board.material_override = dark_steel_mat
-				board.position = Vector3(0.0, 9.4, az + 6.5)
-				board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(board)
+				board.position = Vector3(0.0, 9.2, az + 6.5)
+				tunnel_root.add_child(board)
 				for li in GameConfig.LANE_COUNT:
 					var led := MeshInstance3D.new(); led.mesh = led_m; led.material_override = exit_mat
-					led.position = Vector3(GameConfig.lane_x(li), 9.4, az + 6.5)
-					led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(led)
+					led.position = Vector3(GameConfig.lane_x(li), 9.2, az + 6.5)
+					tunnel_root.add_child(led)
 				var door_side := -1.0 if ((slot + rib_i) % 2 == 0) else 1.0
 				var door := MeshInstance3D.new(); door.mesh = door_m; door.material_override = dark_steel_mat
-				door.position = Vector3(door_side * (GameConfig.ROAD_HALF + 1.08), 2.15, az + 6.5)
-				door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(door)
+				door.position = Vector3(door_side * (GameConfig.ROAD_HALF + 1.12), 2.15, az + 6.5)
+				tunnel_root.add_child(door)
 				var ex_sign := MeshInstance3D.new(); ex_sign.mesh = sign_m; ex_sign.material_override = exit_mat
-				ex_sign.position = Vector3(door_side * (GameConfig.ROAD_HALF + 1.04), 3.75, az + 6.5)
-				ex_sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tunnel_root.add_child(ex_sign)
+				ex_sign.position = Vector3(door_side * (GameConfig.ROAD_HALF + 1.08), 3.78, az + 6.5)
+				tunnel_root.add_child(ex_sign)
+				var sos := MeshInstance3D.new(); sos.mesh = sos_m; sos.material_override = sos_mat
+				sos.position = Vector3(door_side * (GameConfig.ROAD_HALF + 1.04), 1.85, az + 4.4)
+				tunnel_root.add_child(sos)
 			az += 15.0
 			rib_i += 1
 		_batch_structure(tunnel_root)
 		mi.add_child(tunnel_root)
 		zone_tunnel_nodes.append(tunnel_root)
+
+		# Separate entry/exit concrete portal arches with wing walls, tunnel clearance stripes & seasonal hillside cap
+		var p_in := _build_tunnel_portal(0.0, -1.0, conc_mat, rib_mat, dark_steel_mat, yel_mat, light_mat, exit_mat)
+		p_in.name = "TunnelPortalIn_%d" % slot
+		p_in.visible = false
+		mi.add_child(p_in)
+		zone_tunnel_portal_in_nodes.append(p_in)
+
+		var p_out := _build_tunnel_portal(CHUNK_LEN, 1.0, conc_mat, rib_mat, dark_steel_mat, yel_mat, light_mat, exit_mat)
+		p_out.name = "TunnelPortalOut_%d" % slot
+		p_out.visible = false
+		mi.add_child(p_out)
+		zone_tunnel_portal_out_nodes.append(p_out)
+
+
+func _create_tunnel_vault_mesh(half_w: float, wall_h: float, arch_h: float, length: float, segs: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs:
+		var a0 := PI * float(i) / float(segs)
+		var a1 := PI * float(i + 1) / float(segs)
+		var p0 := Vector3(cos(a0) * half_w, wall_h + sin(a0) * arch_h, 0.0)
+		var p1 := Vector3(cos(a1) * half_w, wall_h + sin(a1) * arch_h, 0.0)
+		var p2 := Vector3(p1.x, p1.y, length)
+		var p3 := Vector3(p0.x, p0.y, length)
+		st.add_vertex(p0); st.add_vertex(p1); st.add_vertex(p2)
+		st.add_vertex(p0); st.add_vertex(p2); st.add_vertex(p3)
+	st.generate_normals()
+	return st.commit()
+
+
+func _create_tunnel_rib_mesh(half_w: float, wall_h: float, arch_h: float, depth: float, segs: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var thick := 0.52
+	var hz := depth * 0.5
+	for i in segs:
+		var a0 := PI * float(i) / float(segs)
+		var a1 := PI * float(i + 1) / float(segs)
+		var i0 := Vector3(cos(a0) * (half_w - thick), wall_h + sin(a0) * (arch_h - thick), -hz)
+		var i1 := Vector3(cos(a1) * (half_w - thick), wall_h + sin(a1) * (arch_h - thick), -hz)
+		var o0 := Vector3(cos(a0) * (half_w + 0.35), wall_h + sin(a0) * (arch_h + 0.35), -hz)
+		var o1 := Vector3(cos(a1) * (half_w + 0.35), wall_h + sin(a1) * (arch_h + 0.35), -hz)
+		var i0b := Vector3(i0.x, i0.y, hz); var i1b := Vector3(i1.x, i1.y, hz)
+		var o0b := Vector3(o0.x, o0.y, hz); var o1b := Vector3(o1.x, o1.y, hz)
+		# Inner soffit
+		st.add_vertex(i0); st.add_vertex(i1); st.add_vertex(i1b)
+		st.add_vertex(i0); st.add_vertex(i1b); st.add_vertex(i0b)
+		# Front face
+		st.add_vertex(o0); st.add_vertex(o1); st.add_vertex(i1)
+		st.add_vertex(o0); st.add_vertex(i1); st.add_vertex(i0)
+		# Back face
+		st.add_vertex(i0b); st.add_vertex(i1b); st.add_vertex(o1b)
+		st.add_vertex(i0b); st.add_vertex(o1b); st.add_vertex(o0b)
+	st.generate_normals()
+	return st.commit()
+
+
+func _build_tunnel_portal(z_pos: float, outward_dir: float, conc_mat: Material, rib_mat: Material, dark_mat: Material, yel_mat: Material, light_mat: Material, exit_mat: Material) -> Node3D:
+	var root := Node3D.new()
+	var face_z := z_pos + outward_dir * 0.6
+	# Wide architectural concrete headwall piers flanking road
+	var pier_m := BoxMesh.new(); pier_m.size = Vector3(3.4, 15.2, 1.8)
+	var spandrel_m := BoxMesh.new(); spandrel_m.size = Vector3(3.2, 3.2, 1.78)
+	var wing_m := BoxMesh.new(); wing_m.size = Vector3(1.4, 8.8, 12.0)
+	var lintel_m := BoxMesh.new(); lintel_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 9.2, 3.8, 2.0)
+	var beam_warn_m := BoxMesh.new(); beam_warn_m.size = Vector3(1.9, 0.72, 0.24)
+	var hill_m := BoxMesh.new(); hill_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 36.0, 2.6, 16.0)
+	var slope_m := BoxMesh.new(); slope_m.size = Vector3(14.0, 9.5, 16.0)
+	var spot_m := BoxMesh.new(); spot_m.size = Vector3(1.8, 0.28, 0.42)
+	for side: float in [-1.0, 1.0]:
+		var pier := MeshInstance3D.new(); pier.mesh = pier_m; pier.material_override = conc_mat
+		pier.position = Vector3(side * (GameConfig.ROAD_HALF + 2.8), 7.6, face_z)
+		root.add_child(pier)
+		# Angled concrete spandrel sealing the corner between curved arch vault and rectangular lintel
+		var spandrel := MeshInstance3D.new(); spandrel.mesh = spandrel_m; spandrel.material_override = conc_mat
+		spandrel.position = Vector3(side * (GameConfig.ROAD_HALF + 0.55), 11.45, face_z)
+		spandrel.rotation_degrees.z = side * 42.0
+		root.add_child(spandrel)
+		# Flared retaining wing walls leading driver smoothly into portal
+		var wing := MeshInstance3D.new(); wing.mesh = wing_m; wing.material_override = rib_mat
+		wing.position = Vector3(side * (GameConfig.ROAD_HALF + 5.2), 3.4, face_z + outward_dir * 5.8)
+		wing.rotation_degrees.y = side * outward_dir * -16.0
+		root.add_child(wing)
+		# Earth/snow embankment shoulder slopes flanking portal
+		var slope := MeshInstance3D.new(); slope.mesh = slope_m; slope.material_override = _portal_hill_mat
+		slope.position = Vector3(side * (GameConfig.ROAD_HALF + 11.4), 5.6, face_z - outward_dir * 6.5)
+		slope.rotation_degrees.z = side * 22.0
+		root.add_child(slope)
+	# Heavy lintel header above the arched opening + black/yellow clearance warning chevron strip
+	var lintel := MeshInstance3D.new(); lintel.mesh = lintel_m; lintel.material_override = conc_mat
+	lintel.position = Vector3(0.0, 13.6, face_z)
+	root.add_child(lintel)
+	var ci := 0
+	var cx := -GameConfig.ROAD_HALF + 0.9
+	while cx < GameConfig.ROAD_HALF:
+		var bw := MeshInstance3D.new(); bw.mesh = beam_warn_m
+		bw.material_override = yel_mat if ci % 2 == 0 else dark_mat
+		bw.position = Vector3(cx, 12.15, face_z + outward_dir * 1.05)
+		root.add_child(bw)
+		cx += 1.9
+		ci += 1
+	# Seasonal grass / autumn / snowy hillside roof crowning the tunnel portal
+	var hill := MeshInstance3D.new(); hill.mesh = hill_m; hill.material_override = _portal_hill_mat
+	hill.position = Vector3(0.0, 15.8, face_z - outward_dir * 6.8)
+	root.add_child(hill)
+	# Portal roof floodlights & lane arrow header
+	var sign_bar := MeshInstance3D.new(); var sbm := BoxMesh.new(); sbm.size = Vector3(GameConfig.ROAD_HALF * 2.0, 0.9, 0.30)
+	sign_bar.mesh = sbm; sign_bar.material_override = dark_mat
+	sign_bar.position = Vector3(0.0, 13.8, face_z + outward_dir * 1.08)
+	root.add_child(sign_bar)
+	var arrow_m := BoxMesh.new(); arrow_m.size = Vector3(0.64, 0.48, 0.36)
+	for li in GameConfig.LANE_COUNT:
+		var ar := MeshInstance3D.new(); ar.mesh = arrow_m; ar.material_override = exit_mat if outward_dir < 0.0 else light_mat
+		ar.position = Vector3(GameConfig.lane_x(li), 13.8, face_z + outward_dir * 1.08)
+		root.add_child(ar)
+	for lx: float in [-4.5, 0.0, 4.5]:
+		var sp := MeshInstance3D.new(); sp.mesh = spot_m; sp.material_override = light_mat
+		sp.position = Vector3(lx, 11.65, face_z + outward_dir * 1.02)
+		root.add_child(sp)
+	_batch_structure(root)
+	return root
 
 
 func _create_road_mesh(with_verge: bool = true) -> ArrayMesh:
@@ -1368,12 +1620,18 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 	var is_winter := biome == "winter"
 	var is_vice := biome == "vice_city"
 	var zone := "city" if is_vice else _zone_for(z0)
+	var prev_zone := "city" if is_vice else _zone_for(z0 - CHUNK_LEN)
+	var next_zone := "city" if is_vice else _zone_for(z0 + CHUNK_LEN)
 	if slot < chunk_nodes.size() and _road_mesh_default != null and _road_mesh_bridge != null:
 		chunk_nodes[slot].mesh = _road_mesh_bridge if zone == "bridge" else _road_mesh_default
 	if slot < zone_bridge_nodes.size():
 		zone_bridge_nodes[slot].visible = zone == "bridge"
 	if slot < zone_tunnel_nodes.size():
 		zone_tunnel_nodes[slot].visible = zone == "tunnel"
+	if slot < zone_tunnel_portal_in_nodes.size():
+		zone_tunnel_portal_in_nodes[slot].visible = zone == "tunnel" and prev_zone != "tunnel"
+	if slot < zone_tunnel_portal_out_nodes.size():
+		zone_tunnel_portal_out_nodes[slot].visible = zone == "tunnel" and next_zone != "tunnel"
 	if zone == "tunnel":
 		# Enclosed tunnel chunk — skip outer buildings & trees
 		return
@@ -1550,17 +1808,20 @@ func _place_seasonal_props(slot: int, biome: String, side: float, edge_x: float,
 				if district <= 1 and rng.randf() < 0.16:
 					_put_season_prop(_summer_umbrella_multi, _summer_umbrella_counts, SUMMER_UMBRELLA_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(side * (edge_x + 4.8), -0.05, z + rng.randf_range(-3.0, 3.0))))
 		"autumn":
-			if rng.randf() < 0.45:
-				_put_season_prop(_autumn_pile_multi, _autumn_pile_counts, AUTUMN_PILE_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.3)), Vector3(base_x, -0.02, z + rng.randf_range(-4.5, 4.5))))
-			if not on_bridge and rng.randf() < 0.24:
+			if rng.randf() < (0.72 if on_bridge else 0.65):
+				_put_season_prop(_autumn_pile_multi, _autumn_pile_counts, AUTUMN_PILE_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.95, 1.45)), Vector3(base_x, -0.02, z + rng.randf_range(-4.5, 4.5))))
+			if not on_bridge and rng.randf() < 0.26:
 				_put_season_prop(_autumn_bench_multi, _autumn_bench_counts, AUTUMN_BENCH_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(side * (edge_x + 0.35), 0.12, z + rng.randf_range(-3.5, 3.5))))
 		"winter":
-			if rng.randf() < 0.55:
-				_put_season_prop(_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.35)), Vector3(base_x, -0.04, z + rng.randf_range(-4.5, 4.5))))
-			if rng.randf() < 0.30:
+			if rng.randf() < 0.72:
+				_put_season_prop(_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.5)), Vector3(base_x, -0.04, z + rng.randf_range(-4.5, 4.5))))
+			if on_bridge and rng.randf() < 0.65:
+				# Snowdrifts / ice hummocks scattered onto the frozen river on the right side!
+				_put_season_prop(_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.4, 2.2)), Vector3(-rng.randf_range(12.0, 48.0), -0.46, z + rng.randf_range(-5.0, 5.0))))
+			if rng.randf() < 0.34:
 				_put_season_prop(_winter_snowman_multi, _winter_snowman_counts, WINTER_SNOWMAN_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(side * (32.8 if on_bridge else (edge_x + 3.2)), -0.05, z + rng.randf_range(-3.5, 3.5))))
-			if not on_bridge and rng.randf() < 0.22:
-				_put_season_prop(_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(side * (edge_x + 6.4), -0.05, z + rng.randf_range(-3.0, 3.0))))
+			if rng.randf() < 0.30:
+				_put_season_prop(_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(side * (35.5 if on_bridge else (edge_x + 6.4)), -0.05, z + rng.randf_range(-3.0, 3.0))))
 
 
 func biome_for(distance_m: float) -> String:
@@ -1613,6 +1874,12 @@ func set_biome(biome_id: String, instant: bool = false) -> void:
 		_refresh_scenery()
 	elif changed:
 		biome_changed.emit(biome_id, String(GameConfig.BIOME_TITLES.get(biome_id, biome_id)))
+
+
+func get_rain_intensity() -> float:
+	if _showroom_mode or current_biome == "vice_city":
+		return 0.0
+	return clampf(_cur_rain, 0.0, 1.0)
 
 
 func _refresh_scenery() -> void:
@@ -1759,6 +2026,7 @@ func _update_atmosphere(delta: float, instant := false) -> void:
 	var k := 1.0 if instant else 1.0 - exp(-delta * 0.38)
 	var storm_k := 1.0 if instant else 1.0 - exp(-delta * 4.2)
 	_night = lerpf(_night, float(current_biome == "neon_rain"), k)
+	_cur_autumn = lerpf(_cur_autumn, float(current_biome == "autumn"), k)
 	_dusk = lerpf(_dusk, float(current_weather == "golden_sunset" and current_biome != "vice_city"), k)
 	_under_cover = lerpf(_under_cover, float(is_in_tunnel()), storm_k)
 	_lightning_flash = maxf(0.0, _lightning_flash - delta * 3.8)
@@ -1802,7 +2070,7 @@ func _update_atmosphere(delta: float, instant := false) -> void:
 	_cur_rain = lerpf(_cur_rain, 1.35 if _storm_active else float(wc.get("rain", 0.0)), storm_k if _storm_active else k)
 	_cur_snow_fx = lerpf(_cur_snow_fx, 0.0 if _storm_active else float(wc.get("snow", 0.0)), k)
 	_cur_leaves_fx = lerpf(_cur_leaves_fx, 0.0 if _storm_active else float(wc.get("leaves", 0.0)), k)
-	_apply_atmosphere()
+	_apply_atmosphere(instant)
 
 
 
@@ -1829,9 +2097,10 @@ func _set_precipitation(mat: ShaderMaterial, fall: float, amount: float) -> void
 	mat.set_shader_parameter("clock", _ambient_clock)
 
 
-func _apply_atmosphere() -> void:
+func _apply_atmosphere(instant: bool = false) -> void:
 	if _showroom_mode:
 		return
+	var mat_k := 1.0 if instant else 0.14
 	var flash := 0.0 if _still else _lightning_flash
 	var lamps := maxf(_night, maxf(_dusk * 0.68, _cur_vice * 0.55))
 	var sky_warmth := maxf(_dusk, _cur_vice * 0.6)
@@ -1897,16 +2166,67 @@ func _apply_atmosphere() -> void:
 			target_ground = Color("#181E34")
 		elif current_biome == "vice_city":
 			target_ground = Color("#C29A6B")
-		gm.albedo_color = gm.albedo_color.lerp(target_ground, 0.08)
+		gm.albedo_color = gm.albedo_color.lerp(target_ground, mat_k)
 	if _bridge_embankment_mat != null:
 		var target_em := Color("#466838")
 		if current_biome == "autumn":
-			target_em = Color("#635933")
+			target_em = Color("#8B6E3A")
 		elif current_biome == "winter":
-			target_em = Color("#C8D4DF")
+			target_em = Color("#DCE6F0")
 		elif current_biome == "neon_rain":
 			target_em = Color("#1D243C")
-		_bridge_embankment_mat.albedo_color = _bridge_embankment_mat.albedo_color.lerp(target_em, 0.14)
+		_bridge_embankment_mat.albedo_color = _bridge_embankment_mat.albedo_color.lerp(target_em, mat_k)
+	if _portal_hill_mat != null:
+		var target_hill := Color("#466838")
+		if current_biome == "autumn":
+			target_hill = Color("#8B6E3A")
+		elif current_biome == "winter":
+			target_hill = Color("#DCE6F0")
+		elif current_biome == "neon_rain":
+			target_hill = Color("#1F2A3E")
+		_portal_hill_mat.albedo_color = _portal_hill_mat.albedo_color.lerp(target_hill, mat_k)
+	if _bridge_water_mat != null:
+		_bridge_water_mat.set_shader_parameter("ice_amount", _cur_snow)
+		_bridge_water_mat.set_shader_parameter("autumn_amount", _cur_autumn)
+		_bridge_water_mat.set_shader_parameter("night_amount", _night)
+		_bridge_water_mat.set_shader_parameter("dusk_amount", _dusk)
+		_bridge_water_mat.set_shader_parameter("clock", 0.0 if _still else _ambient_clock)
+	if _bridge_rail_mat != null:
+		var target_rail := Color("#F2F6FC")
+		if current_biome == "autumn":
+			target_rail = Color("#EAE4DC")
+		elif current_biome == "winter":
+			target_rail = Color("#EDF4FC")
+		elif current_biome == "neon_rain":
+			target_rail = Color("#7A8BA6")
+		_bridge_rail_mat.albedo_color = _bridge_rail_mat.albedo_color.lerp(target_rail, mat_k)
+	if _bridge_snow_mat != null:
+		_bridge_snow_mat.albedo_color.a = clampf(_cur_snow * 0.96, 0.0, 0.96)
+	if _bridge_accent_glow_mat != null:
+		var glow_col := Color("#38A5FF")
+		var glow_e := maxf(_night * 2.2, _dusk * 1.1)
+		if current_biome == "autumn":
+			glow_col = Color("#FFB04D")
+		elif current_biome == "winter":
+			glow_col = Color("#7CD8FF")
+			glow_e = maxf(glow_e, 0.75)
+		_bridge_accent_glow_mat.albedo_color = Color("#0574F8").lerp(glow_col, maxf(_night, _cur_snow * 0.6))
+		_bridge_accent_glow_mat.emission = glow_col
+		_bridge_accent_glow_mat.emission_energy_multiplier = glow_e
+	if _bridge_lamp_glow_mat != null:
+		_bridge_lamp_glow_mat.emission_energy_multiplier = 0.25 + lamps * 3.8 + _cur_snow * 0.65
+	if _bridge_viaduct_mat != null:
+		var target_via := Color("#CBD5E1")
+		if current_biome == "winter":
+			target_via = Color("#DDE6F0")
+		elif current_biome == "neon_rain":
+			target_via = Color("#5C6A82")
+		_bridge_viaduct_mat.albedo_color = _bridge_viaduct_mat.albedo_color.lerp(target_via, mat_k)
+	if _ferris_lights_mat != null:
+		var fl_on := maxf(_night, maxf(_dusk * 0.7, _cur_snow * 0.85))
+		_ferris_lights_mat.emission_energy_multiplier = 0.15 + fl_on * 3.4
+	if _ferris_lights_node != null:
+		_ferris_lights_node.visible = (_night > 0.15 or _dusk > 0.2 or _cur_snow > 0.2)
 
 
 # --- Living World Ambience (Regular World + Unique Vice City World) ---
@@ -2116,6 +2436,23 @@ func _build_ambient_life() -> void:
 		var pr := MeshInstance3D.new(); pr.mesh = roof_pm; pr.material_override = white_m; pr.position = Vector3(0.0, cos(pa) * 15.8 + 1.15, sin(pa) * 15.8)
 		_park_ferris_wheel.add_child(pr)
 	_park_ferris.add_child(_park_ferris_wheel)
+	_ferris_lights_mat = StandardMaterial3D.new()
+	_ferris_lights_mat.albedo_color = Color("#FFE7A0")
+	_ferris_lights_mat.emission_enabled = true
+	_ferris_lights_mat.emission = Color("#FFCE5C")
+	_ferris_lights_mat.emission_energy_multiplier = 0.15
+	_ferris_lights_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ferris_lights_node = Node3D.new()
+	_ferris_lights_node.name = "FerrisFestiveLights"
+	var fl_m := SphereMesh.new(); fl_m.radius = 0.62; fl_m.height = 1.24; fl_m.radial_segments = 8; fl_m.rings = 4
+	for lk in 16:
+		var la := TAU * float(lk) / 16.0
+		var lb := MeshInstance3D.new(); lb.mesh = fl_m; lb.material_override = _ferris_lights_mat
+		lb.position = Vector3(0.0, cos(la) * 15.8, sin(la) * 15.8)
+		lb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ferris_lights_node.add_child(lb)
+	_ferris_lights_node.visible = false
+	_park_ferris_wheel.add_child(_ferris_lights_node)
 	ambient_root.add_child(_park_ferris)
 
 	# 5. City Skyline Tower Crane: lattice mast, operator cab, counter-jib + counterweight, guy cables & hook
@@ -2307,14 +2644,14 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 
 	for bi in _bridge_boats.size():
 		var boat := _bridge_boats[bi]
-		boat.visible = not is_vice and z == "bridge"
+		boat.visible = not is_vice and z == "bridge" and current_biome != "winter"
 		if boat.visible:
 			var bz := player_z + 95.0 + float(bi) * 72.0 - fmod(_ambient_clock * (6.0 + float(bi) * 1.5), 140.0)
 			boat.position = Vector3(-42.0 - float(bi) * 16.0, -0.25 + sin(_ambient_clock * 2.0 + float(bi)) * 0.14, bz)
 
 	for bi in _park_balloons.size():
 		var bal := _park_balloons[bi]
-		bal.visible = not is_vice and z == "park"
+		bal.visible = not is_vice and z == "park" and current_biome != "winter" and current_biome != "neon_rain"
 		if bal.visible:
 			var side := -1.0 if bi % 2 == 0 else 1.0
 			bal.position = Vector3(side * (36.0 + float(bi) * 14.0), 22.0 + sin(_ambient_clock * 0.8 + float(bi) * 2.1) * 3.5, player_z + 130.0 + float(bi) * 45.0)
@@ -2322,7 +2659,7 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 	if _park_ferris != null:
 		_park_ferris.visible = not is_vice and z == "park"
 		if _park_ferris.visible:
-			_park_ferris.position = Vector3(52.0, 0.0, player_z + 180.0)
+			_park_ferris.position = Vector3(36.0, 0.0, player_z + 175.0)
 			if _park_ferris_wheel != null:
 				_park_ferris_wheel.rotation.x = _ambient_clock * 0.25
 

@@ -62,7 +62,7 @@ func load_data(path: String = SAVE_PATH) -> void:
 	selected_skin = String(d.get("selected_skin", "pdd_blue"))
 	selected_car_tier = clampi(int(d.get("selected_car_tier", 0)), 0, GameConfig.CAR_TIERS.size() - 1)
 	selected_mode = String(d.get("selected_mode", "classic"))
-	if not (selected_mode in ["classic", "exam", "vice"]):
+	if not (selected_mode in ["classic", "exam"]):
 		selected_mode = "classic"
 	vice_city_unlocked = bool(d.get("vice_city_unlocked", false))
 	sound_enabled = bool(d.get("sound_enabled", true))
@@ -82,7 +82,7 @@ func load_data(path: String = SAVE_PATH) -> void:
 	var t_raw = d.get("tuning", {})
 	if t_raw is Dictionary:
 		for k in ["engine", "handling", "luck"]:
-			tuning[k] = clampi(int(t_raw.get(k, 0)), 0, 3)
+			tuning[k] = clampi(int(t_raw.get(k, 0)), 0, GameConfig.TUNING_MAX_LEVEL)
 
 	unlocked_skins.clear()
 	var arr = d.get("unlocked_skins", ["pdd_blue", "racing_red"])
@@ -274,12 +274,20 @@ func is_car_unlocked(tier: int) -> bool:
 	return unlocked_cars.has(clampi(tier, 0, GameConfig.CAR_TIERS.size() - 1))
 
 
+func is_car_rank_met(tier: int) -> bool:
+	var stats := GameConfig.get_car_stats(tier)
+	var req := int(stats.get("required_rank_idx", clampi(tier, 0, GameConfig.DRIVER_RANKS.size() - 1)))
+	return GameConfig.get_rank_index(total_score) >= req
+
+
 func buy_or_select_car(tier: int) -> bool:
 	var t := clampi(tier, 0, GameConfig.CAR_TIERS.size() - 1)
 	if is_car_unlocked(t):
 		selected_car_tier = t
 		save_data()
 		return true
+	if not is_car_rank_met(t):
+		return false
 	var stats := GameConfig.get_car_stats(t)
 	var price := int(stats.get("price", 0))
 	if total_coins >= price:
@@ -299,7 +307,7 @@ func unlock_all_cars() -> void:
 
 
 func get_tuning_level(key: String) -> int:
-	return clampi(int(tuning.get(key, 0)), 0, 3)
+	return clampi(int(tuning.get(key, 0)), 0, GameConfig.TUNING_MAX_LEVEL)
 
 
 func get_tuning_price(key: String) -> int:
@@ -325,7 +333,7 @@ func buy_tuning(key: String) -> bool:
 
 func can_afford_anything_in_garage() -> bool:
 	for i in GameConfig.CAR_TIERS.size():
-		if not is_car_unlocked(i) and total_coins >= int(GameConfig.get_car_stats(i).get("price", 999999)):
+		if not is_car_unlocked(i) and is_car_rank_met(i) and total_coins >= int(GameConfig.get_car_stats(i).get("price", 999999)):
 			return true
 	for s: Dictionary in GameConfig.SKINS:
 		if not is_skin_unlocked(String(s.id)) and total_coins >= int(s.get("price", 999999)):
@@ -437,7 +445,7 @@ func mark_hint_seen(hint_id: String) -> bool:
 
 
 func set_selected_mode(mode_id: String) -> void:
-	if mode_id in ["classic", "exam", "vice"]:
+	if mode_id in ["classic", "exam"]:
 		selected_mode = mode_id
 		save_data()
 

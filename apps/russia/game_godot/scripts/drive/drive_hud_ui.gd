@@ -540,9 +540,9 @@ func _build_title_overlay() -> void:
 
 
 func _available_mode() -> String:
-	if SaveData.selected_mode == "vice" and not SaveData.vice_city_unlocked:
-		return "classic"
-	return SaveData.selected_mode
+	if GameConfig.GAME_MODES.has(SaveData.selected_mode):
+		return SaveData.selected_mode
+	return "classic"
 
 
 func _refresh_title_toggles() -> void:
@@ -1153,14 +1153,15 @@ func _build_garage_cars_tab() -> void:
 	stats.alignment = BoxContainer.ALIGNMENT_CENTER
 	stats.add_theme_constant_override("separation", 8)
 	garage_body.add_child(stats)
-	var engine := 0.04 * SaveData.get_tuning_level("engine")
-	var handling := float(car.handling_rating) + 0.06 * SaveData.get_tuning_level("handling")
-	var bonus := float(car.bonus_rating) + 0.06 * SaveData.get_tuning_level("luck")
+	var engine := 0.025 * SaveData.get_tuning_level("engine")
+	var handling := float(car.handling_rating) + 0.045 * SaveData.get_tuning_level("handling")
+	var bonus := float(car.bonus_rating) + 0.045 * SaveData.get_tuning_level("luck")
 	var kmh := roundi(float(car.base_speed) * (1.0 + engine) * 3.6)
 	stats.add_child(_garage_stat(Ui.t("driveGarageSpeed"), float(car.speed_rating) + engine, "%d %s" % [kmh, Ui.t("gameSpeedUnit")]))
 	stats.add_child(_garage_stat(Ui.t("driveGarageControl"), handling))
 	stats.add_child(_garage_stat(Ui.t("driveGarageBonus"), bonus))
-	_add_garage_action(_preview_tier == SaveData.selected_car_tier, SaveData.is_car_unlocked(_preview_tier), int(car.price))
+	var req_rank_idx := int(car.get("required_rank_idx", _preview_tier))
+	_add_garage_action(_preview_tier == SaveData.selected_car_tier, SaveData.is_car_unlocked(_preview_tier), int(car.price), SaveData.is_car_rank_met(_preview_tier), req_rank_idx)
 
 
 func _garage_stat(caption: String, rating: float, value: String = "") -> Control:
@@ -1244,11 +1245,33 @@ func _preview_paint(sid: String) -> void:
 	_refresh_garage_content()
 
 
-func _add_garage_action(selected: bool, owned: bool, price: int) -> void:
+func _add_garage_action(selected: bool, owned: bool, price: int, rank_met: bool = true, req_rank_idx: int = 0) -> void:
 	var action: Button
 	if owned:
 		var label := Ui.t("driveGarageChoose" if _garage_tab == "cars" else "driveGarageApply")
 		action = _make_button(Ui.t("driveGarageDone") if selected else label, Ui.c("accent"), Color.WHITE, _menu_size(17), 12, 52)
+	elif not rank_met:
+		var rank_dict: Dictionary = GameConfig.DRIVER_RANKS[clampi(req_rank_idx, 0, GameConfig.DRIVER_RANKS.size() - 1)]
+		var req_title := GameConfig.rank_name(rank_dict)
+		var lock_caption := Ui.t("driveGarageRankRequired", {"rank": req_title})
+		var price_row := HBoxContainer.new()
+		price_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		price_row.add_theme_constant_override("separation", 4)
+		price_row.add_child(_make_label("%d" % price, _f_bold, _menu_size(14), _muted()))
+		price_row.add_child(_symbol(MiniGameHud.ICON_STAR, 16, Ui.c("gold")))
+		garage_body.add_child(price_row)
+		action = _make_button("", Ui.c("field"), Ui.c("text"), 16, 12, 52)
+		action.disabled = true
+		action.accessibility_name = "%s · %d ★" % [lock_caption, price]
+		action.add_theme_stylebox_override("disabled", Ui.box(Ui.c("field"), 12))
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		action.add_child(row)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.add_child(_symbol(0xf889, 18, Ui.c("secondary")))
+		row.add_child(_make_label(lock_caption, _f_bold, _menu_size(15), Ui.c("text")))
 	else:
 		action = _garage_price_button(price, Ui.t("driveGarageBuy"))
 	if selected:
@@ -1315,10 +1338,11 @@ func _build_garage_tuning_tab() -> void:
 		var title := Ui.t(titles[key])
 		head.add_child(_make_label(title, _f_bold, _menu_size(16), Ui.c("text")))
 		var steps := HBoxContainer.new()
+		steps.add_theme_constant_override("separation", 3)
 		steps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for i in spec.prices.size():
 			var step := Panel.new()
-			step.custom_minimum_size = Vector2(16, 5)
+			step.custom_minimum_size = Vector2(11, 5)
 			step.add_theme_stylebox_override("panel", Ui.box(Ui.c("accent" if i < level else "gray"), 3))
 			steps.add_child(step)
 		head.add_child(steps)
@@ -1529,17 +1553,15 @@ func open_modes() -> void:
 	_clear_rows(_modes)
 	for id: String in GameConfig.GAME_MODES:
 		var info: Dictionary = GameConfig.GAME_MODES[id]
-		var locked := id == "vice" and not SaveData.vice_city_unlocked
 		var selected := id == _available_mode()
 		var tint := Ui.c("accent") if selected else Ui.c("text")
 		var label := Ui.t(info.title)
-		var hint := Ui.t("driveLocked" if locked else info.hint, {
+		var hint := Ui.t(info.hint, {
 			"streak": GameConfig.VICE_STREAK_TRIGGER, "count": GameConfig.EXAM_QUESTIONS_TARGET,
 			"seconds": int(GameConfig.VICE_SPRINT_DURATION)})
 		var option := _make_button("", Ui.c("accent_light" if selected else "field"), tint, 16, 14, 76)
 		option.accessibility_name = label
 		option.accessibility_description = hint
-		option.disabled = locked
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 12)
@@ -1559,8 +1581,8 @@ func open_modes() -> void:
 		lines.add_child(detail)
 		row.add_child(lines)
 		lines.minimum_size_changed.connect(func(): option.custom_minimum_size.y = maxf(76, lines.get_combined_minimum_size().y + 22))
-		if locked or selected:
-			row.add_child(_symbol(0xf889 if locked else 0xf635, 22, _muted() if locked else tint))
+		if selected:
+			row.add_child(_symbol(0xf635, 22, tint))
 		option.pressed.connect(func():
 			SaveData.set_selected_mode(id)
 			_refresh_title_toggles()

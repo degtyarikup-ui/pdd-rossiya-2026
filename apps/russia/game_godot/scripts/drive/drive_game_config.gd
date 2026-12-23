@@ -45,55 +45,55 @@ const VICE_SCENARIO_META: Dictionary = {
 }
 const VICE_CAR_COLORS: Array[String] = ["#FF6BB5", "#00E5D4", "#FFD166", "#B388FF", "#FF8A65", "#4FC3F7", "#FFFFFF"]
 const VICE_TRAFFIC_KINDS: Array[String] = ["coupe", "sedan", "hatch", "suv"]
-const SCORE_PER_BONUS_STAR := 120
+const SCORE_PER_BONUS_STAR := 450
 const EXAM_QUESTIONS_TARGET := 10
 const DRIVE_LEVEL_MAX := 6
 const DRIVE_LEVEL_TITLES: Array[String] = ["driveStart", "drivePace", "gamesDriveTitle", "driveBoost", "drivePro", "driveLegend"]
 const DRIVE_LEVEL_MULTS: Array[float] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
-const PDD_MASTERY_MULTS: Array[float] = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0]
+const PDD_MASTERY_MULTS: Array[float] = [1.0, 1.25, 1.5, 1.8, 2.1, 2.5]
+const TUNING_MAX_LEVEL := 5
 
-## Driver ranks (links Score trophies to progression & Star rewards!)
+## Driver ranks (links Score trophies to progression, car unlocks & Star rewards!)
 const DRIVER_RANKS: Array[Dictionary] = [
 	{"id": "novice", "title": "Новичок", "min_score": 0, "reward_stars": 0, "color": "#8E96A8"},
-	{"id": "cadet", "title": "Курсант", "min_score": 2500, "reward_stars": 60, "color": "#0574F8"},
-	{"id": "driver", "title": "Водитель", "min_score": 8000, "reward_stars": 100, "color": "#0097A7"},
-	{"id": "experienced", "title": "Опытный", "min_score": 18000, "reward_stars": 150, "color": "#2BC280"},
-	{"id": "pro", "title": "Профи", "min_score": 35000, "reward_stars": 220, "color": "#5856D6"},
-	{"id": "instructor", "title": "Инструктор", "min_score": 60000, "reward_stars": 300, "color": "#FFA53C"},
-	{"id": "expert", "title": "Эксперт ПДД", "min_score": 100000, "reward_stars": 450, "color": "#ED4621"},
-	{"id": "master", "title": "Мастер ПДД", "min_score": 160000, "reward_stars": 650, "color": "#D81B60"},
+	{"id": "cadet", "title": "Курсант", "min_score": 4000, "reward_stars": 40, "color": "#0574F8"},
+	{"id": "driver", "title": "Водитель", "min_score": 12000, "reward_stars": 60, "color": "#0097A7"},
+	{"id": "experienced", "title": "Опытный", "min_score": 26000, "reward_stars": 85, "color": "#2BC280"},
+	{"id": "pro", "title": "Профи", "min_score": 48000, "reward_stars": 110, "color": "#5856D6"},
+	{"id": "instructor", "title": "Инструктор", "min_score": 80000, "reward_stars": 150, "color": "#FFA53C"},
+	{"id": "expert", "title": "Эксперт ПДД", "min_score": 125000, "reward_stars": 200, "color": "#ED4621"},
+	{"id": "master", "title": "Мастер ПДД", "min_score": 185000, "reward_stars": 300, "color": "#D81B60"},
 ]
 
-## Global garage tuning upgrades (3 tracks × 3 levels)
+## Global garage tuning upgrades (3 tracks × 5 levels)
 const TUNING_SPECS: Array[Dictionary] = [
 	{
 		"key": "engine",
 		"title": "Двигатель",
-		"desc": "+4% скорость и +15% время Турбо за ур.",
-		"prices": [120, 280, 520],
+		"desc": "+2.5% скорость и +10% время Турбо за ур.",
+		"prices": [180, 360, 620, 980, 1450],
 		"color": "#ED4621",
 	},
 	{
 		"key": "handling",
 		"title": "Подвеска",
-		"desc": "+10% руль, точнее тормоз, мягче лужи",
-		"prices": [100, 240, 460],
+		"desc": "+7% руль, точнее тормоз, −10% занос",
+		"prices": [160, 320, 560, 880, 1300],
 		"color": "#0574F8",
 	},
 	{
 		"key": "luck",
 		"title": "Бонусы",
-		"desc": "+15% звёзд и +18% длительность баффов",
-		"prices": [140, 320, 600],
+		"desc": "+6% звёзд и +12% длительность баффов",
+		"prices": [220, 440, 760, 1180, 1700],
 		"color": "#FFA53C",
 	},
 ]
 
-## Game modes
+## Game modes (Vice City is a pure bonus level triggered by streak/portal)
 const GAME_MODES := {
 	"classic": {"title": "driveFree", "hint": "driveFreeHint", "icon": 0xf0377},
 	"exam": {"title": "driveExam", "hint": "driveExamHint", "icon": 0xf012e},
-	"vice": {"title": "driveSprint", "hint": "driveSprintHint", "icon": 0xf023c},
 }
 
 ## Temporary unique road branches triggered by special PDD answers
@@ -126,20 +126,20 @@ const ROAD_BRANCH_META: Dictionary = {
 
 ## Active mission templates (3 active slots refreshed upon completion)
 const MISSION_POOL: Array[Dictionary] = [
-	{"id": "stars_30", "type": "collect_stars", "title": "Соберите 30 ★ на трассе", "target": 30, "reward": 45},
-	{"id": "stars_75", "type": "collect_stars", "title": "Соберите 75 ★ на трассе", "target": 75, "reward": 85},
-	{"id": "ans_3", "type": "answer_correct", "title": "Ответьте верно на 3 вопроса", "target": 3, "reward": 50},
-	{"id": "ans_7", "type": "answer_correct", "title": "Ответьте верно на 7 вопросов", "target": 7, "reward": 95},
-	{"id": "near_3", "type": "near_miss", "title": "3 близких обгона", "target": 3, "reward": 45},
-	{"id": "near_6", "type": "near_miss", "title": "6 близких обгонов", "target": 6, "reward": 75},
-	{"id": "cam_2", "type": "speed_camera", "title": "Пройдите 2 камеры скорости", "target": 2, "reward": 60},
-	{"id": "emerg_2", "type": "yield_emergency", "title": "Уступите спецтранспорту 2 раза", "target": 2, "reward": 65},
-	{"id": "green_2", "type": "green_wave", "title": "2 зелёных светофора подряд", "target": 2, "reward": 55},
-	{"id": "turbo_2", "type": "use_turbo", "title": "Активируйте Турбо 2 раза", "target": 2, "reward": 50},
-	{"id": "dist_1500", "type": "distance_run", "title": "Проедьте 1500 м за все заезды", "target": 1500, "reward": 55},
-	{"id": "dist_3500", "type": "distance_run", "title": "Проедьте 3500 м за все заезды", "target": 3500, "reward": 95},
-	{"id": "fork_2", "type": "fork_choose", "title": "Выберите путь на 2 развилках", "target": 2, "reward": 45},
-	{"id": "bus_2", "type": "bus_lane_clean", "title": "2 раза не заезжайте на полосу А", "target": 2, "reward": 50},
+	{"id": "stars_30", "type": "collect_stars", "title": "Соберите 30 ★ на трассе", "target": 30, "reward": 25},
+	{"id": "stars_75", "type": "collect_stars", "title": "Соберите 75 ★ на трассе", "target": 75, "reward": 45},
+	{"id": "ans_3", "type": "answer_correct", "title": "Ответьте верно на 3 вопроса", "target": 3, "reward": 30},
+	{"id": "ans_7", "type": "answer_correct", "title": "Ответьте верно на 7 вопросов", "target": 7, "reward": 55},
+	{"id": "near_3", "type": "near_miss", "title": "3 близких обгона", "target": 3, "reward": 25},
+	{"id": "near_6", "type": "near_miss", "title": "6 близких обгонов", "target": 6, "reward": 40},
+	{"id": "cam_2", "type": "speed_camera", "title": "Пройдите 2 камеры скорости", "target": 2, "reward": 35},
+	{"id": "emerg_2", "type": "yield_emergency", "title": "Уступите спецтранспорту 2 раза", "target": 2, "reward": 35},
+	{"id": "green_2", "type": "green_wave", "title": "2 зелёных светофора подряд", "target": 2, "reward": 30},
+	{"id": "turbo_2", "type": "use_turbo", "title": "Активируйте Турбо 2 раза", "target": 2, "reward": 25},
+	{"id": "dist_1500", "type": "distance_run", "title": "Проедьте 1500 м за все заезды", "target": 1500, "reward": 30},
+	{"id": "dist_3500", "type": "distance_run", "title": "Проедьте 3500 м за все заезды", "target": 3500, "reward": 50},
+	{"id": "fork_2", "type": "fork_choose", "title": "Выберите путь на 2 развилках", "target": 2, "reward": 25},
+	{"id": "bus_2", "type": "bus_lane_clean", "title": "2 раза не заезжайте на полосу А", "target": 2, "reward": 30},
 ]
 
 ## Architectural road zones (independent from weather/seasons)
@@ -205,59 +205,59 @@ const CAR_DIMS: Dictionary = {
 	"cyber": Vector2(1.02, 2.71),
 }
 
-## Balanced arcade speed, handling, camera FOV, motor pitch, unlock price & unique perks per car (0..7)
+## Balanced arcade speed, handling, camera FOV, motor pitch, rank requirement, unlock price & unique perks per car (0..7)
 const CAR_STATS: Array[Dictionary] = [
 	{
-		"base_speed": 28.0, "max_speed": 35.0, "lane_speed": 13.8, "fov_add": 0.0, "price": 0, "motor_pitch": 0.90,
+		"base_speed": 27.0, "max_speed": 33.0, "lane_speed": 14.0, "fov_add": 0.0, "price": 0, "required_rank_idx": 0, "motor_pitch": 0.90, "engine_profile": "compact",
 		"perk_id": "nimble", "perk_title": "Ловкий старт", "perk_desc": "+15% заряд Турбо, манёвренный руль",
 		"speed_rating": 0.34, "handling_rating": 0.62, "bonus_rating": 0.30,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.15, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 32.0, "max_speed": 39.5, "lane_speed": 14.8, "fov_add": 2.0, "price": 150, "motor_pitch": 0.98,
+		"base_speed": 29.5, "max_speed": 35.5, "lane_speed": 14.8, "fov_add": 1.5, "price": 250, "required_rank_idx": 1, "motor_pitch": 0.98, "engine_profile": "compact",
 		"perk_id": "city_star", "perk_title": "Городской бонус", "perk_desc": "+20% ★ за звёзды на трассе",
 		"speed_rating": 0.44, "handling_rating": 0.68, "bonus_rating": 0.48,
 		"extra_hp": 0, "star_mult": 1.20, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 36.0, "max_speed": 44.0, "lane_speed": 16.0, "fov_add": 4.0, "price": 350, "motor_pitch": 1.06,
+		"base_speed": 32.0, "max_speed": 38.5, "lane_speed": 15.8, "fov_add": 3.0, "price": 600, "required_rank_idx": 2, "motor_pitch": 1.06, "engine_profile": "sedan",
 		"perk_id": "pdd_scholar", "perk_title": "Знаток ПДД", "perk_desc": "+35% ★ за верные ответы ПДД",
 		"speed_rating": 0.54, "handling_rating": 0.72, "bonus_rating": 0.62,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.35, "turbo_rate": 1.0, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 40.5, "max_speed": 49.0, "lane_speed": 17.5, "fov_add": 6.0, "price": 600, "motor_pitch": 1.15,
+		"base_speed": 35.0, "max_speed": 41.5, "lane_speed": 17.0, "fov_add": 4.5, "price": 1100, "required_rank_idx": 3, "motor_pitch": 1.16, "engine_profile": "sedan",
 		"perk_id": "turbo_rush", "perk_title": "Турбо-драйв", "perk_desc": "Турбо заряжается на 35% быстрее",
 		"speed_rating": 0.72, "handling_rating": 0.80, "bonus_rating": 0.58,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.35, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 44.5, "max_speed": 53.0, "lane_speed": 17.2, "fov_add": 7.5, "price": 900, "motor_pitch": 1.22,
+		"base_speed": 37.5, "max_speed": 44.0, "lane_speed": 17.2, "fov_add": 6.0, "price": 1750, "required_rank_idx": 4, "motor_pitch": 1.04, "engine_profile": "sedan",
 		"perk_id": "steady_shield", "perk_title": "Защищённый старт", "perk_desc": "Энергощит на 10 с в начале заезда",
 		"speed_rating": 0.74, "handling_rating": 0.76, "bonus_rating": 0.72,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.10,
 		"start_shield": true, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 49.0, "max_speed": 57.5, "lane_speed": 18.5, "fov_add": 9.0, "price": 1250, "motor_pitch": 1.30,
+		"base_speed": 40.0, "max_speed": 46.5, "lane_speed": 18.2, "fov_add": 7.5, "price": 2500, "required_rank_idx": 5, "motor_pitch": 0.90, "engine_profile": "truck",
 		"perk_id": "reinforced", "perk_title": "Усиленный кузов", "perk_desc": "4 жизни вместо 3",
 		"speed_rating": 0.82, "handling_rating": 0.82, "bonus_rating": 0.78,
 		"extra_hp": 1, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.0,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 53.5, "max_speed": 62.0, "lane_speed": 19.2, "fov_add": 10.5, "price": 1700, "motor_pitch": 1.38,
+		"base_speed": 43.0, "max_speed": 49.5, "lane_speed": 19.0, "fov_add": 9.0, "price": 3400, "required_rank_idx": 6, "motor_pitch": 0.84, "engine_profile": "truck",
 		"perk_id": "heavy_ram", "perk_title": "Тяжёлый таран", "perk_desc": "Баффы и Турбо длятся на 40% дольше",
 		"speed_rating": 0.90, "handling_rating": 0.86, "bonus_rating": 0.86,
 		"extra_hp": 0, "star_mult": 1.0, "pdd_star_mult": 1.0, "turbo_rate": 1.0, "buff_dur_mult": 1.40,
 		"start_shield": false, "passive_magnet_r": 0.0,
 	},
 	{
-		"base_speed": 58.0, "max_speed": 68.0, "lane_speed": 21.5, "fov_add": 13.0, "price": 2500, "motor_pitch": 1.50,
+		"base_speed": 46.0, "max_speed": 52.5, "lane_speed": 21.0, "fov_add": 11.0, "price": 4800, "required_rank_idx": 7, "motor_pitch": 1.35, "engine_profile": "electric",
 		"perk_id": "cyber_core", "perk_title": "Кибер-ядро", "perk_desc": "Пассивный магнит (7 м) и +25% ★",
 		"speed_rating": 1.0, "handling_rating": 1.0, "bonus_rating": 1.0,
 		"extra_hp": 0, "star_mult": 1.25, "pdd_star_mult": 1.15, "turbo_rate": 1.20, "buff_dur_mult": 1.20,
@@ -316,12 +316,12 @@ const TRAFFIC_SPEEDS: Dictionary = {
 const SKINS: Array[Dictionary] = [
 	{"id": "pdd_blue", "name": "ПДД Синий", "color": "#0574F8", "price": 0, "leopard": false},
 	{"id": "racing_red", "name": "Гоночный", "color": "#ED4621", "price": 0, "leopard": false},
-	{"id": "neon_lime", "name": "Неон Лайм", "color": "#DFFF12", "price": 150, "leopard": false},
-	{"id": "emerald", "name": "Изумруд", "color": "#2BC280", "price": 250, "leopard": false},
-	{"id": "cyber_gold", "name": "Золотой", "color": "#FFA53C", "price": 400, "leopard": false},
-	{"id": "hot_pink", "name": "Неон Пинк", "color": "#FF409A", "price": 500, "leopard": false},
-	{"id": "stealth_black", "name": "Стелс", "color": "#222732", "price": 650, "leopard": false},
-	{"id": "leopard", "name": "Леопард", "color": "#E6B84C", "price": 900, "leopard": true},
+	{"id": "neon_lime", "name": "Неон Лайм", "color": "#DFFF12", "price": 300, "leopard": false},
+	{"id": "emerald", "name": "Изумруд", "color": "#2BC280", "price": 450, "leopard": false},
+	{"id": "cyber_gold", "name": "Золотой", "color": "#FFA53C", "price": 700, "leopard": false},
+	{"id": "hot_pink", "name": "Неон Пинк", "color": "#FF409A", "price": 950, "leopard": false},
+	{"id": "stealth_black", "name": "Стелс", "color": "#222732", "price": 1300, "leopard": false},
+	{"id": "leopard", "name": "Леопард", "color": "#E6B84C", "price": 1800, "leopard": true},
 ]
 
 const BIOMES: Array[String] = ["summer", "autumn", "winter", "neon_rain"]

@@ -4001,13 +4001,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get driveGarageSuspension => 'Suspension';
 
   @override
-  String get driveGarageEngineInfo => 'Speed +4%, turbo duration +15%';
+  String get driveGarageEngineInfo => 'Speed +2.5%, turbo duration +10%';
 
   @override
-  String get driveGarageSuspensionInfo => 'Handling +10%, skids 14% shorter';
+  String get driveGarageSuspensionInfo => 'Handling +7%, skids 10% shorter';
 
   @override
-  String get driveGarageBonusInfo => 'Stars +15%, bonus duration +18%';
+  String get driveGarageBonusInfo => 'Stars +6%, bonus duration +12%';
+
+  @override
+  String driveGarageRankRequired(String rank) {
+    return 'Rank required: $rank';
+  }
 
   @override
   String get driveGarageMini => 'Mini';

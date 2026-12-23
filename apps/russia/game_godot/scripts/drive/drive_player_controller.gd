@@ -105,6 +105,7 @@ var turbo_time := 0.0
 var _near_miss_kick_t := 0.0
 var _magnet_spark_t := 0.0
 var fever_active := false
+var question_focus_active := false
 
 var _flat_vfx_root: Node3D
 var _wave_ring: MeshInstance3D
@@ -587,7 +588,7 @@ func reset_run() -> void:
 	hp = max_hp
 	drive_level = 1
 	peak_drive_level = 1
-	speed = float(init_stats.base_speed) * (1.0 + 0.04 * float(SaveData.get_tuning_level("engine")))
+	speed = float(init_stats.base_speed) * (1.0 + 0.025 * float(SaveData.get_tuning_level("engine")))
 	distance_m = 0.0
 	pos_y = 0.0
 	vel_y = 0.0
@@ -614,6 +615,8 @@ func reset_run() -> void:
 	traffic_surge_time = 0.0
 	skid_time = 0.0
 	skid_is_ice = false
+	fever_active = false
+	question_focus_active = false
 	brake_time = 0.0
 	brake_held = false
 	_was_braking = false
@@ -801,12 +804,17 @@ func upgrade_drive_level() -> bool:
 
 func get_star_multiplier() -> float:
 	var s := GameConfig.get_car_stats(car_tier)
-	return float(s.get("star_mult", 1.0)) * (1.0 + 0.15 * float(SaveData.get_tuning_level("luck")))
+	return float(s.get("star_mult", 1.0)) * (1.0 + 0.06 * float(SaveData.get_tuning_level("luck")))
 
 
 func get_pdd_star_multiplier() -> float:
 	var s := GameConfig.get_car_stats(car_tier)
-	return float(s.get("pdd_star_mult", 1.0)) * (1.0 + 0.15 * float(SaveData.get_tuning_level("luck")))
+	return float(s.get("pdd_star_mult", 1.0)) * (1.0 + 0.06 * float(SaveData.get_tuning_level("luck")))
+
+
+func get_question_cruise_speed() -> float:
+	var s := GameConfig.get_car_stats(car_tier)
+	return clampf(float(s.base_speed) * 0.68, 25.0, 30.0)
 
 
 func get_passive_magnet_radius() -> float:
@@ -819,7 +827,7 @@ func get_passive_magnet_radius() -> float:
 
 func get_buff_duration_mult() -> float:
 	var s := GameConfig.get_car_stats(car_tier)
-	return float(s.get("buff_dur_mult", 1.0)) * (1.0 + 0.18 * float(SaveData.get_tuning_level("luck")))
+	return float(s.get("buff_dur_mult", 1.0)) * (1.0 + 0.12 * float(SaveData.get_tuning_level("luck")))
 
 
 func set_lane_guide(_active: bool, _col: Color = GameConfig.ACCENT) -> void:
@@ -948,7 +956,7 @@ func grant_buff(kind: String) -> void:
 			buff_activated.emit("nitro_ram", nitro_time)
 		"shield":
 			shield_time = maxf(shield_time, 12.0 * dm)
-			SoundFX.play_event("correct", 1.15)
+			SoundFX.play_event("shield_on")
 			buff_activated.emit("shield", shield_time)
 		"magnet":
 			magnet_time = maxf(magnet_time, 10.0 * dm)
@@ -1003,7 +1011,7 @@ func clear_debuffs() -> void:
 
 func apply_skid(dur: float = 1.15, is_ice: bool = false) -> void:
 	var h_lvl := SaveData.get_tuning_level("handling")
-	var scaled := maxf(0.55, dur * (1.0 - 0.14 * float(h_lvl)))
+	var scaled := maxf(0.45, dur * maxf(0.45, 1.0 - 0.10 * float(h_lvl)))
 	skid_time = maxf(skid_time, scaled)
 	skid_is_ice = is_ice
 	skid_dir = -1.0 if _rng.randf() < 0.5 else 1.0
@@ -1084,7 +1092,7 @@ func try_activate_turbo() -> bool:
 		return false
 	turbo_charge = 0.0
 	_turbo_ready_emitted = false
-	var eng_bonus := 1.0 + 0.15 * float(SaveData.get_tuning_level("engine"))
+	var eng_bonus := 1.0 + 0.10 * float(SaveData.get_tuning_level("engine"))
 	var dur := 3.8 * eng_bonus * get_buff_duration_mult()
 	turbo_time = dur
 	_trigger_ignition_pulse(GameConfig.GOLD)
@@ -1203,10 +1211,10 @@ func tick(delta: float) -> void:
 
 	_upgrade_surge_t = maxf(0.0, _upgrade_surge_t - delta)
 
-	# High-drive arcade per-tier speed progression + tuning + drive level + brake!
+	# High-drive arcade per-tier speed progression + tuning + drive level + question focus + brake!
 	var stats := GameConfig.get_car_stats(car_tier)
-	var eng_mult := 1.0 + 0.04 * float(SaveData.get_tuning_level("engine"))
-	var hnd_mult := 1.0 + 0.10 * float(SaveData.get_tuning_level("handling"))
+	var eng_mult := 1.0 + 0.025 * float(SaveData.get_tuning_level("engine"))
+	var hnd_mult := 1.0 + 0.07 * float(SaveData.get_tuning_level("handling"))
 	var drive_boost := 1.0 + float(drive_level - 1) * 0.035
 	var dist_t := clampf(distance_m / 3000.0, 0.0, 1.0)
 	var target_speed := lerpf(float(stats.base_speed), float(stats.max_speed), dist_t) * eng_mult * drive_boost
@@ -1225,9 +1233,11 @@ func tick(delta: float) -> void:
 		target_speed += 6.5 * (_upgrade_surge_t / 1.2)
 	if flat_tire_time > 0.0:
 		target_speed *= 0.72
+	if question_focus_active and turbo_time <= 0.0 and nitro_time <= 0.0:
+		target_speed = minf(target_speed, get_question_cruise_speed())
 	if braking_now:
 		target_speed = minf(target_speed * 0.54, float(stats.base_speed) * 0.62)
-	var speed_rate := (11.0 * hnd_mult) if braking_now else 4.6
+	var speed_rate := (11.0 * hnd_mult) if braking_now else (5.5 if (question_focus_active and speed > target_speed) else 4.6)
 	speed = lerpf(speed, target_speed, clampf(delta * speed_rate, 0.0, 1.0))
 
 	# Forward motion (+Z)

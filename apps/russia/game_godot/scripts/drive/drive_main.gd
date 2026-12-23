@@ -519,6 +519,11 @@ func _connect_signals() -> void:
 			SaveData.add_coins(amount)
 			hud._refresh_title_toggles()
 		)
+		hud.debug_panel.score_added.connect(func(amount: int):
+			SaveData.total_score += amount
+			SaveData.save_data()
+			hud._refresh_title_toggles()
+		)
 		hud.debug_panel.all_skins_unlocked.connect(func():
 			SaveData.unlock_all_skins()
 			SaveData.unlock_all_cars()
@@ -627,7 +632,7 @@ func _connect_signals() -> void:
 	)
 	traffic.speed_camera_resolved.connect(func(passed: bool, _limit: int):
 		if passed:
-			coins_run += 15
+			coins_run += 6
 			score += 250.0 * _score_multiplier()
 			player.add_turbo_charge(0.18)
 			SoundFX.play_event("camera_ok")
@@ -642,7 +647,7 @@ func _connect_signals() -> void:
 		hud.show_event_banner("!", GameConfig.RED if player.lane == lane_idx else GameConfig.GREEN, txt, 0.35)
 	)
 	traffic.emergency_yielded.connect(func():
-		coins_run += 20
+		coins_run += 8
 		score += 300.0 * _score_multiplier()
 		SoundFX.play_event("camera_ok")
 		_advance_mission("yield_emergency", 1)
@@ -657,7 +662,7 @@ func _connect_signals() -> void:
 	)
 	traffic.bus_lane_passed.connect(func(clean: bool):
 		if clean:
-			coins_run += 10
+			coins_run += 5
 			score += 120.0
 			_advance_mission("bus_lane_clean", 1)
 	)
@@ -668,7 +673,7 @@ func _connect_signals() -> void:
 			player.grant_buff("magnet")
 		elif kind == "heal":
 			if not player.heal_one():
-				coins_run += 25
+				coins_run += 10
 		elif kind == "risk":
 			hud.spawn_popup(Ui.t("driveWave"), GameConfig.GOLD)
 		_advance_mission("fork_choose", 1)
@@ -688,7 +693,7 @@ func _connect_signals() -> void:
 	)
 	traffic.traffic_light_resolved.connect(func(green: bool):
 		if green:
-			coins_run += 15
+			coins_run += 6
 			score += 250.0 * _score_multiplier()
 			player.add_turbo_charge(0.25)
 			SoundFX.play_event("camera_ok")
@@ -703,7 +708,7 @@ func _connect_signals() -> void:
 	)
 	traffic.vice_ring_passed.connect(func(streak: int):
 		_vice_mult = minf(4.0, 2.0 + float(streak) * 0.5)
-		var bonus_s := roundi(10.0 * _vice_mult * 0.5)
+		var bonus_s := maxi(1, roundi(4.0 * _vice_mult * 0.5))
 		coins_run += bonus_s
 		score += 180.0 * _vice_mult
 		player.add_turbo_charge(0.22)
@@ -715,9 +720,9 @@ func _connect_signals() -> void:
 	traffic.chase_roadblock_cleared.connect(func(smashed: bool):
 		_vice_chase_streak += 1
 		_vice_mult = minf(4.0, 2.0 + float(_vice_chase_streak) * 0.5)
-		var reward := 40 if smashed else 30
+		var reward := 12 if smashed else 8
 		coins_run += reward
-		score += float(reward * 10)
+		score += float(reward * 25)
 		player.add_turbo_charge(0.28)
 		SoundFX.play_event("camera_ok" if not smashed else "evolve", 1.1)
 	)
@@ -754,7 +759,7 @@ func _connect_signals() -> void:
 		_hitstop = 0.045
 		_cam_shake = maxf(_cam_shake, 0.55)
 		if _is_in_vice_city():
-			coins_run += 5
+			coins_run += 2
 		else:
 			hud.show_bonus(HudUI.RideIcon.RAM, roundi(earned), Ui.t("driveRam"))
 	)
@@ -771,7 +776,8 @@ func _sync_debug_panel() -> void:
 			traffic.traffic_density_mode,
 			player.god_mode,
 			_cli_auto,
-			_debug_telemetry
+			_debug_telemetry,
+			road_world._forced_zone
 		)
 
 
@@ -841,7 +847,7 @@ func _end_road_branch(award_detour: bool = true) -> void:
 	traffic.set_road_branch("", player.position.z)
 	hud.update_branch_banner(false, 0.0, 1.0, "")
 	if award_detour and was_id == "detour" and was_clean:
-		coins_run += 25
+		coins_run += 12
 		score += 250.0 * _score_multiplier()
 		SoundFX.play_event("camera_ok")
 
@@ -947,9 +953,6 @@ func _exit_vice_city() -> void:
 # Repeat and keyboard shortcuts must use the same rules as the lobby.
 func _start_selected_mode() -> void:
 	start_run()
-	if SaveData.selected_mode == "vice" and SaveData.vice_city_unlocked:
-		vice_sprint_mode = true
-		_enter_vice_city(false, GameConfig.VICE_SPRINT_DURATION)
 
 
 func start_run() -> void:
@@ -1077,7 +1080,7 @@ func _on_question_resolved(is_correct: bool, chosen_idx: int, q: Dictionary) -> 
 		player.fever_active = combo >= 3
 		var mastery_mult := GameConfig.get_pdd_mastery_mult(combo)
 		score += 420.0 * mastery_mult * _score_multiplier()
-		var pdd_stars := maxi(1, roundi(float(20 + combo * 6) * mastery_mult * (2.0 if _is_in_vice_city() else 1.0) * player.get_pdd_star_multiplier()))
+		var pdd_stars := maxi(1, roundi(float(8 + mini(combo, 5) * 3) * (2.0 if _is_in_vice_city() else 1.0) * player.get_pdd_star_multiplier()))
 		coins_run += pdd_stars
 		player.add_turbo_charge(0.40)
 		_advance_mission("answer_correct", 1)
@@ -1133,13 +1136,13 @@ func _finish_exam_run() -> void:
 	SoundFX.driving_active = false
 	SoundFX.stop_voice()
 	var err_cnt := answered_count - correct_count
-	var bonus := 40
+	var bonus := 15
 	var header := Ui.t("driveExamFinish")
 	if err_cnt <= 1:
-		bonus = 150
+		bonus = 60
 		header = Ui.t("driveGold")
 	elif err_cnt <= 3:
-		bonus = 80
+		bonus = 35
 		header = Ui.t("driveSilver")
 	SoundFX.play_event("rank_up")
 	_complete_run_gameover(bonus, header)
@@ -1272,6 +1275,7 @@ func _process(delta: float) -> void:
 			if vice_bonus_time <= 0.0:
 				_exit_vice_city()
 
+		player.question_focus_active = traffic.has_active_question()
 		player.tick(sim_dt)
 		road_world.set_fog_debuff(player.fog_debuff_time > 0.0)
 		var chase_on := _is_in_vice_city() and _vice_scenario == "chase"
@@ -1312,11 +1316,17 @@ func _process(delta: float) -> void:
 		# Score ticks with distance
 		score += player.speed * sim_dt * 0.85 * _score_multiplier()
 
+		var cur_car_stats := GameConfig.get_car_stats(player.car_tier)
 		SoundFX.engine_speed = player.speed
-		SoundFX.engine_tier_pitch = float(GameConfig.get_car_stats(player.car_tier).motor_pitch)
+		SoundFX.engine_tier_pitch = float(cur_car_stats.motor_pitch)
+		SoundFX.engine_profile = String(cur_car_stats.get("engine_profile", "sedan"))
 		SoundFX.nitro_active = player.nitro_time > 0.0 or player.turbo_time > 0.0
 		SoundFX.fever_active = player.fever_active
 		SoundFX.flat_tire_active = player.flat_tire_time > 0.0
+		SoundFX.in_tunnel = road_world.is_in_tunnel()
+		SoundFX.on_bridge = road_world.current_zone == "bridge" and road_world.current_biome != "vice_city"
+		SoundFX.rain_level = road_world.get_rain_intensity()
+		SoundFX.voice_duck_active = (not _voice_clip.is_empty() and not _voice_paused) or (SoundFX._voice_player != null and SoundFX._voice_player.playing)
 		if player.flat_tire_time > 0.0:
 			_cam_shake = maxf(_cam_shake, 0.24)
 
@@ -1371,9 +1381,9 @@ func _process(delta: float) -> void:
 				"%s · %s" % [String(GameConfig.BIOME_TITLES.get(road_world.current_biome, road_world.current_biome)), road_world.current_weather]
 			)
 
-		var spd_lines := clampf((player.speed - 36.0) / 30.0, 0.0, 1.0)
-		if (player.nitro_time > 0.0 or player.turbo_time > 0.0) and player.speed >= 32.0:
-			spd_lines = maxf(spd_lines, clampf((player.speed - 28.0) / 20.0, 0.0, 0.85))
+		var spd_lines := clampf((player.speed - 32.0) / 22.0, 0.0, 1.0)
+		if (player.nitro_time > 0.0 or player.turbo_time > 0.0) and player.speed >= 28.0:
+			spd_lines = maxf(spd_lines, clampf((player.speed - 24.0) / 18.0, 0.0, 0.85))
 		var glitch := 1.0 if player.invert_time > 0.0 else 0.0
 		var fever := 1.0 if player.fever_active else 0.0
 		var flat_fx := 1.0 if player.flat_tire_time > 0.0 else 0.0

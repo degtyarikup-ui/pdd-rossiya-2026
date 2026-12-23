@@ -1,6 +1,48 @@
 extends Node
 
 const RATE := 22050.0
+const SFX_POOL_SIZE := 10
+const SFX_FILES := {
+	"swipe": "res://drive_sfx/drive_swipe.wav",
+	"star": "res://drive_sfx/star.wav",
+	"near_miss": "res://drive_sfx/near_miss.wav",
+	"turbo": "res://drive_sfx/turbo.wav",
+	"turbo_ready": "res://drive_sfx/turbo_ready.wav",
+	"brake": "res://drive_sfx/brake.wav",
+	"jump": "res://drive_sfx/jump.wav",
+	"stunt": "res://drive_sfx/stunt.wav",
+	"stunt_land": "res://drive_sfx/stunt_land.wav",
+	"crash": "res://drive_sfx/crash.wav",
+	"smash": "res://drive_sfx/smash.wav",
+	"roadblock_bump": "res://drive_sfx/roadblock_bump.wav",
+	"shield_on": "res://drive_sfx/shield_on.wav",
+	"shield_break": "res://drive_sfx/shield_break.wav",
+	"blowout": "res://drive_sfx/blowout.wav",
+	"glitch": "res://drive_sfx/glitch.wav",
+	"thunder": "res://drive_sfx/thunder.wav",
+	"siren_chirp": "res://drive_sfx/siren_chirp.wav",
+	"camera_flash": "res://drive_sfx/camera_flash.wav",
+	"camera_ok": "res://drive_sfx/camera_ok.wav",
+	"correct": "res://drive_sfx/correct.wav",
+	"wrong": "res://drive_sfx/wrong.wav",
+	"evolve": "res://drive_sfx/evolve.wav",
+	"portal": "res://drive_sfx/portal.wav",
+	"splash": "res://drive_sfx/splash.wav",
+	"heart": "res://drive_sfx/heart.wav",
+	"tick": "res://drive_sfx/tick.wav",
+	"mission_done": "res://drive_sfx/mission_done.wav",
+	"rank_up": "res://drive_sfx/rank_up.wav",
+	"streak_wav": "res://drive_sfx/streak.wav",
+	"swipe_wav": "res://drive_sfx/swipe.wav",
+	"message_wav": "res://drive_sfx/message.wav",
+}
+
+const ENGINE_PROFILES := {
+	"compact": {"lo": 68.0, "hi": 168.0, "h2": 0.30, "h3": 0.12, "lp": 520.0, "gain": 0.075},
+	"sedan": {"lo": 58.0, "hi": 152.0, "h2": 0.34, "h3": 0.16, "lp": 600.0, "gain": 0.082},
+	"truck": {"lo": 42.0, "hi": 106.0, "h2": 0.42, "h3": 0.22, "lp": 420.0, "gain": 0.095},
+	"electric": {"lo": 115.0, "hi": 340.0, "h2": 0.20, "h3": 0.08, "lp": 1200.0, "gain": 0.055},
+}
 
 var _is_headless := false
 var _active := false
@@ -10,38 +52,61 @@ var _no_haptics := false
 var _gen_player: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
 var _voice_player: AudioStreamPlayer
-var _sfx_players: Dictionary = {}
+var _sfx_streams: Dictionary = {}
+var _sfx_pool: Array[AudioStreamPlayer] = []
+var _sfx_pool_idx := 0
 var _buffer := PackedVector2Array()
-var _events: Array[Dictionary] = []
 
 var engine_speed := 0.0
 var engine_tier_pitch := 1.0
+var engine_profile := "compact"
 var driving_active := false
 var nitro_active := false
 var fever_active := false
 var vice_city_active := false
 var flat_tire_active := false
-var _arp_phase := 0.0
-var _arp_step := 0
-var _scrape_phase := 0.0
+var rain_level := 0.0
+var in_tunnel := false
+var on_bridge := false
+var voice_duck_active := false
+
+var _duck_gain := 1.0
+var _drive_env := 0.0
+var _tunnel_mix := 0.0
+var _bridge_mix := 0.0
+var _rain_mix := 0.0
+var _vice_mix := 0.0
+var _engine_phase := 0.0
+var _engine_phase2 := 0.0
+var _engine_lp := 0.0
+var _engine_lp2 := 0.0
+var _road_lp := 0.0
+var _road_lp2 := 0.0
+var _rain_lp := 0.0
+var _wind_lp := 0.0
+var _tunnel_delay_buf := PackedFloat32Array()
+var _tunnel_delay_idx := 0
 var _flap_phase := 0.0
 var _flap_env := 0.0
-var _engine_phase := 0.0
-var _beat_phase := 0.0
-var _beat_step := 0
-var _bass_phase := 0.0
-var _bass_env := 0.0
-var _kick_env := 0.0
-var _kick_phase := 0.0
-var _hat_env := 0.0
-var _lp_noise := 0.0
+var _pad_phase := 0.0
+var _pad_chord_t := 0.0
 var _rng := RandomNumberGenerator.new()
+var _tts_used := false
 
 
 func _ready() -> void:
 	_rng.randomize()
 	_is_headless = DisplayServer.get_name() == "headless"
+	_tunnel_delay_buf.resize(int(RATE * 0.065))
+	_tunnel_delay_buf.fill(0.0)
 	set_process(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and _active and not _is_headless:
+		if _gen_player != null and _gen_player.playing:
+			_gen_player.stop()
+		_playback = null
 
 
 func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> void:
@@ -53,19 +118,18 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 		return
 	if not _initialized:
 		_initialized = true
-		var sfx_map := {
-			"streak_wav": "res://drive_sfx/streak.wav",
-			"swipe_wav": "res://drive_sfx/swipe.wav",
-			"message_wav": "res://drive_sfx/message.wav",
-		}
-		for key in sfx_map:
-			var path: String = sfx_map[key]
+		for key: String in SFX_FILES:
+			var path: String = SFX_FILES[key]
 			if ResourceLoader.exists(path):
-				var p := AudioStreamPlayer.new()
-				p.stream = load(path)
-				p.volume_db = -5.0
-				add_child(p)
-				_sfx_players[key] = p
+				var stream := load(path) as AudioStream
+				if stream != null:
+					_sfx_streams[key] = stream
+
+		for i in SFX_POOL_SIZE:
+			var p := AudioStreamPlayer.new()
+			p.volume_db = -3.0
+			add_child(p)
+			_sfx_pool.append(p)
 
 		_voice_player = AudioStreamPlayer.new()
 		_voice_player.volume_db = 1.5
@@ -73,11 +137,11 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 
 		var gen := AudioStreamGenerator.new()
 		gen.mix_rate = RATE
-		gen.buffer_length = 0.20
+		gen.buffer_length = 0.22
 		_gen_player = AudioStreamPlayer.new()
 		_gen_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		_gen_player.stream = gen
-		_gen_player.volume_db = -5.0
+		_gen_player.volume_db = -4.0
 		add_child(_gen_player)
 	set_process(true)
 	if not _host_muted and SaveData.sound_enabled:
@@ -91,8 +155,14 @@ func deactivate() -> void:
 	fever_active = false
 	vice_city_active = false
 	flat_tire_active = false
-	_events.clear()
+	voice_duck_active = false
+	rain_level = 0.0
+	in_tunnel = false
+	on_bridge = false
 	stop_voice()
+	for p in _sfx_pool:
+		if is_instance_valid(p) and p.playing:
+			p.stop()
 	if _gen_player != null and _gen_player.playing:
 		_gen_player.stop()
 	_playback = null
@@ -113,11 +183,12 @@ func _exit_tree() -> void:
 	if _voice_player != null:
 		_voice_player.stop()
 		_voice_player.stream = null
-	for p in _sfx_players.values():
+	for p in _sfx_pool:
 		if is_instance_valid(p):
-			(p as AudioStreamPlayer).stop()
-			(p as AudioStreamPlayer).stream = null
-	_sfx_players.clear()
+			p.stop()
+			p.stream = null
+	_sfx_pool.clear()
+	_sfx_streams.clear()
 	_playback = null
 
 
@@ -131,7 +202,9 @@ func set_sound_enabled(val: bool) -> void:
 	SaveData.sound_enabled = val
 	SaveData.save_data()
 	if not val or _host_muted:
-		_events.clear()
+		for p in _sfx_pool:
+			if is_instance_valid(p) and p.playing:
+				p.stop()
 		if _gen_player != null and _gen_player.playing:
 			_gen_player.stop()
 		_playback = null
@@ -144,9 +217,6 @@ func set_voice_enabled(val: bool) -> void:
 	SaveData.save_data()
 	if not val:
 		stop_voice()
-
-
-var _tts_used := false
 
 
 func play_voice(stream: AudioStream, fallback_text: String = "") -> void:
@@ -169,122 +239,129 @@ func stop_voice() -> void:
 	if _voice_player != null and _voice_player.playing:
 		_voice_player.stop()
 	if _tts_used:
+		_tts_used = false
 		DisplayServer.tts_stop()
+
+
+func get_duck_gain() -> float:
+	return _duck_gain
+
+
+func _update_duck_step(dt: float) -> void:
+	var voice_playing := voice_duck_active or (_voice_player != null and _voice_player.playing)
+	var target := 0.30 if voice_playing else 1.0
+	var rate := 8.0 if voice_playing else 3.2
+	_duck_gain = move_toward(_duck_gain, target, dt * rate)
 
 
 func play_event(kind: String, pitch: float = 1.0) -> void:
 	if not _active or _is_headless or _host_muted or not SaveData.sound_enabled:
 		return
+	var p := clampf(pitch, 0.65, 1.65)
 	match kind:
 		"swipe":
-			_play_wav("swipe_wav", randf_range(0.95, 1.12))
-			_queue(kind, 0.11, pitch)
+			_play_sfx("swipe", p * randf_range(0.96, 1.06), -6.5)
+		"coin":
+			_play_sfx("star", p, -5.5)
+		"near_miss":
+			_play_sfx("near_miss", p * randf_range(0.94, 1.08), -3.5)
+			buzz(10)
 		"correct":
-			_play_wav("streak_wav", 1.0)
-			_queue("correct", 0.45, pitch)
+			_play_sfx("correct", p, -2.5)
 			buzz(18)
 		"evolve":
-			_play_wav("streak_wav", 1.18)
-			_queue("evolve", 0.55, pitch)
+			_play_sfx("evolve", p, -1.5)
 			buzz(32)
 		"question_pickup":
-			_play_wav("message_wav", 1.08)
-			_queue("pickup", 0.30, 1.2)
+			_play_sfx("message_wav", 1.04, -3.5)
 			buzz(20)
-		"coin":
-			_queue("coin", 0.16, pitch)
-		"near_miss":
-			_queue("near_miss", 0.22, pitch)
-			buzz(10)
 		"jump":
-			_queue("jump", 0.34, pitch)
+			_play_sfx("jump", p, -3.5)
 			buzz(20)
 		"nitro":
-			_queue("nitro", 0.55, pitch)
+			_play_sfx("turbo", p, -1.5)
 			buzz(40)
 		"stunt":
-			_queue("stunt", 0.48, pitch)
+			_play_sfx("stunt", p, -2.5)
 			buzz(28)
 		"stunt_land":
-			_queue("stunt_land", 0.42, pitch)
+			_play_sfx("stunt_land", p, -2.0)
 			buzz(45)
 		"portal":
-			_play_wav("streak_wav", 0.92)
-			_queue("portal", 0.75, pitch)
+			_play_sfx("portal", p, -2.0)
 			buzz(36)
+		"shield_on":
+			_play_sfx("shield_on", p, -3.5)
+			buzz(16)
 		"shield_break":
-			_queue("shield_break", 0.36, pitch)
+			_play_sfx("shield_break", p, -2.0)
 			buzz(35)
 		"smash":
-			_queue("smash", 0.32, pitch)
+			_play_sfx("smash", p * randf_range(0.92, 1.08), -2.0)
 			buzz(30)
 		"crash":
-			_queue("crash", 0.40, pitch)
+			_play_sfx("crash", p, -1.0)
 			buzz(60)
 		"wrong":
-			_queue("wrong", 0.45, pitch)
+			_play_sfx("wrong", p, -2.5)
 			buzz(70)
 		"tick":
-			_queue("tick", 0.08, pitch)
+			_play_sfx("tick", p, -6.0)
 		"heart":
-			_queue("coin", 0.28, 1.35)
+			_play_sfx("heart", p, -3.5)
 			buzz(18)
 		"blowout":
-			_queue("blowout", 0.55, pitch)
+			_play_sfx("blowout", p, -1.0)
 			buzz(95)
 		"glitch":
-			_queue("glitch", 0.42, pitch)
+			_play_sfx("glitch", p, -3.5)
 			buzz(50)
 		"thunder":
-			_queue("thunder", 1.15, pitch)
+			_play_sfx("thunder", randf_range(0.90, 1.08), -1.5)
 			buzz(65)
 		"siren_chirp":
-			_queue("siren_chirp", 0.72, pitch)
+			_play_sfx("siren_chirp", p, -4.5)
 			buzz(40)
 		"camera_flash":
-			_queue("tick", 0.18, 1.8)
+			_play_sfx("camera_flash", p, -3.0)
 			buzz(55)
 		"camera_ok":
-			_play_wav("streak_wav", 1.06)
-			_queue("coin", 0.28, 1.25)
+			_play_sfx("camera_ok", p, -3.5)
 			buzz(18)
 		"brake":
-			_queue("near_miss", 0.18, 0.68)
+			_play_sfx("brake", randf_range(0.94, 1.05), -6.5)
 		"mission_done":
-			_play_wav("streak_wav", 1.15)
-			_queue("evolve", 0.42, 1.12)
+			_play_sfx("mission_done", p, -2.0)
 			buzz(30)
 		"rank_up":
-			_play_wav("streak_wav", 1.25)
-			_queue("portal", 0.65, 1.18)
+			_play_sfx("rank_up", p, -1.0)
 			buzz(45)
 		"splash":
-			_queue("blowout", 0.24, 1.4)
+			_play_sfx("splash", randf_range(0.92, 1.12), -4.5)
 			buzz(16)
 		"turbo_ready":
-			_play_wav("message_wav", 1.22)
-			_queue("correct", 0.30, 1.32)
+			_play_sfx("turbo_ready", p, -3.0)
 			buzz(24)
 		"slalom_ring":
-			_play_wav("streak_wav", clampf(pitch, 0.9, 1.45))
-			_queue("coin", 0.24, clampf(pitch, 0.9, 1.5))
+			_play_sfx("star", clampf(pitch, 0.95, 1.48), -3.5)
 			buzz(18)
 		"roadblock_bump":
-			_queue("smash", 0.36, 0.78)
+			_play_sfx("roadblock_bump", p, -1.5)
 			buzz(55)
 
 
-func _play_wav(key: String, pitch: float = 1.0) -> void:
-	var p: AudioStreamPlayer = _sfx_players.get(key)
-	if p != null and p.stream != null:
-		p.pitch_scale = pitch
-		p.play()
-
-
-func _queue(kind: String, dur: float, pitch: float = 1.0) -> void:
-	if _events.size() > 16:
-		_events.pop_front()
-	_events.append({"kind": kind, "t": 0.0, "dur": dur, "pitch": pitch})
+func _play_sfx(key: String, pitch: float = 1.0, volume_db: float = -3.0) -> void:
+	if _sfx_pool.is_empty():
+		return
+	var stream: AudioStream = _sfx_streams.get(key)
+	if stream == null:
+		return
+	var p: AudioStreamPlayer = _sfx_pool[_sfx_pool_idx]
+	_sfx_pool_idx = (_sfx_pool_idx + 1) % _sfx_pool.size()
+	p.stream = stream
+	p.pitch_scale = pitch
+	p.volume_db = volume_db
+	p.play()
 
 
 func buzz(ms: int) -> void:
@@ -294,7 +371,8 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_duck_step(delta)
 	if not _active or _is_headless or _host_muted or not SaveData.sound_enabled or _gen_player == null:
 		return
 	if _playback == null or not _gen_player.playing:
@@ -306,163 +384,103 @@ func _process(_delta: float) -> void:
 		return
 	frames = mini(frames, 2048)
 	_buffer.resize(frames)
+	var prof: Dictionary = ENGINE_PROFILES.get(engine_profile, ENGINE_PROFILES.sedan)
+	var lo_hz: float = float(prof.lo)
+	var hi_hz: float = float(prof.hi)
+	var h2: float = float(prof.h2)
+	var h3: float = float(prof.h3)
+	var lp_base: float = float(prof.lp)
+	var eng_gain: float = float(prof.gain)
+	var is_ev := engine_profile == "electric"
+	var speed_norm := clampf(engine_speed / 54.0, 0.0, 1.35)
+	# Gentle simulated 4-speed gear modulation for combustion engines
+	var rpm := speed_norm
+	if not is_ev:
+		var gear_pos := fmod(clampf(engine_speed, 0.0, 58.0) / 14.5, 1.0)
+		rpm = clampf(speed_norm * 0.55 + gear_pos * 0.45, 0.0, 1.15)
+	var base_hz := lerpf(lo_hz, hi_hz, rpm) * clampf(engine_tier_pitch, 0.80, 1.45) + (28.0 if nitro_active else 0.0)
+	var lp_hz := clampf(lp_base + rpm * (720.0 if not is_ev else 600.0) + (380.0 if nitro_active else 0.0), 220.0, 2400.0)
+	var lp_alpha := 1.0 - exp(-TAU * lp_hz / RATE)
+	var dt := 1.0 / RATE
+	var drive_target := 1.0 if driving_active else 0.0
+	var tun_target := 1.0 if in_tunnel else 0.0
+	var br_target := 1.0 if on_bridge else 0.0
+	var rain_target := clampf(rain_level, 0.0, 1.0) * (0.30 if in_tunnel else 1.0)
+	var vice_target := 1.0 if vice_city_active else 0.0
+	var ramp_k := 1.0 / (RATE * 0.14)
+	var delay_len := _tunnel_delay_buf.size()
+
 	for i in frames:
-		var s := _sample()
+		_drive_env = move_toward(_drive_env, drive_target, ramp_k)
+		_tunnel_mix = move_toward(_tunnel_mix, tun_target, ramp_k * 0.5)
+		_bridge_mix = move_toward(_bridge_mix, br_target, ramp_k * 0.4)
+		_rain_mix = move_toward(_rain_mix, rain_target, ramp_k * 0.35)
+		_vice_mix = move_toward(_vice_mix, vice_target, ramp_k * 0.35)
+
+		var out := 0.0
+		if _drive_env > 0.001:
+			# 1. Warm class-appropriate motor
+			_engine_phase = fmod(_engine_phase + base_hz * dt, 1.0)
+			var eng_raw := 0.0
+			if is_ev:
+				_engine_phase2 = fmod(_engine_phase2 + base_hz * 1.498 * dt, 1.0)
+				eng_raw = sin(TAU * _engine_phase) * 0.56 + sin(TAU * _engine_phase2) * h2 + sin(TAU * _engine_phase * 2.0) * h3
+			else:
+				var saw := 2.0 * _engine_phase - 1.0
+				eng_raw = sin(TAU * _engine_phase) * 0.50 + saw * h2 + sin(TAU * _engine_phase * 2.0) * h3
+			_engine_lp += (eng_raw - _engine_lp) * lp_alpha
+			_engine_lp2 += (_engine_lp - _engine_lp2) * lp_alpha
+			var turbo_boost := 1.42 if nitro_active else (1.12 if fever_active else 1.0)
+			var eng_sample := _engine_lp2 * eng_gain * turbo_boost
+
+			# 2. Road tire roll + open bridge wind hush
+			var wn := _rng.randf_range(-1.0, 1.0)
+			_road_lp += (wn - _road_lp) * 0.045
+			_road_lp2 += (_road_lp - _road_lp2) * 0.08
+			var road_sample := _road_lp2 * clampf(speed_norm, 0.0, 1.2) * 0.055
+
+			_wind_lp += (wn - _wind_lp) * 0.025
+			var wind_sample := (_wind_lp * 0.6 + _road_lp * 0.4) * (0.015 + _bridge_mix * 0.048) * clampf(speed_norm, 0.2, 1.2)
+
+			var mix := eng_sample + road_sample + wind_sample
+
+			# 3. Subtle tunnel comb-delay resonance (gives unmistakable enclosed acoustics)
+			if _tunnel_mix > 0.01 and delay_len > 0:
+				var delayed := _tunnel_delay_buf[_tunnel_delay_idx]
+				_tunnel_delay_buf[_tunnel_delay_idx] = mix + delayed * 0.34
+				_tunnel_delay_idx = (_tunnel_delay_idx + 1) % delay_len
+				mix = mix + delayed * 0.42 * _tunnel_mix
+			elif delay_len > 0:
+				_tunnel_delay_buf[_tunnel_delay_idx] = 0.0
+				_tunnel_delay_idx = (_tunnel_delay_idx + 1) % delay_len
+
+			# 4. Soft rhythmic tire-flap when flat tire debuff is active
+			if flat_tire_active:
+				var prev_flap := _flap_phase
+				_flap_phase = fmod(_flap_phase + clampf(engine_speed / 4.2, 4.0, 10.5) * dt, 1.0)
+				if _flap_phase < prev_flap:
+					_flap_env = 1.0
+				if _flap_env > 0.008:
+					mix += (sin(TAU * _flap_phase * 85.0) * 0.11 + _road_lp * 0.08) * _flap_env
+					_flap_env *= 0.992
+
+			out += mix * _drive_env
+
+		# 5. Soft steady rain ambience (muted under tunnel roof)
+		if _rain_mix > 0.01:
+			var rn := _rng.randf_range(-1.0, 1.0)
+			_rain_lp += (rn - _rain_lp) * 0.14
+			out += (rn * 0.12 + _rain_lp * 0.88) * 0.055 * _rain_mix
+
+		# 6. Warm airy synthwave pad ONLY during Vice City bonus level (no drum beat!)
+		if _vice_mix > 0.01:
+			_pad_chord_t = fmod(_pad_chord_t + dt, 8.0)
+			var ci := int(_pad_chord_t / 2.0) % 4
+			var freqs: Array = [[146.83, 220.0, 329.63], [116.54, 174.61, 261.63], [174.61, 220.0, 261.63], [130.81, 196.0, 293.66]][ci]
+			_pad_phase = fmod(_pad_phase + dt, 100.0)
+			var pad := (sin(TAU * float(freqs[0]) * _pad_phase) + sin(TAU * float(freqs[1]) * _pad_phase) * 0.7 + sin(TAU * float(freqs[2]) * _pad_phase) * 0.5) * 0.018
+			out += pad * _vice_mix
+
+		var s := clampf(out * _duck_gain, -0.92, 0.92)
 		_buffer[i] = Vector2(s, s)
 	_playback.push_buffer(_buffer)
-
-
-func _sample() -> float:
-	var dt := 1.0 / RATE
-	var out := 0.0
-
-	# Soft engine hum scaled by car tier & speed!
-	if driving_active:
-		var norm := clampf(engine_speed / 68.0, 0.0, 1.4)
-		var base_hz := lerpf(56.0, 198.0, norm) * clampf(engine_tier_pitch, 0.85, 1.60) + (48.0 if nitro_active else 0.0)
-		_engine_phase = fmod(_engine_phase + base_hz * dt, 1.0)
-		var eng := sin(TAU * _engine_phase) * 0.56 + sin(TAU * _engine_phase * 2.0) * 0.28 + sin(TAU * _engine_phase * 3.0) * (0.18 if (engine_tier_pitch > 1.15 or nitro_active) else 0.05)
-		out += eng * (0.054 if nitro_active else 0.032)
-
-		# Retro synthwave arpeggio layer during Vice City bonus!
-		if vice_city_active:
-			var arp_notes := [293.66, 349.23, 440.0, 587.33, 233.08, 293.66, 349.23, 466.16, 174.61, 220.0, 261.63, 349.23, 261.63, 329.63, 392.0, 523.25]
-			var arp_hz := (128.0 / 60.0) * 4.0
-			var prev_a := _arp_phase
-			_arp_phase = fmod(_arp_phase + arp_hz * dt, 1.0)
-			if _arp_phase < prev_a:
-				_arp_step = (_arp_step + 1) % arp_notes.size()
-			var af: float = arp_notes[_arp_step]
-			var a_env := (1.0 - _arp_phase) * 0.85
-			var tri := absf(fmod(_arp_phase * af * 0.04, 1.0) * 4.0 - 2.0) - 1.0
-			out += (sin(TAU * fmod(_beat_phase * af * 0.25, 1.0)) * 0.55 + tri * 0.25) * a_env * 0.022
-
-		# Subtle energetic arcade/phonk pulse beat
-		var bpm := 124.0 + (14.0 if fever_active else 0.0) + (10.0 if nitro_active else 0.0)
-		var step_hz := (bpm / 60.0) * 2.0 # eighth notes
-		var prev_beat := _beat_phase
-		_beat_phase = fmod(_beat_phase + step_hz * dt, 1.0)
-		if _beat_phase < prev_beat:
-			_beat_step = (_beat_step + 1) % 8
-			if _beat_step in [0, 3, 4]:
-				_kick_env = 1.0
-				_kick_phase = 0.0
-			if _beat_step % 2 == 1:
-				_hat_env = 0.55
-			if _beat_step in [0, 2, 4, 6]:
-				_bass_env = 0.85
-
-		if _kick_env > 0.002:
-			var k_freq := lerpf(48.0, 140.0, _kick_env)
-			_kick_phase = fmod(_kick_phase + k_freq * dt, 1.0)
-			out += sin(TAU * _kick_phase) * _kick_env * (0.14 if fever_active else 0.09)
-			_kick_env *= 0.9962
-
-		if _hat_env > 0.002:
-			var n := _rng.randf_range(-1.0, 1.0)
-			out += (n - _lp_noise) * _hat_env * (0.04 if fever_active else 0.024)
-			_lp_noise = lerpf(_lp_noise, n, 0.25)
-			_hat_env *= 0.985
-
-		if _bass_env > 0.002:
-			var notes := [55.0, 55.0, 65.4, 73.4, 49.0, 49.0, 55.0, 82.4]
-			var f: float = notes[_beat_step] * (1.12 if fever_active else 1.0)
-			_bass_phase = fmod(_bass_phase + f * dt, 1.0)
-			var sq := 1.0 if _bass_phase < 0.5 else -1.0
-			out += (sq * 0.4 + sin(TAU * _bass_phase) * 0.6) * _bass_env * 0.045
-			_bass_env *= 0.9980
-
-		# Continuous metallic rim scrape + rhythmic tire-flap thump while flat tire is active!
-		if flat_tire_active:
-			var scrape_n := _rng.randf_range(-1.0, 1.0)
-			_scrape_phase = fmod(_scrape_phase + 285.0 * dt, 1.0)
-			var metallic := (scrape_n * 0.45 + sin(TAU * _scrape_phase * 5.2) * 0.25)
-			out += metallic * 0.085
-			var prev_flap := _flap_phase
-			_flap_phase = fmod(_flap_phase + clampf(engine_speed / 4.2, 4.0, 11.0) * dt, 1.0)
-			if _flap_phase < prev_flap:
-				_flap_env = 1.0
-			if _flap_env > 0.01:
-				out += sin(TAU * _flap_phase * 90.0) * _flap_env * 0.14
-				_flap_env *= 0.994
-
-	# One-shot procedural effects
-	var i := 0
-	while i < _events.size():
-		var e: Dictionary = _events[i]
-		e.t = float(e.t) + dt
-		if float(e.t) >= float(e.dur):
-			_events.remove_at(i)
-			continue
-		out += _render_one_shot(e)
-		i += 1
-
-	return clampf(out, -0.95, 0.95)
-
-
-func _render_one_shot(e: Dictionary) -> float:
-	var t: float = e.t
-	var u: float = t / float(e.dur)
-	var p: float = e.pitch
-	var env := exp(-4.8 * u)
-	match e.kind:
-		"swipe":
-			return sin(TAU * lerpf(260.0, 580.0, u) * p * t) * 0.09 * (1.0 - u)
-		"coin":
-			var f := (880.0 if u < 0.4 else 1318.0) * p
-			return sin(TAU * f * t) * 0.16 * env
-		"near_miss":
-			var noise := _rng.randf_range(-1.0, 1.0)
-			return (sin(TAU * lerpf(900.0, 220.0, u) * t) * 0.12 + noise * 0.08) * (1.0 - u)
-		"jump":
-			return sin(TAU * lerpf(180.0, 720.0, u) * t) * 0.18 * (1.0 - u)
-		"nitro":
-			var noise := _rng.randf_range(-1.0, 1.0)
-			return (sin(TAU * lerpf(90.0, 320.0, u) * t) * 0.18 + noise * 0.15) * (1.0 - u * 0.8)
-		"correct":
-			var freq := 523.25 if u < 0.33 else (659.25 if u < 0.66 else 783.99)
-			return sin(TAU * freq * p * t) * 0.18 * (1.0 - u * 0.5)
-		"evolve":
-			var freq := 523.25 if u < 0.25 else (659.25 if u < 0.5 else (783.99 if u < 0.75 else 1046.5))
-			return (sin(TAU * freq * t) + 0.3 * sin(TAU * freq * 2.0 * t)) * 0.17 * (1.0 - u * 0.4)
-		"pickup":
-			return sin(TAU * lerpf(440.0, 990.0, u) * t) * 0.14 * (1.0 - u * 0.6)
-		"shield_break":
-			return (sin(TAU * lerpf(1200.0, 200.0, u) * t) * 0.2 + _rng.randf_range(-0.18, 0.18)) * env
-		"smash":
-			return (_rng.randf_range(-0.32, 0.32) + sin(TAU * lerpf(180.0, 60.0, u) * t) * 0.25) * env
-		"crash":
-			return (_rng.randf_range(-0.36, 0.36) + sin(TAU * lerpf(140.0, 40.0, u) * t) * 0.28) * env
-		"wrong":
-			var f := 220.0 if u < 0.45 else 160.0
-			var sq := 1.0 if fmod(t * f, 1.0) < 0.5 else -1.0
-			return sq * 0.14 * (1.0 - u * 0.6)
-		"tick":
-			return sin(TAU * 1100.0 * p * t) * 0.16 * env
-		"blowout":
-			var pop := sin(TAU * lerpf(150.0, 32.0, u) * t) * exp(-10.0 * u) * 0.42
-			var hiss := _rng.randf_range(-1.0, 1.0) * exp(-3.2 * u) * 0.34
-			return pop + hiss
-		"glitch":
-			var freq := 180.0 + sin(t * 140.0) * 90.0 + (420.0 if fmod(u * 9.0, 1.0) < 0.45 else -80.0)
-			return (1.0 if sin(TAU * freq * t) > 0.0 else -1.0) * 0.16 * (1.0 - u * 0.7)
-		"thunder":
-			var rumble := _rng.randf_range(-1.0, 1.0) * 0.28 * (1.0 - u * 0.85)
-			var sub := sin(TAU * lerpf(62.0, 28.0, u) * t) * 0.22 * (1.0 - u * 0.8)
-			return rumble + sub
-		"siren_chirp":
-			var f_s := lerpf(620.0, 1180.0, absf(sin(u * PI * 3.0)))
-			return sin(TAU * f_s * t) * 0.16 * (1.0 - u * 0.35)
-		"stunt":
-			var f_st := lerpf(260.0, 980.0, u * u)
-			return (sin(TAU * f_st * t) * 0.17 + sin(TAU * f_st * 1.5 * t) * 0.09) * (1.0 - u * 0.4)
-		"stunt_land":
-			var boom := sin(TAU * lerpf(130.0, 42.0, u) * t) * exp(-6.5 * u) * 0.32
-			var chime := sin(TAU * 784.0 * t) * exp(-4.0 * u) * 0.14
-			return boom + chime
-		"portal":
-			var f1 := 293.66
-			var f2 := 440.0 if u < 0.4 else 587.33
-			var f3 := 349.23 if u < 0.6 else 523.25
-			return (sin(TAU * f1 * t) + sin(TAU * f2 * t) + sin(TAU * f3 * t)) * 0.09 * (1.0 - u * 0.45)
-	return 0.0

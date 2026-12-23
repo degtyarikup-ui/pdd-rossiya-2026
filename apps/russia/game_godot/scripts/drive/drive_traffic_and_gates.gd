@@ -1057,7 +1057,7 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 
 	# Balanced, comfortable traffic waves (respects Debug traffic_density_mode!)
 	while _next_traffic_z < horizon:
-		var in_gate_clear := not active_gate.is_empty() and _next_traffic_z > float(active_gate.z) - 75.0 and _next_traffic_z < float(active_gate.z) + 35.0
+		var in_gate_clear := not active_gate.is_empty() and _next_traffic_z > float(active_gate.z) - 90.0 and _next_traffic_z < float(active_gate.z) + 35.0
 		var near_rb := false
 		for rb: Dictionary in police_roadblocks:
 			if absf(_next_traffic_z - float(rb.z)) < 26.0:
@@ -1066,7 +1066,11 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 		var gap_start := 46.0
 		var gap_end := 32.0
 		var max_blocked := 2
-		if vice_city_mode or traffic_density_mode == "low":
+		if has_active_question():
+			gap_start = 88.0
+			gap_end = 82.0
+			max_blocked = 1
+		elif vice_city_mode or traffic_density_mode == "low":
 			if vice_city_mode and vice_scenario == "slalom":
 				gap_start = 74.0
 				gap_end = 96.0
@@ -1087,7 +1091,9 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 			max_blocked = 3
 		if not in_gate_clear and not near_rb:
 			var density := 1
-			if _surge_waves_left > 0:
+			if has_active_question():
+				density = 1
+			elif _surge_waves_left > 0:
 				density = 2
 				max_blocked = 3
 				_surge_waves_left -= 1
@@ -1118,19 +1124,21 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 			gap = 22.0
 		_next_traffic_z += gap + _rng.randf_range(-3.0, 6.0)
 
-	# Roadwork obstacles (disabled during Vice City speed festival!)
+	# Roadwork obstacles (disabled during Vice City speed festival and active PDD questions!)
 	while _next_obstacle_z < horizon:
+		var in_q_corridor := has_active_question() and _next_obstacle_z <= float(active_gate.z) + 36.0
 		var near_gate := not active_gate.is_empty() and _next_obstacle_z > float(active_gate.z) - 88.0 and _next_obstacle_z < float(active_gate.z) + 36.0
-		if not near_gate and not _is_near_road_event(_next_obstacle_z, 26.0, 18.0) and not vice_city_mode:
+		if not in_q_corridor and not near_gate and not _is_near_road_event(_next_obstacle_z, 26.0, 18.0) and not vice_city_mode:
 			var obs_lane := _rng.randi_range(0, GameConfig.LANE_COUNT - 1)
 			if not _is_inside_bus_lane(obs_lane, _next_obstacle_z) and _is_lane_clear_for_spawn(obs_lane, _next_obstacle_z, 32.0, 20.0):
 				_spawn_roadwork(obs_lane, _next_obstacle_z)
 		_next_obstacle_z += _rng.randf_range(68.0, 118.0)
 
-	# Jump ramps (frequent high-flying stunt arcs in Vice City!)
+	# Jump ramps (frequent high-flying stunt arcs in Vice City; paused during active PDD questions!)
 	while _next_ramp_z < horizon:
+		var in_q_corridor_r := has_active_question() and _next_ramp_z <= float(active_gate.z) + 36.0
 		var near_gate := not active_gate.is_empty() and absf(_next_ramp_z - float(active_gate.z)) < 68.0
-		if not near_gate and not _is_near_road_event(_next_ramp_z, 26.0, 18.0):
+		if not in_q_corridor_r and not near_gate and not _is_near_road_event(_next_ramp_z, 26.0, 18.0):
 			var r_lane := _rng.randi_range(0, GameConfig.LANE_COUNT - 1)
 			if not _is_inside_bus_lane(r_lane, _next_ramp_z) and _is_lane_clear_for_spawn(r_lane, _next_ramp_z, 26.0, 20.0):
 				_spawn_ramp(r_lane, _next_ramp_z)
@@ -1236,10 +1244,11 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 				_spawn_detour_barriers(_next_branch_prop_z)
 				_next_branch_prop_z += _rng.randf_range(38.0, 48.0)
 
-	# Weather-Gated Puddles (rain/drizzle/mist/storm) & Winter Ice (frost_sun/blizzard) — ZERO in dry weather!
+	# Weather-Gated Puddles (rain/drizzle/mist/storm) & Winter Ice (frost_sun/blizzard) — ZERO in dry weather or active PDD questions!
 	while _next_puddle_z < horizon:
+		var in_q_corridor_p := has_active_question() and _next_puddle_z <= float(active_gate.z) + 36.0
 		var near_gate_pd := not active_gate.is_empty() and absf(_next_puddle_z - float(active_gate.z)) < 58.0
-		if not near_gate_pd and not _is_near_road_event(_next_puddle_z, 22.0, 14.0) and not vice_city_mode and not surface_hazard_mode.is_empty():
+		if not in_q_corridor_p and not near_gate_pd and not _is_near_road_event(_next_puddle_z, 22.0, 14.0) and not vice_city_mode and not surface_hazard_mode.is_empty():
 			var pd_lane := _rng.randi_range(0, GameConfig.LANE_COUNT - 1)
 			if not _is_inside_bus_lane(pd_lane, _next_puddle_z) and _is_lane_clear_for_spawn(pd_lane, _next_puddle_z, 14.0, 14.0):
 				_spawn_puddle(pd_lane, _next_puddle_z, surface_hazard_mode == "ice")
@@ -1979,6 +1988,17 @@ func _spawn_portal(lane_idx: int, z: float) -> void:
 	portals.append({"node": root, "emblem": emblem})
 
 
+static func compute_question_answer_time(q: Dictionary) -> float:
+	var ans_arr: Array = q.get("answers", [])
+	var ans_count := ans_arr.size()
+	var has_img: bool = q.get("image") != null and not String(q.get("image")).is_empty()
+	var total_chars := str(q.get("question", "")).length()
+	for a in ans_arr:
+		total_chars += (str(a.get("text", "")) if a is Dictionary else str(a)).length()
+	var t := 7.2 + (1.4 if has_img else 0.0) + 0.6 * float(maxi(0, ans_count - 2)) + clampf(float(total_chars) / 145.0, 0.0, 3.4)
+	return clampf(t, 8.0, 13.5)
+
+
 func trigger_question_now(player: PlayerController, question_bank: QuestionBank, custom_dist: float = -1.0, is_branch_question: bool = false, priority_ids: Array[String] = []) -> void:
 	if has_active_question():
 		return
@@ -1992,52 +2012,55 @@ func trigger_question_now(player: PlayerController, question_bank: QuestionBank,
 	_last_tick_sec = 99
 
 	var ans_count: int = q.answers.size()
-	var has_img: bool = q.get("image") != null and not String(q.get("image")).is_empty()
-	var answer_time := 8.8 if (has_img or ans_count >= 4) else 7.6
-	var gate_dist := custom_dist if custom_dist > 20.0 else clampf(player.speed * answer_time, 200.0, 560.0)
+	var answer_time := compute_question_answer_time(q)
+	var cruise := player.get_question_cruise_speed()
+	var gate_dist := custom_dist if custom_dist > 20.0 else clampf(cruise * answer_time, 220.0, 440.0)
 	var gate_z := player.position.z + gate_dist
 	var fog_cutoff := player.position.z + 175.0
-	var gate_clear_min := minf(player.position.z + 140.0, gate_z - 42.0)
+	var clear_from := player.position.z + 32.0
+	var clear_to := gate_z + 36.0
 
-	# Keep PDD gate answer lanes clean & readable while avoiding pop-out right in front of bumper
+	# Clear obstacles, ramps, puddles & events across the whole question focus corridor
+	for arr in [obstacles, ramps, puddles, emergency_vehicles, speed_cameras, traffic_lights, fork_gates, powerups]:
+		for ei in range(arr.size() - 1, -1, -1):
+			var ed: Dictionary = arr[ei]
+			if is_instance_valid(ed.get("node")):
+				var ez := (ed.node as Node3D).position.z
+				if ez >= clear_from and ez <= clear_to:
+					(ed.node as Node3D).queue_free()
+					arr.remove_at(ei)
+
+	# Thin traffic inside the question corridor: clear close to gates and keep >=95m spacing
+	var traffic_in_corridor: Array[int] = []
 	for vi in range(vehicles.size() - 1, -1, -1):
 		var vd: Dictionary = vehicles[vi]
 		if is_instance_valid(vd.get("node")):
 			var vz := (vd.node as Node3D).position.z
-			if vz > maxf(player.position.z + 95.0, gate_z - 45.0) and vz < gate_z + 28.0:
+			if vz > gate_z - 55.0 and vz < gate_z + 28.0:
 				(vd.node as Node3D).queue_free()
 				vehicles.remove_at(vi)
-	for oi in range(obstacles.size() - 1, -1, -1):
-		var od: Dictionary = obstacles[oi]
-		if is_instance_valid(od.get("node")):
-			var oz := (od.node as Node3D).position.z
-			if oz >= gate_clear_min and oz <= gate_z + 28.0:
-				(od.node as Node3D).queue_free()
-				obstacles.remove_at(oi)
-	for ri in range(ramps.size() - 1, -1, -1):
-		var rd: Dictionary = ramps[ri]
-		if is_instance_valid(rd.get("node")):
-			var rz := (rd.node as Node3D).position.z
-			if rz >= gate_clear_min and rz <= gate_z + 28.0:
-				(rd.node as Node3D).queue_free()
-				ramps.remove_at(ri)
-	for pi in range(powerups.size() - 1, -1, -1):
-		var pd: Dictionary = powerups[pi]
-		if is_instance_valid(pd.get("node")):
-			var puz := (pd.node as Node3D).position.z
-			if puz >= gate_clear_min and puz <= gate_z + 28.0:
-				(pd.node as Node3D).queue_free()
-				powerups.remove_at(pi)
+			elif vz >= player.position.z + 40.0 and vz <= gate_z - 55.0:
+				traffic_in_corridor.append(vi)
+	# Sort ascending by z and keep at most 1 car per 95m bucket so 3 lanes stay wide open
+	traffic_in_corridor.sort_custom(func(a: int, b: int):
+		return (vehicles[a].node as Node3D).position.z < (vehicles[b].node as Node3D).position.z
+	)
+	var last_kept_z := -999999.0
+	var remove_indices: Array[int] = []
+	for vi in traffic_in_corridor:
+		var vz := (vehicles[vi].node as Node3D).position.z
+		if vz - last_kept_z < 95.0:
+			remove_indices.append(vi)
+		else:
+			last_kept_z = vz
+	remove_indices.sort()
+	for ri in range(remove_indices.size() - 1, -1, -1):
+		var idx: int = remove_indices[ri]
+		if idx < vehicles.size() and is_instance_valid(vehicles[idx].get("node")):
+			(vehicles[idx].node as Node3D).queue_free()
+			vehicles.remove_at(idx)
 
-	# Also clear emergency vehicles inside the gate corridor so ambulances never block answer lanes!
-	for evi in range(emergency_vehicles.size() - 1, -1, -1):
-		var evd: Dictionary = emergency_vehicles[evi]
-		if is_instance_valid(evd.get("node")):
-			var evz := (evd.node as Node3D).position.z
-			if evz >= gate_clear_min - 20.0 and evz <= gate_z + 32.0:
-				(evd.node as Node3D).queue_free()
-				emergency_vehicles.remove_at(evi)
-	# Only clean overlapping road events beyond fog horizon; reserve future corridor via Road Director!
+	# Reserve corridor past gate via Road Director
 	var c_max := gate_z + 120.0
 	for arr in [speed_cameras, traffic_lights, fork_gates, emergency_vehicles, puddles, powerups]:
 		for ei in range(arr.size() - 1, -1, -1):
