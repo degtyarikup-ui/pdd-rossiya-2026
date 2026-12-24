@@ -19,7 +19,7 @@ class BackendConfig {
   /// `--dart-define=INSTALL_NOTIFY_URL=...`
   static const String notifierUrl = String.fromEnvironment(
     'INSTALL_NOTIFY_URL',
-    defaultValue: 'https://pdd-install-notifier.sergei-pdd.workers.dev',
+    defaultValue: _worker,
   );
 
   /// Общий секрет для защиты эндпоинта от постороннего спама. Если на воркере
@@ -30,36 +30,44 @@ class BackendConfig {
     defaultValue: '',
   );
 
-  /// Запасной адрес того же воркера на нашем домене. У части операторов
-  /// маршрут до `*.workers.dev` нестабилен — тогда вход и отправка отчётов
-  /// автоматически пробуют этот адрес. Пока DNS для него не настроен, запрос
-  /// к нему мгновенно завершается ошибкой, и приложение остаётся на основном.
+  // These build-time names are also used by older releases. Keep the
+  // workers.dev identity for registered OAuth callbacks and custom builds.
+  static const _worker = 'https://pdd-install-notifier.sergei-pdd.workers.dev';
+  static const _gateway = 'https://api.pdd-drive.app';
   static const String notifierFallbackUrl = String.fromEnvironment(
     'INSTALL_NOTIFY_FALLBACK_URL',
-    defaultValue: 'https://api.pdd-drive.app',
+    defaultValue: _gateway,
   );
 
-  static const String _defaultNotifierUrl =
-      'https://pdd-install-notifier.sergei-pdd.workers.dev';
+  /// Production starts through the Russian gateway. The last successful
+  /// route still wins. Never attach a production route to a custom backend
+  /// or promote a build-specific secondary endpoint to the first position.
+  static List<String> get notifierHosts {
+    if (notifierUrl != _worker ||
+        !notifierFallbackUrl.startsWith('https://') ||
+        notifierFallbackUrl == notifierUrl) {
+      return [notifierUrl];
+    }
+    return notifierFallbackUrl == _gateway
+        ? [_gateway, notifierUrl]
+        : [notifierUrl, notifierFallbackUrl];
+  }
 
-  /// Адреса воркера по порядку: основной, затем запасной. Запасной
-  /// подключается только к боевому воркеру: тестовая сборка с другим адресом
-  /// не должна случайно писать в боевой.
-  static List<String> get notifierHosts => [
-    notifierUrl,
-    if (notifierUrl == _defaultNotifierUrl &&
-        notifierFallbackUrl.startsWith('https://') &&
-        notifierFallbackUrl != notifierUrl)
-      notifierFallbackUrl,
-  ];
+  /// Never log a custom endpoint, hostname or query string.
+  static String? routeLabel(String? host) => switch (host) {
+    _worker => 'worker',
+    _gateway => 'gateway',
+    _ => null,
+  };
 
   /// Ролики хранятся только на VPS. Тестовые сборки используют свой API.
   static String get questionVideoUrl =>
-      notifierUrl == _defaultNotifierUrl ? notifierFallbackUrl : notifierUrl;
+      notifierUrl == _worker ? notifierFallbackUrl : notifierUrl;
 
-  /// На холодном старте отправляем статистику через прямой адрес API.
-  /// Для тестового сервера notifierHosts содержит только его собственный URL.
-  static List<String> get telemetryHosts => notifierHosts.reversed.toList();
+  /// Сохраняем порядок телеметрии и у сборок с собственным вторым адресом.
+  static List<String> get telemetryHosts => notifierFallbackUrl == _gateway
+      ? notifierHosts
+      : notifierHosts.reversed.toList();
 
   /// Настроен ли адрес (иначе сетевые функции просто молчат).
   static bool get hasNotifier => notifierUrl.startsWith('https://');

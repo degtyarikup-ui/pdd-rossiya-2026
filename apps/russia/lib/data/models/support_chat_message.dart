@@ -1,4 +1,5 @@
 import 'package:pdd_app/core/config/backend_config.dart';
+import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 
 enum SupportMessageSender { user, support }
@@ -70,7 +71,12 @@ class SupportChatMessage {
     if (imageUrl!.startsWith('http://') || imageUrl!.startsWith('https://')) {
       return imageUrl;
     }
-    final base = BackendConfig.notifierUrl.replaceAll(RegExp(r'/+$'), '');
+    // Относительные ссылки из ответа и кэша используют рабочий маршрут чата.
+    final hosts = BackendConfig.notifierHosts;
+    final base = hosts[NotifierRoute.preferredIndex(hosts)].replaceAll(
+      RegExp(r'/+$'),
+      '',
+    );
     final path = imageUrl!.startsWith('/') ? imageUrl! : '/$imageUrl';
     return '$base$path';
   }

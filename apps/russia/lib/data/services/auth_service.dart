@@ -174,6 +174,9 @@ class AuthService extends ChangeNotifier {
     final context = {
       'stage': operation == 'auth.provider' ? 'provider' : 'session',
       if (attempt.stats.attempts > 0) 'attempt': attempt.stats.attempts,
+      'firstRoute': ?BackendConfig.routeLabel(attempt.stats.firstHost),
+      if (operation == 'auth.recovered')
+        'successfulRoute': ?BackendConfig.routeLabel(attempt.stats.host),
     };
     if (reporter == null) {
       ErrorReporter.report(
@@ -1126,7 +1129,7 @@ class AuthService extends ChangeNotifier {
         acceptLateSuccess: true,
         // Only session issuance is safe to retry. A temporary provider/JWKS
         // outage must not be shown as rejected credentials after one HTTP reply.
-        retryStatusCodes: const {500, 502, 503, 504},
+        retryStatusCodes: const {500, 503, ...gatewayFailures},
       );
     } catch (error) {
       // The account is confirmed; only our server was out of reach. Keep the
@@ -1191,9 +1194,9 @@ class AuthService extends ChangeNotifier {
       _reportAuth(
         attempt,
         'auth.recovered',
-        code: stats.host == BackendConfig.notifierUrl
-            ? 'retry_ok:${stats.attempts}x'
-            : 'fallback_ok:${stats.attempts}x',
+        code: stats.switchedRoute
+            ? 'fallback_ok:${stats.attempts}x'
+            : 'retry_ok:${stats.attempts}x',
       );
     }
     return true;

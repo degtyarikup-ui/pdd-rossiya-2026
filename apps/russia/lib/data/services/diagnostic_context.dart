@@ -39,6 +39,8 @@ class DiagnosticContext {
         'provider',
         'session',
       },
+      'firstRoute': {'gateway', 'worker'},
+      'successfulRoute': {'gateway', 'worker'},
       'sdkSource': {'app_store', 'google_play'},
     }.entries) {
       if (entry.value.contains(input[entry.key])) {
@@ -68,7 +70,7 @@ class DiagnosticContext {
           .where((v) => v.length <= 160)
           .where(productIds.contains)
           .toSet()
-          .take(4)
+          .take(5)
           .toList();
     }
     if (input['frames'] is List) {

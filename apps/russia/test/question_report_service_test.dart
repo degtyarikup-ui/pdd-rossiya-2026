@@ -81,7 +81,7 @@ void main() {
       }),
     );
     expect(success, isTrue);
-    expect(sent?.url, Uri.parse(BackendConfig.notifierUrl));
+    expect(sent?.url, Uri.parse(BackendConfig.notifierHosts.first));
     expect(sent?.headers['content-type'], 'application/json');
     expect(
       sent?.headers['x-install-secret'],
@@ -106,7 +106,7 @@ void main() {
   }
 
   test('reports use the known route once even on a gateway failure', () async {
-    NotifierRoute.remember(BackendConfig.notifierFallbackUrl);
+    NotifierRoute.remember(BackendConfig.notifierHosts.last);
     addTearDown(NotifierRoute.reset);
     final seen = <Uri>[];
     final result = await http.runWithClient(
@@ -123,7 +123,7 @@ void main() {
       }),
     );
     expect(result, false);
-    expect(seen, [Uri.parse(BackendConfig.notifierFallbackUrl)]);
+    expect(seen, [Uri.parse(BackendConfig.notifierHosts.last)]);
   });
 
   test('a guest can submit a report without authorization', () async {

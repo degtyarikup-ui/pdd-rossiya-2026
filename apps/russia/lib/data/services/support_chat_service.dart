@@ -82,17 +82,29 @@ class SupportChatService {
   String? authenticatedImageUrl(String raw) {
     final url = Uri.tryParse(raw);
     if (url == null ||
+        url.scheme != 'https' ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
         url.path != '/api/support/file' ||
-        !BackendConfig.notifierHosts.any(
-          (host) => Uri.parse(host).origin == url.origin,
-        )) {
+        !BackendConfig.notifierHosts.any((host) {
+          final allowed = Uri.tryParse(host);
+          return allowed != null &&
+              allowed.scheme == url.scheme &&
+              allowed.host == url.host &&
+              allowed.port == url.port;
+        })) {
       return null;
     }
     final id = AuthService.instance.currentUser?.id ?? _cachedClientId;
     if (id == null) return null;
-    return url
-        .replace(queryParameters: {...url.queryParameters, 'clientId': id})
-        .toString();
+    try {
+      return url
+          .replace(queryParameters: {...url.queryParameters, 'clientId': id})
+          .toString();
+    } on FormatException {
+      // A malformed encoded query in a cached image must not break the chat.
+      return null;
+    }
   }
 
   static Future<void> clearAccountCache(String? userId) async {
@@ -180,6 +192,7 @@ class SupportChatService {
         ),
         hosts: BackendConfig.notifierHosts,
         attempts: const [Duration(seconds: 4), Duration(seconds: 6)],
+        retryStatusCodes: gatewayFailures,
       );
 
       if (response.statusCode != 200) return null;

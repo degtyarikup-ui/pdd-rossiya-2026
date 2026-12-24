@@ -320,7 +320,8 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         expectedOffer: expected,
         fromOnboarding: widget.fromOnboarding,
       );
-      if (mounted) {
+      // A delayed store reply can arrive during the exit animation.
+      if (mounted && ModalRoute.of(context)?.isActive == true) {
         setState(() => _isLoading = false);
         final failure = IapService.instance.lastFailure;
         if (result == PurchaseResult.error &&
@@ -546,6 +547,8 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
         ? appL10n.premiumTrialButton
         : appL10n.paywallSubscribe;
 
+    final delayed = IapService.instance.storeResponseDelayed;
+    final canDismiss = !_isLoading || delayed;
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 24;
     final title = Semantics(
       header: true,
@@ -566,7 +569,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
           LogicalKeyboardKey.escape,
           includeRepeats: false,
         ): () {
-          if (!_isLoading && ModalRoute.of(context)?.isCurrent != false) {
+          if (canDismiss && ModalRoute.of(context)?.isCurrent != false) {
             Navigator.of(context).maybePop();
           }
         },
@@ -574,7 +577,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
       child: Focus(
         autofocus: true,
         child: PopScope<PremiumPlansResult>(
-          canPop: !_isLoading,
+          canPop: canDismiss,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: 600,
@@ -601,7 +604,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                     children: [
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onVerticalDragEnd: _isLoading
+                        onVerticalDragEnd: !canDismiss
                             ? null
                             : (details) {
                                 if ((details.primaryVelocity ?? 0) > 250) {
@@ -650,44 +653,61 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet> {
                       ],
                       if (!PaywallButtons.managed)
                         PaywallNoticeButton(enabled: !_isLoading),
-                      PremiumPressFeedback(
-                        enabled: !_isLoading && !loadingPrice && canPay,
-                        child: ElevatedButton(
-                          key: const ValueKey('premium-plans-purchase'),
-                          onPressed: _isLoading || loadingPrice || !canPay
-                              ? null
-                              : reloadPrice
-                              ? (sbpPay
-                                    ? _loadSbpAvailability
-                                    : _loadStorePrices)
-                              : sbpPay
-                              ? _handleSbpPayment
-                              : () => _handlePurchase(trial),
+                      if (delayed) ...[
+                        Text(
+                          appL10n.mobileStatusDelayed,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: colors.primaryText),
+                        ),
+                        const SizedBox(height: AppDimensions.spacingM),
+                        ElevatedButton(
+                          key: const ValueKey('premium-plans-close'),
+                          onPressed: () => Navigator.of(context).maybePop(),
                           style: paywallButtonStyle(
                             background: colors.accent,
                             foreground: AppColors.white,
                           ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.white,
-                                  ),
-                                )
-                              : Text(
-                                  buttonLabel,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontFamily: 'Onest',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.25,
-                                  ),
-                                ),
+                          child: Text(appL10n.close),
                         ),
-                      ),
+                      ] else
+                        PremiumPressFeedback(
+                          enabled: !_isLoading && !loadingPrice && canPay,
+                          child: ElevatedButton(
+                            key: const ValueKey('premium-plans-purchase'),
+                            onPressed: _isLoading || loadingPrice || !canPay
+                                ? null
+                                : reloadPrice
+                                ? (sbpPay
+                                      ? _loadSbpAvailability
+                                      : _loadStorePrices)
+                                : sbpPay
+                                ? _handleSbpPayment
+                                : () => _handlePurchase(trial),
+                            style: paywallButtonStyle(
+                              background: colors.accent,
+                              foreground: AppColors.white,
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    buttonLabel,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontFamily: 'Onest',
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                          ),
+                        ),
                       const SizedBox(height: AppDimensions.spacingL),
                       // Renewal or a one-off payment is visible alongside the CTA.
                       Text(

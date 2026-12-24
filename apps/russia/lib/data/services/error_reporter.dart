@@ -208,6 +208,72 @@ class ErrorReporter {
       ? BackendConfig.notifierHosts
       : [endpoint];
 
+  static Future<bool> _acknowledged(http.StreamedResponse response) async {
+    // A real receipt is a few JSON bytes. Stop consuming large portal pages.
+    final bytes = <int>[];
+    await for (final chunk in response.stream) {
+      if (bytes.length + chunk.length > 4096) return false;
+      bytes.addAll(chunk);
+    }
+    try {
+      final body = jsonDecode(utf8.decode(bytes));
+      return body is Map && body['ok'] == true;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Both routes use the same incident queue, which deduplicates event IDs.
+  /// Never treat a proxy's HTTP 200 page as a receipt for this batch.
+  Future<bool> _deliver(List<int> payload) async {
+    final hosts = _hosts;
+    final start = NotifierRoute.preferredIndex(hosts);
+    final headers = {
+      ..._headers(),
+      'content-type': 'application/json',
+      'x-install-secret': secret,
+    };
+    for (var i = 0; i < hosts.length; i++) {
+      final host = hosts[(start + i) % hosts.length];
+      final request =
+          http.Request(
+              'POST',
+              Uri.parse(host).replace(path: '/api/diagnostics', query: ''),
+            )
+            ..followRedirects = false
+            ..headers.addAll(headers)
+            ..bodyBytes = payload;
+      var retry = true;
+      try {
+        final accepted = await _client
+            .send(request)
+            .then((response) async {
+              // Respect a refusal even if reading the body fails or times out.
+              retry =
+                  !response.headers.keys.any(
+                    (name) => name.toLowerCase() == 'retry-after',
+                  ) &&
+                  (response.statusCode == 200 ||
+                      gatewayFailures.contains(response.statusCode));
+              if (response.statusCode != 200) {
+                await response.stream.listen(null).cancel();
+                return false;
+              }
+              return _acknowledged(response);
+            })
+            .timeout(const Duration(seconds: 10));
+        if (accepted) {
+          NotifierRoute.remember(host);
+          return true;
+        }
+      } catch (error) {
+        if (!isRetryableNetworkError(error)) rethrow;
+      }
+      if (!retry) return false;
+    }
+    return false;
+  }
+
   Future<void> _serialize(Map<String, dynamic>? event) {
     _tail = _tail.then((_) async {
       if (!endpoint.startsWith('https://') || secret.isEmpty) return;
@@ -272,42 +338,15 @@ class ErrorReporter {
               )
               .toList();
           // Rich contexts must still fit the server's 16 KiB request limit.
-          while (batch.length > 1 &&
-              utf8
-                      .encode(
-                        jsonEncode({'installId': installId, 'events': batch}),
-                      )
-                      .length >
-                  14000) {
+          List<int> encodeBatch() => utf8.encode(
+            jsonEncode({'installId': installId, 'events': batch}),
+          );
+          var payload = encodeBatch();
+          while (batch.length > 1 && payload.length > 14000) {
             batch.removeLast();
+            payload = encodeBatch();
           }
-          // Отчёты идут туда же, куда и вход: если основной адрес недоступен,
-          // пробуем запасной — иначе о таких сбоях мы бы не узнали никогда.
-          http.Response? response;
-          final hosts = _hosts;
-          final start = NotifierRoute.preferredIndex(hosts);
-          for (var i = 0; i < hosts.length && response == null; i++) {
-            final host = hosts[(start + i) % hosts.length];
-            try {
-              response = await _client
-                  .post(
-                    Uri.parse(
-                      host,
-                    ).replace(path: '/api/diagnostics', query: ''),
-                    headers: {
-                      ..._headers(),
-                      'content-type': 'application/json',
-                      'x-install-secret': secret,
-                    },
-                    body: jsonEncode({'installId': installId, 'events': batch}),
-                  )
-                  .timeout(const Duration(seconds: 10));
-              if (response.statusCode == 200) NotifierRoute.remember(host);
-            } catch (_) {
-              // Следующий адрес; если он последний — отчёт останется в очереди.
-            }
-          }
-          if (response == null || response.statusCode != 200) return;
+          if (!await _deliver(payload)) return;
           events.removeRange(0, batch.length);
           await prefs.setString(queueKey, jsonEncode(events));
         }

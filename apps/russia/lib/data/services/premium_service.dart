@@ -863,10 +863,19 @@ class PremiumService extends ChangeNotifier {
     }
   }
 
-  Future<PremiumCatalog?> loadPremiumCatalog() async {
+  Future<PremiumCatalog?> loadPremiumCatalog({Duration? timeout}) async {
     if (!BackendConfig.hasNotifier) return null;
     try {
-      final response = await NotifierApi.get('/api/pay/catalog');
+      // Store policy has a shorter deadline than the default first GET.
+      // Let both routes work within it. Web checkout keeps its existing budget.
+      const path = '/api/pay/catalog';
+      final response = timeout == null
+          ? await NotifierApi.get(path)
+          : await readWithFallback(
+              (host) => http.get(Uri.parse('$host$path')),
+              hosts: BackendConfig.notifierHosts,
+              timeout: timeout,
+            );
       // Older Workers return their health text for an unknown GET.
       if (response.statusCode == 404 ||
           (response.statusCode == 200 &&

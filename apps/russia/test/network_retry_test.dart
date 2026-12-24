@@ -17,6 +17,27 @@ void main() {
 
   setUp(NotifierRoute.reset);
 
+  testWidgets(
+    'a fast proxy failure leaves the unused budget for the last GET',
+    (tester) async {
+      final tried = <String>[];
+      final result = readWithFallback(
+        (host) async {
+          tried.add(host);
+          if (host == hosts.first) return http.Response('', 502);
+          await Future<void>.delayed(const Duration(milliseconds: 2200));
+          return http.Response('ok', 200);
+        },
+        hosts: hosts,
+        timeout: const Duration(seconds: 3),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2300));
+      expect((await result).body, 'ok');
+      expect(tried, hosts);
+    },
+  );
+
   test(
     'TLS handshake and socket errors retry another host with normal TLS',
     () async {
@@ -102,6 +123,22 @@ void main() {
     expect(stats.attempts, 2);
     expect(stats.host, 'https://backup');
     expect(stats.neededRecovery, isTrue);
+    expect(stats.switchedRoute, isTrue);
+  });
+
+  test('recovery compares the actual first and winning routes', () async {
+    for (final failures in [1, 2]) {
+      NotifierRoute.remember(hosts.last);
+      final stats = RetryStats();
+      var calls = 0;
+      await run((host) async {
+        if (++calls <= failures) throw const SocketException('offline');
+        return http.Response('ok', 200);
+      }, stats: stats);
+      expect(stats.firstHost, hosts.last);
+      expect(stats.neededRecovery, isTrue);
+      expect(stats.switchedRoute, failures == 1);
+    }
   });
 
   test(
@@ -482,8 +519,13 @@ void main() {
 
   test('запасной адрес подключён только к боевому воркеру', () {
     final configured = BackendConfig.notifierHosts;
-    expect(configured.first, BackendConfig.notifierUrl);
-    expect(configured, contains('https://api.pdd-drive.app'));
+    expect(configured, [
+      'https://api.pdd-drive.app',
+      'https://pdd-install-notifier.sergei-pdd.workers.dev',
+    ]);
+    expect(BackendConfig.telemetryHosts, configured);
+    expect(BackendConfig.questionVideoUrl, configured.first);
+    expect(BackendConfig.notifierUrl, configured.last);
     expect(configured.toSet().length, configured.length);
   });
 

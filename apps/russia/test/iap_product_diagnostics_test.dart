@@ -109,6 +109,21 @@ void main() {
       expect(events.single.toString(), isNot(contains('secret@example.com')));
     },
   );
+  test(
+    'all five missing products are retained when trial pricing is enabled',
+    () async {
+      final events = <Map<String, dynamic>>[];
+      final iap = IapService.forTesting(
+        readPolicy: (_) async => (standard: true, trial: true),
+        onProductDiagnostic: (code, context) => events.add(context),
+      );
+      addTearDown(iap.dispose);
+      await iap.loadProducts(phase: ProductLoadPhase.paywall);
+      expect(events.single['missingCount'], 5);
+      expect(events.single['missingIds'], hasLength(5));
+      expect(events.single.toString(), isNot(contains('secret@example.com')));
+    },
+  );
   test('missing product counts include every requested product ID', () async {
     store.pending = Completer<ProductDetailsResponse>()
       ..complete(

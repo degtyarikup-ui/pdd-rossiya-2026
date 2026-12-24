@@ -181,6 +181,72 @@ void main() {
     tearDown(NotifierRoute.reset);
 
     test(
+      'relative support photos follow the route that loaded the chat',
+      () async {
+        final service = SupportChatService.instance;
+        final clientId = await service.getClientId();
+        final hosts = BackendConfig.notifierHosts;
+        const path = '/api/support/file?fileId=a%2Bb%2Fc&clientId=stale';
+        final message = SupportChatMessage.fromJson({'imageUrl': path});
+        Uri resolve(SupportChatMessage msg) =>
+            Uri.parse(service.authenticatedImageUrl(msg.fullImageUrl!)!);
+
+        NotifierRoute.remember('https://unconfigured.invalid');
+        expect(resolve(message).origin, Uri.parse(hosts.first).origin);
+        final requested = <String>[];
+        final replies = await http.runWithClient(
+          () => service.fetchMessages(),
+          () => MockClient((request) async {
+            requested.add(request.url.origin);
+            if (requested.length < hosts.length) return http.Response('', 502);
+            return http.Response(
+              jsonEncode({
+                'ok': true,
+                'messages': [message.toJson()],
+              }),
+              200,
+            );
+          }),
+        );
+        expect(requested, hosts.map((host) => Uri.parse(host).origin));
+        final photo = resolve(replies.single);
+        expect(photo.origin, requested.last);
+        expect(photo.queryParameters, {
+          'fileId': 'a+b/c',
+          'clientId': clientId,
+        });
+        expect(replies.single.toJson()['imageUrl'], path);
+        NotifierRoute.remember(hosts.first);
+        expect(resolve(replies.single).origin, requested.first);
+      },
+    );
+
+    test(
+      'support credentials require an exact trusted HTTPS file URL',
+      () async {
+        final service = SupportChatService.instance;
+        await service.getClientId();
+        final host = Uri.parse(BackendConfig.notifierHosts.first);
+        const path = '/api/support/file?fileId=abc';
+        expect(service.authenticatedImageUrl('${host.origin}$path'), isNotNull);
+        for (final raw in [
+          'https://outside.invalid$path',
+          'https://${host.host}.outside.invalid$path',
+          'https://${host.host}@outside.invalid$path',
+          'https://someone@${host.authority}$path',
+          'http://${host.authority}$path',
+          '${host.replace(port: host.port == 444 ? 445 : 444).origin}$path',
+          '//outside.invalid$path',
+          'https://$path',
+          '${host.origin}/api/support/messages',
+          '${host.origin}$path%FF',
+        ]) {
+          expect(service.authenticatedImageUrl(raw), isNull);
+        }
+      },
+    );
+
+    test(
       '503 diagnostics distinguish delivery and storage without sharing the response',
       () {
         String code(String error, [int status = 503]) =>

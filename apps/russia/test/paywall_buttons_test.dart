@@ -446,6 +446,7 @@ void main() {
     tester.view.physicalSize = const Size(320, 568);
     var exits = 0;
     var backs = 0;
+    var catalogRequests = 0;
     try {
       await http.runWithClient(
         () async {
@@ -473,10 +474,12 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('premium-dismiss-offer')));
           await tester.pumpAndSettle();
           expect(exits, 1);
+          expect(catalogRequests, 0);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
         },
         () => MockClient((request) async {
+          if (request.url.path == '/api/pay/catalog') catalogRequests++;
           if (request.url.path == '/api/paywall-buttons') {
             return http.Response.bytes(
               utf8.encode(jsonEncode({...config, 'revision': 100})),

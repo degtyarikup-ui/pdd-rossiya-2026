@@ -7,9 +7,36 @@ import 'package:http/testing.dart';
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
+import 'package:pdd_app/data/services/premium_service.dart';
 
 void main() {
   setUp(NotifierRoute.reset);
+
+  testWidgets('the second catalog route fits inside the store policy deadline', (
+    tester,
+  ) async {
+    final tried = <http.Request>[];
+    final catalog = http.runWithClient(
+      () => PremiumService.instance.loadPremiumCatalog(
+        timeout: const Duration(seconds: 3),
+      ),
+      () => MockClient((request) async {
+        tried.add(request);
+        if (tried.length == 1) return Completer<http.Response>().future;
+        return http.Response(
+          '{"version":1,"tariffs":{"weekly":{"days":7,"priceRub":99},"threeMonths":{"days":90,"priceRub":370}},"storeTrials":{"appstore":true}}',
+          200,
+        );
+      }),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1550));
+    await tester.pump();
+    expect(tried.map((r) => r.url.origin), BackendConfig.notifierHosts);
+    expect(tried.map((r) => r.method), everyElement('GET'));
+    expect(tried.map((r) => r.url.path), everyElement('/api/pay/catalog'));
+    expect((await catalog)?.trialEnabled('appstore'), isTrue);
+  });
 
   testWidgets(
     'a failed TLS handshake leaves time for store verification on the other route',
@@ -197,7 +224,8 @@ void main() {
         },
         () => MockClient((request) async {
           requests.add(request);
-          if (request.url.host == Uri.parse(BackendConfig.notifierUrl).host) {
+          if (request.url.host ==
+              Uri.parse(BackendConfig.notifierHosts.first).host) {
             throw http.ClientException('blocked');
           }
           return http.Response('{}', 200);
@@ -208,7 +236,7 @@ void main() {
   test(
     'a one-shot request moves to the other address only when the first was never reached',
     () async {
-      final primary = Uri.parse(BackendConfig.notifierUrl).host;
+      final primary = Uri.parse(BackendConfig.notifierHosts.first).host;
       for (final (error, expectedHosts) in <(Object, int)>[
         (const SocketException('Failed host lookup: \'blocked\''), 2),
         (const HandshakeException('Connection terminated during handshake'), 2),
@@ -259,6 +287,33 @@ void main() {
           await expectLater(send(), throwsA(same(error)), reason: '$error');
           expect(hosts, [primary]);
         }
+      }
+    },
+  );
+
+  test(
+    'GETs recover from gateway failures without retrying rejections',
+    () async {
+      for (final status in [...gatewayFailures, 401, 403, 429, 500, 503]) {
+        NotifierRoute.reset();
+        final tried = <Uri>[];
+        final response = await http.runWithClient(
+          () => NotifierApi.get(
+            '/api/paywall-buttons',
+            query: {'store': 'rustore'},
+          ),
+          () => MockClient((request) async {
+            tried.add(request.url);
+            return http.Response('{}', tried.length == 1 ? status : 200);
+          }),
+        );
+        final recover = gatewayFailures.contains(status);
+        expect(response.statusCode, recover ? 200 : status);
+        expect(
+          tried.map((uri) => uri.origin),
+          BackendConfig.notifierHosts.take(recover ? 2 : 1),
+        );
+        expect(tried.map((uri) => uri.query), everyElement('store=rustore'));
       }
     },
   );

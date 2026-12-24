@@ -54,6 +54,7 @@ class _PendingStore extends InAppPurchasePlatform {
     ),
   ];
   final purchases = <PurchaseParam>[];
+  final productQueries = <Set<String>>[];
 
   @override
   Stream<List<PurchaseDetails>> get purchaseStream => updates.stream;
@@ -62,8 +63,10 @@ class _PendingStore extends InAppPurchasePlatform {
   Future<bool> isAvailable() async => true;
 
   @override
-  Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async =>
-      ProductDetailsResponse(productDetails: products, notFoundIDs: []);
+  Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async {
+    productQueries.add(ids);
+    return ProductDetailsResponse(productDetails: products, notFoundIDs: []);
+  }
 
   @override
   Future<bool> buyNonConsumable({required PurchaseParam purchaseParam}) async {
@@ -172,8 +175,14 @@ void main() {
             );
             await tester.tap(find.text('Open premium'));
             await tester.pumpAndSettle();
+            // Even with trials enabled, the benefits screen only needs buttons.
+            expect(store.productQueries, isEmpty);
             await tester.tap(find.byKey(const ValueKey('premium-show-plans')));
             await tester.pumpAndSettle();
+            expect(
+              store.productQueries.single,
+              contains(IapService.productIdQuarterTrial),
+            );
             final purchase = find.byKey(
               const ValueKey('premium-plans-purchase'),
             );
@@ -186,6 +195,8 @@ void main() {
             await tester.tap(purchase);
             await pumpUntil(() => store.purchases.isNotEmpty);
             expect(store.purchases, hasLength(1));
+            expect(store.productQueries, hasLength(2));
+            expect(store.productQueries.last, store.productQueries.first);
             expect(
               store.purchases.single.productDetails.id,
               IapService.productId3Months,
@@ -221,6 +232,16 @@ void main() {
             expect(find.byType(PremiumPlansSheet), findsOneWidget);
             expect(gateCompleted, isFalse);
 
+            // A lost response must not trap the user or start a new payment.
+            await tester.pump(const Duration(seconds: 61));
+            expect(find.text(appL10n.mobileStatusDelayed), findsOneWidget);
+            expect(purchase, findsNothing);
+            expect(iap.storeResponseDelayed, isTrue);
+            expect(PremiumService.instance.isPremium, isFalse);
+            expect(
+              find.byKey(const ValueKey('premium-plans-close')),
+              findsOneWidget,
+            );
             store.confirm();
             await pumpUntil(() => verificationStarted);
             expect(find.byType(PremiumPlansSheet), findsOneWidget);
@@ -247,12 +268,44 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byType(PremiumCelebrationScreen), findsNothing);
             expect(gateResult, isTrue);
+            expect(iap.storeResponseDelayed, isFalse);
             expect(PremiumService.instance.isPremium, isTrue);
             expect(store.purchases, hasLength(1));
             expect(store.completed, ['busy-plan-purchase']);
             expect(find.byType(PremiumPlansSheet), findsNothing);
             expect(find.byType(PremiumBenefitsScreen), findsNothing);
             expect(find.byType(PremiumPaywallSheet), findsNothing);
+            // Closing the stalled sheet keeps the existing purchase alive.
+            await PremiumService.instance.checkForGrant();
+            gateCompleted = false;
+            await tester.tap(find.text('Open premium'));
+            await tester.pumpAndSettle();
+            final plans = find.byKey(const ValueKey('premium-show-plans'));
+            await tester.tap(plans);
+            await tester.pumpAndSettle();
+            await tester.ensureVisible(purchase);
+            await tester.tap(purchase);
+            await pumpUntil(() => store.purchases.length == 2);
+            await tester.pump(const Duration(seconds: 61));
+            final close = find.byKey(const ValueKey('premium-plans-close'));
+            await tester.ensureVisible(close);
+            await tester.pumpAndSettle();
+            await tester.tap(close);
+            await tester.pumpAndSettle();
+            await tester.tap(plans);
+            await tester.pump();
+            expect(find.byType(PremiumPlansSheet), findsNothing);
+            expect(store.purchases, hasLength(2));
+            expect(PremiumService.instance.isPremium, isFalse);
+            store.confirm('while-closed');
+            await pumpUntil(() => store.completed.contains('while-closed'));
+            await tester.pump(const Duration(seconds: 4));
+            expect(PremiumService.instance.isPremium, isTrue);
+            expect(iap.storeResponseDelayed, isFalse);
+            expect(find.byType(PremiumBenefitsScreen), findsOneWidget);
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+            await pumpUntil(() => gateCompleted);
             // A later purchase can be credited despite a lost verification
             // response. Leave the sheet open while the account sync recovers.
             await PremiumService.instance.checkForGrant();
@@ -264,7 +317,7 @@ void main() {
             await tester.pumpAndSettle();
             await tester.ensureVisible(purchase);
             await tester.tap(purchase);
-            await pumpUntil(() => store.purchases.length == 2);
+            await pumpUntil(() => store.purchases.length == 3);
             store.confirm('late-purchase');
             await pumpUntil(
               () => find
@@ -281,13 +334,26 @@ void main() {
             await tester.tap(find.text(appL10n.premiumCelebrationAction));
             await pumpUntil(() => gateCompleted);
             expect(gateResult, isTrue);
-            expect(store.completed, ['busy-plan-purchase']);
+            expect(store.completed, ['busy-plan-purchase', 'while-closed']);
             expect(tester.takeException(), isNull);
             await tester.pump(const Duration(seconds: 4));
             await tester.pumpAndSettle();
           },
           () => MockClient((request) async {
             switch (request.url.path) {
+              case '/api/pay/catalog':
+                return http.Response(
+                  jsonEncode({
+                    'version': 1,
+                    'tariffs': {
+                      'weekly': {'days': 7, 'priceRub': 99},
+                      'threeMonths': {'days': 90, 'priceRub': 370},
+                    },
+                    'storeTrials': {'appstore': true},
+                    'nativeQuarter': {'appstore': 'standard'},
+                  }),
+                  200,
+                );
               case '/api/paywall-buttons':
                 return http.Response(
                   jsonEncode({
@@ -304,9 +370,9 @@ void main() {
                   '{"accountToken":"11111111-1111-5111-8111-111111111111"}',
                   200,
                 );
-              case '/api/user/status' when store.purchases.length == 2:
+              case '/api/user/status' when store.purchases.length == 3:
                 return reconciliation.future;
-              case '/api/user/purchase' when store.purchases.length == 2:
+              case '/api/user/purchase' when store.purchases.length == 3:
                 return http.Response('{}', 503);
               case '/api/user/purchase':
                 verificationStarted = true;

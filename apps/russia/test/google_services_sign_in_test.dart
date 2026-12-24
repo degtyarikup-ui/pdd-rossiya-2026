@@ -46,7 +46,7 @@ void main() {
           (jsonDecode(request.body)['events'] as List)
               .cast<Map<String, dynamic>>(),
         );
-        return http.Response('{}', 200);
+        return http.Response('{"ok":true}', 200);
       }),
     );
     final auth = AuthService.forTesting(

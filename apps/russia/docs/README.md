@@ -18,6 +18,7 @@
 | 3D-игра и мини-игры | [game/README.md](game/README.md) |
 | **Значки достижений (3D-формат, карточка, уровни)** | [application/achievements-3d.md](application/achievements-3d.md) |
 | Релизы и сторы | [release/](release/) — выпуск через API ([store-api.md](release/store-api.md)), аудиты, листинг Play, политика конфиденциальности, промпты обновления |
+| Надёжность приложения | [Общая задача и критерии выпуска](ops/reliability-2026-12-25.md) |
 | Эксплуатация | [ops/](ops/) — логирование ошибок, уведомления, аналитика, разбор сбоев |
 | Источники пользователей и покупки Premium | [ops/user-acquisition.md](ops/user-acquisition.md) — поля, переходы сайт → магазин → аккаунт, ограничения поиска в сторах |
 | Рилсы на перекрёстках | [Утверждённый формат](video/reels_3d.md), [10 сценариев](video/intersection_reels_scenarios.md) |

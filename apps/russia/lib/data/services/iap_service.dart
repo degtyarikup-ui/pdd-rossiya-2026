@@ -107,8 +107,12 @@ class IapService extends ChangeNotifier {
   NativeOfferPolicy _policy = _legacyPolicy;
   IapOffer? _trialOffer;
 
+  static const _policyTimeout = Duration(seconds: 3);
+
   static Future<NativeOfferPolicy> _publishedPolicy(String store) async {
-    final catalog = await PremiumService.instance.loadPremiumCatalog();
+    final catalog = await PremiumService.instance.loadPremiumCatalog(
+      timeout: _policyTimeout,
+    );
     return (
       standard: catalog?.nativeQuarterMode(store) == 'standard',
       trial: catalog?.trialEnabled(store) == true,
@@ -118,9 +122,7 @@ class IapService extends ChangeNotifier {
   Future<NativeOfferPolicy> _loadPolicy() async {
     if (_readPolicy == null) return _legacyPolicy;
     try {
-      final policy = await _readPolicy(
-        _store,
-      ).timeout(const Duration(seconds: 3));
+      final policy = await _readPolicy(_store).timeout(_policyTimeout);
       if (policy.trial && defaultTargetPlatform == TargetPlatform.android) {
         final country = await DeviceRegion.playCountry();
         return (
@@ -770,19 +772,6 @@ class IapService extends ChangeNotifier {
   Future<void> loadProducts({
     ProductLoadPhase phase = ProductLoadPhase.background,
     PremiumTier? purchaseTier,
-  }) => _requestProducts(phase, purchaseTier);
-
-  Future<bool> loadTrialPreview() async {
-    final policy = await _loadPolicy();
-    if (!policy.trial || _disposed) return false;
-    await _requestProducts(ProductLoadPhase.paywall, null, policy: policy);
-    return storeOffer(PremiumTier.threeMonths)?.hasTrial == true;
-  }
-
-  Future<void> _requestProducts(
-    ProductLoadPhase phase,
-    PremiumTier? purchaseTier, {
-    NativeOfferPolicy? policy,
   }) {
     if (_disposed) return Future.value();
     if (_loadingProducts == null) {
@@ -797,8 +786,8 @@ class IapService extends ChangeNotifier {
     if (phase == ProductLoadPhase.purchase && purchaseTier != null) {
       _purchaseProductId = _productIdForTier(purchaseTier);
     }
-    return _loadingProducts ??=
-        Future<void>.microtask(() => _loadProducts(policy)).whenComplete(() {
+    return _loadingProducts ??= Future<void>.microtask(_loadProducts)
+        .whenComplete(() {
           _loadingProducts = null;
           _loadPhase = ProductLoadPhase.background;
           _purchaseProductId = null;
@@ -815,9 +804,9 @@ class IapService extends ChangeNotifier {
     _report('iap.products', code: code, stack: stack, context: context);
   }
 
-  Future<void> _loadProducts(NativeOfferPolicy? policy) async {
+  Future<void> _loadProducts() async {
     if (_disposed || !supportsStoreBilling) return;
-    if (_readPolicy != null) _policy = policy ?? await _loadPolicy();
+    if (_readPolicy != null) _policy = await _loadPolicy();
     if (_disposed) return;
     for (var attempt = 1; !_isAvailable; attempt++) {
       _productContext = {'stage': 'availability', 'attempt': attempt};
@@ -1124,6 +1113,13 @@ class IapService extends ChangeNotifier {
   }
 
   bool _paymentBusy = false;
+  Timer? _storeWaitTimer;
+  bool _storeResponseDelayed = false;
+
+  /// Allow the user to leave a stalled sheet without releasing the checkout
+  /// lock. The original stream, account reservation and verification stay live.
+  bool get storeResponseDelayed => _storeResponseDelayed;
+
   Future<PurchaseResult> buyProduct(
     PremiumTier tier, {
     IapOffer? expectedOffer,
@@ -1150,6 +1146,12 @@ class IapService extends ChangeNotifier {
       }
       return result;
     } finally {
+      _storeWaitTimer?.cancel();
+      _storeWaitTimer = null;
+      if (_storeResponseDelayed) {
+        _storeResponseDelayed = false;
+        if (!_disposed) notifyListeners();
+      }
       _paymentBusy = false;
     }
   }
@@ -1329,6 +1331,11 @@ class IapService extends ChangeNotifier {
     );
     _currentPurchaseOwner = owner;
     _currentPurchaseProductId = product.id;
+    _storeWaitTimer = Timer(const Duration(minutes: 1), () {
+      if (_disposed) return;
+      _storeResponseDelayed = true;
+      notifyListeners();
+    });
     try {
       final launched = await _iap.buyNonConsumable(
         purchaseParam: purchaseParam,
@@ -1719,6 +1726,7 @@ class IapService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _storeWaitTimer?.cancel();
     _storeProductQuery = null;
     _appleAccountTokens.clear();
     _retryTimer?.cancel();

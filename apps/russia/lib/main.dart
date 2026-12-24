@@ -117,9 +117,9 @@ void main() async {
     debugPrint('SystemChrome config error: $e');
   }
 
-  final startupInvite = kIsWeb || !schoolPilotEnabled
-      ? null
-      : StartupSchoolInvite();
+  // Register before the loading MaterialApp, including in store builds where
+  // no school route is enabled. A native callback must not push a new page.
+  final startupInvite = kIsWeb ? null : StartupSchoolInvite();
   runApp(
     AppStartupGate(
       initialize: () => _initializeApplication(webAuthReturn, startupInvite),
@@ -350,7 +350,7 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    _launchInvite = schoolPilotEnabled ? widget.startupInvite?.take() : null;
+    _launchInvite = widget.startupInvite?.take();
     _showOnboarding =
         _schoolLogin == null &&
         _schoolGroup == null &&
@@ -420,6 +420,19 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     SupportInbox.instance.stop();
     super.dispose();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation information) async {
+    if (kIsWeb) return false;
+    // WidgetsApp strips the host and pushes the path as a named route. Only
+    // forward validated invites. Sign-in callbacks belong to the native SDKs,
+    // and returning from a payment resumes the existing screen.
+    final invite = SchoolGroupRoute.fromLink(information.uri);
+    if (invite != null && mounted) {
+      _navigatorKey.currentState?.pushNamed<void>('/join/$invite/');
+    }
+    return true;
   }
 
   @override

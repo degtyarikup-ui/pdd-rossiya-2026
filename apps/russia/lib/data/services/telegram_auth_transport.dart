@@ -174,12 +174,15 @@ class TelegramAuthTransport {
     }
     final wanted = stillWanted ?? () => true;
     final attempts = challenge.verifier == null ? 1 : 3;
+    // Legacy checks consume a one-shot claim. V2 checks look up the same
+    // durable result by nonce + verifier on either configured route.
+    var route = hosts.indexOf(challenge.host);
     for (var attempt = 1; ; attempt++) {
       _wanted(wanted);
       var delay = retryDelay * attempt;
       try {
         final response = await _post(
-          challenge.host,
+          hosts[route],
           '/api/auth/telegram/check',
           body: jsonEncode({
             'nonce': challenge.nonce,
@@ -187,20 +190,22 @@ class TelegramAuthTransport {
           }),
         ).timeout(checkTimeout);
         _wanted(wanted);
-        if (response.statusCode == 200) return response;
-        final retryable = [
-          429,
-          500,
-          502,
-          503,
-          504,
-        ].contains(response.statusCode);
+        if (response.statusCode == 200) {
+          if (route != hosts.indexOf(challenge.host)) {
+            NotifierRoute.remember(hosts[route]);
+          }
+          return response;
+        }
+        final gatewayFailed = gatewayFailures.contains(response.statusCode);
+        final retryable =
+            gatewayFailed ||
+            const {429, 500, 503}.contains(response.statusCode);
         if (!retryable || attempt >= attempts) {
           throw TelegramAuthHttpException(response.statusCode);
         }
         final retryAfter = response.headers['retry-after'];
         final seconds = int.tryParse(retryAfter ?? '');
-        if (retryAfter != null && seconds == null) {
+        if (retryAfter != null && (seconds == null || seconds < 0)) {
           throw TelegramAuthHttpException(response.statusCode);
         }
         if (seconds != null && seconds > 0) {
@@ -210,8 +215,10 @@ class TelegramAuthTransport {
           }
           delay = Duration(seconds: seconds);
         }
+        if (gatewayFailed) route = (route + 1) % hosts.length;
       } catch (error) {
         if (attempt >= attempts || !isRetryableNetworkError(error)) rethrow;
+        route = (route + 1) % hosts.length;
       }
       await Future<void>.delayed(delay);
     }

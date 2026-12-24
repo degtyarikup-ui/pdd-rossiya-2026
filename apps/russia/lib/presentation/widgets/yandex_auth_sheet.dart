@@ -17,6 +17,47 @@ class YandexAuthResult {
   const YandexAuthResult(this.token);
 }
 
+/// Only an explicit, matched success may leave the WebView as a credential.
+/// Keep provider text and the redirected URL out of logs.
+({String? token, String? failure}) parseYandexCallback(
+  String fragment,
+  String expectedState,
+) {
+  const invalid = (token: null, failure: 'invalid_response');
+  late final Map<String, String> params;
+  try {
+    params = Uri.splitQueryString(fragment);
+  } on FormatException {
+    return invalid;
+  } on ArgumentError {
+    return invalid;
+  }
+  // A delayed callback from an earlier WebView request must not dismiss
+  // the current attempt, including when that callback was a cancellation.
+  if (params.containsKey('state') && params['state'] != expectedState) {
+    return (token: null, failure: 'stale_state');
+  }
+  if (params['error'] == 'access_denied') return (token: null, failure: null);
+  if (params['state'] != expectedState || expectedState.isEmpty) return invalid;
+  final error = params['error'];
+  if (error != null) {
+    final code = switch (error) {
+      'invalid_client' ||
+      'unauthorized_client' ||
+      'invalid_scope' ||
+      'invalid_request' ||
+      'unsupported_response_type' => 'provider_rejected:configuration',
+      'server_error' ||
+      'temporarily_unavailable' => 'provider_rejected:temporary',
+      _ => 'provider_rejected',
+    };
+    return (token: null, failure: code);
+  }
+  final token = params['access_token'];
+  if (token == null || token.isEmpty) return invalid;
+  return (token: token, failure: null);
+}
+
 class YandexAuthSheet extends StatefulWidget {
   const YandexAuthSheet({super.key});
 
@@ -67,24 +108,16 @@ class YandexAuthSheet extends StatefulWidget {
 
 class _YandexAuthSheetState extends State<YandexAuthSheet> {
   late final WebViewController _controller;
-  late final Uri _authUrl;
+  late String _oauthState;
+  bool _callbackFailed = false;
   bool _isLoading = true;
   bool _loadFailed = false;
   bool _isProcessingToken = false;
-  final String _oauthState = List.generate(
-    32,
-    (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ).join();
-
   static const String _redirectScheme = 'ru.pdd.pddapp://oauth';
 
   @override
   void initState() {
     super.initState();
-    _authUrl = Uri.parse(
-      'https://oauth.yandex.ru/authorize?response_type=token&client_id=${AuthService.yandexClientId}&redirect_uri=$_redirectScheme&state=$_oauthState',
-    );
-
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -127,15 +160,27 @@ class _YandexAuthSheetState extends State<YandexAuthSheet> {
           },
         ),
       )
-      ..loadRequest(_authUrl);
+      ..loadRequest(_nextRequest());
+  }
+
+  Uri _nextRequest() {
+    _oauthState = YandexAuthSheet._randomState();
+    return Uri.https('oauth.yandex.ru', '/authorize', {
+      'response_type': 'token',
+      'client_id': AuthService.yandexClientId,
+      'redirect_uri': _redirectScheme,
+      'state': _oauthState,
+    });
   }
 
   void _retryLoad() {
     setState(() {
       _loadFailed = false;
+      _callbackFailed = false;
+      _isProcessingToken = false;
       _isLoading = true;
     });
-    _controller.loadRequest(_authUrl);
+    _controller.loadRequest(_nextRequest());
   }
 
   bool _isRedirect(String url) {
@@ -149,56 +194,26 @@ class _YandexAuthSheetState extends State<YandexAuthSheet> {
         uri.userInfo.isEmpty;
   }
 
-  Future<void> _checkUrlForToken(String url) async {
-    if (_isProcessingToken) return;
-
-    if (_isRedirect(url)) {
-      _isProcessingToken = true;
-      if (mounted) setState(() => _isLoading = true);
-
-      try {
-        final uri = Uri.parse(url);
-        final params = Uri.splitQueryString(uri.fragment);
-        if (params['error'] == 'access_denied') {
-          if (mounted) Navigator.of(context).pop();
-          return;
-        }
-        if (params['state'] != _oauthState) {
-          throw const FormatException('invalid state');
-        }
-        final token = params['access_token'];
-
-        if (params['error'] != null && params['error'] != 'access_denied') {
-          ErrorReporter.report(
-            ErrorCategory.auth,
-            'yandex.callback',
-            code: 'provider_rejected',
-            provider: 'yandex',
-          );
-        }
-
-        if (token != null && token.isNotEmpty) {
-          if (mounted) {
-            // Only the server verifies this token and returns account identity.
-            Navigator.of(context).pop(YandexAuthResult(token));
-            return;
-          }
-        }
-      } catch (e) {
-        debugPrint('YandexAuthSheet: parse token error: $e');
-        ErrorReporter.report(
-          ErrorCategory.auth,
-          'yandex.callback',
-          error: e,
-          provider: 'yandex',
-        );
-      }
-
-      if (mounted) {
-        setState(() => _isLoading = false);
-        Navigator.of(context).pop();
-      }
+  void _checkUrlForToken(String url) {
+    if (!mounted || _isProcessingToken || !_isRedirect(url)) return;
+    final result = parseYandexCallback(Uri.parse(url).fragment, _oauthState);
+    if (result.failure == 'stale_state') return;
+    _isProcessingToken = true;
+    if (result.failure case final failure?) {
+      ErrorReporter.report(
+        ErrorCategory.auth,
+        'yandex.callback',
+        code: failure,
+        provider: 'yandex',
+      );
+      setState(() {
+        _isLoading = false;
+        _callbackFailed = true;
+      });
+      return;
     }
+    final token = result.token;
+    Navigator.of(context).pop(token == null ? null : YandexAuthResult(token));
   }
 
   @override
@@ -273,8 +288,11 @@ class _YandexAuthSheetState extends State<YandexAuthSheet> {
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(16),
                 ),
-                child: _loadFailed
-                    ? _LoadFailedView(onRetry: _retryLoad)
+                child: _loadFailed || _callbackFailed
+                    ? _LoadFailedView(
+                        onRetry: _retryLoad,
+                        callbackFailed: _callbackFailed,
+                      )
                     : WebViewWidget(controller: _controller),
               ),
             ),
@@ -287,7 +305,9 @@ class _YandexAuthSheetState extends State<YandexAuthSheet> {
 
 /// Shown instead of the WebView's own error page, which offers no way back.
 class _LoadFailedView extends StatelessWidget {
-  const _LoadFailedView({required this.onRetry});
+  const _LoadFailedView({required this.onRetry, required this.callbackFailed});
+
+  final bool callbackFailed;
 
   final VoidCallback onRetry;
 
@@ -300,10 +320,18 @@ class _LoadFailedView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.wifi_off_rounded, size: 40, color: colors.secondaryText),
+            Icon(
+              callbackFailed
+                  ? Icons.error_outline_rounded
+                  : Icons.wifi_off_rounded,
+              size: 40,
+              color: colors.secondaryText,
+            ),
             const SizedBox(height: 12),
             Text(
-              appL10n.yandexPageLoadFailed,
+              callbackFailed
+                  ? appL10n.authErrorProvider
+                  : appL10n.yandexPageLoadFailed,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 15, color: colors.primaryText),
             ),

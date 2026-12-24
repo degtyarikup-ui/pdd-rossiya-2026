@@ -56,6 +56,9 @@ class NotifierApi {
       ),
       hosts: BackendConfig.notifierHosts,
       attempts: const [Duration(seconds: 8), Duration(seconds: 8)],
+      // The proxy may answer even when it cannot connect to the origin.
+      // Only GETs switch on these errors. Do not replay writes or a 503.
+      retryStatusCodes: gatewayFailures,
       pause: Duration.zero,
     );
   }

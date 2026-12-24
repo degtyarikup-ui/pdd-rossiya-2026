@@ -27,10 +27,15 @@ class SchoolGroupRoute {
       return null;
     }
     if (uri.path == '/student/') return 'my';
-    final parts = uri.pathSegments.where((v) => v.isNotEmpty).toList();
-    return parts.length == 2 && parts.first == 'join'
-        ? parse(parts.last)
-        : null;
+    try {
+      final parts = uri.pathSegments.where((v) => v.isNotEmpty).toList();
+      return parts.length == 2 && parts.first == 'join'
+          ? parse(parts.last)
+          : null;
+    } on FormatException {
+      // A percent-encoded segment may contain invalid UTF-8.
+      return null;
+    }
   }
 }
 
@@ -48,8 +53,9 @@ class StartupSchoolInvite with WidgetsBindingObserver {
     RouteInformation routeInformation,
   ) async {
     final invite = SchoolGroupRoute.fromLink(routeInformation.uri);
-    if (invite == null) return false;
-    _invite = invite;
+    // The loading screen has no named routes. Keep any pending invitation
+    // across unrelated callbacks, even if the next link is unsupported.
+    if (invite != null) _invite = invite;
     return true;
   }
 

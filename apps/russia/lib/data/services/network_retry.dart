@@ -15,7 +15,10 @@ bool isRetryableNetworkError(Object error) =>
 /// каком адресе запрос удался. Нужно для отчётов о сбоях входа.
 class RetryStats {
   int attempts = 0;
+  String? firstHost;
   String? host;
+
+  bool get switchedRoute => neededRecovery && host != firstHost;
 
   /// Запрос удался не с первой попытки или не на основном адресе.
   bool get neededRecovery => host != null && (attempts > 1);
@@ -56,6 +59,7 @@ Future<http.Response> sendWithRetry(
 }) async {
   assert(hosts.isNotEmpty);
   final start = NotifierRoute.preferredIndex(hosts);
+  stats?.firstHost = hosts[start];
   Object? lastError;
   var nextPause = pause;
   var finished = false;
@@ -133,18 +137,22 @@ Future<http.Response> sendWithRetry(
         final request = pending.then(
           (response) => (host: host, response: response),
         );
-        final current = request.timeout(
-          timeout,
-          onTimeout: () {
-            timedOut = true;
-            if (totalTimeout != null &&
-                acceptLateSuccess &&
-                i + 1 < attempts.length) {
-              unfinished = request;
-            }
-            throw TimeoutException('request timed out', timeout);
-          },
-        );
+        // The outer deadline already covers an attempt with the full budget.
+        // Don't leave a second timer alive after the caller has returned.
+        final current = totalTimeout != null && timeout >= totalTimeout
+            ? request
+            : request.timeout(
+                timeout,
+                onTimeout: () {
+                  timedOut = true;
+                  if (totalTimeout != null &&
+                      acceptLateSuccess &&
+                      i + 1 < attempts.length) {
+                    unfinished = request;
+                  }
+                  throw TimeoutException('request timed out', timeout);
+                },
+              );
         final routed = acceptLateSuccess
             ? await Future.any([current, lateResponse.future])
             : await current;
@@ -195,7 +203,7 @@ Future<http.Response> sendWithRetry(
   }
 }
 
-const _gatewayFailures = {502, 504, 520, 521, 522, 523, 524, 525, 526};
+const gatewayFailures = {502, 504, 520, 521, 522, 523, 524, 525, 526};
 
 /// Optional read-only requests share their existing wait budget across hosts.
 /// A slow first response can still satisfy the read while the next is pending.
@@ -207,10 +215,15 @@ Future<http.Response> readWithFallback(
 }) => sendWithRetry(
   read,
   hosts: hosts,
-  attempts: List.filled(hosts.length, timeout ~/ hosts.length),
+  // A fast connection failure leaves the unused time for the final route.
+  attempts: [
+    for (var i = 1; i < hosts.length; i++) timeout ~/ hosts.length,
+    timeout,
+  ],
   pause: Duration.zero,
-  retryStatusCodes: _gatewayFailures,
+  retryStatusCodes: gatewayFailures,
   acceptLateSuccess: true,
+  totalTimeout: timeout,
   stillWanted: stillWanted,
 );
 
@@ -225,7 +238,7 @@ Future<http.Response> sendTelemetryWithFallback(
   hosts: hosts,
   attempts: List.filled(hosts.length, const Duration(seconds: 10)),
   pause: Duration.zero,
-  retryStatusCodes: const {500, 503, ..._gatewayFailures},
+  retryStatusCodes: const {500, 503, ...gatewayFailures},
 );
 
 /// Какой адрес воркера сейчас работает лучше. Запоминается на неделю: в сети,

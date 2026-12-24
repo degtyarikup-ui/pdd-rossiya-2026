@@ -107,16 +107,6 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
         _buttons = buttons;
       }
     });
-    final hasPlans =
-        (buttons.standard && buttons.first.action == PaywallAction.plans) ||
-        (buttons.lava && buttons.second.action == PaywallAction.plans);
-    if (!PaywallButtons.managed ||
-        !hasPlans ||
-        PremiumService.instance.isPremium) {
-      return;
-    }
-    // Preload the terms for the plans sheet without changing the admin CTA.
-    await IapService.instance.loadTrialPreview();
   }
 
   @override
@@ -156,6 +146,10 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
 
   Future<void> _showPlans(PaywallDestination target) async {
     if (_showingPlans) return;
+    if (IapService.instance.storeResponseDelayed) {
+      AppToast.show(context, context.l10n.mobileStatusDelayed);
+      return;
+    }
     setState(() => _showingPlans = true);
     if (target.url case final url?) {
       var opened = false;

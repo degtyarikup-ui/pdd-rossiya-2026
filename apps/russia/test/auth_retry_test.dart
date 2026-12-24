@@ -48,7 +48,7 @@ void main() {
         (jsonDecode(request.body)['events'] as List)
             .cast<Map<String, dynamic>>(),
       );
-      return http.Response('{}', 200);
+      return http.Response('{"ok":true}', 200);
     }),
   );
 
@@ -72,7 +72,44 @@ void main() {
       expect(ok, false);
       expect(events.single['operation'], 'auth.session');
       expect(events.single['code'], 'network:tls');
-      expect(events.single['context'], {'stage': 'session', 'attempt': 3});
+      expect(events.single['context'], {
+        'stage': 'session',
+        'attempt': 3,
+        'firstRoute': 'gateway',
+      });
+      expect(jsonEncode(events), isNot(contains('private-')));
+    },
+  );
+
+  test(
+    'a recovered sign-in records only the route labels and attempt count',
+    () async {
+      final events = <Map<String, dynamic>>[];
+      final reports = reporter(events);
+      final auth = AuthService.forTesting(
+        writeSession: (_) async {},
+        errorReporter: reports,
+      );
+      addTearDown(auth.dispose);
+      final ok = await http.runWithClient(
+        () => auth.signInWithGoogleWeb(() async => 'private-credential'),
+        () => MockClient((request) async {
+          if (request.url.host == 'api.pdd-drive.app') {
+            return http.Response('', 522);
+          }
+          return session(profile('one'));
+        }),
+      );
+      await reports.flush();
+      expect(ok, isTrue);
+      expect(events.single['operation'], 'auth.recovered');
+      expect(events.single['code'], 'fallback_ok:2x');
+      expect(events.single['context'], {
+        'stage': 'session',
+        'attempt': 2,
+        'firstRoute': 'gateway',
+        'successfulRoute': 'worker',
+      });
       expect(jsonEncode(events), isNot(contains('private-')));
     },
   );

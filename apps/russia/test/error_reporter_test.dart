@@ -15,7 +15,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    NotifierRoute.reset();
+  });
 
   test('store actions keep their phase separate from startup diagnostics', () {
     for (final phase in ['background', 'paywall', 'purchase', 'store_action']) {
@@ -113,7 +116,7 @@ void main() {
           for (final event in jsonDecode(request.body)['events']) {
             operations.add(event['operation'] as String);
           }
-          return http.Response('{}', 200);
+          return http.Response('{"ok":true}', 200);
         }),
       );
       await reporter.flush();
@@ -155,7 +158,9 @@ void main() {
         expect(request.headers['x-install-secret'], 'test');
         requests.add(jsonDecode(request.body) as Map<String, dynamic>);
         expect(request.body, isNot(contains('TOP_SECRET')));
-        return http.Response('{}', online ? 200 : 503);
+        return online
+            ? http.Response('{"ok":true}', 200)
+            : http.Response('{"error":"unavailable"}', 503);
       });
       ErrorReporter create() => ErrorReporter(
         endpoint: 'https://test',
@@ -212,21 +217,24 @@ void main() {
       expect(seen, hosts);
       expect(NotifierRoute.preferredIndex(hosts), 0);
       final prefs = await SharedPreferences.getInstance();
-      expect(jsonDecode(prefs.getString(ErrorReporter.queueKey)!), hasLength(1));
+      expect(
+        jsonDecode(prefs.getString(ErrorReporter.queueKey)!),
+        hasLength(1),
+      );
     },
   );
 
   test(
     'отчёт уходит через запасной адрес, если основной не отвечает',
     () async {
-      final hosts = <String>[];
+      final hosts = BackendConfig.notifierHosts;
+      final seen = <String>[];
       final client = MockClient((request) async {
-        hosts.add(request.url.host);
-        // Основной адрес (workers.dev) недоступен, запасной работает.
-        if (request.url.host.endsWith('workers.dev')) {
+        seen.add(request.url.origin);
+        if (request.url.origin == hosts.first) {
           throw http.ClientException('no route');
         }
-        return http.Response('{}', 200);
+        return http.Response('{"ok":true}', 200);
       });
       NotifierRoute.reset();
       final reporter = ErrorReporter(
@@ -244,10 +252,118 @@ void main() {
       );
       final prefs = await SharedPreferences.getInstance();
       expect(jsonDecode(prefs.getString(ErrorReporter.queueKey)!), isEmpty);
-      expect(hosts.first, endsWith('workers.dev'));
-      expect(hosts.last, 'api.pdd-drive.app');
+      expect(seen, [hosts.first, hosts.last]);
     },
   );
+
+  group('diagnostics acknowledgement', () {
+    final hosts = BackendConfig.notifierHosts;
+    late List<http.Request> sent;
+    setUp(() => sent = []);
+
+    ErrorReporter reporter(List<http.Response> replies) => ErrorReporter(
+      secret: 'test',
+      client: MockClient((request) async {
+        sent.add(request);
+        return replies.removeAt(0);
+      }),
+      metadata: () async => {'device': 'Устройство'},
+      headers: () => {},
+      userId: () => null,
+    );
+
+    Future<List<dynamic>> queued() async {
+      final prefs = await SharedPreferences.getInstance();
+      return jsonDecode(prefs.getString(ErrorReporter.queueKey)!) as List;
+    }
+
+    for (final failure in {
+      for (final status in [502, 504, 522, 526])
+        'HTTP $status': http.Response('', status),
+      'HTML': http.Response('<html>login</html>', 200),
+      'missing ok': http.Response('{}', 200),
+      'negative ok': http.Response('{"ok":false}', 200),
+      'string ok': http.Response('{"ok":"true"}', 200),
+      'invalid UTF-8': http.Response.bytes([255], 200),
+      'oversized receipt': http.Response('{"ok":true}${' ' * 4096}', 200),
+    }.entries) {
+      test('replays the exact batch once after ${failure.key}', () async {
+        final outbox = reporter([
+          failure.value,
+          http.Response('{"ok":true}', 200),
+        ]);
+        await outbox.record(
+          ErrorCategory.app,
+          'startup.inbox',
+          code: 'timeout',
+        );
+        expect(sent.map((r) => r.url.origin), [hosts.first, hosts.last]);
+        expect(sent.first.bodyBytes, sent.last.bodyBytes);
+        expect(sent.every((r) => !r.followRedirects), isTrue);
+        expect(await queued(), isEmpty);
+        expect(NotifierRoute.preferredIndex(hosts), 1);
+      });
+    }
+
+    test(
+      'unconfirmed batches survive restart with their original IDs',
+      () async {
+        NotifierRoute.remember(hosts.last);
+        await reporter([
+          http.Response('{"ok":false}', 200),
+          http.Response('invalid', 200),
+        ]).record(ErrorCategory.purchase, 'premium.verify', code: 'timeout');
+        expect(sent.map((r) => r.url.origin), [hosts.last, hosts.first]);
+        expect(NotifierRoute.preferredIndex(hosts), 1);
+        final id = jsonDecode(sent.first.body)['events'][0]['id'];
+        expect((await queued()).single['id'], id);
+        await reporter([http.Response('{"ok":true}', 200)]).flush();
+        expect(sent, hasLength(3));
+        expect(jsonDecode(sent.last.body)['events'][0]['id'], id);
+        expect(await queued(), isEmpty);
+      },
+    );
+
+    test('a broken stream cannot override a cooldown', () async {
+      var calls = 0;
+      final outbox = ErrorReporter(
+        secret: 'test',
+        metadata: () async => {},
+        headers: () => {},
+        userId: () => null,
+        client: MockClient.streaming((request, stream) async {
+          calls++;
+          return http.StreamedResponse(
+            Stream<List<int>>.error(http.ClientException('broken')),
+            200,
+            headers: {'Retry-After': '5'},
+          );
+        }),
+      );
+      await outbox.record(ErrorCategory.app, 'startup.inbox', code: 'timeout');
+      expect(calls, 1);
+      expect(await queued(), hasLength(1));
+    });
+
+    for (final failure in {
+      for (final status in [302, 400, 401, 403, 413, 429, 500, 503])
+        'HTTP $status': http.Response('', status),
+      'gateway cooldown': http.Response('', 502, headers: {'Retry-After': '1'}),
+      'HTML cooldown': http.Response(
+        'invalid',
+        200,
+        headers: {'retry-after': 'Fri, 01 Jan 2027 12:00:00 GMT'},
+      ),
+    }.entries) {
+      test('keeps the batch and stops after ${failure.key}', () async {
+        await reporter([
+          failure.value,
+        ]).record(ErrorCategory.app, 'startup.inbox', code: 'timeout');
+        expect(sent, hasLength(1));
+        expect(await queued(), hasLength(1));
+      });
+    }
+  });
 
   test(
     'same error is locally throttled; a different operation remains visible',
@@ -261,7 +377,7 @@ void main() {
         userId: () => null,
         client: MockClient((_) async {
           sent++;
-          return http.Response('{}', 200);
+          return http.Response('{"ok":true}', 200);
         }),
       );
       await reporter.record(
@@ -310,7 +426,7 @@ void main() {
         userId: () => null,
         client: MockClient((request) async {
           batches.add((jsonDecode(request.body)['events'] as List).length);
-          return http.Response('{}', 200);
+          return http.Response('{"ok":true}', 200);
         }),
       );
       await reporter.flush();
@@ -479,7 +595,9 @@ void main() {
         userId: () => null,
         client: MockClient((request) async {
           sent.add(jsonDecode(request.body));
-          return http.Response('{}', online ? 200 : 503);
+          return online
+              ? http.Response('{"ok":true}', 200)
+              : http.Response('{"error":"unavailable"}', 503);
         }),
       );
       await reporter.record(
@@ -546,7 +664,7 @@ void main() {
         requests++;
         expect(utf8.encode(request.body).length, lessThanOrEqualTo(14000));
         events += (jsonDecode(request.body)['events'] as List).length;
-        return http.Response('{}', 200);
+        return http.Response('{"ok":true}', 200);
       }),
     );
     await reporter.flush();
@@ -564,7 +682,9 @@ void main() {
           '#2 native (/Users/private/user.dart:12:8)',
         ),
       );
-      expect(frameworkOnly, ['package:flutter/src/widgets/framework.dart:5123:12']);
+      expect(frameworkOnly, [
+        'package:flutter/src/widgets/framework.dart:5123:12',
+      ]);
       expect(DiagnosticContext.sanitize({'frames': frameworkOnly}), {
         'frames': ['package:flutter/src/widgets/framework.dart:5123:12'],
       });

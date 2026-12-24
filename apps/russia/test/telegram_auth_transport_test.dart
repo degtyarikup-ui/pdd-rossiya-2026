@@ -405,6 +405,43 @@ void main() {
     },
   );
 
+  test(
+    'only v2 checks can move across routes after a network change',
+    () async {
+      for (final failure in [null, 502, 522, 429, 503]) {
+        NotifierRoute.reset();
+        final requests = <http.Request>[];
+        final transport = TelegramAuthTransport(
+          hosts: hosts,
+          retryDelay: Duration.zero,
+          client: MockClient((request) async {
+            requests.add(request);
+            if (requests.length == 1) {
+              if (failure == null) throw const SocketException('unreachable');
+              return http.Response('{}', failure);
+            }
+            return http.Response('{"ok":true,"status":"confirmed"}', 200);
+          }),
+        );
+        final c = TelegramAuthChallenge(
+          host: hosts.last,
+          nonce: 'auth_test',
+          botUsername: 'test_bot',
+          verifier: 'b' * 64,
+        );
+        expect((await transport.check(c)).statusCode, 200);
+        final move = failure == null || gatewayFailures.contains(failure);
+        expect(requests.map((r) => r.url.origin), [
+          hosts.last,
+          move ? hosts.first : hosts.last,
+        ]);
+        expect(requests.last.body, requests.first.body);
+        expect(requests.every((r) => !r.followRedirects), isTrue);
+        transport.close();
+      }
+    },
+  );
+
   test('v2 does not retry forbidden or a long server cooldown', () async {
     for (final status in [403, 429]) {
       var calls = 0;
