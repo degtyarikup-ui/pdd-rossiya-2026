@@ -134,6 +134,7 @@ class _DailyAnswersCardState extends State<DailyAnswersCard> {
                             height: 1.1,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -.9,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         TextSpan(
@@ -192,12 +193,12 @@ class _DailyAnswersCardState extends State<DailyAnswersCard> {
                   onTap: () => _changePeriod(period),
                   child: Ink(
                     decoration: BoxDecoration(
-                      color: _period == period ? colors.cardBackground : null,
+                      color: _period == period ? colors.accent : null,
                       borderRadius: BorderRadius.circular(7),
                     ),
                     padding: EdgeInsets.symmetric(
                       horizontal: compact ? 5 : 8,
-                      vertical: 5,
+                      vertical: 7,
                     ),
                     child: Text(
                       appL10n.statisticsPeriod(period),
@@ -207,7 +208,7 @@ class _DailyAnswersCardState extends State<DailyAnswersCard> {
                         fontSize: compact ? 11 : 12,
                         height: 16 / 12,
                         color: _period == period
-                            ? colors.primaryText
+                            ? colors.white
                             : colors.statisticsMuted,
                       ),
                     ),

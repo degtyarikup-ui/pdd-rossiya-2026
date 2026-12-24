@@ -17,6 +17,7 @@ import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/screens/rating/leagues_screen.dart';
 import 'package:pdd_israel/presentation/screens/tickets/tickets_screen.dart';
+import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_israel/presentation/widgets/auth_modal_sheet.dart';
@@ -284,64 +285,30 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
             children: [
               SafeArea(
                 bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppDimensions.screenPadding,
-                    AppDimensions.spacingM,
-                    AppDimensions.screenPadding,
-                    AppDimensions.spacingM,
-                  ),
-                  child: Row(
-                    children: [
-                      Tooltip(
-                        message: MaterialLocalizations.of(
-                          context,
-                        ).backButtonTooltip,
-                        child: AppChromeIconButton(
-                          icon: Icons.arrow_back_ios_new_rounded,
-                          onTap: () {
-                            HapticFeedbackHelper.tap();
-                            Navigator.maybePop(context);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: AppDimensions.spacingS),
-                      Expanded(
-                        child: Text(
-                          appL10n.ratingTitle,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: colors.primaryText,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppDimensions.spacingS),
-                      SizedBox.square(
-                        dimension: AppChromeIconButton.size,
-                        child: user != null && currentWeek && !overview.stale
-                            ? AnimatedBuilder(
-                                animation: tabController,
-                                builder: (_, share) => tabController.index == 0
-                                    ? share!
-                                    : const SizedBox.shrink(),
-                                child: Tooltip(
-                                  message: appL10n.share,
-                                  child: AppChromeIconButton(
-                                    key: const ValueKey('rating-share-button'),
-                                    icon: Icons.ios_share_rounded,
-                                    onTap: () =>
-                                        unawaited(_shareRating(overview)),
-                                  ),
+                child: AppSectionHeader(
+                  title: appL10n.ratingTitle,
+                  actions: [
+                    SizedBox.square(
+                      dimension: AppChromeIconButton.size,
+                      child: user != null && currentWeek && !overview.stale
+                          ? AnimatedBuilder(
+                              animation: tabController,
+                              builder: (_, share) => tabController.index == 0
+                                  ? share!
+                                  : const SizedBox.shrink(),
+                              child: Tooltip(
+                                message: appL10n.share,
+                                child: AppChromeIconButton(
+                                  key: const ValueKey('rating-share-button'),
+                                  icon: Icons.ios_share_rounded,
+                                  onTap: () =>
+                                      unawaited(_shareRating(overview)),
                                 ),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
                 ),
               ),
               if (user != null && hasSchool)

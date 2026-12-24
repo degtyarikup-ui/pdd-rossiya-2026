@@ -12,7 +12,7 @@ import 'package:pdd_israel/data/services/notification_inbox_service.dart';
 import 'package:pdd_israel/data/services/remote_notifications_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/premium_paywall_sheet.dart';
 
 /// Новости приложения и сообщения о подписке. Открытие экрана отмечает всё
@@ -83,46 +83,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Widget _header(AppThemeColors colors, bool wide) => Padding(
-    padding: EdgeInsets.symmetric(
-      horizontal: wide ? 28 : AppDimensions.screenPadding,
-      vertical: wide ? 24 : AppDimensions.spacingM,
-    ),
-    child: Row(
-      children: [
-        Tooltip(
-          message: MaterialLocalizations.of(context).backButtonTooltip,
-          child: AppChromeIconButton(
-            icon: Icons.arrow_back_rounded,
-            onTap: () {
-              HapticFeedbackHelper.tap();
-              Navigator.of(context).pop();
-            },
-          ),
-        ),
-        const SizedBox(width: AppDimensions.spacingM),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                appL10n.inboxTitle,
-                style: TextStyle(
-                  fontSize: wide ? 28 : 22,
-                  fontWeight: FontWeight.w700,
-                  color: colors.primaryText,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -159,7 +119,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   final wide = constraints.maxWidth >= 900 && !largeText;
                   return AppHeaderColumn(
                     children: [
-                      _header(colors, wide),
+                      AppSectionHeader(
+                        title: appL10n.inboxTitle,
+                        inset: wide ? 28 : AppDimensions.screenPadding,
+                        backIcon: Icons.arrow_back_rounded,
+                      ),
                       Expanded(
                         child: items.isEmpty
                             ? _Empty(colors: colors)
@@ -178,11 +142,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         key: const PageStorageKey(
                                           'desktop-inbox-list',
                                         ),
-                                        padding: const EdgeInsets.only(
-                                          top: AppScrollFade.headerInset,
-                                          right: 16,
-                                          bottom: 24,
-                                        ),
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                              top: AppScrollFade.headerInset,
+                                              end: 16,
+                                              bottom: 24,
+                                            ),
                                         itemCount: items.length,
                                         separatorBuilder: (_, _) =>
                                             const SizedBox(height: 8),
@@ -262,16 +227,33 @@ class _Empty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.notifications_none_rounded,
-              size: 48,
-              color: colors.secondaryText,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.accentSurface10,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(
+                dimension: 76,
+                child: Icon(
+                  Icons.notifications_none_rounded,
+                  size: 36,
+                  color: colors.accent,
+                ),
+              ),
             ),
-            const SizedBox(height: AppDimensions.spacingM),
-            Text(
-              appL10n.inboxEmpty,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: colors.secondaryText),
+            const SizedBox(height: AppDimensions.spacingL),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 300),
+              child: Text(
+                appL10n.inboxEmpty,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  height: 1.4,
+                  fontWeight: FontWeight.w500,
+                  color: colors.primaryText,
+                ),
+              ),
             ),
           ],
         ),
@@ -346,8 +328,8 @@ class _InboxCard extends StatelessWidget {
                         if (fresh)
                           Container(
                             key: const ValueKey('inbox-fresh-dot'),
-                            margin: const EdgeInsets.only(
-                              left: AppDimensions.spacingS,
+                            margin: const EdgeInsetsDirectional.only(
+                              start: AppDimensions.spacingS,
                               top: 5,
                             ),
                             width: 8,

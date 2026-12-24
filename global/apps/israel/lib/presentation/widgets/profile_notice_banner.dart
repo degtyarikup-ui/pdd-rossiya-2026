@@ -178,7 +178,7 @@ class _ProfileNoticeBannerState extends State<ProfileNoticeBanner> {
               children: [
                 if (hasTitle)
                   Padding(
-                    padding: EdgeInsets.only(right: hasImage ? 0 : 36),
+                    padding: EdgeInsetsDirectional.only(end: hasImage ? 0 : 36),
                     child: Text(
                       notice.title,
                       style: TextStyle(
@@ -193,8 +193,8 @@ class _ProfileNoticeBannerState extends State<ProfileNoticeBanner> {
                   const SizedBox(height: AppDimensions.spacingS),
                 if (hasBody)
                   Padding(
-                    padding: EdgeInsets.only(
-                      right: hasImage || hasTitle ? 0 : 36,
+                    padding: EdgeInsetsDirectional.only(
+                      end: hasImage || hasTitle ? 0 : 36,
                     ),
                     child: Text(
                       notice.body,
@@ -209,8 +209,8 @@ class _ProfileNoticeBannerState extends State<ProfileNoticeBanner> {
                   if (hasTitle || hasBody)
                     const SizedBox(height: AppDimensions.spacingL),
                   Padding(
-                    padding: EdgeInsets.only(
-                      right: !hasImage && !hasTitle && !hasBody ? 36 : 0,
+                    padding: EdgeInsetsDirectional.only(
+                      end: !hasImage && !hasTitle && !hasBody ? 36 : 0,
                     ),
                     child: FilledButton(
                       style: FilledButton.styleFrom(
@@ -255,9 +255,9 @@ class _ProfileNoticeBannerState extends State<ProfileNoticeBanner> {
         child: Stack(
           children: [
             content,
-            Positioned(
+            PositionedDirectional(
               top: 4,
-              right: 4,
+              end: 4,
               child: NoticeCloseButton(
                 onPressed: widget.onDismiss,
                 overImage: hasImage,

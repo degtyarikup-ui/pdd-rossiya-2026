@@ -298,7 +298,7 @@ class _TicketStrip extends StatelessWidget {
                         height: tagHeight,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: colors.primaryText,
+                            color: colors.accent,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: FittedBox(
@@ -306,7 +306,7 @@ class _TicketStrip extends StatelessWidget {
                             child: Text(
                               '${tickets[index].number}',
                               style: TextStyle(
-                                color: colors.cardBackground,
+                                color: colors.white,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -353,7 +353,7 @@ class _TicketBars extends CustomPainter {
       }
 
       if (i == index) {
-        draw(colors.primaryText.withValues(alpha: .1), size.height + 4);
+        draw(colors.accentSurface10, size.height + 4);
       }
       final color = i == index
           ? colors.primaryText

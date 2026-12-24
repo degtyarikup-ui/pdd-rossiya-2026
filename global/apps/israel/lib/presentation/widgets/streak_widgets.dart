@@ -62,7 +62,7 @@ class StreakCard extends StatelessWidget {
           child: InkWell(
             onTap: handleTap,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -184,48 +184,72 @@ class _StreakWeekStripState extends State<StreakWeekStrip>
     final colors = AppColors.of(context);
     final isToday = i == widget.todayIndex;
     final done = widget.active[i];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 30,
-          child: Center(
-            child: done || isToday
-                ? RepaintBoundary(
-                    child: FlameIcon(
-                      size: 30,
-                      color: isToday ? colors.accent : colors.gold,
-                      outlined: !done,
-                      motion: done && widget.animated ? _motion : null,
-                      slot: i,
-                    ),
-                  )
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors.secondaryText.withValues(
-                        alpha: colors.isDark ? .35 : .32,
-                      ),
-                    ),
-                    child: const SizedBox.square(dimension: 11),
-                  ),
-          ),
+    // Match the month view. Consecutive study days form one band, with
+    // today's blue mark kept separate on either side of the interface.
+    final previous = done && !isToday && i > 0 && widget.active[i - 1];
+    final next =
+        done && !isToday && i + 1 < widget.todayIndex && widget.active[i + 1];
+    const round = Radius.circular(13);
+    return Container(
+      margin: EdgeInsetsDirectional.only(
+        start: previous ? 0 : 1,
+        end: next ? 0 : 1,
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: isToday
+            ? colors.lightAccent
+            : done
+            ? colors.goldLightSurface
+            : null,
+        borderRadius: BorderRadiusDirectional.horizontal(
+          start: previous ? Radius.zero : round,
+          end: next ? Radius.zero : round,
         ),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            widget.labels[i],
-            maxLines: 1,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.1,
-              fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-              color: isToday ? colors.accent : colors.statisticsMuted,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 30,
+            child: Center(
+              child: done || isToday
+                  ? RepaintBoundary(
+                      child: FlameIcon(
+                        size: 30,
+                        color: isToday ? colors.accent : colors.gold,
+                        outlined: !done,
+                        motion: done && widget.animated ? _motion : null,
+                        slot: i,
+                      ),
+                    )
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colors.secondaryText.withValues(
+                          alpha: colors.isDark ? .35 : .32,
+                        ),
+                      ),
+                      child: const SizedBox.square(dimension: 11),
+                    ),
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              widget.labels[i],
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.1,
+                fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                color: isToday ? colors.accent : colors.statisticsMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

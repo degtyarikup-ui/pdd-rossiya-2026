@@ -18,8 +18,9 @@ import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/core/config/build_info.dart';
 import 'package:pdd_israel/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/app_toast.dart';
+import 'package:pdd_israel/presentation/widgets/license_category_grid.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pdd_israel/presentation/screens/pdd/pdd_screen.dart';
 import 'package:pdd_israel/presentation/screens/school_group_screen.dart';
@@ -59,80 +60,79 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (_) {}
   }
 
-  Future<void> _showThemePicker(
-    AppSettings settings,
-    AppSettingsController controller,
-  ) async {
-    HapticFeedbackHelper.tap();
+  Future<T?> _showPicker<T>(String title, WidgetBuilder content) {
     final colors = AppColors.of(context);
-    await showModalBottomSheet<void>(
+    return showModalBottomSheet<T>(
       context: context,
       backgroundColor: colors.cardBackground,
       showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 600),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) => SafeArea(
-        child: Padding(
+        top: false,
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppDimensions.screenPadding,
             0,
             AppDimensions.screenPadding,
-            AppDimensions.spacingL,
+            AppDimensions.spacingXL,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppDimensions.spacingM,
-                ),
+              Semantics(
+                header: true,
                 child: Text(
-                  appL10n.themeChoose,
+                  title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.3,
                     color: colors.primaryText,
                   ),
                 ),
               ),
-              _ThemeOptionTile(
-                icon: Icons.brightness_auto_rounded,
-                label: appL10n.themeSystem,
-                selected: settings.themeMode == ThemeMode.system,
-                onTap: () {
-                  HapticFeedbackHelper.select();
-                  controller.setThemeMode(ThemeMode.system);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              const SizedBox(height: AppDimensions.spacingS),
-              _ThemeOptionTile(
-                icon: Icons.light_mode_outlined,
-                label: appL10n.themeLight,
-                selected: settings.themeMode == ThemeMode.light,
-                onTap: () {
-                  HapticFeedbackHelper.select();
-                  controller.setThemeMode(ThemeMode.light);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              const SizedBox(height: AppDimensions.spacingS),
-              _ThemeOptionTile(
-                icon: Icons.dark_mode_outlined,
-                label: appL10n.themeDark,
-                selected: settings.themeMode == ThemeMode.dark,
-                onTap: () {
-                  HapticFeedbackHelper.select();
-                  controller.setThemeMode(ThemeMode.dark);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
+              const SizedBox(height: AppDimensions.spacingL),
+              content(sheetCtx),
             ],
           ),
-        ),
+        ).withScrollFade(backgroundColor: colors.cardBackground),
+      ),
+    );
+  }
+
+  Future<void> _showThemePicker(
+    AppSettings settings,
+    AppSettingsController controller,
+  ) async {
+    HapticFeedbackHelper.tap();
+    await _showPicker<void>(
+      appL10n.themeChoose,
+      (sheetCtx) => Column(
+        spacing: AppDimensions.spacingS,
+        children: [
+          for (final mode in ThemeMode.values)
+            _OptionTile(
+              icon: switch (mode) {
+                ThemeMode.system => Icons.brightness_auto_rounded,
+                ThemeMode.light => Icons.light_mode_outlined,
+                ThemeMode.dark => Icons.dark_mode_outlined,
+              },
+              label: _themeLabel(mode),
+              selected: settings.themeMode == mode,
+              onTap: () {
+                HapticFeedbackHelper.select();
+                controller.setThemeMode(mode);
+                Navigator.pop(sheetCtx);
+              },
+            ),
+        ],
       ),
     );
   }
@@ -142,86 +142,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AppSettingsController controller,
   ) async {
     HapticFeedbackHelper.tap();
-    final colors = AppColors.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.cardBackground,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppDimensions.screenPadding,
-            0,
-            AppDimensions.screenPadding,
-            AppDimensions.spacingL,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppDimensions.spacingM,
-                ),
-                child: Text(
-                  appL10n.languageSetting,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: colors.primaryText,
-                  ),
-                ),
-              ),
-              _ThemeOptionTile(
-                icon: Icons.brightness_auto_rounded,
-                label: appL10n.languageSystem,
-                selected: settings.languageCode == 'system',
-                onTap: () {
-                  HapticFeedbackHelper.select();
-                  controller.setLanguageCode('system');
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              const SizedBox(height: AppDimensions.spacingS),
-              _ThemeOptionTile(
-                icon: Icons.language_rounded,
-                label: 'Русский',
-                selected: settings.languageCode == 'ru',
-                onTap: () {
-                  HapticFeedbackHelper.select();
-                  controller.setLanguageCode('ru');
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              const SizedBox(height: AppDimensions.spacingS),
-              _ThemeOptionTile(
-                icon: Icons.language_rounded,
-                label: 'English',
-                selected: settings.languageCode == 'en',
-                onTap: () {
-                  HapticFeedbackHelper.select();
-                  controller.setLanguageCode('en');
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              const SizedBox(height: AppDimensions.spacingS),
-              _ThemeOptionTile(
-                icon: Icons.language_rounded,
-                label: 'עברית',
-                selected: settings.languageCode == 'he',
-                onTap: () {
-                  HapticFeedbackHelper.select();
-                  controller.setLanguageCode('he');
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-            ],
-          ),
-        ),
+    await _showPicker<void>(
+      appL10n.languageSetting,
+      (sheetCtx) => Column(
+        spacing: AppDimensions.spacingS,
+        children: [
+          for (final code in const ['system', 'ru', 'en', 'he'])
+            _OptionTile(
+              icon: code == 'system'
+                  ? Icons.brightness_auto_rounded
+                  : Icons.language_rounded,
+              label: code == 'system'
+                  ? appL10n.languageSystem
+                  : _languageName(code),
+              selected: settings.languageCode == code,
+              onTap: () {
+                HapticFeedbackHelper.select();
+                controller.setLanguageCode(code);
+                Navigator.pop(sheetCtx);
+              },
+            ),
+        ],
       ),
     );
   }
@@ -269,20 +210,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _toggleTicketCategory() async {
     HapticFeedbackHelper.select();
     final settings = ref.read(appSettingsProvider);
-    final next = await showModalBottomSheet<TicketCategory>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final c in TicketCategory.values)
-              ListTile(
-                title: Text(c.label),
-                selected: c == settings.ticketCategory,
-                onTap: () => Navigator.pop(ctx, c),
-              ),
-          ],
-        ),
+    final next = await _showPicker<TicketCategory>(
+      appL10n.ticketCategorySetting,
+      (sheetCtx) => LicenseCategoryGrid(
+        selected: settings.ticketCategory,
+        onSelected: (category) => Navigator.pop(sheetCtx, category),
       ),
     );
     if (next == null || !mounted) return;
@@ -372,39 +304,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               SafeArea(
                 bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppDimensions.screenPadding),
-                  child: Row(
-                    children: [
-                      AppChromeIconButton(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        onTap: () {
-                          HapticFeedbackHelper.tap();
-                          Navigator.pop(context);
-                        },
-                      ),
-                      const SizedBox(width: AppDimensions.spacingM),
-                      Expanded(
-                        child: Text(
-                          appL10n.settings,
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700,
-                            color: colors.primaryText,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                child: AppSectionHeader(title: appL10n.settings),
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     AppDimensions.screenPadding,
                     AppScrollFade.headerInset,
                     AppDimensions.screenPadding,
-                    32,
+                    32 + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
                     _buildSectionTitle(appL10n.interfaceSection),
@@ -413,7 +321,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _buildSettingItem(
                           icon: Icons.language_rounded,
                           title: appL10n.languageSetting,
-                          trailing: _buildLanguageBadge(settings),
+                          subtitle: _languageLabel(settings),
                           onTap: () =>
                               _showLanguagePicker(settings, settingsController),
                         ),
@@ -421,7 +329,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _buildSettingItem(
                           icon: Icons.palette_outlined,
                           title: appL10n.themeSetting,
-                          trailing: _buildThemeBadge(settings),
+                          subtitle: _themeLabel(settings.themeMode),
                           onTap: () =>
                               _showThemePicker(settings, settingsController),
                         ),
@@ -433,7 +341,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _buildSectionCard(
                       children: [
                         _buildSettingItem(
-                          icon: Icons.gavel_outlined,
+                          icon: Icons.menu_book_rounded,
                           title: appL10n.pdd,
                           subtitle: appL10n.pddSettingsItem,
                           onTap: () {
@@ -453,9 +361,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         if (CountryConfig.current.hasCdCategory) ...[
                           _buildDivider(),
                           _buildSettingItem(
-                            icon: Icons.badge_outlined,
+                            category: settings.ticketCategory,
                             title: appL10n.ticketCategorySetting,
-                            trailing: _buildTicketCategoryBadge(settings),
+                            subtitle: licenseCategoryName(
+                              context,
+                              settings.ticketCategory,
+                            ),
                             onTap: _toggleTicketCategory,
                           ),
                         ],
@@ -465,10 +376,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             key: const ValueKey('settings-school-tile'),
                             icon: Icons.school_outlined,
                             title: appL10n.studentSchoolTitle,
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: colors.secondaryText,
-                            ),
                             onTap: () {
                               HapticFeedbackHelper.tap();
                               Navigator.of(context).push(
@@ -549,11 +456,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       children: [
                         _buildSettingItem(
                           icon: Icons.restart_alt_rounded,
+                          destructive: true,
                           title: appL10n.resetStats,
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: colors.secondaryText,
-                          ),
                           onTap: _handleResetStats,
                         ),
                       ],
@@ -569,10 +473,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                             icon: Icons.play_circle_outline_rounded,
                             title: appL10n.debugRestartOnboarding,
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: colors.secondaryText,
-                            ),
                             onTap: _showOnboardingPreview,
                           ),
                         ],
@@ -586,116 +486,61 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           key: const ValueKey('settings-referral-tile'),
                           icon: Icons.card_giftcard_rounded,
                           title: appL10n.referralSettingsTitle,
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: colors.secondaryText,
-                          ),
                           onTap: () => ReferralModalSheet.show(context),
                         ),
                         _buildSettingItem(
                           key: const ValueKey('settings-promo-tile'),
                           icon: Icons.confirmation_number_outlined,
                           title: appL10n.promoFieldTitle,
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: colors.secondaryText,
-                          ),
                           onTap: () => PromoCodeSheet.show(context),
                         ),
                       ],
                     ),
 
                     const SizedBox(height: AppDimensions.spacingXXL),
-                    // Clean footer links: Tech Support, Terms of Use, and Privacy Policy
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 4,
-                      runSpacing: 4,
+                    _buildSectionCard(
                       children: [
-                        GestureDetector(
+                        _buildSettingItem(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          title: appL10n.techSupport,
                           onTap: _openSupportChat,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDimensions.spacingS,
-                              vertical: AppDimensions.spacingS,
-                            ),
-                            child: Text(
-                              appL10n.techSupport,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: colors.secondaryText,
-                                decoration: TextDecoration.underline,
-                                decorationColor: colors.secondaryText
-                                    .withValues(alpha: 0.4),
-                              ),
-                            ),
-                          ),
                         ),
                         if (CountryConfig.current.termsUrl.isNotEmpty) ...[
-                          Text(
-                            '•',
-                            style: TextStyle(
-                              color: colors.secondaryText,
-                              fontSize: 11,
-                            ),
-                          ),
-                          GestureDetector(
+                          _buildDivider(),
+                          _buildSettingItem(
+                            icon: Icons.description_outlined,
+                            title: appL10n.termsOfUse,
                             onTap: _openTermsOfUse,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppDimensions.spacingS,
-                                vertical: AppDimensions.spacingS,
-                              ),
-                              child: Text(
-                                appL10n.termsOfUse,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: colors.secondaryText,
-                                  decoration: TextDecoration.underline,
-                                  decorationColor: colors.secondaryText
-                                      .withValues(alpha: 0.4),
-                                ),
-                              ),
+                            trailing: Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                              color: colors.secondaryText,
                             ),
                           ),
                         ],
                         if (CountryConfig.current.privacyUrl.isNotEmpty) ...[
-                          Text(
-                            '•',
-                            style: TextStyle(
-                              color: colors.secondaryText,
-                              fontSize: 11,
-                            ),
-                          ),
-                          GestureDetector(
+                          _buildDivider(),
+                          _buildSettingItem(
+                            icon: Icons.privacy_tip_outlined,
+                            title: appL10n.privacyPolicy,
                             onTap: _openPrivacyPolicy,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppDimensions.spacingS,
-                                vertical: AppDimensions.spacingS,
-                              ),
-                              child: Text(
-                                appL10n.privacyPolicy,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: colors.secondaryText,
-                                  decoration: TextDecoration.underline,
-                                  decorationColor: colors.secondaryText
-                                      .withValues(alpha: 0.4),
-                                ),
-                              ),
+                            trailing: Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                              color: colors.secondaryText,
                             ),
                           ),
                         ],
                       ],
                     ),
+                    const SizedBox(height: AppDimensions.spacingXL),
                     Text(
                       appL10n.independentNotice,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: colors.secondaryText,
                         fontSize: 13,
+                        height: 1.4,
                       ),
                     ),
                     TextButton(
@@ -706,7 +551,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         mode: LaunchMode.externalApplication,
                       ),
-                      child: Text(appL10n.ministrySource),
+                      child: Text(
+                        appL10n.ministrySource,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                     if (_appVersionText != null) ...[
                       const SizedBox(height: AppDimensions.spacingM),
@@ -724,7 +576,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               : appL10n.appVersion(_appVersionText!),
                           style: TextStyle(
                             fontSize: 12,
-                            color: colors.secondaryText.withValues(alpha: 0.6),
+                            color: colors.secondaryText,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -740,182 +592,152 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildSectionTitle(String title) {
-    final colors = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(
-        left: AppDimensions.spacingXS,
-        bottom: AppDimensions.spacingS,
-      ),
+  Widget _buildSectionTitle(String title) => Padding(
+    padding: const EdgeInsetsDirectional.only(
+      start: AppDimensions.spacingXS,
+      bottom: AppDimensions.spacingS,
+    ),
+    child: Semantics(
+      header: true,
       child: Text(
         title,
         style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: colors.secondaryText,
-          letterSpacing: 0.5,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.2,
+          color: context.colors.primaryText,
         ),
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _buildSectionCard({required List<Widget> children}) {
-    final colors = AppColors.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      ),
-      child: Column(children: children),
-    );
-  }
+  Widget _buildSectionCard({required List<Widget> children}) => Material(
+    color: context.colors.cardBackground,
+    borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+    clipBehavior: Clip.antiAlias,
+    child: Column(children: children),
+  );
 
   Widget _buildSettingItem({
     Key? key,
-    required IconData icon,
+    IconData? icon,
+    TicketCategory? category,
     required String title,
     String? subtitle,
     Widget? trailing,
     VoidCallback? onTap,
+    bool destructive = false,
   }) {
+    assert((icon == null) != (category == null));
     final colors = AppColors.of(context);
+    final tint = destructive ? colors.red : colors.accent;
+    final titleText = Text(
+      title,
+      style: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: destructive ? tint : colors.primaryText,
+      ),
+    );
+    final labels = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        titleText,
+        if (subtitle != null) ...[
+          const SizedBox(height: 3),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: colors.secondaryText,
+            ),
+          ),
+        ],
+      ],
+    );
+
     return InkWell(
       key: key,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDimensions.spacingM,
-          vertical: 14,
-        ),
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: colors.primaryText),
-            const SizedBox(width: AppDimensions.spacingM),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: colors.primaryText,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: colors.secondaryText,
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: destructive ? colors.redLight : colors.accentSurface10,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: category == null
+                  ? Icon(icon, size: 20, color: tint)
+                  : Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          category.label,
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: tint,
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-                ],
-              ),
             ),
-            ?trailing,
+            const SizedBox(width: AppDimensions.spacingM),
+            Expanded(child: labels),
+            const SizedBox(width: AppDimensions.spacingS),
+            if (category != null &&
+                MediaQuery.textScalerOf(context).scale(15) < 20)
+              SizedBox(
+                width: 64,
+                child: LicenseVehicleArt(category: category, height: 50),
+              ),
+            trailing ??
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.secondaryText,
+                  size: 20,
+                ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildDivider() {
-    final colors = AppColors.of(context);
-    return Divider(height: 1, thickness: 1, indent: 52, color: colors.divider);
-  }
+  Widget _buildDivider() => Divider(
+    height: 1,
+    thickness: .75,
+    indent: 60,
+    color: context.colors.divider,
+  );
 
-  Widget _buildThemeBadge(AppSettings settings) {
-    final colors = AppColors.of(context);
-    String label;
-    switch (settings.themeMode) {
-      case ThemeMode.system:
-        label = appL10n.themeSystem;
-        break;
-      case ThemeMode.light:
-        label = appL10n.themeLight;
-        break;
-      case ThemeMode.dark:
-        label = appL10n.themeDark;
-        break;
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: colors.searchFieldFill,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 13, color: colors.secondaryText),
-      ),
-    );
-  }
+  String _themeLabel(ThemeMode mode) => switch (mode) {
+    ThemeMode.system => appL10n.themeSystem,
+    ThemeMode.light => appL10n.themeLight,
+    ThemeMode.dark => appL10n.themeDark,
+  };
 
-  Widget _buildLanguageBadge(AppSettings settings) {
-    final colors = AppColors.of(context);
-    String label;
-    if (settings.languageCode == 'system') {
-      final effective = settings.effectiveLanguageCode;
-      final effectiveName = switch (effective) {
-        'en' => 'English',
-        'he' => 'עברית',
-        _ => 'Русский',
-      };
-      label = '${appL10n.themeSystem} ($effectiveName)';
-    } else {
-      switch (settings.languageCode) {
-        case 'en':
-          label = 'English';
-          break;
-        case 'he':
-          label = 'עברית';
-          break;
-        case 'ru':
-        default:
-          label = 'Русский';
-          break;
-      }
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: colors.searchFieldFill,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 13, color: colors.secondaryText),
-      ),
-    );
-  }
+  String _languageName(String code) => switch (code) {
+    'en' => 'English',
+    'he' => 'עברית',
+    _ => 'Русский',
+  };
 
-  Widget _buildTicketCategoryBadge(AppSettings settings) {
-    final colors = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: colors.searchFieldFill,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        settings.ticketCategory.label,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: colors.secondaryText,
-        ),
-      ),
-    );
-  }
+  String _languageLabel(AppSettings settings) =>
+      settings.languageCode == 'system'
+      ? '${appL10n.themeSystem} (${_languageName(settings.effectiveLanguageCode)})'
+      : _languageName(settings.languageCode);
 }
 
-class _ThemeOptionTile extends StatelessWidget {
-  const _ThemeOptionTile({
+class _OptionTile extends StatelessWidget {
+  const _OptionTile({
     required this.icon,
     required this.label,
     required this.selected,
@@ -930,37 +752,41 @@ class _ThemeOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Material(
-      color: selected ? colors.accentSurface10 : colors.background,
-      borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimensions.spacingM,
-            vertical: 16,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                color: selected ? colors.accent : colors.secondaryText,
-              ),
-              const SizedBox(width: AppDimensions.spacingM),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? colors.accent : colors.primaryText,
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? colors.accentSurface10 : colors.background,
+        borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimensions.spacingM,
+              vertical: 16,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  color: selected ? colors.accent : colors.secondaryText,
+                ),
+                const SizedBox(width: AppDimensions.spacingM),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? colors.accent : colors.primaryText,
+                    ),
                   ),
                 ),
-              ),
-              if (selected)
-                Icon(Icons.check_rounded, color: colors.accent, size: 20),
-            ],
+                if (selected)
+                  Icon(Icons.check_rounded, color: colors.accent, size: 20),
+              ],
+            ),
           ),
         ),
       ),
