@@ -33,6 +33,7 @@ python3.12 -m venv "$PDD_SCHOOLS_STATE/venv"
 "$PDD_SCHOOLS_STATE/venv/bin/python" manage.py check
 "$PDD_SCHOOLS_STATE/venv/bin/python" manage.py makemigrations --check
 "$PDD_SCHOOLS_STATE/venv/bin/python" manage.py test portal
+"$PDD_SCHOOLS_STATE/venv/bin/python" -m unittest discover -s cloudflare -p 'test_*.py'
 ```
 
 ## Вход через ПДД России

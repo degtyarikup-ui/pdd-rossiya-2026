@@ -156,7 +156,7 @@ class SchoolPortal(DurableObject):
 
 
 class Default(WorkerEntrypoint):
-    async def scheduled(self, controller):
+    async def scheduled(self, controller, env, ctx):
         await self.env.PORTAL.getByName("schools-v1").maintenance()
 
     async def fetch(self, request):
