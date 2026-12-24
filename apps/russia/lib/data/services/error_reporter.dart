@@ -15,6 +15,7 @@ import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/core/config/store_config.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/install_reporter.dart';
+import 'package:pdd_app/data/services/telemetry_queue.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -38,6 +39,14 @@ class ErrorReporter {
 
   static final instance = ErrorReporter();
   static const queueKey = 'error_events_v1';
+  static final _tag = RegExp(r'^[a-zA-Z0-9_.:-]{1,80}$');
+
+  // Preserve the incident, especially for purchases, even when a legacy
+  // SDK code is not a valid tag. The Worker rejects the literal "unknown".
+  static String _safeTag(Object? value) =>
+      value is String && value != 'unknown' && _tag.hasMatch(value)
+      ? value
+      : 'unclassified';
 
   /// Dev APKs must not turn expected OAuth/store setup failures into alerts.
   final bool suppressTestAuthAndProducts;
@@ -280,21 +289,25 @@ class ErrorReporter {
       try {
         final prefs = await SharedPreferences.getInstance();
         final now = DateTime.now().millisecondsSinceEpoch;
-        final events = (jsonDecode(prefs.getString(queueKey) ?? '[]') as List)
-            .cast<Map<String, dynamic>>()
-            .where(
-              (e) =>
-                  !_suppressed(e['category'], e['operation']) &&
-                  e['ts'] is int &&
-                  now - (e['ts'] as int) <
-                      const Duration(days: 7).inMilliseconds,
-            )
-            .toList();
+        final events = await TelemetryQueue.restore(
+          prefs,
+          queueKey,
+          now: now,
+          retention: const Duration(days: 7),
+          valid: (row) => ErrorCategory.values.any(
+            (category) => category.name == row['category'],
+          ),
+        );
+        events.removeWhere((e) => _suppressed(e['category'], e['operation']));
         if (event != null) {
           // Persist first: metadata plugins or the network may be unavailable.
           events.add(event);
         }
         if (events.length > 50) events.removeRange(0, events.length - 50);
+        for (final row in events) {
+          row['operation'] = _safeTag(row['operation']);
+          row['code'] = _safeTag(row['code']);
+        }
         await prefs.setString(queueKey, jsonEncode(events));
         if (events.isEmpty) return;
         Map<String, dynamic> metadata = {};
@@ -321,8 +334,12 @@ class ErrorReporter {
         await prefs.setString(queueKey, jsonEncode(events));
         final installId = await InstallReporter.installationId();
         while (events.isNotEmpty) {
-          final batch = events
+          final ready = events
+              .where((e) => TelemetryQueue.ready(e, now))
               .take(10)
+              .toList();
+          if (ready.isEmpty) return;
+          final batch = ready
               .map(
                 (e) => {
                   ...e,
@@ -347,7 +364,7 @@ class ErrorReporter {
             payload = encodeBatch();
           }
           if (!await _deliver(payload)) return;
-          events.removeRange(0, batch.length);
+          events.removeWhere(ready.take(batch.length).contains);
           await prefs.setString(queueKey, jsonEncode(events));
         }
       } catch (_) {

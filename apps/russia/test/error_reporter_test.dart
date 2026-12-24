@@ -89,14 +89,14 @@ void main() {
       final now = DateTime.now().millisecondsSinceEpoch;
       SharedPreferences.setMockInitialValues({
         ErrorReporter.queueKey: jsonEncode([
-          for (final operation in [
+          for (final (index, operation) in [
             'auth.provider',
             'startup.auth',
             'iap.products',
             'iap.verify',
-          ])
+          ].indexed)
             {
-              'id': operation,
+              'id': index.toRadixString(16).padLeft(32, '0'),
               'ts': now,
               'category': operation == 'auth.provider' ? 'auth' : 'app',
               'operation': operation,
@@ -398,6 +398,52 @@ void main() {
       expect(sent, 2);
     },
   );
+
+  test('a broken row cannot block a purchase or erase a later event', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final receipt = {
+      'id': 'a' * 32,
+      'ts': now,
+      'category': 'purchase',
+      'operation': 'premium.verify',
+      'code': 'unknown',
+    };
+    final later = {
+      ...receipt,
+      'ts': now + const Duration(hours: 1).inMilliseconds,
+      'id': 'b' * 32,
+    };
+    SharedPreferences.setMockInitialValues({
+      ErrorReporter.queueKey: jsonEncode([
+        'corrupt',
+        {...receipt, 'id': 'malformed'},
+        later,
+        receipt,
+      ]),
+    });
+    final sent = <Map>[];
+    final reporter = ErrorReporter(
+      endpoint: 'https://test',
+      secret: 'test',
+      metadata: () async => {},
+      headers: () => {},
+      client: MockClient((request) async {
+        sent.add(jsonDecode(request.body) as Map);
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
+    await reporter.flush();
+    await reporter.flush();
+    final accepted = sent.single['events'].single;
+    expect(accepted['id'], receipt['id']);
+    expect(accepted['code'], 'unclassified');
+    expect(accepted['operation'], 'premium.verify');
+    final prefs = await SharedPreferences.getInstance();
+    final pending = jsonDecode(prefs.getString(ErrorReporter.queueKey)!);
+    expect(pending.single['id'], later['id']);
+    expect(pending.single['ts'], later['ts']);
+    expect(prefs.getInt('${ErrorReporter.queueKey}_malformed'), 2);
+  });
 
   test(
     'outbox is bounded, skips expired events and works when metadata fails',

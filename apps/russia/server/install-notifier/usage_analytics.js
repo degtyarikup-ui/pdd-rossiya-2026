@@ -3,9 +3,10 @@ export const USAGE_FROM = '2026-10-08';
 export const USAGE_COLLECTION_FROM = {
   marathon: '2026-10-27', road_signs: '2026-10-27',
   violator: '2026-11-04', mistakes: '2026-11-04', favorites: '2026-11-04',
+  drive: '2026-12-22',
 };
-// Keep the retired roundabout key so old clients and historical totals survive.
-export const USAGE_FEATURES = ['tickets', 'topics', 'exam', 'marathon', 'mistakes', 'favorites', 'feed', 'game', 'sign_swiper', 'traffic_controller', 'roundabout', 'crossroads', 'road_signs', 'parking', 'violator'];
+// Hidden or retired modes can still arrive alongside current modes in an offline batch.
+export const USAGE_FEATURES = ['tickets', 'topics', 'exam', 'marathon', 'mistakes', 'favorites', 'feed', 'game', 'sign_swiper', 'traffic_controller', 'roundabout', 'crossroads', 'road_signs', 'parking', 'violator', 'drive'];
 const USAGE_EVENTS = [...USAGE_FEATURES, 'app_open'];
 const DAY = 86400000;
 

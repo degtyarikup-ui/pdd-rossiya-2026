@@ -9,6 +9,7 @@ import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/data/services/analytics/analytics_service.dart';
 import 'package:pdd_app/data/services/install_reporter.dart';
 import 'package:pdd_app/data/services/network_retry.dart';
+import 'package:pdd_app/data/services/telemetry_queue.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum UsageFeature {
@@ -55,6 +56,7 @@ class UsageReporter {
   static void setInstanceForTest(UsageReporter? reporter) =>
       _testInstance = reporter;
   static const queueKey = 'usage_events_v1';
+  static final _features = UsageFeature.values.map((f) => f.key).toSet();
   final String endpoint;
   final String secret;
   final http.Client _client;
@@ -94,6 +96,7 @@ class UsageReporter {
       'crossroads' => UsageFeature.crossroads,
       'parking' => UsageFeature.parking,
       'violator' => UsageFeature.violator,
+      'drive' => UsageFeature.drive,
       _ => null,
     };
     final id = event['id'];
@@ -138,15 +141,13 @@ class UsageReporter {
       try {
         final prefs = await SharedPreferences.getInstance();
         final now = _now().millisecondsSinceEpoch;
-        final events = (jsonDecode(prefs.getString(queueKey) ?? '[]') as List)
-            .cast<Map<String, dynamic>>()
-            .where(
-              (e) =>
-                  e['ts'] is int &&
-                  now - (e['ts'] as int) <
-                      const Duration(days: 89).inMilliseconds,
-            )
-            .toList();
+        final events = await TelemetryQueue.restore(
+          prefs,
+          queueKey,
+          now: now,
+          retention: const Duration(days: 89),
+          valid: (row) => _features.contains(row['feature']),
+        );
         if (feature != null) {
           final random = Random.secure();
           final id =
@@ -176,7 +177,11 @@ class UsageReporter {
         if (_nextAttemptAt != null && _now().isBefore(_nextAttemptAt!)) return;
         final installId = await InstallReporter.installationId();
         while (events.isNotEmpty) {
-          final batch = events.take(50).toList();
+          final batch = events
+              .where((e) => TelemetryQueue.ready(e, now))
+              .take(50)
+              .toList();
+          if (batch.isEmpty) return;
           final body = jsonEncode({
             'installId': installId,
             'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
@@ -201,7 +206,7 @@ class UsageReporter {
           }
           _failures = 0;
           _nextAttemptAt = null;
-          events.removeRange(0, batch.length);
+          events.removeWhere(batch.contains);
           await prefs.setString(queueKey, jsonEncode(events));
         }
       } catch (_) {

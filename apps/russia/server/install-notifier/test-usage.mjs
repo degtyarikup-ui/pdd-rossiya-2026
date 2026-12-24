@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import worker, { flushBufferedStats } from './worker.js';
 import { StatsBuffer } from './stats_buffer.js';
 import { USAGE_FEATURES, usageSnapshot } from './usage_analytics.js';
@@ -61,6 +62,41 @@ test('current Flutter iOS payload is accepted and stored with canonical platform
   assert.equal(queued[0].platform, 'ios');
   assert.equal(queued[0].feature, body.events[0].feature);
   assert.equal(writes.length, 0);
+});
+
+test('all Flutter UsageFeature keys, including drive, work in a single atomic batch', async () => {
+  const dart = await readFile(new URL('../../lib/data/services/usage_reporter.dart', import.meta.url), 'utf8');
+  const entries = dart.match(/\benum\s+UsageFeature\s*\{([^;]+);/)?.[1];
+  assert.ok(entries, 'expected the UsageFeature enum');
+  const keys = entries.replace(/\/\/[^\n]*/g, '').split(',').map(s => s.trim()).filter(Boolean).map(entry => {
+    const value = entry.match(/^(\w+)(?:\(\s*(['"])(\w+)\2\s*\))?$/);
+    assert.ok(value, 'unexpected UsageFeature declaration: ' + entry);
+    return value[3] ?? value[1]; // wireName ?? name
+  });
+  assert.equal(new Set(keys).size, keys.length);
+  for (const key of ['app_open', 'tickets', 'drive', 'game']) assert.ok(keys.includes(key), key);
+
+  const { post, body, state, buffer, kv, writes } = setup();
+  const ts = Date.now();
+  body.events = keys.map((feature, i) => ({ feature, ts, id: i.toString(16).padStart(32, '0') }));
+  const invalid = { feature: 'unsupported_mode', ts, id: 'f'.repeat(32) };
+  const rejected = await post({ ...body, events: [...body.events, invalid] });
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).error, 'bad usage event');
+  assert.equal(state.storage.data.size, 0);
+  assert.equal(writes.length, 0);
+
+  assert.equal((await post(body)).status, 200);
+  assert.equal((await post(body)).status, 200);
+  assert.equal((await state.storage.list({ prefix: 'q:' })).size, keys.length);
+  assert.equal(await buffer.flush(), true);
+  const date = new Date(ts + 3 * 3600000).toISOString().slice(0, 10);
+  const report = usageSnapshot([{ date, data: JSON.parse(kv.get('day:' + date)) }], 'ru');
+  assert.equal(report.activity.periodTotal, 1);
+  assert.equal(report.features.app_open, undefined);
+  for (const key of keys.filter(key => key !== 'app_open')) {
+    assert.deepEqual(report.features[key], { starts: 1, installations: 1 }, key);
+  }
 });
 
 test('anonymous app opens and mode starts share one daily installation, without inflating mode usage', async () => {
@@ -199,6 +235,14 @@ test('violator, mistakes and favorites start collection independently of earlier
     assert.deepEqual(report.timeline[1].features[feature], { starts: 0, installations: 0 });
   }
   assert.equal(report.timeline[0].features.parking.starts, 0);
+});
+
+test('drive distinguishes unavailable history from periods with zero launches', () => {
+  const report = usageSnapshot(['2026-12-21', '2026-12-22'].map(date => ({ date, data: {} })));
+  assert.equal(report.collectionFrom.drive, '2026-12-22');
+  assert.deepEqual(report.timeline.map(day => day.features.drive), [
+    { starts: null, installations: null }, { starts: 0, installations: 0 },
+  ]);
 });
 
 test('mixed batches preserve all current modes, historical games and deduplicate replay', async () => {

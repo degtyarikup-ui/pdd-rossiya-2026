@@ -103,7 +103,25 @@ async function verifyUsage(page) {
  await page.locator('[data-usage-group="games"]').click();
  assert.equal(await columns.count(),7);
  assert.equal(await page.locator('#an-usage-details').count(),0);
+ const setDriveStarts = starts => page.evaluate(starts => {
+  const usage=window.__anData.usage;
+  usage.collectionFrom.drive='2026-12-22';
+  usage.features.drive={starts,installations:starts?1:0};
+  usage.timeline=[{date:'2026-12-22',features:usage.features}];
+  anRenderUsage(window.__anData);
+ },starts);
+ await setDriveStarts(0);
+ assert.equal(await columns.count(),7);
+ await setDriveStarts(3);
+ assert.equal(await columns.count(),8);
+ assert.equal(await page.locator('[data-usage="drive"]').getAttribute('title'),'Драйв · Запуски: 3');
+ await page.locator('[data-usage-group="training"]').click();
+ assert.equal(await columns.count(),7);
+ assert.equal(await page.locator('[data-usage="drive"]').count(),0);
  await page.locator('[data-usage-group="all"]').click();
+ assert.equal(await columns.count(),15);
+ await setDriveStarts(0);
+ assert.equal(await columns.count(),14);
  await page.evaluate(data=>{window.__anData=data;anRenderUsage(data);},original);
 }
 

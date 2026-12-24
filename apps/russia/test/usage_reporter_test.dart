@@ -216,7 +216,57 @@ void main() {
     expect(prefs.getString(UsageReporter.queueKey), isNull);
   });
 
-  for (final feature in ['parking', 'violator']) {
+  test('broken or future starts cannot block the next valid start', () async {
+    var now = DateTime.now();
+    final future = {
+      'id': 'a' * 32,
+      'feature': 'exam',
+      'ts': now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+    };
+    SharedPreferences.setMockInitialValues({
+      UsageReporter.queueKey: jsonEncode([
+        future,
+        null,
+        {...future, 'feature': 'not_a_mode'},
+        {...future, 'id': 'broken'},
+      ]),
+    });
+    final sent = <Map>[];
+    final reporter = UsageReporter(
+      now: () => now,
+      endpoint: 'https://test',
+      secret: 'test',
+      client: MockClient((request) async {
+        sent.add(jsonDecode(request.body) as Map);
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
+    await reporter.record(UsageFeature.tickets);
+    expect(sent.single['events'].single['feature'], 'tickets');
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString(UsageReporter.queueKey)!), [future]);
+    now = now.add(const Duration(hours: 1));
+    await reporter.flush();
+    expect(sent.last['events'].single, future);
+    expect(prefs.getInt('${UsageReporter.queueKey}_malformed'), 3);
+    expect(jsonDecode(prefs.getString(UsageReporter.queueKey)!), isEmpty);
+  });
+
+  test('an unreadable outbox does not prevent saving a new start', () async {
+    SharedPreferences.setMockInitialValues({UsageReporter.queueKey: '['});
+    final reporter = UsageReporter(
+      endpoint: 'https://test',
+      secret: 'test',
+      client: MockClient((request) async => http.Response('', 503)),
+    );
+    await reporter.record(UsageFeature.exam);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('${UsageReporter.queueKey}_malformed'), 1);
+    final saved = jsonDecode(prefs.getString(UsageReporter.queueKey)!);
+    expect(saved.single['feature'], 'exam');
+  });
+
+  for (final feature in ['parking', 'violator', 'drive']) {
     test(
       '$feature starts survive zero answers, snapshots and a lost response',
       () async {

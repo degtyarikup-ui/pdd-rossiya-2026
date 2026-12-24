@@ -375,12 +375,12 @@ function anRenderActivity(data) {
 var anUsageGroup = 'all';
 var AN_USAGE_NAMES = {tickets:'Билеты',topics:'Темы',exam:'Экзамен',marathon:'Марафон',feed:'Лента',mistakes:'Работа над ошибками',favorites:'Избранное',game:'Живой город',sign_swiper:'Это знак',traffic_controller:'Регулировщик',crossroads:'Перекрёсток',road_signs:'Знаки',parking:'Парковка',violator:'Нарушитель'};
 var AN_USAGE_TRAINING = ['tickets','topics','exam','marathon','feed','mistakes','favorites'];
-var AN_USAGE_COLLECTION = {marathon:'2026-10-27',road_signs:'2026-10-27',mistakes:'2026-11-04',favorites:'2026-11-04',violator:'2026-11-04'};
-function anUsageName(key) { return key==='roundabout'?'Круговое движение · архив':AN_USAGE_NAMES[key]; }
+var AN_USAGE_COLLECTION = {marathon:'2026-10-27',road_signs:'2026-10-27',mistakes:'2026-11-04',favorites:'2026-11-04',violator:'2026-11-04',drive:'2026-12-22'};
+var AN_USAGE_OPTIONAL = {roundabout:'Круговое движение · архив',drive:'Драйв'};
+function anUsageName(key) { return AN_USAGE_NAMES[key]||AN_USAGE_OPTIONAL[key]; }
 function anUsageKeys(usage) {
- var keys=Object.keys(AN_USAGE_NAMES);
- // Retired modes remain visible when the selected period contains their history.
- if(usage&&usage.features&&usage.features.roundabout&&usage.features.roundabout.starts>0)keys.push('roundabout');
+ var keys=Object.keys(AN_USAGE_NAMES), features=usage&&usage.features||{};
+ Object.keys(AN_USAGE_OPTIONAL).forEach(function(k){if(features[k]&&features[k].starts>0)keys.push(k);});
  return keys;
 }
 function anUsageFrom(usage,key) { return usage&&usage.collectionFrom&&usage.collectionFrom[key]||AN_USAGE_COLLECTION[key]||usage&&usage.from||'2026-10-08'; }
