@@ -5,21 +5,29 @@ import 'package:pdd_israel/core/constants/app_colors.dart';
 /// Shared by the study grid and the wide dashboard. The artwork is always a
 /// white glyph, so the original PNG blue never gets lost in a dark theme.
 enum StudyMode {
-  topics('topics.png', AppColors.accent),
+  topics('topics.png', AppColors.accentFill),
   tickets('tickets.png', Color(0xFF5658DE)),
-  mistakes('errors.png', AppColors.red),
-  favorites('favorites.png', Color(0xFFEA8A00)),
-  rate('rate.svg', AppColors.accent),
-  marathon('marathon.svg', Color(0xFF009D79));
+  mistakes('errors.png', AppColors.redFill),
+  favorites('favorites.png', AppColors.goldFill),
+  rate('rate.svg', AppColors.accentFill),
+  marathon('marathon.svg', AppColors.greenFill);
 
   const StudyMode(this.file, this.tint);
 
   final String file;
   final Color tint;
 
-  Color badgeText(AppThemeColors colors) => colors.isDark
-      ? Color.lerp(tint, colors.white, .55)!
-      : Color.lerp(tint, colors.black, .36)!;
+  Color badgeText(AppThemeColors colors) => switch (this) {
+    mistakes => colors.red,
+    favorites => colors.gold,
+    _ => colors.accent,
+  };
+
+  Color badgeSurface(AppThemeColors colors) => switch (this) {
+    mistakes => colors.redLight,
+    favorites => colors.goldLightSurface,
+    _ => colors.lightAccent,
+  };
 }
 
 class StudyModeIcon extends StatelessWidget {
@@ -47,9 +55,9 @@ class StudyModeIcon extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color.lerp(mode.tint, Colors.white, .24)!,
+              Color.lerp(mode.tint, Colors.white, .17)!,
               mode.tint,
-              Color.lerp(mode.tint, Colors.black, .12)!,
+              Color.lerp(mode.tint, Colors.black, .05)!,
             ],
           ),
           borderRadius: BorderRadius.circular(size * .32),

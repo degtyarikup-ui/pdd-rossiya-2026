@@ -230,10 +230,10 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle.light.copyWith(
             statusBarColor: Colors.transparent,
-            systemNavigationBarColor: AppColors.accent,
+            systemNavigationBarColor: AppColors.accentFill,
           ),
           child: Scaffold(
-            backgroundColor: AppColors.accent,
+            backgroundColor: AppColors.accentFill,
             body: SafeArea(
               top: false,
               bottom: false,
@@ -509,16 +509,15 @@ class _BenefitsHeader extends StatelessWidget {
                         .ceil()
                         .clamp(1, 1024),
                   ),
-                  const DecoratedBox(
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: [0, .60, .99],
+                        stops: const [.60, .96],
                         colors: [
-                          Color(0x000574F8),
-                          Color(0x000574F8),
-                          AppColors.accent,
+                          AppColors.accentFill.withValues(alpha: 0),
+                          AppColors.accentFill,
                         ],
                       ),
                     ),
@@ -591,7 +590,7 @@ class _LockedFeatureNote extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     key: const ValueKey('premium-locked-feature'),
     decoration: BoxDecoration(
-      color: AppColors.white.withValues(alpha: .16),
+      color: AppColors.white.withValues(alpha: .08),
       // One line reads as a pill; wrapped large text keeps soft corners.
       borderRadius: BorderRadius.circular(18),
     ),
@@ -649,7 +648,7 @@ class _Benefit extends StatelessWidget {
       fontWeight: FontWeight.w700,
       height: 1.1,
     );
-    final mutedColor = AppColors.white.withValues(alpha: .83);
+    final mutedColor = AppColors.white.withValues(alpha: .92);
     final titleStyle = textStyle.copyWith(
       color: emphasizeDetail ? mutedColor : AppColors.white,
       fontWeight: emphasizeDetail ? FontWeight.w500 : FontWeight.w700,

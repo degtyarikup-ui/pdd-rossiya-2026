@@ -153,8 +153,8 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
                       Container(
                         width: 36,
                         height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.accent,
+                        decoration: const BoxDecoration(
+                          color: AppColors.accentFill,
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(

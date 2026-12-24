@@ -28,7 +28,7 @@ class ExamFacts extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: onBlue
-            ? colors.white.withValues(alpha: .12)
+            ? colors.white.withValues(alpha: .08)
             : colors.cardBackground,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: divider),

@@ -258,7 +258,7 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
         backgroundColor: colors.searchFieldFill,
         iconColor: enabled
             ? colors.primaryText
-            : colors.secondaryText.withValues(alpha: .5),
+            : colors.secondaryText.withValues(alpha: .65),
         onTap: enabled ? switchMonth : null,
       ),
     );
@@ -399,7 +399,7 @@ class _MonthGrid extends StatelessWidget {
     final color = isToday
         ? colors.accent
         : future
-        ? colors.secondaryText.withValues(alpha: .68)
+        ? colors.secondaryText
         : colors.primaryText;
     final iso = date.toIso8601String().split('T').first;
     final locale = appL10n.localeName;

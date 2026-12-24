@@ -195,7 +195,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
   }) {
     final colors = AppColors.of(context);
     final status = isPassed
-        ? colors.green
+        ? colors.greenStroke
         : isCompleted
         ? colors.red
         : colors.accent;

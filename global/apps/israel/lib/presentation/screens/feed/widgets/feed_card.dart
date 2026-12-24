@@ -679,8 +679,8 @@ class _FeedCardState extends ConsumerState<FeedCard>
                 badgeTextColor = colors.primaryText;
                 badgeText = appL10n.feedLimitRemaining(remaining, limit);
               } else {
-                badgeBg = colors.red;
-                badgeTextColor = Colors.white;
+                badgeBg = colors.redFill;
+                badgeTextColor = colors.white;
                 badgeText = appL10n.feedLimitRemaining(0, limit);
               }
 

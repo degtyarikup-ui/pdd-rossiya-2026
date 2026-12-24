@@ -255,13 +255,13 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
 
                 Color bg;
                 if (isCurrent) {
-                  bg = colors.accent;
+                  bg = colors.accentFill;
                 } else if (selI == null) {
-                  bg = colors.red;
+                  bg = colors.redFill;
                 } else if (correct) {
-                  bg = colors.green;
+                  bg = colors.greenFill;
                 } else {
-                  bg = colors.red;
+                  bg = colors.redFill;
                 }
 
                 return QuestionNumberChip(
@@ -446,7 +446,7 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: colors.gold.withValues(alpha: 0.1),
+                    color: colors.goldLightSurface,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(

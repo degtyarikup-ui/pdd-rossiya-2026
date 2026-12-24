@@ -331,11 +331,10 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
       );
     }
     final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        color: colors.cardBackground,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SafeArea(
@@ -389,12 +388,7 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
               ),
               const SizedBox(height: 24),
               if (_isLoading)
-                const Center(
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    color: Color(0xFF24A1DE),
-                  ),
-                )
+                const Center(child: CircularProgressIndicator(strokeWidth: 3))
               else if (_error != null) ...[
                 Text(
                   _error!,
@@ -419,17 +413,12 @@ class _TelegramAuthSheetState extends State<TelegramAuthSheet>
                   child: Text(appL10n.supportChatRetry),
                 ),
               ] else ...[
-                const Center(
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    color: Color(0xFF24A1DE),
-                  ),
-                ),
+                const Center(child: CircularProgressIndicator(strokeWidth: 3)),
                 const SizedBox(height: 20),
                 ElevatedButton(
                   onPressed: _openTelegram,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF24A1DE),
+                    backgroundColor: colors.accentFill,
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(

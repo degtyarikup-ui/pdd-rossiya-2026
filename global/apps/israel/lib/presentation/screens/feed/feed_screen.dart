@@ -576,7 +576,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
             alignment: AlignmentDirectional.centerStart,
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: colors.accent,
+                backgroundColor: colors.accentFill,
                 foregroundColor: colors.white,
                 minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -627,11 +627,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                 builder: (context, progress, _) {
                   Color barColor;
                   if (isAnswered) {
-                    barColor = isCorrect ? colors.green : colors.red;
+                    barColor = isCorrect ? colors.greenStroke : colors.red;
                   } else if (progress > 0.3) {
                     barColor = colors.accent;
                   } else if (progress > 0.15) {
-                    barColor = colors.gold;
+                    barColor = colors.goldStroke;
                   } else {
                     barColor = colors.red;
                   }
@@ -640,9 +640,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                     height: 3.5,
                     child: LinearProgressIndicator(
                       value: (isAnswered) ? 1.0 : progress,
-                      backgroundColor: colors.cardBackground.withValues(
-                        alpha: 0.5,
-                      ),
+                      backgroundColor: colors.lightBlueGray,
                       valueColor: AlwaysStoppedAnimation<Color>(barColor),
                       minHeight: 3.5,
                     ),

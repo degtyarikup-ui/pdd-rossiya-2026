@@ -27,7 +27,7 @@ class _SupportChatImageState extends State<SupportChatImage> {
         child: AspectRatio(
           aspectRatio: 4 / 3,
           child: ColoredBox(
-            color: colors.divider.withValues(alpha: 0.2),
+            color: colors.searchFieldFill,
             child: Image(
               key: ValueKey(_attempt),
               image: widget.image,

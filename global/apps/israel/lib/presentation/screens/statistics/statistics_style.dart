@@ -4,9 +4,9 @@ import 'package:pdd_israel/core/constants/app_dimensions.dart';
 
 extension StatisticsColors on AppThemeColors {
   Color get statisticsMuted => secondaryText;
-  Color get statisticsPlot => isDark ? const Color(0xff489eff) : accent;
+  Color get statisticsPlot => accent;
   Color get statisticsTrack =>
-      isDark ? const Color(0xff393d48) : const Color(0xffe4e8ef);
+      Color.lerp(cardBackground, secondaryText, isDark ? .22 : .12)!;
 }
 
 double statisticsPadding(double width) => width < 300

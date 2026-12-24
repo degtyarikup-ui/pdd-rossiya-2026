@@ -330,7 +330,7 @@ class _SlidingSelection extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [AppColors.accent, Color(0xFF075EDB)],
+                    colors: [AppColors.accentFill, Color(0xFF054BBD)],
                   ),
                   shape: StadiumBorder(),
                 ),

@@ -814,9 +814,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
           height: AppChromeIconButton.size,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: _remainingTime < 120
-                ? colors.redLight
-                : colors.accentSurface10,
+            color: _remainingTime < 120 ? colors.redLight : colors.lightAccent,
             borderRadius: BorderRadius.circular(AppChromeIconButton.radius),
           ),
           child: Row(
@@ -1014,11 +1012,11 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
         final answered = _savedAnswers[index] != null;
         final isAdditional = index >= _mainCount;
         final backgroundColor = isCurrent
-            ? colors.accent
+            ? colors.accentFill
             : answered
             ? colors.lightAccent
             : isAdditional
-            ? colors.gold.withValues(alpha: 0.5)
+            ? colors.goldFill
             : colors.gray;
 
         return QuestionNumberChip(

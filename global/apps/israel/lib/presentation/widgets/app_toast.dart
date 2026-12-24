@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:pdd_israel/core/constants/app_colors.dart';
 
 enum AppToastType { normal, success, error }
 
@@ -101,11 +102,11 @@ class _TopToastWidgetState extends State<_TopToastWidget>
   Color _getBackgroundColor() {
     switch (widget.type) {
       case AppToastType.success:
-        return const Color(0xFF2BC280);
+        return AppColors.greenFill;
       case AppToastType.error:
-        return const Color(0xFFED4621);
+        return AppColors.redFill;
       case AppToastType.normal:
-        return const Color(0xFF1F1F24);
+        return AppColors.primaryText;
     }
   }
 

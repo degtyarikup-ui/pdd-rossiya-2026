@@ -61,9 +61,9 @@ class _OnboardingSmartPracticeStepState
         final thumbSize = (availableHeight * .095).clamp(38.0, 68.0);
         final ringSize = (availableHeight * .082).clamp(40.0, 58.0);
         final topics = [
-          ('traffic_laws', 20, colors.green),
+          ('traffic_laws', 20, colors.greenStroke),
           ('safety', 17, colors.accent),
-          ('vehicle', 12, colors.gold),
+          ('vehicle', 12, colors.goldStroke),
           ('signs', 7, colors.red),
         ];
 

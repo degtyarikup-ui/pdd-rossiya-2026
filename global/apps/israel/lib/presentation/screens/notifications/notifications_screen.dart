@@ -394,6 +394,10 @@ class _InboxCard extends StatelessWidget {
                                 const SizedBox(height: 12),
                                 if (detail)
                                   FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: colors.accentFill,
+                                      foregroundColor: colors.white,
+                                    ),
                                     onPressed: onAction,
                                     child: label,
                                   )

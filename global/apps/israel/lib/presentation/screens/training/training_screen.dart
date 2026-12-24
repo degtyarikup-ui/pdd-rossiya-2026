@@ -682,11 +682,11 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
         final isWrong = _wrongIndices.contains(index);
 
         final backgroundColor = isCurrent
-            ? colors.accent
+            ? colors.accentFill
             : isCorrect
-            ? colors.green
+            ? colors.greenFill
             : isWrong
-            ? colors.red
+            ? colors.redFill
             : colors.gray;
 
         return QuestionNumberChip(

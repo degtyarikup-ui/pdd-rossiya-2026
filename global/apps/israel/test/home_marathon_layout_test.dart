@@ -260,7 +260,11 @@ void main() {
       final style = Theme.of(
         tester.element(primary),
       ).elevatedButtonTheme.style!;
-      expect(style.backgroundColor!.resolve({}), AppColors.of(context).accent);
+      expect(
+        style.backgroundColor!.resolve({}),
+        AppColors.of(context).accentFill,
+      );
+      expect(style.foregroundColor!.resolve({}), AppColors.of(context).white);
       await screenshot(tester, key, 'resume-${config.name}');
       await tester.ensureVisible(find.text(l10n.marathonRestart));
       await tester.pumpAndSettle();

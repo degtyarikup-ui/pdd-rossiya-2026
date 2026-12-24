@@ -70,13 +70,17 @@ class _DayFlamePainter extends CustomPainter {
           ..color = color,
       );
     } else {
-      final warm = color == AppColors.gold;
+      // The same semantic gold has a different value in each theme.
+      final warm = color.r > color.b;
       final gradient = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: warm
-            ? [color, const Color(0xFFFF721A)]
-            : [const Color(0xFF51BCFF), color],
+            ? [
+                Color.lerp(color, AppColors.goldArt, .40)!,
+                Color.lerp(color, AppColors.redArt, .55)!,
+              ]
+            : [AppColors.accentArt, color],
       );
       canvas.drawPath(
         body,

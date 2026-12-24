@@ -139,14 +139,17 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
       child: Material(
         clipBehavior: Clip.antiAlias,
         borderRadius: BorderRadius.circular(20),
-        color: AppColors.accent,
+        color: AppColors.accentFill,
         child: Ink(
           height: widget.height,
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              begin: AlignmentDirectional.bottomStart,
-              end: AlignmentDirectional.topEnd,
-              colors: [Color(0xFF064ED3), AppColors.accent, Color(0xFF379AFF)],
+              // Darken the title area across its full width, including RTL
+              // and large-text layouts where it reaches the lane markings.
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0, .46, 1],
+              colors: [Color(0xFF1981FA), Color(0xFF0750C8), Color(0xFF0345BD)],
             ),
           ),
           child: InkWell(
@@ -331,7 +334,7 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
   Widget _buildBadge(String text) {
     return HomeCardBadge(
       label: text,
-      backgroundColor: _ArtColors.ink.withValues(alpha: .32),
+      backgroundColor: _ArtColors.ink.withValues(alpha: .58),
     );
   }
 
@@ -384,8 +387,14 @@ class _LanePainter extends CustomPainter {
       ..moveTo(.59 * w, 1.3 * h)
       ..cubicTo(.70 * w, .2 * h, .85 * w, .9 * h, .95 * w, -.3 * h);
     final width = math.min(.19 * w, .48 * h);
-    canvas.drawPath(lane, _stroke(const Color(0x1FFFFFFF), width));
-    final dash = _stroke(const Color(0x52FFFFFF), width * .045);
+    canvas.drawPath(lane, _stroke(const Color(0x15FFFFFF), width));
+    final dash = _stroke(Colors.white, width * .045)
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0x52FFFFFF), Color(0x1BFFFFFF)],
+        stops: [.16, .4],
+      ).createShader(Offset.zero & size);
     for (final metric in lane.computeMetrics()) {
       for (var d = 0.0; d < metric.length; d += width * .48) {
         canvas.drawPath(metric.extractPath(d, d + width * .24), dash);

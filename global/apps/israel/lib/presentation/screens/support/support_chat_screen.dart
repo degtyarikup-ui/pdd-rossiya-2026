@@ -215,7 +215,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: colors.accent.withValues(alpha: 0.12),
+                    color: colors.accentSurface10,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -242,7 +242,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: colors.accent.withValues(alpha: 0.12),
+                    color: colors.accentSurface10,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -320,12 +320,13 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (ctx) => Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: AppColors.black,
           appBar: AppBar(
-            backgroundColor: Colors.black,
+            backgroundColor: AppColors.black,
+            systemOverlayStyle: SystemUiOverlayStyle.light,
             elevation: 0,
             leading: IconButton(
-              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              icon: const Icon(Icons.close_rounded, color: AppColors.white),
               onPressed: () => Navigator.of(ctx).pop(),
             ),
           ),
@@ -818,7 +819,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     : AppDimensions.spacingS + 2,
               ),
               decoration: BoxDecoration(
-                color: isUser ? colors.accent : colors.cardBackground,
+                color: isUser ? colors.accentFill : colors.cardBackground,
                 borderRadius: BorderRadiusDirectional.only(
                   topStart: const Radius.circular(16),
                   topEnd: const Radius.circular(16),
@@ -886,9 +887,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                           textDirection: TextDirection.ltr,
                           style: TextStyle(
                             fontSize: 10.5,
-                            color: isUser
-                                ? Colors.white.withValues(alpha: 0.7)
-                                : colors.secondaryText,
+                            color: isUser ? colors.white : colors.secondaryText,
                           ),
                         ),
                         if (isUser) ...[
@@ -898,14 +897,14 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               height: 10,
                               child: CircularProgressIndicator(
                                 strokeWidth: 1.5,
-                                color: Colors.white.withValues(alpha: 0.7),
+                                color: colors.white,
                               ),
                             )
                           else if (msg.status == SupportMessageStatus.sent)
                             Icon(
                               Icons.done_all_rounded,
                               size: 13,
-                              color: Colors.white.withValues(alpha: 0.8),
+                              color: colors.white,
                             )
                           else if (msg.status == SupportMessageStatus.failed)
                             GestureDetector(
@@ -913,21 +912,21 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.error_outline_rounded,
                                     size: 13,
-                                    color: Colors.white,
+                                    color: colors.white,
                                   ),
                                   const SizedBox(width: 3),
                                   Flexible(
                                     child: Text(
                                       appL10n.supportChatRetry,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: Colors.white,
+                                        color: colors.white,
                                         fontWeight: FontWeight.w700,
                                         decoration: TextDecoration.underline,
-                                        decorationColor: Colors.white,
+                                        decorationColor: colors.white,
                                       ),
                                     ),
                                   ),
@@ -1140,24 +1139,24 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         height: 42,
                         decoration: BoxDecoration(
                           color: canSend || _isSending
-                              ? colors.accent
+                              ? colors.accentFill
                               : colors.gray,
                           shape: BoxShape.circle,
                         ),
                         child: Center(
                           child: _isSending
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: colors.white,
                                   ),
                                 )
                               : Icon(
                                   Icons.send_rounded,
                                   color: canSend
-                                      ? Colors.white
+                                      ? colors.white
                                       : colors.secondaryText,
                                   size: 19,
                                 ),

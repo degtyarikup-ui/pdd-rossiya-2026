@@ -273,11 +273,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                 ? null
                                 : () => _goNext(renderedStep),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Color.lerp(
-                                colors.accent,
-                                colors.black,
-                                0.10,
-                              ),
+                              backgroundColor: colors.accentFill,
                               foregroundColor: colors.white,
                               elevation: 0,
                               padding: const EdgeInsets.symmetric(

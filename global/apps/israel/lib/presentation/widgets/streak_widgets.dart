@@ -227,7 +227,7 @@ class _StreakWeekStripState extends State<StreakWeekStrip>
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: colors.secondaryText.withValues(
-                          alpha: colors.isDark ? .35 : .32,
+                          alpha: colors.isDark ? .70 : .80,
                         ),
                       ),
                       child: const SizedBox.square(dimension: 11),

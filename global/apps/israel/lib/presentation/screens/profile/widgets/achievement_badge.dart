@@ -98,7 +98,7 @@ class AchievementBadge extends StatelessWidget {
 
     if (!unlocked) {
       // Бледнее цветного, но символ и число ещё читаются.
-      final opacity = isDark ? .64 : .58;
+      final opacity = isDark ? .64 : .69;
       badgeWidget = Opacity(
         opacity: opacity,
         child: ColorFiltered(

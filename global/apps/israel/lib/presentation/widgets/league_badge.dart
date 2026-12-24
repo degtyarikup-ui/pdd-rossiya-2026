@@ -50,7 +50,7 @@ class LeagueStyle {
     // 3. Уверенный — янтарная эмаль и вираж
     LeagueStyle(
       tier: 3,
-      primary: Color(0xFFFFA53C),
+      primary: AppColors.goldArt,
       secondary: Color(0xFFD9821B),
       glow: Color(0xFFFFBE2E),
       softLight: Color(0xFFFFF4E5),
@@ -60,7 +60,7 @@ class LeagueStyle {
     // 4. Профи — синий металл, графит и секундомер
     LeagueStyle(
       tier: 4,
-      primary: Color(0xFF0574F8),
+      primary: AppColors.accentArt,
       secondary: Color(0xFF0458C4),
       glow: Color(0xFF3B8BFF),
       softLight: Color(0xFFE8F2FE),
@@ -70,7 +70,7 @@ class LeagueStyle {
     // 5. Инструктор — изумрудная эмаль и стрелка между полосами
     LeagueStyle(
       tier: 5,
-      primary: Color(0xFF2BC280),
+      primary: AppColors.greenArt,
       secondary: Color(0xFF1D9661),
       glow: Color(0xFF3AD692),
       softLight: Color(0xFFE8F8F0),
@@ -110,8 +110,9 @@ class LeagueStyle {
 
   /// Контрастный цвет подписи лиги для светлой и тёмной темы.
   Color ink(bool isDark) {
-    if (tier == 4 && isDark) return AppThemeColors.dark.accent;
-    return isDark ? primary : secondary;
+    return isDark
+        ? Color.lerp(primary, AppThemeColors.dark.primaryText, .38)!
+        : Color.lerp(secondary, AppThemeColors.light.primaryText, .35)!;
   }
 }
 
@@ -156,14 +157,14 @@ class LeagueEmblem extends StatelessWidget {
             borderRadius: BorderRadius.circular(size * 0.28),
           ),
           alignment: Alignment.center,
-          child: Icon(style.icon, size: size * 0.54, color: style.primary),
+          child: Icon(style.icon, size: size * 0.54, color: style.ink(isDark)),
         );
       },
     );
 
     if (!active) {
       img = Opacity(
-        opacity: isDark ? 0.36 : 0.44,
+        opacity: isDark ? .64 : .58,
         child: ColorFiltered(
           colorFilter: const ColorFilter.matrix(achievementGrayscaleMatrix),
           child: img,

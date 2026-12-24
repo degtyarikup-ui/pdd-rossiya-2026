@@ -35,7 +35,9 @@ class AiExplanationSheet extends StatefulWidget {
     required bool Function() isCurrent,
   }) async {
     final choices = (question['answers'] as List).cast<Map>();
-    final correct = choices.indexWhere((a) => a['correct'] == true || a['is_correct'] == true);
+    final correct = choices.indexWhere(
+      (a) => a['correct'] == true || a['is_correct'] == true,
+    );
     if (correct < 0 || !isCurrent()) return;
     await show(
       context: context,
@@ -273,7 +275,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return ListenableBuilder(
@@ -294,7 +295,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               maxHeight: MediaQuery.of(context).size.height * 0.88,
             ),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+              color: colors.cardBackground,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(24),
               ),
@@ -355,17 +356,15 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF162B1D)
-                                    : const Color(0xFFE8F8F0),
+                                color: colors.greenLight,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'PRO',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF2BC280),
+                                  color: colors.green,
                                   fontFamily: 'Onest',
                                 ),
                               ),
@@ -385,12 +384,8 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: remaining > 0
-                                      ? (isDark
-                                            ? const Color(0xFF2E2215)
-                                            : const Color(0xFFFFF7ED))
-                                      : (isDark
-                                            ? const Color(0xFF341717)
-                                            : const Color(0xFFFFECE8)),
+                                      ? colors.premiumAmberSurface
+                                      : colors.redLight,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -404,8 +399,8 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     color: remaining > 0
-                                        ? const Color(0xFFFFA53C)
-                                        : const Color(0xFFED4621),
+                                        ? colors.premiumAmber
+                                        : colors.red,
                                     fontFamily: 'Onest',
                                   ),
                                 ),
@@ -434,7 +429,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                     // 4. Input Field Bar OR Premium Limit Banner
                     if (!_isLoadingInitial && _initialError == null)
                       if (hasReachedLimit)
-                        _buildLimitReachedBanner(colors, isDark)
+                        _buildLimitReachedBanner(colors)
                       else
                         _buildInputBar(colors),
                   ],
@@ -447,7 +442,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     );
   }
 
-  Widget _buildLimitReachedBanner(AppThemeColors colors, bool isDark) {
+  Widget _buildLimitReachedBanner(AppThemeColors colors) {
     return Container(
       margin: const EdgeInsets.fromLTRB(
         AppDimensions.screenPadding,
@@ -457,7 +452,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFA53C),
+        color: colors.goldFill,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -495,7 +490,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                         : appL10n.aiGoPremium,
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: Colors.white.withValues(alpha: 0.95),
+                      color: colors.white,
                       fontFamily: 'Onest',
                     ),
                   ),
@@ -512,7 +507,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                   PremiumPaywallSheet.show(context, source: 'ai_cta'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF121212),
+                foregroundColor: AppColors.primaryText,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -529,7 +524,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF121212),
                   fontFamily: 'Onest',
                 ),
               ),
@@ -567,7 +561,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
             ElevatedButton(
               onPressed: _loadInitialExplanation,
               style: ElevatedButton.styleFrom(
-                backgroundColor: colors.premiumAmber,
+                backgroundColor: colors.goldFill,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -634,7 +628,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
           margin: const EdgeInsets.only(bottom: 10, left: 40),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: colors.accent,
+            color: colors.accentFill,
             borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
           ),
           child: Text(
@@ -891,7 +885,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: colors.accent,
+                    color: colors.accentFill,
                     shape: BoxShape.circle,
                   ),
                   child: Center(

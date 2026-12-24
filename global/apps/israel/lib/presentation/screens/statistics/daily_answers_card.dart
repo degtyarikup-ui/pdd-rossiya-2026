@@ -193,7 +193,7 @@ class _DailyAnswersCardState extends State<DailyAnswersCard> {
                   onTap: () => _changePeriod(period),
                   child: Ink(
                     decoration: BoxDecoration(
-                      color: _period == period ? colors.accent : null,
+                      color: _period == period ? colors.accentFill : null,
                       borderRadius: BorderRadius.circular(7),
                     ),
                     padding: EdgeInsets.symmetric(
@@ -409,7 +409,7 @@ class _DailyPlot extends CustomPainter {
     final base = size.height - top;
     final left = _edge * size.width;
     final right = size.width - left;
-    paint.color = colors.isDark ? const Color(0xff2b2d34) : colors.divider;
+    paint.color = colors.statisticsTrack;
     for (final y in [top, size.height / 2]) {
       for (var x = left; x < right; x += 7) {
         canvas.drawLine(Offset(x, y), Offset(math.min(x + 3, right), y), paint);
@@ -473,7 +473,7 @@ class _DailyPlot extends CustomPainter {
       );
     }
     final x = _x(index, values.length, size.width);
-    paint.color = ink.withValues(alpha: .38);
+    paint.color = ink.withValues(alpha: .80);
     for (var y = 5.0; y < base; y += 6) {
       canvas.drawLine(Offset(x, y), Offset(x, math.min(y + 3, base)), paint);
     }

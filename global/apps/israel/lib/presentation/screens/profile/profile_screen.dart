@@ -601,7 +601,7 @@ class _AchievementLevelItem extends StatelessWidget {
             child: LinearProgressIndicator(
               value: target > 0 ? (current / target).clamp(0.0, 1.0) : 0.0,
               minHeight: 4,
-              color: isLevelUnlocked ? colors.green : colors.accent,
+              color: isLevelUnlocked ? colors.greenStroke : colors.accent,
               backgroundColor: colors.statisticsTrack,
             ),
           ),

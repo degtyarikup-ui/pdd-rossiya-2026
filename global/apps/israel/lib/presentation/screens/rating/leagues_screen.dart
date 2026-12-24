@@ -278,11 +278,7 @@ class _LeagueRow extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: Color.lerp(
-                                colors.accent,
-                                colors.primaryText,
-                                .16,
-                              ),
+                              color: colors.accent,
                             ),
                           ),
                       ],

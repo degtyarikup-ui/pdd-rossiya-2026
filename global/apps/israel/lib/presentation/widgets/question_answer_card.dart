@@ -48,6 +48,14 @@ class QuestionAnswerCard extends StatelessWidget {
       AnswerMark.hinted => (colors.green, colors.cardBackground, null, null),
       _ => (null, colors.cardBackground, null, null),
     };
+    // The outline is drawn on a tinted surface, the number on a solid fill.
+    final markerColor = switch (mark) {
+      AnswerMark.correct || AnswerMark.hinted => colors.greenFill,
+      AnswerMark.incorrect => colors.redFill,
+      AnswerMark.selected => colors.accentFill,
+      AnswerMark.muted => colors.gray,
+      AnswerMark.idle => colors.lightAccent,
+    };
     final mutedInk = colors.secondaryText;
     final radius = BorderRadius.circular(AppDimensions.cardRadius);
     return Semantics(
@@ -80,11 +88,7 @@ class QuestionAnswerCard extends StatelessWidget {
                       width: 28,
                       height: 28,
                       decoration: BoxDecoration(
-                        color:
-                            tint ??
-                            (mark == AnswerMark.muted
-                                ? colors.gray
-                                : colors.lightAccent),
+                        color: markerColor,
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,

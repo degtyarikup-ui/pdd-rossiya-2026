@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 
@@ -30,8 +31,8 @@ class ResultStage extends StatefulWidget {
     this.emblemKey,
   });
 
-  static const success = Color(0xFF0574F8); // AppColors.light.accent
-  static const failure = Color(0xFFE5432B);
+  static const success = AppColors.accentFill;
+  static const failure = AppColors.redFill;
 
   final Color background;
   final String title;
@@ -131,7 +132,6 @@ class _ResultStageState extends State<ResultStage>
 
   @override
   Widget build(BuildContext context) {
-    final dim = Colors.white.withValues(alpha: 0.7);
     final height = MediaQuery.sizeOf(context).height;
     final sideWidth = 48.0 * max(1, widget.leading.length);
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -263,9 +263,7 @@ class _ResultStageState extends State<ResultStage>
                                         fontWeight: widget.captionStrong
                                             ? FontWeight.w700
                                             : FontWeight.w600,
-                                        color: widget.captionStrong
-                                            ? Colors.white
-                                            : dim,
+                                        color: AppColors.white,
                                       ),
                                     ),
                                   ],
@@ -276,7 +274,7 @@ class _ResultStageState extends State<ResultStage>
                                       builder: (context, _) => _StatsGrid(
                                         stats: widget.stats,
                                         progress: _count.value,
-                                        labelColor: dim,
+                                        labelColor: AppColors.white,
                                       ),
                                     ),
                                   ],
@@ -507,7 +505,7 @@ class _ResultButtonState extends State<ResultButton> {
       child: Material(
         color: widget.primary
             ? Colors.white
-            : Colors.white.withValues(alpha: 0.18),
+            : AppColors.black.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -623,7 +621,7 @@ class ResultRaysPainter extends CustomPainter {
     final radius = size.longestSide;
     final paint = Paint()
       ..shader = RadialGradient(
-        colors: const [Color(0x0CFFFFFF), Color(0x00FFFFFF)],
+        colors: const [Color(0x18000000), Color(0x00000000)],
       ).createShader(Rect.fromCircle(center: centre, radius: radius));
     for (var i = 0; i < 12; i++) {
       final a = angle + i * 2 * pi / 12;

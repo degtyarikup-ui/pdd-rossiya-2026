@@ -174,9 +174,7 @@ class _ProfileModalSheetState extends State<ProfileModalSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFED4621),
-            ),
+            style: TextButton.styleFrom(foregroundColor: ctx.colors.red),
             child: Text(appL10n.profileDeleteConfirmAction),
           ),
         ],
@@ -463,10 +461,7 @@ class _ProfileModalSheetState extends State<ProfileModalSheet> {
                 Text(
                   strings.profileVisibility,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: colors.primaryText.withValues(alpha: .66),
-                  ),
+                  style: TextStyle(fontSize: 13, color: colors.secondaryText),
                 ),
                 const SizedBox(height: 14),
                 ElevatedButton(
@@ -501,16 +496,16 @@ class _ProfileModalSheetState extends State<ProfileModalSheet> {
                   onTap: _busy ? null : () => _handleSignOut(context),
                 ),
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.delete_outline_rounded,
-                    color: Color(0xFFED4621),
+                    color: colors.red,
                   ),
                   title: Text(
                     appL10n.profileDeleteAccountAction,
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFFED4621),
+                      color: colors.red,
                     ),
                   ),
                   shape: RoundedRectangleBorder(

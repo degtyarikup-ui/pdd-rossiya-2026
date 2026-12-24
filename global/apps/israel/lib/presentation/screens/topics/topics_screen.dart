@@ -244,7 +244,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
                       QuestionProgress(
                         correct: correctCount,
                         total: totalQuestions,
-                        color: completed ? colors.green : colors.accent,
+                        color: completed ? colors.greenStroke : colors.accent,
                       ),
                     ],
                   ),

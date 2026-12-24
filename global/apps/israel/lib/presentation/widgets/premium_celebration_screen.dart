@@ -84,7 +84,7 @@ class PremiumCelebrationScreen extends StatelessWidget {
       heroBuilder: (size) => PremiumKeyArtwork(size: size),
       details: const _PremiumPerks(),
       actionLabel: appL10n.premiumCelebrationAction,
-      background: AppColors.green,
+      background: AppColors.greenFill,
       glowStrength: .38,
       onContinue: onContinue,
       onClose: onClose,
@@ -234,7 +234,7 @@ class _PremiumPerks extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.white.withValues(alpha: .14),
+        color: AppColors.white.withValues(alpha: .08),
         borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       ),
       child: Column(
@@ -263,9 +263,7 @@ class _PremiumPerks extends StatelessWidget {
                         ),
                         TextSpan(
                           text: detail.replaceAll('\n', ' '),
-                          style: TextStyle(
-                            color: AppColors.white.withValues(alpha: .8),
-                          ),
+                          style: const TextStyle(color: AppColors.white),
                         ),
                       ],
                     ),

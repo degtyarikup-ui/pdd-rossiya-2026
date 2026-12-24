@@ -957,9 +957,7 @@ class _StudyCard extends StatelessWidget {
         ? null
         : HomeCardBadge.count(
             count: count,
-            backgroundColor: mode.tint.withValues(
-              alpha: colors.isDark ? .20 : .11,
-            ),
+            backgroundColor: mode.badgeSurface(colors),
             textColor: mode.badgeText(colors),
           );
     final title = FittedBox(

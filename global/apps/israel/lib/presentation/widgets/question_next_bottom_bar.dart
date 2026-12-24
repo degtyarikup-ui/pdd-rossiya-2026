@@ -36,7 +36,7 @@ class QuestionFavoriteButton extends StatelessWidget {
         child: AppPressFeedback(
           enabled: onPressed != null,
           child: Material(
-            color: isFavorite ? colors.gold : colors.gray,
+            color: isFavorite ? colors.goldFill : colors.gray,
             borderRadius: BorderRadius.circular(AppDimensions.buttonRadius),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -118,7 +118,7 @@ class _HintButton extends StatelessWidget {
         child: TextButton(
           style: TextButton.styleFrom(
             foregroundColor: expanded ? colors.white : colors.primaryText,
-            backgroundColor: expanded ? colors.accent : colors.gray,
+            backgroundColor: expanded ? colors.accentFill : colors.gray,
             splashFactory: NoSplash.splashFactory,
             animationDuration: Duration.zero,
             padding: const EdgeInsets.symmetric(horizontal: 8),

@@ -74,10 +74,7 @@ class _FlamePainter extends CustomPainter {
     canvas.drawPath(body, Paint()..color = AppColors.white);
 
     final heart = FlameShape.heart(inner);
-    canvas.drawPath(
-      heart,
-      Paint()..color = Color.lerp(AppColors.gold, AppColors.white, .10)!,
-    );
+    canvas.drawPath(heart, Paint()..color = AppColors.goldArt);
 
     for (var i = 0; i < 3; i++) {
       final progress = (t + i / 3) % 1;

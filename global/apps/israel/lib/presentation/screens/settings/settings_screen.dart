@@ -235,9 +235,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFED4621),
-            ),
+            style: TextButton.styleFrom(foregroundColor: ctx.colors.red),
             child: Text(appL10n.reset),
           ),
         ],

@@ -341,7 +341,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
   }) {
     final colors = AppColors.of(context);
     return Material(
-      color: colors.accent,
+      color: colors.accentFill,
       borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -355,7 +355,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: colors.black.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
@@ -383,7 +383,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                       appL10n.frequentMistakesTestSubtitle(questionCount),
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.white.withValues(alpha: 0.86),
+                        color: colors.white,
                         height: 1.3,
                       ),
                     ),

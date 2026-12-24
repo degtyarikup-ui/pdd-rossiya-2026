@@ -44,14 +44,23 @@ class AppTheme {
       colorScheme: ColorScheme(
         brightness: brightness,
         primary: c.accent,
-        onPrimary: c.white,
+        onPrimary: isDark ? c.background : c.white,
         secondary: c.accent,
-        onSecondary: c.white,
+        onSecondary: isDark ? c.background : c.white,
         error: c.red,
-        onError: c.white,
+        onError: isDark ? c.background : c.white,
         surface: c.cardBackground,
         onSurface: c.primaryText,
-        outline: c.divider,
+        outline: c.secondaryText,
+        outlineVariant: c.divider,
+        primaryContainer: c.lightAccent,
+        onPrimaryContainer: c.accent,
+        secondaryContainer: c.lightAccent,
+        onSecondaryContainer: c.accent,
+        errorContainer: c.redLight,
+        onErrorContainer: c.red,
+        surfaceContainerHighest: c.searchFieldFill,
+        onSurfaceVariant: c.secondaryText,
       ),
       // Keep mouse hover and accessibility labels without touch popups.
       tooltipTheme: const TooltipThemeData(
@@ -131,10 +140,20 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.accentFill,
+          foregroundColor: c.white,
+          disabledBackgroundColor: c.gray,
+          disabledForegroundColor: c.secondaryText,
+        ),
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: c.accent,
+          backgroundColor: c.accentFill,
           foregroundColor: c.white,
+          disabledBackgroundColor: c.gray,
+          disabledForegroundColor: c.secondaryText,
           elevation: 0,
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
           shape: RoundedRectangleBorder(

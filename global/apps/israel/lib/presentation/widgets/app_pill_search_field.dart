@@ -70,12 +70,12 @@ class _AppPillSearchFieldState extends State<AppPillSearchField> {
         hintStyle: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w400,
-          color: colors.secondaryText.withValues(alpha: 0.85),
+          color: colors.secondaryText,
         ),
         prefixIcon: Icon(
           Icons.search_rounded,
           size: 22,
-          color: colors.secondaryText.withValues(alpha: 0.75),
+          color: colors.secondaryText,
         ),
         prefixIconConstraints: const BoxConstraints(
           minWidth: 48,
@@ -91,7 +91,7 @@ class _AppPillSearchFieldState extends State<AppPillSearchField> {
                 icon: Icon(
                   Icons.close_rounded,
                   size: 20,
-                  color: colors.secondaryText.withValues(alpha: 0.75),
+                  color: colors.secondaryText,
                 ),
                 visualDensity: VisualDensity.compact,
                 style: IconButton.styleFrom(

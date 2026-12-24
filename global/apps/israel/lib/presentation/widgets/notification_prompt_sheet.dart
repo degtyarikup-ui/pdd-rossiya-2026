@@ -59,6 +59,8 @@ class NotificationPromptSheet extends StatelessWidget {
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(
+                  backgroundColor: colors.accentFill,
+                  foregroundColor: colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(

@@ -143,9 +143,9 @@ class _ProfileNoticeBannerState extends State<ProfileNoticeBanner> {
     final hasButton = notice.button && notice.tap != null;
     final hasContent = hasTitle || hasBody || hasButton;
     if (!hasImage && !hasContent) return const SizedBox.shrink();
-    final accent = notice.accent ?? colors.accent;
+    final accent = notice.accent ?? colors.accentFill;
     final onAccent = notice.accent == null
-        ? Colors.white
+        ? colors.white
         : textOnNoticeAccent(accent);
     final wholeCardTap = !hasButton && notice.tap != null;
     final imageRatio = _image == null
@@ -165,7 +165,7 @@ class _ProfileNoticeBannerState extends State<ProfileNoticeBanner> {
               child: AspectRatio(
                 aspectRatio: imageRatio,
                 child: _image == null
-                    ? ColoredBox(color: colors.accent.withValues(alpha: .05))
+                    ? ColoredBox(color: colors.accentSurface10)
                     : RawImage(image: _image!.image, fit: BoxFit.contain),
               ),
             ),

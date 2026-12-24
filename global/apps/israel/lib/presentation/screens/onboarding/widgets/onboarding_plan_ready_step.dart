@@ -167,7 +167,7 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
                               ),
                               (
                                 Icons.timer_rounded,
-                                colors.gold,
+                                colors.goldStroke,
                                 colors.goldLightSurface,
                                 l10n.onboardingPlanItemExam(
                                   rules.mainCount,
@@ -177,7 +177,7 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
                               ),
                               (
                                 Icons.offline_pin_rounded,
-                                colors.green,
+                                colors.greenStroke,
                                 colors.greenLight,
                                 l10n.onboardingPlanItemOffline,
                               ),
@@ -284,10 +284,10 @@ class _ReadinessForecastCard extends StatelessWidget {
                           startColor: colors.accent,
                           midColor: Color.lerp(
                             colors.accent,
-                            colors.green,
+                            colors.greenStroke,
                             .6,
                           )!,
-                          endColor: colors.green,
+                          endColor: colors.greenStroke,
                           axisColor: colors.divider,
                           surfaceColor: colors.cardBackground,
                           flagDarkColor: colors.primaryText,

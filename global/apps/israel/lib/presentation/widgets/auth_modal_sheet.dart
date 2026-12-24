@@ -175,8 +175,7 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final sheetColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+    final sheetColor = colors.cardBackground;
 
     return PopScope<bool>(
       onPopInvokedWithResult: (didPop, result) {
@@ -352,9 +351,8 @@ class _AuthModalSheetState extends State<AuthModalSheet> {
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final colors = AppColors.of(ctx);
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
         return Material(
-          color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+          color: colors.cardBackground,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           child: SafeArea(
             child: Padding(

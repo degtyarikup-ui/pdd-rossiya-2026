@@ -277,7 +277,7 @@ class _SupportChatMessageTextState extends State<SupportChatMessageText> {
         widget.style ??
         TextStyle(
           fontSize: 14.5,
-          color: isUser ? Colors.white : colors.primaryText,
+          color: isUser ? colors.white : colors.primaryText,
           height: 1.35,
         );
 
@@ -286,10 +286,10 @@ class _SupportChatMessageTextState extends State<SupportChatMessageText> {
         TextStyle(
           fontSize: baseStyle.fontSize,
           height: baseStyle.height,
-          color: isUser ? Colors.white : colors.accent,
+          color: isUser ? colors.white : colors.accent,
           fontWeight: FontWeight.w600,
           decoration: TextDecoration.underline,
-          decorationColor: isUser ? Colors.white : colors.accent,
+          decorationColor: isUser ? colors.white : colors.accent,
         );
 
     final spans = _buildSpans(baseStyle, effectiveLinkStyle);

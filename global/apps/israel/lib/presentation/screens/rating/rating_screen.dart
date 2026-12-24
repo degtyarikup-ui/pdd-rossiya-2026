@@ -447,13 +447,6 @@ RatingEntry? _leagueMe(RatingCohort cohort) {
   return cohort.top.where((row) => row.isMe && ranked(row)).firstOrNull;
 }
 
-// Keep the app accent, with a small local adjustment for 14–16 px labels.
-// White on the raw dark-theme blue is only 3.4:1.
-extension _RatingContrast on AppThemeColors {
-  Color get ratingFill => Color.lerp(accent, black, isDark ? .2 : .08)!;
-  Color get ratingInk => Color.lerp(accent, primaryText, isDark ? .16 : .10)!;
-}
-
 class _RatingSegmentedBar extends StatelessWidget {
   const _RatingSegmentedBar({
     required this.labels,
@@ -497,7 +490,7 @@ class _RatingSegmentedBar extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: i == selectedIndex
-                          ? colors.ratingFill
+                          ? colors.accentFill
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -510,8 +503,8 @@ class _RatingSegmentedBar extends StatelessWidget {
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: i == selectedIndex
-                              ? AppColors.white
-                              : colors.primaryText.withValues(alpha: .68),
+                              ? colors.white
+                              : colors.secondaryText,
                         ),
                       ),
                     ),
@@ -566,13 +559,13 @@ class _GuestView extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.35,
-                  color: colors.primaryText.withValues(alpha: .68),
+                  color: colors.secondaryText,
                 ),
               ),
               const SizedBox(height: 22),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: context.colors.ratingFill,
+                  backgroundColor: context.colors.accentFill,
                 ),
                 onPressed: () => AuthModalSheet.show(context),
                 child: Text(appL10n.ratingSignInAction),
@@ -621,11 +614,11 @@ class _LeagueHeader extends StatelessWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: colors.ratingInk,
+              color: colors.accent,
             ),
           ),
         ),
-        Icon(Icons.chevron_right_rounded, size: 20, color: colors.ratingInk),
+        Icon(Icons.chevron_right_rounded, size: 20, color: colors.accent),
       ],
     );
     return Material(
@@ -668,7 +661,7 @@ class _LeagueHeader extends StatelessWidget {
                         Text(
                           standing,
                           style: TextStyle(
-                            color: colors.primaryText.withValues(alpha: .68),
+                            color: colors.secondaryText,
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             height: 1.3,
@@ -720,9 +713,7 @@ class _SchoolHeader extends StatelessWidget {
                 if (group.school.isNotEmpty)
                   Text(
                     group.school,
-                    style: TextStyle(
-                      color: colors.primaryText.withValues(alpha: .68),
-                    ),
+                    style: TextStyle(color: colors.secondaryText),
                   ),
               ],
             ),
@@ -888,7 +879,7 @@ class _RankedBoardState extends State<_RankedBoard> {
             left: AppDimensions.screenPadding,
             right: AppDimensions.screenPadding,
             child: Material(
-              color: context.colors.ratingFill,
+              color: context.colors.accentFill,
               borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
               child: InkWell(
                 key: const ValueKey('rating-floating-me'),
@@ -951,7 +942,7 @@ class _Leaderboard extends StatelessWidget {
     final headerStyle = TextStyle(
       fontSize: 13,
       fontWeight: FontWeight.w500,
-      color: colors.primaryText.withValues(alpha: .65),
+      color: colors.secondaryText,
     );
     return Container(
       decoration: BoxDecoration(
@@ -1035,12 +1026,7 @@ class _ZoneDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final tint = promote ? colors.green : colors.red;
-    final ink = Color.lerp(
-      tint,
-      colors.primaryText,
-      colors.isDark ? .18 : .37,
-    )!;
+    final ink = promote ? colors.green : colors.red;
     final style = TextStyle(
       fontSize: 13,
       fontWeight: FontWeight.w600,
@@ -1050,7 +1036,7 @@ class _ZoneDivider extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: ColoredBox(
-        color: tint.withValues(alpha: .08),
+        color: promote ? colors.greenLight : colors.redLight,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           child: Row(
@@ -1110,7 +1096,7 @@ class _RatingRow extends StatelessWidget {
     final medal = pinned || entry.score <= 0
         ? null
         : switch (entry.rank) {
-            1 => colors.gold,
+            1 => colors.goldArt,
             2 => colors.secondaryText,
             3 => LeagueStyle.of(1).primary,
             _ => null,
@@ -1173,10 +1159,10 @@ class _RatingRow extends StatelessWidget {
                               ? Color.lerp(
                                   medal,
                                   colors.primaryText,
-                                  colors.isDark ? .32 : .60,
+                                  colors.isDark ? .50 : .60,
                                 )
                               : !isMe
-                              ? colors.primaryText.withValues(alpha: .65)
+                              ? colors.secondaryText
                               : ink,
                           fontWeight: medal != null
                               ? FontWeight.w800
@@ -1260,15 +1246,12 @@ class _StartWeekCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             appL10n.ratingCohortJoinHint,
-            style: TextStyle(
-              color: colors.primaryText.withValues(alpha: .7),
-              height: 1.4,
-            ),
+            style: TextStyle(color: colors.secondaryText, height: 1.4),
           ),
           const SizedBox(height: 20),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: context.colors.ratingFill,
+              backgroundColor: context.colors.accentFill,
             ),
             key: const ValueKey('rating-start-tickets'),
             onPressed: onOpenTickets,
@@ -1303,7 +1286,7 @@ class _LoadState extends StatelessWidget {
             const SizedBox(height: 12),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: context.colors.ratingFill,
+                backgroundColor: context.colors.accentFill,
               ),
               onPressed: onRetry,
               child: Text(appL10n.studyRatingReload),
@@ -1349,7 +1332,7 @@ class _StaleBanner extends StatelessWidget {
                 appL10n.studyRatingReload,
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: colors.ratingInk,
+                  color: colors.accent,
                 ),
               ),
             ],

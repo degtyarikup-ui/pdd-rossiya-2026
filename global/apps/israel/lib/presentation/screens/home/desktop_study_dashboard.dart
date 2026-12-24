@@ -163,7 +163,7 @@ class DesktopStudyDashboard extends StatelessWidget {
                   icon: const Icon(Icons.thumb_up_alt_outlined, size: 18),
                   label: Text(appL10n.rateUs),
                   style: TextButton.styleFrom(
-                    foregroundColor: colors.primaryText.withValues(alpha: .62),
+                    foregroundColor: colors.secondaryText,
                   ),
                 ),
               ),
@@ -221,9 +221,7 @@ class _StudyModeCard extends StatelessWidget {
                 const SizedBox(width: 16),
                 HomeCardBadge.count(
                   count: questionCount,
-                  backgroundColor: mode.tint.withValues(
-                    alpha: colors.isDark ? .20 : .11,
-                  ),
+                  backgroundColor: mode.badgeSurface(colors),
                   textColor: mode.badgeText(colors),
                 ),
               ],
@@ -231,7 +229,7 @@ class _StudyModeCard extends StatelessWidget {
               Icon(
                 Icons.arrow_forward_rounded,
                 size: 18,
-                color: colors.primaryText.withValues(alpha: .62),
+                color: colors.secondaryText,
               ),
             ],
           ),
