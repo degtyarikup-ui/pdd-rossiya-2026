@@ -37,7 +37,8 @@ class QuestionsDataSource {
       (groups[q.topic.single] ??= []).add(q);
     }
     return [
-      for (final g in groups.entries) {'name': g.key, 'questions': g.value},
+      for (final g in groups.entries)
+        {'name': g.key, 'topicId': g.value.first.topicId, 'questions': g.value},
     ];
   }
 
@@ -121,6 +122,7 @@ List<Question> parseBank(
         ],
         image: row['imageAsset'] as String?,
         topic: [data['topic'] as String],
+        topicId: row['topicId'] as String?,
         ticketNumber: i ~/ count + 1,
         questionNumber: i % count + 1,
       ),

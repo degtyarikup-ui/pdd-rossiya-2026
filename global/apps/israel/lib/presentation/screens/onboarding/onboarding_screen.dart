@@ -19,12 +19,7 @@ import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_toast.dart';
 import 'package:pdd_israel/presentation/widgets/premium_benefits_screen.dart';
 
-/// Пятишаговый онбординг первого запуска:
-/// 1. Выпускники с правами + подтверждённый рейтинг и процент сдачи
-/// 2. Наглядный прогресс по темам и практика без воды
-/// 3. Выбор категории (A/B или C/D) и ежедневного темпа
-/// 4. Персональный план подготовки и прогноз готовности
-/// 5. Экран Премиум-пэйвола с предложением сразу оформить подписку
+/// Four setup steps followed by the optional store offer.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -159,6 +154,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     required bool disableAnimations,
   }) {
     final renderedStep = _step;
+    final compact = MediaQuery.sizeOf(context).height < 665;
     final overlayStyle = colors.isDark
         ? SystemUiOverlayStyle.light.copyWith(
             statusBarColor: Colors.transparent,
@@ -262,14 +258,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 600),
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
+                        padding: EdgeInsets.fromLTRB(
                           AppDimensions.screenPadding,
-                          AppDimensions.spacingM,
+                          compact ? 6 : 12,
                           AppDimensions.screenPadding,
-                          AppDimensions.spacingL,
+                          compact ? 8 : 16,
                         ),
                         child: SizedBox(
-                          height: 56,
+                          height: compact ? 50 : 56,
                           width: double.infinity,
                           child: ElevatedButton(
                             key: const ValueKey('onboarding-primary-cta'),
@@ -280,7 +276,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               backgroundColor: Color.lerp(
                                 colors.accent,
                                 colors.black,
-                                0.17,
+                                0.10,
                               ),
                               foregroundColor: colors.white,
                               elevation: 0,
@@ -289,14 +285,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(
-                                  AppDimensions.buttonRadius,
+                                  AppDimensions.cardRadius,
                                 ),
                               ),
                             ),
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                l10n.onboardingContinue,
+                                switch (renderedStep) {
+                                  2 => l10n.onboardingSeePlan,
+                                  3 => l10n.onboardingConfirmPlan,
+                                  _ => l10n.onboardingContinue,
+                                },
                                 maxLines: 1,
                                 style: const TextStyle(
                                   fontSize: 17,
@@ -320,17 +320,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final appColors = AppColors.of(context);
-    final colors = appColors.isDark
-        ? appColors
-        : appColors.copyWith(
-            secondaryText: Color.lerp(
-              appColors.secondaryText,
-              appColors.primaryText,
-              0.42,
-            ),
-          );
+    final colors = AppColors.of(context);
     final l10n = context.l10n;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
@@ -342,16 +332,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             onBack: _goBack,
             dismissLabel: l10n.onboardingContinueFree,
           )
-        : Theme(
-            data: theme.copyWith(
-              extensions: [...theme.extensions.values, colors],
-            ),
-            child: _buildSetupScaffold(
-              context,
-              colors: colors,
-              l10n: l10n,
-              disableAnimations: disableAnimations,
-            ),
+        : _buildSetupScaffold(
+            context,
+            colors: colors,
+            l10n: l10n,
+            disableAnimations: disableAnimations,
           );
 
     return PopScope(
@@ -400,7 +385,6 @@ class _OnboardingTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final l10n = context.l10n;
-    final progress = ((step + 1) / totalSteps).clamp(0.0, 1.0);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -410,11 +394,9 @@ class _OnboardingTopBar extends StatelessWidget {
         );
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppDimensions.screenPadding,
-            8,
-            AppDimensions.screenPadding,
-            8,
+          padding: EdgeInsets.symmetric(
+            horizontal: AppDimensions.screenPadding,
+            vertical: MediaQuery.sizeOf(context).height < 665 ? 4 : 8,
           ),
           child: SizedBox(
             height: 40,
@@ -430,53 +412,39 @@ class _OnboardingTopBar extends StatelessWidget {
                       icon: Icons.arrow_back_ios_new_rounded,
                       onTap: onBack,
                     ),
-                  )
-                else
-                  const SizedBox(width: 40, height: 40),
-                const SizedBox(width: AppDimensions.spacingM),
+                  ),
+                if (onBack != null)
+                  const SizedBox(width: AppDimensions.spacingM),
                 Expanded(
-                  child: step == 0
-                      ? const SizedBox.shrink()
-                      : Semantics(
-                          label: l10n.onboardingStepSemantics(
-                            step + 1,
-                            totalSteps,
-                          ),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 220),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: SizedBox(
-                                  height: 8,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      ColoredBox(color: colors.gray),
-                                      AnimatedFractionallySizedBox(
-                                        alignment:
-                                            AlignmentDirectional.centerStart,
-                                        widthFactor: progress,
-                                        duration: disableAnimations
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 260),
-                                        curve: Curves.easeOutCubic,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: colors.accent,
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                          ),
-                                        ),
+                  child: Semantics(
+                    label: l10n.onboardingStepSemantics(step + 1, totalSteps),
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < totalSteps; i++) ...[
+                          if (i > 0) const SizedBox(width: 5),
+                          Expanded(
+                            child: AnimatedContainer(
+                              duration: disableAnimations
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: i <= step
+                                    ? colors.accent
+                                    : Color.lerp(
+                                        colors.gray,
+                                        colors.secondaryText,
+                                        .14,
                                       ),
-                                    ],
-                                  ),
-                                ),
+                                borderRadius: BorderRadius.circular(4),
                               ),
                             ),
                           ),
-                        ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(width: AppDimensions.spacingM),
                 if (onSkip != null)
@@ -491,7 +459,7 @@ class _OnboardingTopBar extends StatelessWidget {
                       style: TextButton.styleFrom(
                         foregroundColor: colors.secondaryText,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
+                          horizontal: 2,
                           vertical: 6,
                         ),
                         minimumSize: const Size(40, 36),

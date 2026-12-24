@@ -567,10 +567,8 @@
   "notificationPromptLater": "מאוחר יותר",
   "premiumBannerSubtitle": "שאלות ללא הגבלה, הקראה ועזרה מהמורה החכם",
   "premiumPlansTitle": "בחירת מסלול פרימיום",
-  "premiumRatingValue": "30",
-  "premiumRatingLabel": "שאלות",
-  "premiumPassRateValue": "40",
-  "premiumPassRateLabel": "דקות",
+  "examQuestionUnit": "שאלות",
+  "examMinuteUnit": "דקות",
   "premiumBenefitAiTitle": "מורה חכם",
   "premiumBenefitAiDetail": "יותר שאלות ביום",
   "premiumBenefitVoiceTitle": "הקראה איכותית",
@@ -988,8 +986,8 @@
       }
     }
   },
-  "onboardingSmartTitle": "מה צריך לשפר?",
-  "onboardingSmartSubtitle": "{topics} נושאים, סטטיסטיקה וחזרה על טעויות",
+  "onboardingSmartTitle": "מה כדאי לשפר?",
+  "onboardingSmartSubtitle": "מעקב אחר ההתקדמות בכל {topics} הנושאים וחזרה על שאלות שטעית בהן",
   "@onboardingSmartSubtitle": {
     "placeholders": {
       "topics": {
@@ -998,10 +996,10 @@
     }
   },
   "onboardingProgressExample": "דוגמה להתקדמות",
-  "onboardingTopicCrossroads": "חוקי התנועה",
-  "onboardingTopicRegulator": "בטיחות",
-  "onboardingTopicParking": "הכרת הרכב",
-  "onboardingTopicSigns": "תמרורים",
+  "studyTopicTrafficLaws": "חוקי התנועה",
+  "studyTopicSafety": "בטיחות",
+  "studyTopicVehicle": "הכרת הרכב",
+  "studyTopicSigns": "תמרורים",
   "onboardingTopicScore": "{done} מתוך {total}",
   "@onboardingTopicScore": {
     "placeholders": {
@@ -1013,14 +1011,20 @@
       }
     }
   },
-  "onboardingSetupTitle": "דרגת רישיון וקצב לימוד",
+  "onboardingSetupTitle": "תוכנית הלימוד שלך",
   "onboardingSetupPaceOnlyTitle": "קצב לימוד",
   "onboardingCategorySection": "דרגת רישיון",
-  "onboardingCategoryAbTitle": "B",
-  "onboardingCategoryAbSubtitle": "רכב פרטי",
-  "onboardingCategoryCdTitle": "C",
-  "onboardingCategoryCdSubtitle": "משאית",
-  "onboardingPaceSection": "זמן לימוד ביום",
+  "licenseCar": "רכב פרטי",
+  "licenseMotorcycle": "אופנוע",
+  "licenseTruck": "משא קל",
+  "licenseHeavyTruck": "משא כבד",
+  "licenseBus": "אוטובוס",
+  "licenseTractor": "טרקטור",
+  "onboardingMistakeLimit": "עד {count}",
+  "onboardingMistakeUnit": "טעויות",
+  "onboardingSeePlan": "להצגת התוכנית",
+  "onboardingConfirmPlan": "שמירת התוכנית",
+  "onboardingPaceSection": "כמה זמן ביום?",
   "onboardingPaceMinutes": "{minutes} דקות ביום",
   "@onboardingPaceMinutes": {
     "placeholders": {
@@ -1070,13 +1074,16 @@
       }
     }
   },
-  "onboardingPlanItemExam": "30 שאלות ב־40 דקות, עד 4 טעויות",
+  "onboardingPlanItemExam": "{count} שאלות ב־{minutes} דקות, עד {limit} טעויות",
   "@onboardingPlanItemExam": {
     "placeholders": {
-      "office": {
-        "type": "String"
+      "count": {
+        "type": "int"
       },
-      "extra": {
+      "minutes": {
+        "type": "int"
+      },
+      "limit": {
         "type": "int"
       }
     }

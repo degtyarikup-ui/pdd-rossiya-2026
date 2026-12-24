@@ -62,7 +62,7 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     accent: Color(0xFF0574F8),
     lightAccent: Color(0xFFE8F2FE),
     primaryText: Color(0xFF121212),
-    secondaryText: Color(0xFFA1A6B7),
+    secondaryText: Color(0xFF656D80),
     background: Color(0xFFF8F8FA),
     cardBackground: Color(0xFFFFFFFF),
     green: Color(0xFF2BC280),
@@ -91,7 +91,7 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     accent: Color(0xFF298BFE),
     lightAccent: Color(0xFF18283C),
     primaryText: Color(0xFFF2F3F7),
-    secondaryText: Color(0xFF8A90A2),
+    secondaryText: Color(0xFFA0A7B9),
     background: Color(0xFF121214),
     cardBackground: Color(0xFF1C1D22),
     green: Color(0xFF2BC280),
@@ -247,7 +247,7 @@ class AppColors {
   static const Color premiumRatingStar = Color(0xFFFFEA00);
   static const Color lightAccent = Color(0xFFE8F2FE);
   static const Color primaryText = Color(0xFF121212);
-  static const Color secondaryText = Color(0xFFA1A6B7);
+  static const Color secondaryText = Color(0xFF656D80);
   static const Color background = Color(0xFFF8F8FA);
   static const Color white = Color(0xFFFFFFFF);
   static const Color cardBackground = Color(0xFFFFFFFF);

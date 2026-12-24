@@ -1604,16 +1604,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get premiumPlansTitle => 'בחירת מסלול פרימיום';
 
   @override
-  String get premiumRatingValue => '30';
+  String get examQuestionUnit => 'שאלות';
 
   @override
-  String get premiumRatingLabel => 'שאלות';
-
-  @override
-  String get premiumPassRateValue => '40';
-
-  @override
-  String get premiumPassRateLabel => 'דקות';
+  String get examMinuteUnit => 'דקות';
 
   @override
   String get premiumBenefitAiTitle => 'מורה חכם';
@@ -2459,27 +2453,27 @@ class AppLocalizationsHe extends AppLocalizations {
   String get onboardingHeroSubtitle => 'תרגול שאלות ממאגר משרד התחבורה';
 
   @override
-  String get onboardingSmartTitle => 'מה צריך לשפר?';
+  String get onboardingSmartTitle => 'מה כדאי לשפר?';
 
   @override
   String onboardingSmartSubtitle(int topics) {
-    return '$topics נושאים, סטטיסטיקה וחזרה על טעויות';
+    return 'מעקב אחר ההתקדמות בכל $topics הנושאים וחזרה על שאלות שטעית בהן';
   }
 
   @override
   String get onboardingProgressExample => 'דוגמה להתקדמות';
 
   @override
-  String get onboardingTopicCrossroads => 'חוקי התנועה';
+  String get studyTopicTrafficLaws => 'חוקי התנועה';
 
   @override
-  String get onboardingTopicRegulator => 'בטיחות';
+  String get studyTopicSafety => 'בטיחות';
 
   @override
-  String get onboardingTopicParking => 'הכרת הרכב';
+  String get studyTopicVehicle => 'הכרת הרכב';
 
   @override
-  String get onboardingTopicSigns => 'תמרורים';
+  String get studyTopicSigns => 'תמרורים';
 
   @override
   String onboardingTopicScore(int done, int total) {
@@ -2487,7 +2481,7 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
-  String get onboardingSetupTitle => 'דרגת רישיון וקצב לימוד';
+  String get onboardingSetupTitle => 'תוכנית הלימוד שלך';
 
   @override
   String get onboardingSetupPaceOnlyTitle => 'קצב לימוד';
@@ -2496,19 +2490,39 @@ class AppLocalizationsHe extends AppLocalizations {
   String get onboardingCategorySection => 'דרגת רישיון';
 
   @override
-  String get onboardingCategoryAbTitle => 'B';
+  String get licenseCar => 'רכב פרטי';
 
   @override
-  String get onboardingCategoryAbSubtitle => 'רכב פרטי';
+  String get licenseMotorcycle => 'אופנוע';
 
   @override
-  String get onboardingCategoryCdTitle => 'C';
+  String get licenseTruck => 'משא קל';
 
   @override
-  String get onboardingCategoryCdSubtitle => 'משאית';
+  String get licenseHeavyTruck => 'משא כבד';
 
   @override
-  String get onboardingPaceSection => 'זמן לימוד ביום';
+  String get licenseBus => 'אוטובוס';
+
+  @override
+  String get licenseTractor => 'טרקטור';
+
+  @override
+  String onboardingMistakeLimit(int count) {
+    return 'עד $count';
+  }
+
+  @override
+  String get onboardingMistakeUnit => 'טעויות';
+
+  @override
+  String get onboardingSeePlan => 'להצגת התוכנית';
+
+  @override
+  String get onboardingConfirmPlan => 'שמירת התוכנית';
+
+  @override
+  String get onboardingPaceSection => 'כמה זמן ביום?';
 
   @override
   String onboardingPaceMinutes(int minutes) {
@@ -2545,7 +2559,9 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
-  String get onboardingPlanItemExam => '30 שאלות ב־40 דקות, עד 4 טעויות';
+  String onboardingPlanItemExam(int count, int minutes, int limit) {
+    return '$count שאלות ב־$minutes דקות, עד $limit טעויות';
+  }
 
   @override
   String get onboardingPlanItemOffline =>

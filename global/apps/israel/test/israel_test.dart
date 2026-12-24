@@ -46,6 +46,12 @@ void main() {
             ),
             isTrue,
           );
+          final topics = await source.loadTopics(c, lang);
+          expect(
+            topics.map((topic) => topic['topicId']),
+            unorderedEquals(['traffic_laws', 'safety', 'vehicle', 'signs']),
+            reason: '$lang / $c',
+          );
           final exam = ExamQuestionBank([
             for (final q in bank) {'id': q.id},
           ], rules).mainQuestions(Random(2));
@@ -197,7 +203,7 @@ void main() {
       }
       await tester.tap(find.text('C1').last);
       await step();
-      await tester.tap(find.text(appL10n.onboardingContinue).last);
+      await tester.tap(find.text(appL10n.onboardingSeePlan));
       await step();
       expect(find.textContaining('1394'), findsWidgets);
       await tester.pumpWidget(const SizedBox.shrink());

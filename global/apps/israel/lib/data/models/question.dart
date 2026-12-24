@@ -6,6 +6,7 @@ class Question {
   final List<String> pddPoints;
   final String? image;
   final List<String> topic;
+  final String? topicId;
   final int ticketNumber;
   final int questionNumber;
 
@@ -17,6 +18,7 @@ class Question {
     this.pddPoints = const [],
     this.image,
     this.topic = const [],
+    this.topicId,
     this.ticketNumber = 0,
     this.questionNumber = 0,
   });
@@ -41,6 +43,7 @@ class Question {
               .toList() ??
           [],
       image: json['image'] as String?,
+      topicId: json['topicId'] as String?,
       topic:
           (json['topic'] as List<dynamic>?)
               ?.map((e) => e.toString())
@@ -67,6 +70,7 @@ class Question {
       'pddPoints': pddPoints,
       'image': image,
       'topic': topic,
+      if (topicId != null) 'topicId': topicId,
       'ticketNumber': ticketNumber,
       'questionNumber': questionNumber,
     };

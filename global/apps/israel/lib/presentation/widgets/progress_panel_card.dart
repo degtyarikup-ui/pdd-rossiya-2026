@@ -102,7 +102,7 @@ class ProgressPanelCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: _percentSize,
                             fontWeight: FontWeight.w700,
-                            color: colors.primaryText,
+                            color: complete ? colors.green : colors.accent,
                             height: _lineHeight,
                             letterSpacing: -.45,
                           ),

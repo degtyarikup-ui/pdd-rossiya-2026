@@ -79,7 +79,10 @@ class AppTabHeader extends StatelessWidget {
                     title,
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 26,
+                      fontSize: MediaQuery.sizeOf(context).shortestSide >= 600
+                          ? 32
+                          : 27,
+                      letterSpacing: -.55,
                       height: 1.15,
                       fontWeight: FontWeight.w700,
                       color: colors.primaryText,

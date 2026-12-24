@@ -2395,7 +2395,7 @@ abstract class AppLocalizations {
   /// No description provided for @premiumAccessTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Премиум доступ'**
+  /// **'Премиум-доступ'**
   String get premiumAccessTitle;
 
   /// No description provided for @premiumBannerValidUntil.
@@ -2908,29 +2908,17 @@ abstract class AppLocalizations {
   /// **'Выберите свой Премиум'**
   String get premiumPlansTitle;
 
-  /// No description provided for @premiumRatingValue.
-  ///
-  /// In ru, this message translates to:
-  /// **'30'**
-  String get premiumRatingValue;
-
-  /// No description provided for @premiumRatingLabel.
+  /// No description provided for @examQuestionUnit.
   ///
   /// In ru, this message translates to:
   /// **'вопросов'**
-  String get premiumRatingLabel;
+  String get examQuestionUnit;
 
-  /// No description provided for @premiumPassRateValue.
-  ///
-  /// In ru, this message translates to:
-  /// **'40'**
-  String get premiumPassRateValue;
-
-  /// No description provided for @premiumPassRateLabel.
+  /// No description provided for @examMinuteUnit.
   ///
   /// In ru, this message translates to:
   /// **'минут'**
-  String get premiumPassRateLabel;
+  String get examMinuteUnit;
 
   /// No description provided for @premiumBenefitAiTitle.
   ///
@@ -4290,19 +4278,19 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingHeroSubtitle.
   ///
   /// In ru, this message translates to:
-  /// **'Тренируйтесь на вопросах Минтранса Израиля'**
+  /// **'Тренируйтесь на вопросах из базы Минтранса Израиля'**
   String get onboardingHeroSubtitle;
 
   /// No description provided for @onboardingSmartTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Сразу видно,\nчто подтянуть'**
+  /// **'Что стоит подтянуть?'**
   String get onboardingSmartTitle;
 
   /// No description provided for @onboardingSmartSubtitle.
   ///
   /// In ru, this message translates to:
-  /// **'Темы для тренировки — {topics}. Статистика и работа над ошибками'**
+  /// **'Следите за прогрессом по {topics} темам и разбирайте ошибки'**
   String onboardingSmartSubtitle(int topics);
 
   /// No description provided for @onboardingProgressExample.
@@ -4311,29 +4299,29 @@ abstract class AppLocalizations {
   /// **'Пример прогресса'**
   String get onboardingProgressExample;
 
-  /// No description provided for @onboardingTopicCrossroads.
+  /// No description provided for @studyTopicTrafficLaws.
   ///
   /// In ru, this message translates to:
   /// **'Правила'**
-  String get onboardingTopicCrossroads;
+  String get studyTopicTrafficLaws;
 
-  /// No description provided for @onboardingTopicRegulator.
+  /// No description provided for @studyTopicSafety.
   ///
   /// In ru, this message translates to:
   /// **'Безопасность'**
-  String get onboardingTopicRegulator;
+  String get studyTopicSafety;
 
-  /// No description provided for @onboardingTopicParking.
+  /// No description provided for @studyTopicVehicle.
   ///
   /// In ru, this message translates to:
   /// **'Устройство автомобиля'**
-  String get onboardingTopicParking;
+  String get studyTopicVehicle;
 
-  /// No description provided for @onboardingTopicSigns.
+  /// No description provided for @studyTopicSigns.
   ///
   /// In ru, this message translates to:
   /// **'Знаки и разметка'**
-  String get onboardingTopicSigns;
+  String get studyTopicSigns;
 
   /// No description provided for @onboardingTopicScore.
   ///
@@ -4344,7 +4332,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingSetupTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Категория и темп'**
+  /// **'Ваш план занятий'**
   String get onboardingSetupTitle;
 
   /// No description provided for @onboardingSetupPaceOnlyTitle.
@@ -4356,73 +4344,109 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingCategorySection.
   ///
   /// In ru, this message translates to:
-  /// **'Категория'**
+  /// **'Категория прав'**
   String get onboardingCategorySection;
 
-  /// No description provided for @onboardingCategoryAbTitle.
+  /// No description provided for @licenseCar.
   ///
   /// In ru, this message translates to:
-  /// **'B'**
-  String get onboardingCategoryAbTitle;
+  /// **'Легковая'**
+  String get licenseCar;
 
-  /// No description provided for @onboardingCategoryAbSubtitle.
+  /// No description provided for @licenseMotorcycle.
   ///
   /// In ru, this message translates to:
-  /// **'Легковые автомобили'**
-  String get onboardingCategoryAbSubtitle;
+  /// **'Мотоцикл'**
+  String get licenseMotorcycle;
 
-  /// No description provided for @onboardingCategoryCdTitle.
+  /// No description provided for @licenseTruck.
   ///
   /// In ru, this message translates to:
-  /// **'C'**
-  String get onboardingCategoryCdTitle;
+  /// **'Грузовик'**
+  String get licenseTruck;
 
-  /// No description provided for @onboardingCategoryCdSubtitle.
+  /// No description provided for @licenseHeavyTruck.
   ///
   /// In ru, this message translates to:
-  /// **'Грузовики'**
-  String get onboardingCategoryCdSubtitle;
+  /// **'Тяжёлый грузовик'**
+  String get licenseHeavyTruck;
+
+  /// No description provided for @licenseBus.
+  ///
+  /// In ru, this message translates to:
+  /// **'Автобус'**
+  String get licenseBus;
+
+  /// No description provided for @licenseTractor.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трактор'**
+  String get licenseTractor;
+
+  /// No description provided for @onboardingMistakeLimit.
+  ///
+  /// In ru, this message translates to:
+  /// **'до {count}'**
+  String onboardingMistakeLimit(int count);
+
+  /// No description provided for @onboardingMistakeUnit.
+  ///
+  /// In ru, this message translates to:
+  /// **'ошибок'**
+  String get onboardingMistakeUnit;
+
+  /// No description provided for @onboardingSeePlan.
+  ///
+  /// In ru, this message translates to:
+  /// **'Показать план'**
+  String get onboardingSeePlan;
+
+  /// No description provided for @onboardingConfirmPlan.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранить план'**
+  String get onboardingConfirmPlan;
 
   /// No description provided for @onboardingPaceSection.
   ///
   /// In ru, this message translates to:
-  /// **'Время в день'**
+  /// **'Сколько времени в день?'**
   String get onboardingPaceSection;
 
   /// No description provided for @onboardingPaceMinutes.
   ///
   /// In ru, this message translates to:
-  /// **'{minutes} мин в день'**
+  /// **'{minutes} мин в день'**
   String onboardingPaceMinutes(int minutes);
 
   /// No description provided for @onboardingPaceCalmSub.
   ///
   /// In ru, this message translates to:
-  /// **'~4 недели'**
+  /// **'≈ 4 недели'**
   String get onboardingPaceCalmSub;
 
   /// No description provided for @onboardingPaceOptimalSub.
   ///
   /// In ru, this message translates to:
-  /// **'~18 дней'**
+  /// **'≈ 18 дней'**
   String get onboardingPaceOptimalSub;
 
   /// No description provided for @onboardingPaceIntensiveSub.
   ///
   /// In ru, this message translates to:
-  /// **'~10 дней'**
+  /// **'≈ 10 дней'**
   String get onboardingPaceIntensiveSub;
 
   /// No description provided for @onboardingPlanReadyTitle.
   ///
   /// In ru, this message translates to:
-  /// **'План занятий\nдо {date}'**
+  /// **'План занятий\nдо {date}'**
   String onboardingPlanReadyTitle(String date);
 
   /// No description provided for @onboardingPlanReadySubtitle.
   ///
   /// In ru, this message translates to:
-  /// **'Категория {category} · {minutes} мин в день'**
+  /// **'Категория {category} · {minutes} мин в день'**
   String onboardingPlanReadySubtitle(String category, int minutes);
 
   /// No description provided for @onboardingPlanReadyPaceOnlySubtitle.
@@ -4440,13 +4464,13 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPlanItemExam.
   ///
   /// In ru, this message translates to:
-  /// **'Экзамен · 30 вопросов за 40 минут, до 4 ошибок'**
-  String get onboardingPlanItemExam;
+  /// **'Экзамен · {count} вопросов за {minutes} минут, до {limit} ошибок'**
+  String onboardingPlanItemExam(int count, int minutes, int limit);
 
   /// No description provided for @onboardingPlanItemOffline.
   ///
   /// In ru, this message translates to:
-  /// **'Билеты доступны офлайн и без рекламы'**
+  /// **'Билеты доступны офлайн и без рекламы'**
   String get onboardingPlanItemOffline;
 
   /// No description provided for @onboardingForecastToday.
