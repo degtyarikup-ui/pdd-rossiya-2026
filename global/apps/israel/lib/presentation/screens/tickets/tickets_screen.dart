@@ -1,3 +1,5 @@
+import 'package:pdd_israel/presentation/widgets/app_press_feedback.dart';
+import 'package:pdd_israel/presentation/widgets/question_progress.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:pdd_israel/data/services/usage_reporter.dart';
 import 'package:flutter/material.dart';
@@ -12,26 +14,14 @@ import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
-/// Две колонки — карточка шире, номер билета и «12/20» помещаются без обрезки.
+/// Keep two columns on phones unless the accessibility setting needs more room.
 int _ticketGridCrossAxisCount(double gridWidth) {
   if (gridWidth >= 960) return 4;
   if (gridWidth >= 680) return 3;
   return 2;
-}
-
-/// Ширина/высота ячейки: больше → ниже карточка (горизонтальная полоса).
-double _ticketGridAspectRatio(int crossAxisCount) {
-  switch (crossAxisCount) {
-    case 2:
-      return 2.05;
-    case 3:
-      return 1.88;
-    default:
-      return 1.72;
-  }
 }
 
 class TicketsScreen extends ConsumerStatefulWidget {
@@ -120,7 +110,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
         body: SafeArea(
           child: AppHeaderColumn(
             children: [
-              _buildAppBar(context),
+              AppSectionHeader(title: AppStrings.tickets),
               Expanded(
                 child: ticketsAsync.when(
                   data: (tickets) {
@@ -130,16 +120,15 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                         final gridWidth = constraints.maxWidth;
                         final textScale =
                             MediaQuery.textScalerOf(context).scale(18) / 18;
-                        final crossAxisCount = textScale > 1.3
+                        final crossAxisCount =
+                            gridWidth < 305 || textScale > 1.18
                             ? (gridWidth < 600 ? 1 : 2)
                             : _ticketGridCrossAxisCount(gridWidth);
-                        final gridPad = gridWidth < 400
-                            ? AppDimensions.spacingS
-                            : AppDimensions.screenPadding;
+                        const gridPad = AppDimensions.screenPadding;
                         return GridView.builder(
                           padding: EdgeInsets.fromLTRB(
                             gridPad,
-                            AppScrollFade.headerInset + gridPad,
+                            AppScrollFade.headerInset,
                             gridPad,
                             gridPad,
                           ),
@@ -148,9 +137,8 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                                 crossAxisCount: crossAxisCount,
                                 mainAxisSpacing: AppDimensions.spacingM,
                                 crossAxisSpacing: AppDimensions.spacingM,
-                                childAspectRatio: _ticketGridAspectRatio(
-                                  crossAxisCount,
-                                ),
+                                mainAxisExtent:
+                                    44 + 48 * textScale.clamp(1.0, 3.0),
                               ),
                           itemCount: tickets.length,
                           itemBuilder: (context, index) {
@@ -196,35 +184,6 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
     );
   }
 
-  Widget _buildAppBar(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      child: Row(
-        children: [
-          AppChromeIconButton(
-            icon: Icons.arrow_back_ios_new_rounded,
-            onTap: () {
-              HapticFeedbackHelper.tap();
-              Navigator.pop(context);
-            },
-          ),
-          const SizedBox(width: AppDimensions.spacingM),
-          Expanded(
-            child: Text(
-              AppStrings.tickets,
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w600,
-                color: colors.primaryText,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildTicketCard({
     required BuildContext context,
     required int number,
@@ -235,81 +194,83 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
     required List<Map<String, dynamic>> questions,
   }) {
     final colors = AppColors.of(context);
-    final isFailed = isCompleted && !isPassed;
-    final hasCorrectProgress = correctCount > 0 && !isCompleted;
-
-    final backgroundColor = isPassed
-        ? colors.greenLight
-        : isFailed
-        ? colors.redLight
-        : colors.cardBackground;
-    final accentColor = isPassed
+    final status = isPassed
         ? colors.green
-        : isFailed
+        : isCompleted
         ? colors.red
-        : hasCorrectProgress
-        ? colors.accent
-        : colors.secondaryText;
-    final progressPillLabel = '$correctCount/$totalQuestions';
-
-    return GestureDetector(
-      onTap: () async {
-        HapticFeedbackHelper.tap();
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => TrainingScreen(
-              questions: questions,
-              title: appL10n.ticketNumber(number),
-              isExam: false,
-              usageFeature: UsageFeature.tickets,
+        : colors.accent;
+    return AppPressFeedback(
+      pressedScale: .97,
+      child: Material(
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () async {
+            HapticFeedbackHelper.tap();
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TrainingScreen(
+                  questions: questions,
+                  title: appL10n.ticketNumber(number),
+                  isExam: false,
+                  usageFeature: UsageFeature.tickets,
+                ),
+              ),
+            );
+            _refreshProgress();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            appL10n.ticketNumber(number),
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 17,
+                              height: 1.25,
+                              fontWeight: FontWeight.w700,
+                              color: colors.primaryText,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (isCompleted)
+                      Icon(
+                        isPassed
+                            ? Icons.check_circle_rounded
+                            : Icons.cancel_rounded,
+                        color: status,
+                        size: 20,
+                      )
+                    else
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: colors.secondaryText,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                QuestionProgress(
+                  correct: correctCount,
+                  total: totalQuestions,
+                  color: status,
+                ),
+              ],
             ),
-          ),
-        );
-        _refreshProgress();
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDimensions.spacingM,
-          vertical: 6,
-        ),
-        child: Center(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                '№$number',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: colors.primaryText,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  progressPillLabel,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: accentColor,
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),

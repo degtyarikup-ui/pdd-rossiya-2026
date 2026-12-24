@@ -1,3 +1,6 @@
+import 'package:pdd_israel/presentation/widgets/question_number_chip.dart';
+import 'package:pdd_israel/presentation/widgets/question_content_layout.dart';
+import 'package:pdd_israel/presentation/widgets/question_answer_card.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
@@ -11,7 +14,6 @@ import 'package:pdd_israel/data/models/ticket_category.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/ai_explanation_sheet.dart';
-import 'package:pdd_israel/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_israel/presentation/widgets/question_image.dart';
 import 'package:pdd_israel/presentation/widgets/question_pager.dart';
 import 'package:pdd_israel/presentation/widgets/question_next_bottom_bar.dart';
@@ -262,32 +264,11 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                   bg = colors.red;
                 }
 
-                return Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _goToStripIndex(pos),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '${idx + 1}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                return QuestionNumberChip(
+                  number: idx + 1,
+                  backgroundColor: bg,
+                  muted: false,
+                  onTap: () => _goToStripIndex(pos),
                 );
               },
             ),
@@ -297,8 +278,7 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
             itemBuilder: _buildReviewPage,
           ),
         ),
-        floatingActionButtonLocation: QuestionFloatingActions.location,
-        floatingActionButton: QuestionFloatingActions(
+        bottomNavigationBar: QuestionNextBottomBar(
           onTutorPressed: () {
             final index = _order[_currentPos];
             final tutorId = _currentQuestionId;
@@ -313,8 +293,6 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                   _currentQuestionId == tutorId,
             );
           },
-        ),
-        bottomNavigationBar: QuestionNextBottomBar(
           actionLabel: _currentPos >= _order.length - 1
               ? appL10n.close
               : appL10n.next,
@@ -352,11 +330,10 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
         imagePath != null && imagePath.isNotEmpty && imagePath != 'no_image';
     final selected = widget.savedAnswers[idx];
     final isUnanswered = selected == null;
-    return SingleChildScrollView(
-      clipBehavior: Clip.none,
-      key: ValueKey<int>(pos),
-      padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      child: Column(
+    return QuestionContentLayout(
+      pageIndex: pos,
+      image: hasImage ? QuestionImage(assetPath: imagePath) : null,
+      question: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (isUnanswered)
@@ -366,7 +343,7 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
               margin: const EdgeInsets.only(bottom: AppDimensions.spacingM),
               decoration: BoxDecoration(
                 color: colors.redLight,
-                borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+                borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
               ),
               child: Text(
                 appL10n.notAnsweredThisQuestion,
@@ -377,13 +354,6 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                 ),
               ),
             ),
-          if (hasImage) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-              child: QuestionImage(assetPath: imagePath),
-            ),
-            const SizedBox(height: AppDimensions.spacingL),
-          ],
           Text(
             questionText,
             style: TextStyle(
@@ -393,92 +363,27 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
               height: 1.35,
             ),
           ),
-          const SizedBox(height: AppDimensions.spacingL),
-          ...answers.asMap().entries.map((entry) {
-            final i = entry.key;
-            final answer = entry.value as Map;
-            final isCorrect = answer['correct'] as bool;
-            final isSelected = selected == i;
-            Color bg;
-            Color tc;
-            if (isCorrect) {
-              bg = colors.green;
-              tc = AppColors.white;
-            } else if (isSelected) {
-              bg = colors.red;
-              tc = AppColors.white;
-            } else {
-              bg = colors.gray;
-              tc = colors.secondaryText;
-            }
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppDimensions.spacingM),
-              child: Container(
-                padding: const EdgeInsets.all(AppDimensions.spacingL),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(
-                    AppDimensions.smallRadius,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: isCorrect || isSelected
-                            ? AppColors.white.withValues(alpha: 0.28)
-                            : colors.gray,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: isCorrect
-                            ? const Icon(
-                                Icons.check_rounded,
-                                color: AppColors.white,
-                                size: 16,
-                              )
-                            : isSelected
-                            ? const Icon(
-                                Icons.close_rounded,
-                                color: AppColors.white,
-                                size: 16,
-                              )
-                            : Text(
-                                '${i + 1}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.secondaryText,
-                                ),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(width: AppDimensions.spacingM),
-                    Expanded(
-                      child: Text(
-                        answer['text'] as String,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: tc,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
-          if (comment.isNotEmpty) ...[
-            const SizedBox(height: AppDimensions.spacingL),
-            _commentBlock(context, q, comment, pddPoints),
-          ],
-          const SizedBox(height: 100),
         ],
       ),
+      answers: [
+        for (final (index, answer) in answers.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppDimensions.spacingM),
+            child: QuestionAnswerCard(
+              keyPrefix: 'review',
+              number: index + 1,
+              text: answer['text'] as String,
+              mark: (answer['correct'] as bool)
+                  ? AnswerMark.correct
+                  : selected == index
+                  ? AnswerMark.incorrect
+                  : AnswerMark.muted,
+            ),
+          ),
+      ],
+      explanation: [
+        if (comment.isNotEmpty) _commentBlock(context, q, comment, pddPoints),
+      ],
     );
   }
 
@@ -493,7 +398,7 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
       padding: const EdgeInsets.all(AppDimensions.spacingL),
       decoration: BoxDecoration(
         color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

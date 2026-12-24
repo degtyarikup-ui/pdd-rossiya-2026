@@ -6,6 +6,7 @@ import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_press_feedback.dart';
 import 'package:pdd_israel/presentation/widgets/question_action_icon.dart';
+import 'package:pdd_israel/presentation/widgets/question_tutor_action.dart';
 
 /// Квадратная кнопка переключения избранного, выровненная по высоте
 /// основной кнопки перехода к следующему вопросу.
@@ -166,6 +167,7 @@ class QuestionNextBottomBar extends StatelessWidget {
     required this.onAction,
     required this.isFavorite,
     required this.onToggleFavorite,
+    required this.onTutorPressed,
     this.backgroundColor,
     this.showFavorite = true,
   }) : hintExpanded = null;
@@ -176,6 +178,7 @@ class QuestionNextBottomBar extends StatelessWidget {
     required VoidCallback? onToggleHint,
     required this.isFavorite,
     required this.onToggleFavorite,
+    required this.onTutorPressed,
     this.backgroundColor,
     required this.showFavorite,
   }) : hintExpanded = expanded,
@@ -187,6 +190,7 @@ class QuestionNextBottomBar extends StatelessWidget {
   final VoidCallback? onAction;
   final bool isFavorite;
   final VoidCallback? onToggleFavorite;
+  final VoidCallback onTutorPressed;
   final bool showFavorite;
   final bool? hintExpanded;
 
@@ -194,8 +198,11 @@ class QuestionNextBottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final hint = hintExpanded;
+    final tutorOnly = hint != null && onAction == null;
     final Widget primary;
-    if (hint != null) {
+    if (tutorOnly) {
+      primary = QuestionTutorAction(expanded: true, onPressed: onTutorPressed);
+    } else if (hint != null) {
       primary = _HintButton(expanded: hint, onPressed: onAction);
     } else {
       primary = ElevatedButton(
@@ -214,7 +221,7 @@ class QuestionNextBottomBar extends StatelessWidget {
     final mainButton = SizedBox(
       height: AppDimensions.answerOptionHeight,
       child: AppPressFeedback(
-        enabled: onAction != null,
+        enabled: tutorOnly || onAction != null,
         pressedScale: .975,
         child: primary,
       ),
@@ -231,6 +238,10 @@ class QuestionNextBottomBar extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: mainButton),
+              if (!tutorOnly) ...[
+                const SizedBox(width: AppDimensions.spacingS),
+                QuestionTutorAction(onPressed: onTutorPressed),
+              ],
               if (showFavorite) ...[
                 const SizedBox(width: AppDimensions.spacingS),
                 QuestionFavoriteButton(

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:pdd_israel/core/constants/app_colors.dart';
+import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/presentation/widgets/zoomable_image_viewer.dart';
 
@@ -26,7 +28,7 @@ class QuestionImage extends StatefulWidget {
   const QuestionImage({
     super.key,
     required this.assetPath,
-    this.fit = BoxFit.cover,
+    this.fit = BoxFit.contain,
     this.height = 200,
     this.maxAttempts = 3,
     this.zoomable = true,
@@ -35,7 +37,7 @@ class QuestionImage extends StatefulWidget {
   final String assetPath;
   final BoxFit fit;
 
-  /// Высота скелета-заглушки (пока картинка не загрузилась).
+  /// Высота иллюстрации и её скелета во время загрузки.
   final double height;
 
   /// Сколько всего попыток загрузки (первая + повторные).
@@ -123,6 +125,8 @@ class _QuestionImageState extends State<QuestionImage> {
       // а не переиспользовать залипший в ошибке элемент.
       key: ValueKey<String>('${widget.assetPath}#$_attempt'),
       fit: widget.fit,
+      height: widget.height,
+      width: double.infinity,
       // Пока первый кадр не готов — анимированный скелет (идёт загрузка).
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded || frame != null) return child;
@@ -137,7 +141,11 @@ class _QuestionImageState extends State<QuestionImage> {
       },
     );
 
-    if (!widget.zoomable) return image;
+    final framed = ClipRRect(
+      borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+      child: ColoredBox(color: context.colors.cardBackground, child: image),
+    );
+    if (!widget.zoomable) return framed;
 
     return GestureDetector(
       onTap: _openFullScreen,
@@ -145,10 +153,14 @@ class _QuestionImageState extends State<QuestionImage> {
         children: [
           // Hero оборачивает картинку в карточке, чтобы при открытии она
           // плавно «выросла» до полноэкранной, а не появилась рывком.
-          Hero(tag: _heroTag, child: image),
+          Hero(tag: _heroTag, child: framed),
           // Лупа в углу: без неё возможность зума незаметна — автор отзыва в
           // RuStore решил, что функции просто нет.
-          const Positioned(right: 8, bottom: 8, child: ZoomHintBadge()),
+          const PositionedDirectional(
+            end: 8,
+            bottom: 8,
+            child: ZoomHintBadge(),
+          ),
         ],
       ),
     );
@@ -169,8 +181,6 @@ class _ImageSkeleton extends StatefulWidget {
 
 class _ImageSkeletonState extends State<_ImageSkeleton>
     with SingleTickerProviderStateMixin {
-  static const Color _base = Color(0xFFE7E7EC);
-  static const Color _highlight = Color(0xFFF5F5F8);
   // Один и тот же ключ у обоих состояний — чтобы «есть ли скелет» проверялось
   // единообразно (в т.ч. в тестах), независимо от анимации.
   static const Key _skeletonKey = ValueKey('question_image_skeleton');
@@ -196,13 +206,17 @@ class _ImageSkeletonState extends State<_ImageSkeleton>
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
+    final base = context.colors.gray;
+    final highlight = Color.lerp(base, context.colors.primaryText, .045)!;
+    final controller = MediaQuery.disableAnimationsOf(context)
+        ? null
+        : _controller;
     if (controller == null) {
       return Container(
         key: _skeletonKey,
         height: widget.height,
         width: double.infinity,
-        color: _base,
+        color: base,
       );
     }
 
@@ -215,11 +229,11 @@ class _ImageSkeletonState extends State<_ImageSkeleton>
             height: widget.height,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: _base,
+              color: base,
               gradient: LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
-                colors: const [_base, _highlight, _base],
+                colors: [base, highlight, base],
                 stops: const [0.25, 0.5, 0.75],
                 // Блик едет слева направо, зацикленно.
                 transform: _SlidingGradientTransform(controller.value * 2 - 1),

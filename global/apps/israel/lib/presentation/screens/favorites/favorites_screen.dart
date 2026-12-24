@@ -1,3 +1,4 @@
+import 'package:pdd_israel/presentation/widgets/app_pill_search_field.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +13,7 @@ import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/data/services/usage_reporter.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
 class FavoritesScreen extends ConsumerStatefulWidget {
@@ -74,31 +75,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
           children: [
             SafeArea(
               bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.all(AppDimensions.screenPadding),
-                child: Row(
-                  children: [
-                    AppChromeIconButton(
-                      icon: Icons.arrow_back_ios_new_rounded,
-                      onTap: () {
-                        HapticFeedbackHelper.tap();
-                        Navigator.pop(context);
-                      },
-                    ),
-                    const SizedBox(width: AppDimensions.spacingM),
-                    Expanded(
-                      child: Text(
-                        appL10n.favorites,
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: colors.primaryText,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: AppSectionHeader(title: appL10n.favorites),
             ),
             Expanded(
               child: favoriteIdsAsync.when(
@@ -151,32 +128,14 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                               AppDimensions.screenPadding,
                               AppDimensions.spacingM,
                             ),
-                            child: TextField(
+                            child: AppPillSearchField(
                               controller: _searchController,
-                              style: TextStyle(color: colors.primaryText),
+                              hintText: appL10n.searchByQuestionOrTopic,
                               onChanged: (value) {
                                 setState(
                                   () => _query = value.trim().toLowerCase(),
                                 );
                               },
-                              decoration: InputDecoration(
-                                hintText: appL10n.searchByQuestionOrTopic,
-                                hintStyle: TextStyle(
-                                  color: colors.secondaryText,
-                                ),
-                                prefixIcon: Icon(
-                                  Icons.search_rounded,
-                                  color: colors.secondaryText,
-                                ),
-                                filled: true,
-                                fillColor: colors.searchFieldFill,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    AppDimensions.smallRadius,
-                                  ),
-                                  borderSide: BorderSide.none,
-                                ),
-                              ),
                             ),
                           ),
                           Expanded(
@@ -225,10 +184,10 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   Widget _buildEmptyState() {
     final colors = AppColors.of(context);
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppDimensions.screenPadding),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 72,
@@ -246,9 +205,10 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
             const SizedBox(height: AppDimensions.spacingL),
             Text(
               appL10n.emptyHere,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
                 color: colors.primaryText,
               ),
             ),

@@ -1,3 +1,4 @@
+import 'package:pdd_israel/presentation/widgets/question_answer_card.dart';
 import 'package:pdd_israel/presentation/widgets/question_keyboard_shortcuts.dart';
 import 'package:pdd_israel/presentation/widgets/question_content_layout.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
@@ -31,7 +32,6 @@ import 'package:pdd_israel/presentation/widgets/question_number_chip.dart';
 import 'package:pdd_israel/presentation/widgets/question_next_bottom_bar.dart';
 import 'package:pdd_israel/presentation/widgets/question_voice_toggle.dart';
 import 'package:pdd_israel/presentation/widgets/ai_explanation_sheet.dart';
-import 'package:pdd_israel/presentation/widgets/question_floating_actions.dart';
 import 'package:pdd_israel/presentation/widgets/pdd_comment_text.dart';
 import 'package:pdd_israel/presentation/screens/training/training_result_screen.dart';
 
@@ -508,59 +508,43 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     );
 
     return QuestionKeyboardShortcuts(
-        answerCount: answers.length,
-        onAnswer: _submitAnswer,
-        onPrevious: () => _goToQuestion(_currentIndex - 1),
-        onNext: () => _goToQuestion(_currentIndex + 1),
-        onExit: _stopVoiceAndPop,
-        onConfirm: () {
-          if (_leaving || _finishing) return;
-          if (_isAnswerSubmitted) _nextQuestion();
-        },
-        child: AppContentFrame(
-          maxWidth: AppContentFrame.catalogueWidth,
-          child: Scaffold(
-            backgroundColor: colors.background,
-            extendBody: true,
-            body: SafeArea(
-              bottom: false,
-              child: QuestionPager(
-                header: _buildAppBar(context),
-                numbers: _buildQuestionNumbers(context),
-                controller: _pageController,
-                itemCount: _unlockedCount,
-                onPageChanged: _onQuestionPageChanged,
-                itemBuilder: _buildTrainingQuestionPage,
-              ),
+      answerCount: answers.length,
+      onAnswer: _submitAnswer,
+      onPrevious: () => _goToQuestion(_currentIndex - 1),
+      onNext: () => _goToQuestion(_currentIndex + 1),
+      onExit: _stopVoiceAndPop,
+      onConfirm: () {
+        if (_leaving || _finishing) return;
+        if (_isAnswerSubmitted) _nextQuestion();
+      },
+      child: AppContentFrame(
+        maxWidth: AppContentFrame.catalogueWidth,
+        child: Scaffold(
+          backgroundColor: colors.background,
+          extendBody: true,
+          body: SafeArea(
+            bottom: false,
+            child: QuestionPager(
+              header: _buildAppBar(context),
+              numbers: _buildQuestionNumbers(context),
+              controller: _pageController,
+              itemCount: _unlockedCount,
+              onPageChanged: _onQuestionPageChanged,
+              itemBuilder: _buildTrainingQuestionPage,
             ),
-            floatingActionButtonLocation: QuestionFloatingActions.location,
-            floatingActionButton: QuestionFloatingActions(
-              onTutorPressed: () {
-                final index = _currentIndex;
-                _invalidateVoicePlayback();
-                AiExplanationSheet.showForQuestion(
-                  context: context,
-                  question: widget.questions[index],
-                  fallbackId: 'q_$index',
-                  isCurrent: () =>
-                      mounted &&
-                      _currentIndex == index &&
-                      identical(widget.questions[index], question),
-                );
-              },
-            ),
-            bottomNavigationBar: AppFrostedBar(
-              bottom: true,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const QuestionKeyboardHint(training: true),
-                  _buildBottomBar(context, hasHint: hasHint),
-                ],
-              ),
+          ),
+          bottomNavigationBar: AppFrostedBar(
+            bottom: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const QuestionKeyboardHint(training: true),
+                _buildBottomBar(context, hasHint: hasHint),
+              ],
             ),
           ),
         ),
+      ),
     );
   }
 
@@ -583,12 +567,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
 
     return QuestionContentLayout(
       pageIndex: pageIndex,
-      image: hasImage
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-              child: QuestionImage(assetPath: imagePath),
-            )
-          : null,
+      image: hasImage ? QuestionImage(assetPath: imagePath) : null,
       question: Text(
         questionText,
         style: TextStyle(
@@ -635,7 +614,6 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           ),
         ],
       ],
-      bottomSpace: 120,
     );
   }
 
@@ -729,120 +707,27 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     required bool isCorrect,
     required bool showHint,
   }) {
-    final colors = AppColors.of(context);
     final saved = _savedChoices[questionIndex];
     final isAnswered = saved != null;
     final isHinted = showHint && isCorrect && !isAnswered;
     final isSelected = saved == index;
 
-    Color backgroundColor;
-    Color textColor;
-
-    if (isAnswered) {
-      if (isCorrect) {
-        backgroundColor = colors.green;
-        textColor = AppColors.white;
-      } else if (isSelected) {
-        backgroundColor = colors.red;
-        textColor = AppColors.white;
-      } else {
-        backgroundColor = colors.gray;
-        textColor = colors.secondaryText;
-      }
-    } else {
-      backgroundColor = colors.cardBackground;
-      textColor = colors.primaryText;
-    }
-
-    final canTap = !isAnswered && questionIndex == _currentIndex;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: canTap ? () => _submitAnswer(index) : null,
-        borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-          padding: const EdgeInsets.all(AppDimensions.spacingL),
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-          ),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-            border: Border.all(
-              color: isHinted ? colors.green : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          child: Row(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: isAnswered
-                      ? (isCorrect || isSelected
-                            ? AppColors.white.withValues(alpha: 0.28)
-                            : colors.gray)
-                      : isHinted
-                      ? colors.green
-                      : colors.gray,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    transitionBuilder: (child, anim) => ScaleTransition(
-                      scale: anim,
-                      child: FadeTransition(opacity: anim, child: child),
-                    ),
-                    child: isAnswered && isCorrect
-                        ? const Icon(
-                            Icons.check_rounded,
-                            key: ValueKey('training_answer_check'),
-                            color: AppColors.white,
-                            size: 16,
-                          )
-                        : isSelected
-                        ? const Icon(
-                            Icons.close_rounded,
-                            key: ValueKey('training_answer_close'),
-                            color: AppColors.white,
-                            size: 16,
-                          )
-                        : Text(
-                            '${index + 1}',
-                            key: ValueKey('training_answer_num_${index + 1}'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isHinted
-                                  ? AppColors.white
-                                  : colors.secondaryText,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppDimensions.spacingM),
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: textColor,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return QuestionAnswerCard(
+      keyPrefix: 'training',
+      number: index + 1,
+      text: text,
+      mark: isHinted
+          ? AnswerMark.hinted
+          : !isAnswered
+          ? AnswerMark.idle
+          : isCorrect
+          ? AnswerMark.correct
+          : isSelected
+          ? AnswerMark.incorrect
+          : AnswerMark.muted,
+      onTap: !isAnswered && questionIndex == _currentIndex
+          ? () => _submitAnswer(index)
+          : null,
     );
   }
 
@@ -858,7 +743,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       padding: const EdgeInsets.all(AppDimensions.spacingL),
       decoration: BoxDecoration(
         color: colors.cardBackground,
-        borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -926,6 +811,21 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     );
   }
 
+  void _openTutor() {
+    final index = _currentIndex;
+    final question = widget.questions[index];
+    _invalidateVoicePlayback();
+    AiExplanationSheet.showForQuestion(
+      context: context,
+      question: question,
+      fallbackId: 'q_$index',
+      isCurrent: () =>
+          mounted &&
+          _currentIndex == index &&
+          identical(widget.questions[index], question),
+    );
+  }
+
   Widget _buildBottomBar(BuildContext context, {required bool hasHint}) {
     final isAnswered = _isAnswerSubmitted;
     final isAllComplete = _isAllAnswered;
@@ -934,6 +834,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
         : '';
     if (isAnswered) {
       return QuestionNextBottomBar(
+        onTutorPressed: _openTutor,
         backgroundColor: Colors.transparent,
         actionLabel: isAllComplete
             ? appL10n.finishButton
@@ -951,6 +852,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     }
 
     return QuestionNextBottomBar.hint(
+      onTutorPressed: _openTutor,
       backgroundColor: Colors.transparent,
       expanded: _showHint,
       onToggleHint: hasHint ? _toggleHint : null,

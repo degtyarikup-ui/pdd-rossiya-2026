@@ -216,6 +216,7 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
                                     ? const PremiumBadge(onColoredSurface: true)
                                     : Text(
                                         '${speed}x',
+                                        textDirection: TextDirection.ltr,
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
@@ -306,7 +307,7 @@ class _VoiceSpeedPicker extends ConsumerWidget {
                 ],
               ),
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Semantics(
                   header: true,
                   child: Text(

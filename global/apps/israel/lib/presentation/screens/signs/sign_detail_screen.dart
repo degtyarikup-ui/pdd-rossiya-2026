@@ -54,28 +54,18 @@ class SignDetailScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: AppDimensions.spacingM),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            signNumber,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: colors.accent,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            signName,
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                              color: colors.primaryText,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        signNumber,
+                        textDirection: TextDirection.ltr,
+                        textAlign:
+                            Directionality.of(context) == TextDirection.rtl
+                            ? TextAlign.right
+                            : TextAlign.left,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: colors.primaryText,
+                        ),
                       ),
                     ),
                   ],
@@ -90,9 +80,20 @@ class SignDetailScreen extends StatelessWidget {
                     24,
                   ),
                   children: [
+                    // Israeli titles are full exam questions and can span many lines.
+                    Text(
+                      signName,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                        color: colors.primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: AppDimensions.spacingL),
                     Container(
                       width: double.infinity,
-                      height: 260,
+                      height: 240,
                       decoration: BoxDecoration(
                         color: colors.cardBackground,
                         borderRadius: BorderRadius.circular(

@@ -1,3 +1,4 @@
+import 'package:pdd_israel/presentation/widgets/question_answer_card.dart';
 import 'dart:async';
 
 import 'package:pdd_israel/core/config/country_config.dart';
@@ -465,7 +466,7 @@ class _FeedCardState extends ConsumerState<FeedCard>
           left: AppDimensions.screenPadding,
           right: AppDimensions.screenPadding,
           top: MediaQuery.paddingOf(context).top + AppDimensions.spacingL,
-          bottom: 84,
+          bottom: AppDimensions.spacingS,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -483,15 +484,11 @@ class _FeedCardState extends ConsumerState<FeedCard>
                         height: 160,
                         fit: BoxFit.contain,
                       )
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.smallRadius,
-                        ),
-                        child: QuestionImage(
-                          assetPath: widget.item.imagePath!,
-                          height: 190,
-                          fit: BoxFit.contain,
-                          zoomable: true,
+                    : QuestionImage(
+                        assetPath: widget.item.imagePath!,
+                        height: (MediaQuery.sizeOf(context).height * .22).clamp(
+                          112,
+                          200,
                         ),
                       ),
               ),
@@ -510,13 +507,23 @@ class _FeedCardState extends ConsumerState<FeedCard>
             ),
             const SizedBox(height: AppDimensions.spacingL),
 
-            // Answer Options (Exact Training Screen Clean Flat Style)
-            ...List.generate(widget.item.answers.length, (idx) {
-              final answerText = widget.item.answers[idx];
-              return _buildTrainingStyleAnswerOption(idx, answerText, colors);
-            }),
-
-            const SizedBox(height: 24),
+            for (final (index, text) in widget.item.answers.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppDimensions.spacingM),
+                child: QuestionAnswerCard(
+                  keyPrefix: 'feed',
+                  number: index + 1,
+                  text: text,
+                  mark: !_isAnswered
+                      ? AnswerMark.idle
+                      : index == widget.item.correctAnswerIndex
+                      ? AnswerMark.correct
+                      : index == _selectedAnswerIndex
+                      ? AnswerMark.incorrect
+                      : AnswerMark.muted,
+                  onTap: _isAnswered ? null : () => _onAnswerSelected(index),
+                ),
+              ),
           ],
         ),
       ).withScrollFade(backgroundColor: colors.homeScreenBackground),
@@ -530,148 +537,117 @@ class _FeedCardState extends ConsumerState<FeedCard>
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
-          child: Wrap(
-            spacing: AppDimensions.spacingS,
-            runSpacing: AppDimensions.spacingS,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (widget.item.badgeText != null) ...[
-                Container(
-                  constraints: pillConstraints,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.lightAccent,
-                    borderRadius: pillRadius,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.item.isAiSmart) ...[
-                        Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 14,
-                          color: colors.accent,
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      Text(
-                        widget.item.badgeText!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: colors.accent,
-                        ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: _isAnswered
+                  ? Container(
+                      constraints: pillConstraints,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
                       ),
-                    ],
-                  ),
-                ),
-              ],
-
-              if (_isAnswered) ...[
-                Container(
-                  constraints: pillConstraints,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color:
-                        _selectedAnswerIndex == widget.item.correctAnswerIndex
-                        ? colors.greenLight
-                        : colors.redLight,
-                    borderRadius: pillRadius,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _selectedAnswerIndex == widget.item.correctAnswerIndex
-                            ? Icons.check_circle_rounded
-                            : Icons.cancel_rounded,
-                        size: 15,
+                      decoration: BoxDecoration(
                         color:
                             _selectedAnswerIndex ==
                                 widget.item.correctAnswerIndex
-                            ? colors.green
-                            : colors.red,
+                            ? colors.greenLight
+                            : colors.redLight,
+                        borderRadius: pillRadius,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _selectedAnswerIndex == widget.item.correctAnswerIndex
-                            ? appL10n.studyCorrectShort
-                            : appL10n.mistakeLabel,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color:
-                              _selectedAnswerIndex ==
-                                  widget.item.correctAnswerIndex
-                              ? colors.green
-                              : colors.red,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else ...[
-                AnimatedBuilder(
-                  animation: _timerController,
-                  builder: (context, _) {
-                    final progress = (1.0 - _timerController.value).clamp(
-                      0.0,
-                      1.0,
-                    );
-                    final remaining = (_timerController.duration != null)
-                        ? (progress *
-                                  _timerController.duration!.inMilliseconds /
-                                  1000)
-                              .ceil()
-                        : 0;
-                    final isUrgent = remaining <= 3;
-                    final bg = isUrgent ? colors.redLight : colors.lightAccent;
-                    final fg = isUrgent ? colors.red : colors.accent;
-                    return CustomPaint(
-                      foregroundPainter: _RRectProgressBorderPainter(
-                        progress: progress,
-                        color: fg,
-                        strokeWidth: 2.0,
-                        radius: AppChromeIconButton.radius,
-                      ),
-                      child: Container(
-                        constraints: pillConstraints,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: pillRadius,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.timer_outlined, size: 14, color: fg),
-                            const SizedBox(width: 4),
-                            Text(
-                              appL10n.studySecondsLeft(remaining),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: fg,
-                                fontFamily: 'Onest',
-                              ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _selectedAnswerIndex ==
+                                    widget.item.correctAnswerIndex
+                                ? Icons.check_circle_rounded
+                                : Icons.cancel_rounded,
+                            size: 15,
+                            color:
+                                _selectedAnswerIndex ==
+                                    widget.item.correctAnswerIndex
+                                ? colors.green
+                                : colors.red,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _selectedAnswerIndex ==
+                                    widget.item.correctAnswerIndex
+                                ? appL10n.studyCorrectShort
+                                : appL10n.mistakeLabel,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  _selectedAnswerIndex ==
+                                      widget.item.correctAnswerIndex
+                                  ? colors.green
+                                  : colors.red,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                ),
-              ],
-            ],
+                    )
+                  : AnimatedBuilder(
+                      animation: _timerController,
+                      builder: (context, _) {
+                        final progress = (1.0 - _timerController.value).clamp(
+                          0.0,
+                          1.0,
+                        );
+                        final remaining = (_timerController.duration != null)
+                            ? (progress *
+                                      _timerController
+                                          .duration!
+                                          .inMilliseconds /
+                                      1000)
+                                  .ceil()
+                            : 0;
+                        final isUrgent = remaining <= 3;
+                        final bg = isUrgent
+                            ? colors.redLight
+                            : colors.lightAccent;
+                        final fg = isUrgent ? colors.red : colors.accent;
+                        return CustomPaint(
+                          foregroundPainter: _RRectProgressBorderPainter(
+                            progress: progress,
+                            color: fg,
+                            strokeWidth: 2.0,
+                            radius: AppChromeIconButton.radius,
+                          ),
+                          child: Container(
+                            constraints: pillConstraints,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: bg,
+                              borderRadius: pillRadius,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.timer_outlined, size: 14, color: fg),
+                                const SizedBox(width: 4),
+                                Text(
+                                  appL10n.studySecondsLeft(remaining),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: fg,
+                                    fontFamily: 'Onest',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
           ),
         ),
         if (widget.voiceControl != null) ...[
@@ -680,172 +656,67 @@ class _FeedCardState extends ConsumerState<FeedCard>
         ],
         const SizedBox(width: AppDimensions.spacingS),
 
-        if (CountryConfig.storeSales) ListenableBuilder(
-          listenable: PremiumService.instance,
-          builder: (context, _) {
-            final isPrem = PremiumService.instance.isPremium;
-            final remaining = PremiumService.instance.remainingFreeCards;
-            final limit = PremiumService.instance.dailyFreeLimit;
+        if (CountryConfig.storeSales)
+          ListenableBuilder(
+            listenable: PremiumService.instance,
+            builder: (context, _) {
+              final isPrem = PremiumService.instance.isPremium;
+              final remaining = PremiumService.instance.remainingFreeCards;
+              final limit = PremiumService.instance.dailyFreeLimit;
 
-            final Color badgeBg;
-            final Color badgeTextColor;
-            final String badgeText;
+              final Color badgeBg;
+              final Color badgeTextColor;
+              final String badgeText;
 
-            if (isPrem) {
-              badgeBg = colors.isDark
-                  ? AppColors.premiumLime
-                  : PremiumBadge.buttonBackground;
-              badgeTextColor = AppColors.primaryText;
-              badgeText = appL10n.premiumBadgeShort;
-            } else if (remaining > 0) {
-              badgeBg = colors.cardBackground;
-              badgeTextColor = colors.primaryText;
-              badgeText = appL10n.feedLimitRemaining(remaining, limit);
-            } else {
-              badgeBg = colors.red;
-              badgeTextColor = Colors.white;
-              badgeText = appL10n.feedLimitRemaining(0, limit);
-            }
+              if (isPrem) {
+                badgeBg = colors.isDark
+                    ? AppColors.premiumLime
+                    : PremiumBadge.buttonBackground;
+                badgeTextColor = AppColors.primaryText;
+                badgeText = appL10n.premiumBadgeShort;
+              } else if (remaining > 0) {
+                badgeBg = colors.cardBackground;
+                badgeTextColor = colors.primaryText;
+                badgeText = appL10n.feedLimitRemaining(remaining, limit);
+              } else {
+                badgeBg = colors.red;
+                badgeTextColor = Colors.white;
+                badgeText = appL10n.feedLimitRemaining(0, limit);
+              }
 
-            return Material(
-              color: badgeBg,
-              borderRadius: pillRadius,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () =>
-                    PremiumPaywallSheet.show(context, source: 'feed_badge'),
-                child: Container(
-                  constraints: pillConstraints,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  child: Center(
-                    widthFactor: 1,
-                    child: isPrem && !colors.isDark
-                        ? const PremiumBadge(onColoredSurface: true)
-                        : Text(
-                            badgeText,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: badgeTextColor,
-                              fontFamily: 'Onest',
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTrainingStyleAnswerOption(
-    int index,
-    String text,
-    AppThemeColors colors,
-  ) {
-    Color backgroundColor;
-    Color textColor;
-    final isCorrect = index == widget.item.correctAnswerIndex;
-    final isSelected = index == _selectedAnswerIndex;
-
-    if (_isAnswered) {
-      if (isCorrect) {
-        backgroundColor = colors.green;
-        textColor = AppColors.white;
-      } else if (isSelected) {
-        backgroundColor = colors.red;
-        textColor = AppColors.white;
-      } else {
-        backgroundColor = colors.gray;
-        textColor = colors.secondaryText;
-      }
-    } else {
-      backgroundColor = colors.cardBackground;
-      textColor = colors.primaryText;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppDimensions.spacingM),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: _isAnswered ? null : () => _onAnswerSelected(index),
-          borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-          child: Container(
-            padding: const EdgeInsets.all(AppDimensions.spacingL),
-            decoration: BoxDecoration(
-              color: backgroundColor,
-              borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-            ),
-            child: Row(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: _isAnswered
-                        ? (isCorrect || isSelected
-                              ? AppColors.white.withValues(alpha: 0.28)
-                              : colors.gray)
-                        : colors.gray,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      transitionBuilder: (child, anim) => ScaleTransition(
-                        scale: anim,
-                        child: FadeTransition(opacity: anim, child: child),
-                      ),
-                      child: _isAnswered && isCorrect
-                          ? const Icon(
-                              Icons.check_rounded,
-                              key: ValueKey('feed_answer_check'),
-                              color: AppColors.white,
-                              size: 16,
-                            )
-                          : _isAnswered && isSelected
-                          ? const Icon(
-                              Icons.close_rounded,
-                              key: ValueKey('feed_answer_close'),
-                              color: AppColors.white,
-                              size: 16,
-                            )
+              return Material(
+                color: badgeBg,
+                borderRadius: pillRadius,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () =>
+                      PremiumPaywallSheet.show(context, source: 'feed_badge'),
+                  child: Container(
+                    constraints: pillConstraints,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      child: isPrem && !colors.isDark
+                          ? const PremiumBadge(onColoredSurface: true)
                           : Text(
-                              '${index + 1}',
-                              key: ValueKey('feed_answer_num_${index + 1}'),
+                              badgeText,
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: colors.secondaryText,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: badgeTextColor,
+                                fontFamily: 'Onest',
                               ),
                             ),
                     ),
                   ),
                 ),
-                const SizedBox(width: AppDimensions.spacingM),
-                Expanded(
-                  child: Text(
-                    text,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: textColor,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
-        ),
-      ),
+      ],
     );
   }
 }

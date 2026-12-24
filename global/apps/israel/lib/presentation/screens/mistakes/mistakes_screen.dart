@@ -15,7 +15,7 @@ import 'package:pdd_israel/domain/services/mistakes_test_generator.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
 class MistakesScreen extends ConsumerStatefulWidget {
@@ -61,33 +61,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
           children: [
             SafeArea(
               bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.all(AppDimensions.screenPadding),
-                child: Row(
-                  children: [
-                    AppChromeIconButton(
-                      icon: Icons.arrow_back_ios_new_rounded,
-                      onTap: () {
-                        HapticFeedbackHelper.tap();
-                        Navigator.pop(context);
-                      },
-                    ),
-                    const SizedBox(width: AppDimensions.spacingM),
-                    Expanded(
-                      child: Text(
-                        appL10n.mistakesTitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: colors.primaryText,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: AppSectionHeader(title: appL10n.mistakesTitle),
             ),
             Expanded(
               child: _buildBody(
@@ -263,7 +237,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                   ),
                 if (hasExtraTopics)
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: TextButton(
                       onPressed: () {
                         HapticFeedbackHelper.select();
@@ -663,6 +637,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
               const SizedBox(height: AppDimensions.spacingL),
               Text(
                 appL10n.noMistakesYet,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w600,

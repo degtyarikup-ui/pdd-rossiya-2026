@@ -1,3 +1,4 @@
+import 'package:pdd_israel/presentation/widgets/study_topic_art.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
@@ -104,9 +105,9 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
                   width: double.infinity,
                   child: Text(
                     AppStrings.signs,
-                    textAlign: TextAlign.left,
+                    textAlign: TextAlign.start,
                     style: TextStyle(
-                      fontSize: 28,
+                      fontSize: 26,
                       fontWeight: FontWeight.w700,
                       height: 1.0,
                       color: colors.primaryText,
@@ -335,14 +336,16 @@ class _SignsScreenState extends ConsumerState<SignsScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              SizedBox(
-                width: 44,
-                height: 44,
-                child: Padding(
-                  padding: const EdgeInsets.all(7),
-                  child: SvgPicture.asset(category.assetPath),
+              if (category.markupEntries == null)
+                const StudyTopicArt(topicId: 'signs', size: 52)
+              else
+                SizedBox.square(
+                  dimension: 44,
+                  child: Padding(
+                    padding: const EdgeInsets.all(7),
+                    child: SvgPicture.asset(category.assetPath),
+                  ),
                 ),
-              ),
               const SizedBox(width: AppDimensions.spacingM),
               Expanded(
                 child: Text(
@@ -437,8 +440,8 @@ class SignCategoryScreen extends StatelessWidget {
                     final width = constraints.maxWidth;
                     final textScale =
                         MediaQuery.textScalerOf(context).scale(14) / 14;
-                    final crossAxisCount = width >= 600 && textScale > 1.3
-                        ? (width / (180 * textScale)).floor().clamp(2, 5)
+                    final crossAxisCount = textScale > 1.3
+                        ? (width / (152 * textScale)).floor().clamp(1, 5)
                         : width >= 900
                         ? 5
                         : width >= 680
@@ -458,7 +461,8 @@ class SignCategoryScreen extends StatelessWidget {
                         crossAxisCount: crossAxisCount,
                         mainAxisSpacing: AppDimensions.spacingM,
                         crossAxisSpacing: AppDimensions.spacingM,
-                        childAspectRatio: 0.88,
+                        // Reserve a real thumbnail and up to three label lines.
+                        mainAxisExtent: 126 + 74 * textScale,
                       ),
                       itemCount: entries.length,
                       itemBuilder: (context, index) {
@@ -568,7 +572,8 @@ class SignCategoryScreen extends StatelessWidget {
                                     maxLines: 3,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
                                       height: 1.3,
                                       color: colors.primaryText,
                                     ),

@@ -1,3 +1,7 @@
+import 'package:pdd_israel/presentation/widgets/study_topic_art.dart';
+import 'package:pdd_israel/l10n/l10n.dart';
+import 'package:pdd_israel/presentation/widgets/app_press_feedback.dart';
+import 'package:pdd_israel/presentation/widgets/question_progress.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
 import 'package:pdd_israel/data/services/usage_reporter.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +14,7 @@ import 'package:pdd_israel/core/utils/safe_user_message.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
 class TopicsScreen extends ConsumerStatefulWidget {
@@ -90,7 +94,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
         body: SafeArea(
           child: AppHeaderColumn(
             children: [
-              _buildAppBar(context),
+              AppSectionHeader(title: AppStrings.topics),
               Expanded(
                 child: topicsAsync.when(
                   data: (topics) {
@@ -99,7 +103,13 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
                       final questions = topic['questions'] as List;
                       return _buildTopicCard(
                         context: context,
-                        name: topic['name'] as String,
+                        name:
+                            studyTopicTitle(
+                              context.l10n,
+                              topic['topicId'] as String?,
+                            ) ??
+                            topic['name'] as String,
+                        topicId: topic['topicId'] as String?,
                         totalQuestions: questions.length,
                         correctCount: _progress[index] ?? 0,
                         questions: questions
@@ -162,113 +172,86 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
     );
   }
 
-  Widget _buildAppBar(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(AppDimensions.screenPadding),
-      child: Row(
-        children: [
-          AppChromeIconButton(
-            icon: Icons.arrow_back_ios_new_rounded,
-            onTap: () {
-              HapticFeedbackHelper.tap();
-              Navigator.pop(context);
-            },
-          ),
-          const SizedBox(width: AppDimensions.spacingM),
-          Expanded(
-            child: Text(
-              AppStrings.topics,
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w600,
-                color: colors.primaryText,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildTopicCard({
     required BuildContext context,
     required String name,
+    required String? topicId,
     required int totalQuestions,
     required int correctCount,
     required List<Map<String, dynamic>> questions,
   }) {
     final colors = AppColors.of(context);
-    final notStarted = totalQuestions == 0 || correctCount == 0;
-    final completed = !notStarted && correctCount >= totalQuestions;
-
-    late final Color pillBg;
-    late final Color pillTextColor;
-    late final String progressLabel;
-
-    if (notStarted) {
-      pillBg = colors.secondaryText.withValues(alpha: 0.12);
-      pillTextColor = colors.secondaryText;
-    } else if (completed) {
-      pillBg = colors.greenLight;
-      pillTextColor = colors.green;
-    } else {
-      pillBg = colors.accentSurface10;
-      pillTextColor = colors.accent;
-    }
-    progressLabel = '$correctCount/$totalQuestions';
-
-    return GestureDetector(
-      onTap: () async {
-        HapticFeedbackHelper.tap();
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => TrainingScreen(
-              questions: questions,
-              title: name,
-              isExam: false,
-              usageFeature: UsageFeature.topics,
+    final completed = totalQuestions > 0 && correctCount >= totalQuestions;
+    final compact = MediaQuery.sizeOf(context).width < 360;
+    return AppPressFeedback(
+      pressedScale: .98,
+      child: Material(
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () async {
+            HapticFeedbackHelper.tap();
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TrainingScreen(
+                  questions: questions,
+                  title: name,
+                  isExam: false,
+                  usageFeature: UsageFeature.topics,
+                ),
+              ),
+            );
+            _refreshProgress();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(AppDimensions.spacingL),
+            child: Row(
+              children: [
+                StudyTopicArt(topicId: topicId, size: compact ? 48 : 64),
+                SizedBox(width: compact ? 10 : 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: TextStyle(
+                                fontSize: 17,
+                                height: 1.3,
+                                fontWeight: FontWeight.w700,
+                                color: colors.primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            completed
+                                ? Icons.check_circle_rounded
+                                : Icons.chevron_right_rounded,
+                            size: 20,
+                            color: completed
+                                ? colors.green
+                                : colors.secondaryText,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      QuestionProgress(
+                        correct: correctCount,
+                        total: totalQuestions,
+                        color: completed ? colors.green : colors.accent,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-        _refreshProgress();
-      },
-      child: Container(
-        padding: const EdgeInsets.all(AppDimensions.spacingL),
-        decoration: BoxDecoration(
-          color: colors.cardBackground,
-          borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                name,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: colors.primaryText,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppDimensions.spacingM),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: pillBg,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                progressLabel,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: pillTextColor,
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
