@@ -10,6 +10,9 @@ export const SIGNAL_SPIKE_MIN_INSTALLS = 6;
 export const SIGNAL_SPIKE_BASELINE_FACTOR = 4;
 export const SIGNAL_SPIKE_COOLDOWN_MS = 3 * HOUR_MS;
 const RECENT_LIMIT = 200;
+// Message examples, event times and affected installations have separate
+// budgets. Hundreds of retries from one phone must not evict other phones.
+const WINDOW_LIMIT = 1024;
 const BASELINE_HOURS = 24;
 
 // Подтверждение оплаты никогда не уходит в фон: человек мог заплатить и
@@ -111,7 +114,6 @@ export function diagnosticSignal(event, now = Date.now()) {
 
 export const SIGNAL_REASONS = ['environment', 'stale', 'test_device'];
 
-const emptyFamilyState = () => ({ recent: [], hours: {}, alertedAt: 0 });
 const baseCode = code => String(code ?? '').replace(/:\d{1,2}x$/, '');
 
 /// Учитывает сигнал и решает, пора ли сообщить о всплеске. Порог — не меньше
@@ -119,29 +121,59 @@ const baseCode = code => String(code ?? '').replace(/:\d{1,2}x$/, '');
 /// раз больше среднего за предыдущие сутки: с ростом аудитории обычный фон
 /// сам поднимает порог. Возвращает новое состояние и описание всплеска или null.
 export function trackSignal(previous, event, now) {
-  const state = previous && typeof previous === 'object' && Array.isArray(previous.recent)
-    ? { recent: previous.recent, hours: { ...previous.hours }, alertedAt: previous.alertedAt || 0 }
-    : emptyFamilyState();
   const hour = Math.floor(now / HOUR_MS);
-  const installation = /^[a-f0-9]{16}$/.test(event.installation || '') ? event.installation : 'unknown';
-  state.recent = state.recent.filter(item => Array.isArray(item) && now - item[0] < HOUR_MS);
-  // Одна установка считается один раз за календарный час: повторные нажатия
-  // одного человека не должны выглядеть как массовый сбой.
-  if (!state.recent.some(item => item[1] === installation && Math.floor(item[0] / HOUR_MS) === hour)) {
-    state.hours[hour] = (state.hours[hour] || 0) + 1;
+  const cutoff = now - HOUR_MS;
+  const recent = (Array.isArray(previous?.recent) ? previous.recent : [])
+    .filter(item => Array.isArray(item) && item[0] > cutoff);
+  // Upgrade existing DO state in place. Older rows only have reception time.
+  const seen = {};
+  for (const [id, [at, countedHour]] of Object.entries(previous?.seen || {})) {
+    if (at > cutoff || countedHour === hour) seen[id] = [at, countedHour];
   }
-  state.recent.push([now, installation, String(event.operation).slice(0, 40) + ' · ' + baseCode(event.code).slice(0, 40),
-    String(event.platform ?? '').toLowerCase().slice(0, 10), String(event.appVersion ?? '').slice(0, 16)]);
-  if (state.recent.length > RECENT_LIMIT) state.recent = state.recent.slice(-RECENT_LIMIT);
+  if (!previous?.seen) {
+    for (const [at, id] of recent) {
+      if (/^[a-f0-9]{16}$/.test(id)) seen[id] = [at, Math.floor(at / HOUR_MS)];
+    }
+  }
+  const times = (previous?.times || recent.map(item => item[0])).filter(at => at > cutoff);
+  const state = { recent, seen, times, hours: { ...previous?.hours }, alertedAt: previous?.alertedAt || 0,
+    truncatedUntil: previous?.truncatedUntil || 0 };
   for (const key of Object.keys(state.hours)) if (Number(key) < hour - BASELINE_HOURS) delete state.hours[key];
+
+  // A delayed outbox still belongs in the full log and daily digest. Its
+  // arrival must neither raise a live alarm nor inflate the next day's baseline.
+  const at = Math.min(now, Number.isFinite(event.receivedAt) ? event.receivedAt : now,
+    Number.isFinite(event.ts) ? event.ts : now);
+  const installation = event.installation;
+  if (at <= cutoff || !/^[a-f0-9]{16}$/.test(installation || '')) return { state, spike: null };
+
+  // Count once per server hour for the baseline, but expire the rolling window
+  // by occurrence time. An out-of-order retry must not shorten the window.
+  const last = seen[installation];
+  if (last?.[1] !== hour) state.hours[hour] = Math.min(WINDOW_LIMIT, (state.hours[hour] || 0) + 1);
+  seen[installation] = [Math.max(at, last?.[0] ?? at), hour];
+  const ids = Object.keys(seen);
+  if (ids.length > WINDOW_LIMIT) {
+    const oldest = ids.reduce((a, b) => seen[a][0] <= seen[b][0] ? a : b);
+    state.truncatedUntil = Math.max(state.truncatedUntil, seen[oldest][0] + HOUR_MS);
+    delete seen[oldest];
+  }
+  times.push(at);
+  if (times.length > WINDOW_LIMIT) state.truncatedUntil = Math.max(state.truncatedUntil, times.shift() + HOUR_MS);
+  recent.push([at, installation, String(event.operation).slice(0, 40) + ' · ' + baseCode(event.code).slice(0, 40),
+    String(event.platform ?? '').toLowerCase().slice(0, 10), String(event.appVersion ?? '').slice(0, 16)]);
+  if (recent.length > RECENT_LIMIT) recent.shift();
   let previousTotal = 0;
   for (const [key, count] of Object.entries(state.hours)) if (Number(key) < hour) previousTotal += count;
   const usual = previousTotal / BASELINE_HOURS;
-  const installs = new Set(state.recent.map(item => item[1])).size;
+  const installs = Object.values(seen).filter(([lastAt]) => lastAt > cutoff).length;
   const threshold = Math.max(SIGNAL_SPIKE_MIN_INSTALLS, Math.ceil(usual * SIGNAL_SPIKE_BASELINE_FACTOR));
   if (installs < threshold || now - state.alertedAt < SIGNAL_SPIKE_COOLDOWN_MS) return { state, spike: null };
   state.alertedAt = now;
-  return { state, spike: { installs, events: state.recent.length, usual, recent: state.recent } };
+  // Some retained installations may outlive the last batch of time stamps
+  // after a large, out-of-order upload. Each still represents at least one event.
+  const events = Math.max(installs, times.length);
+  return { state, spike: { installs, events, usual, recent, truncated: state.truncatedUntil > now } };
 }
 
 const escape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -156,14 +188,16 @@ function top(items, limit) {
 export function buildSpikeMessage(family, spike) {
   const copy = SIGNAL_FAMILIES[family];
   const usual = spike.usual >= 0.95 ? 'обычно около ' + Math.round(spike.usual) + ' в час' : 'обычно меньше одной в час';
+  const prefix = spike.truncated ? 'не менее ' : '';
   return [
     '📈 <b>Всплеск: ' + copy.title + '</b>',
-    `За последний час — ${spike.installs} разных установок (${usual}), событий: ${spike.events}.`,
+    `За последний час — ${prefix}${spike.installs} разных установок (${usual}), событий: ${prefix}${spike.events}.`,
     family === 'auth_fallback'
       ? 'Вход завершился успешно. По этим данным нельзя определить, какой именно участок сети дал сбой.'
       : 'По отдельности эти события входят в сводку. Сейчас их заметно больше обычного.',
     '',
-    'Что чаще всего:',
+    spike.events > spike.recent.length || spike.truncated
+      ? `По выборке из ${spike.recent.length} событий` : 'Что чаще всего:',
     ...top(spike.recent.map(item => item[2]), 4).map(([label, count]) => '• <code>' + escape(label) + '</code> — ' + count),
     'Платформы: ' + top(spike.recent.map(item => PLATFORM_LABELS[item[3]] || 'не определена'), 3).map(([label, count]) => label + ' — ' + count).join(' · '),
     'Версии: ' + top(spike.recent.map(item => item[4] || 'не определена'), 3).map(([label, count]) => escape(label) + ' — ' + count).join(' · '),

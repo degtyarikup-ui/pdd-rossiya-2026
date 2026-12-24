@@ -7,6 +7,8 @@ const now = Date.UTC(2026, 11, 18, 20, 15);
 const env = { SITE_GATEWAY_IP: '192.0.2.10', PDD_VPS_HEALTH_PASSWORD: 'fixture',
   CHAT_ID: 'test', BOT_TOKEN: 'test', TELEGRAM: {} };
 const alert = { host: 'gateway', kind: 'alert', since: now - 600000, at: now, failed: 2, total: 5 };
+const paired = { total: 5, gatewayOnlyFailed: 2, primaryOnlyFailed: 0, bothFailed: 0,
+  peerTotal: 5, peerFailed: 0, peerCleanSamples: 2 };
 function receive(body, send, ip = env.SITE_GATEWAY_IP, auth = 'Bearer fixture', bindings = env) {
   const request = new Request('https://edge.pdd-drive.app/_internal/vps-ru-api', {
     method: 'POST', headers: { 'cf-connecting-ip': ip, authorization: auth }, body: JSON.stringify(body),
@@ -28,6 +30,51 @@ test('monitor accepts only fixed names, timestamps and aggregate ISP counts', as
     assert.equal((await receive({ ...alert, ...delta })).status, 400);
   }
   assert.equal((await receive({ text: 'x'.repeat(1100) })).status, 413);
+});
+
+test('requires bounded, consistent paired counts and known recovery thresholds', async () => {
+  for (const delta of [
+    { total: 4 }, { total: 6 }, { total: 3.5 }, { peerTotal: 4 }, { peerTotal: 6 }, { peerFailed: 1 },
+    { primaryOnlyFailed: 1 }, { gatewayOnlyFailed: -1 }, { gatewayOnlyFailed: 1 }, { bothFailed: 1 },
+    { peerCleanSamples: 3 }, { peerCleanSamples: '2' }, { asn: 65001 },
+    { total: 4, peerTotal: 4, peerCleanSamples: 2 }, { total: 2, peerFailed: 4, peerCleanSamples: 0 },
+    { primaryOnlyFailed: 3, bothFailed: 1, peerFailed: 4, peerCleanSamples: 0 },
+  ]) {
+    assert.equal((await receive({ ...alert, paired: { ...paired, ...delta } })).status, 400, JSON.stringify(delta));
+  }
+  const recovery = { ...alert, kind: 'recovered', failed: 0 };
+  for (const invalid of [
+    { ...alert, paired: null }, { ...alert, paired: [] }, { ...alert, paired: {} },
+    { ...alert, paired, other: 'raw' }, { ...alert, paired, host: 'primary' },
+    { ...alert, paired, failed: { toString: 1 } }, { ...alert, paired, total: 0, failed: 0, host: 'probes' },
+    { ...alert, cleanSamples: 4 }, { ...recovery, paired }, { ...recovery, cleanSamples: 4 },
+    { ...recovery, host: 'primary', cleanSamples: 17 }, { ...recovery, host: 'probes', total: 0, cleanSamples: 4 },
+  ]) assert.equal((await receive(invalid)).status, 400);
+});
+
+test('only two fully paired and clean peer results identify an isolated route failure', async () => {
+  const sent = [];
+  const send = async (_, text, key) => { sent.push({ text, key }); return Response.json({ ok: true }); };
+  const primary = { ...alert, host: 'primary', paired: { ...paired, gatewayOnlyFailed: 0, primaryOnlyFailed: 2 } };
+  const events = [
+    { ...alert, paired }, primary, { ...alert, paired: { ...paired, peerCleanSamples: 1 } },
+    { ...alert, paired: { ...paired, total: 3, gatewayOnlyFailed: 1, peerCleanSamples: 0 } },
+    { ...alert, paired: { ...paired, peerFailed: 1, bothFailed: 1, gatewayOnlyFailed: 1, peerCleanSamples: 0 } },
+    { ...alert, paired: { ...paired, total: 0, gatewayOnlyFailed: 0, peerTotal: 0, peerCleanSamples: 0 } },
+    alert, { ...alert, host: 'primary', failed: 0, kind: 'recovered', cleanSamples: 4 },
+    { ...alert, host: 'primary', failed: 0, kind: 'recovered' },
+  ];
+  for (const event of events) assert.equal((await receive(event, send)).status, 204);
+  assert.match(sent[0].text, /^🟠 .*одном маршруте.*\n.*api\.pdd-drive\.app.*\n.*2 из 5.*\n.*workers\.dev/);
+  assert.match(sent[1].text, /^🟠 .*одном маршруте.*\n.*workers\.dev.*\n.*2 из 5.*\n.*api\.pdd-drive\.app/);
+  for (const { text } of sent.slice(2, 7)) assert.match(text, /^🔴 /);
+  assert.match(sent[3].text, /Сравнение неполное/);
+  assert.match(sent[4].text, /со сбоем обоих маршрутов — 1/);
+  assert.match(sent[5].text, /Сравнение неполное/);
+  assert.equal(sent[0].key, sent[6].key);
+  assert.match(sent[7].text, /Четыре проверки/);
+  assert.match(sent[8].text, /Две проверки/);
+  assert.equal(sent[7].key, sent[8].key);
 });
 
 test('per-host alerts and recoveries have stable, distinct errors-topic delivery keys', async () => {

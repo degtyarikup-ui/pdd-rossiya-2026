@@ -40,6 +40,8 @@ export function sanitizeDiagnosticContext(value) {
     stage: ['availability', 'query', 'framework', 'framework_image', 'unhandled', 'server', 'telegram_request', 'telegram_check', 'provider', 'session',
       'notice_session', 'notice_feed', 'notice_decode', 'notice_topic', 'lava_catalog', 'lava_verify'],
     sdkSource: ['app_store', 'google_play'],
+    firstRoute: ['gateway', 'worker'],
+    successfulRoute: ['gateway', 'worker'],
     errorType: ['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'],
     supportStage: ['list', 'seed'],
   })) if (allowed.includes(input[key])) result[key] = input[key];
@@ -50,7 +52,7 @@ export function sanitizeDiagnosticContext(value) {
   if (Number.isInteger(input.upstreamStatus) && input.upstreamStatus >= 400 && input.upstreamStatus <= 599) result.upstreamStatus = input.upstreamStatus;
   if (Number.isInteger(input.httpStatus) && input.httpStatus >= 400 && input.httpStatus <= 599) result.httpStatus = input.httpStatus;
   if (typeof input.sdkCodeHash === 'string' && /^[a-f0-9]{16}$/.test(input.sdkCodeHash)) result.sdkCodeHash = input.sdkCodeHash;
-  if (Array.isArray(input.missingIds)) result.missingIds = [...new Set(input.missingIds.filter(v => products.has(v)))].slice(0, 4);
+  if (Array.isArray(input.missingIds)) result.missingIds = [...new Set(input.missingIds.filter(v => products.has(v)))].slice(0, 5);
   if (Array.isArray(input.frames)) result.frames = input.frames.filter(v => typeof v === 'string' && v.length <= 160 && /^(?:package:(?:pdd_app|flutter)\/(?:[a-zA-Z0-9_]+\/)*[a-zA-Z0-9_]+\.dart(?::\d{1,6}(?::\d{1,5})?)?|[a-zA-Z0-9_-]{1,48}\.m?js:\d{1,6}:\d{1,5})$/.test(v)).slice(0, 6);
   return result;
 }

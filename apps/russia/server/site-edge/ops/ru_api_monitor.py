@@ -82,11 +82,14 @@ def measure(host, previous=None):
         if sample is not None and sample["status"] != "in-progress":
             if sample["status"] != "finished" or sample["target"] != HOSTS[host] or sample["id"] != measurement:
                 break
-            return measurement, aggregate(sample["results"])
+            networks = network_results(sample["results"])
+            if len(networks) > data["limit"]:
+                raise ProbeError("unexpected sample size")
+            return measurement, networks
     raise ProbeError("incomplete measurement")
 
 
-def aggregate(rows):
+def network_results(rows):
     # Treat an ASN as failing only if none of its usable probes succeeded.
     # Offline probes and unknown statuses are not evidence of a route failure.
     networks = {}
@@ -108,7 +111,33 @@ def aggregate(rows):
             except (KeyError, ValueError, AttributeError, TypeError):
                 pass
         networks[asn] = healthy or networks.get(asn, False)
-    return {"total": len(networks), "failed": sum(not good for good in networks.values())}
+    return networks
+
+
+def summarize(results):
+    # Only these counters may leave this process. Keep measurement IDs, ASNs,
+    # addresses and probe output out of the journal, persisted state and relay.
+    counts = {host: {"total": len(networks), "failed": sum(not good for good in networks.values())}
+              for host, networks in results.items()}
+    if all(host in results for host in HOSTS):
+        gateway, primary = results["gateway"], results["primary"]
+        paired = gateway.keys() & primary.keys()
+        counts["paired"] = {
+            "total": len(paired),
+            "bothFailed": sum(not gateway[n] and not primary[n] for n in paired),
+            "gatewayOnlyFailed": sum(not gateway[n] and primary[n] for n in paired),
+            "primaryOnlyFailed": sum(gateway[n] and not primary[n] for n in paired),
+        }
+    return counts
+
+
+def clean_peer(readings, host):
+    if host not in HOSTS or "paired" not in readings:
+        return False
+    other = "primary" if host == "gateway" else "gateway"
+    return (3 <= readings["paired"]["total"] <= 5
+            and readings["paired"]["total"] == readings[host]["total"] == readings[other]["total"]
+            and readings[other]["failed"] == 0)
 
 
 def evaluate(state, readings, now):
@@ -117,6 +146,7 @@ def evaluate(state, readings, now):
     gap = now - state.get("at", 0)
     if "at" in state and gap < 5 * MINUTE:
         return
+    previous = state.get("last", {}) if gap <= 16 * MINUTE else {}
     state["at"] = now
     state["last"] = readings
     pending = state.setdefault("pending", [])
@@ -133,6 +163,9 @@ def evaluate(state, readings, now):
         else:
             bad, good = item["failed"] >= 2, item["failed"] == 0
         active = "since" in flag
+        peer_ok = clean_peer(readings, host)
+        if not peer_ok:
+            flag.pop("isolated", None)
         if gap > 16 * MINUTE:
             flag.pop("count", None)
         if not (good if active else bad):
@@ -140,13 +173,29 @@ def evaluate(state, readings, now):
             continue
         flag["count"] = flag.get("count", 0) + 1
         threshold = 3 if host == "probes" and not active else 2
+        # A flapping workers.dev route should not generate a new incident
+        # every two clean samples. Never delay detection on either route.
+        if active and host == "primary" and flag.get("isolated"):
+            threshold = 4
         if flag["count"] < threshold:
             continue
         flag.pop("count")
         since = flag.pop("since") if active else now
+        event = dict(item, host=host, kind="recovered" if active else "alert", since=since, at=now)
         if not active:
             flag["since"] = since
-        pending.append(dict(item, host=host, kind="recovered" if active else "alert", since=since, at=now))
+            if host in HOSTS and "paired" in readings:
+                other = readings["primary" if host == "gateway" else "gateway"]
+                clean = 1 + int(clean_peer(previous, host)) if peer_ok else 0
+                event["paired"] = dict(readings["paired"], peerTotal=other["total"],
+                                       peerFailed=other["failed"], peerCleanSamples=clean)
+                if host == "primary" and clean == 2:
+                    flag["isolated"] = True
+        else:
+            flag.pop("isolated", None)
+            if threshold == 4:
+                event["cleanSamples"] = threshold
+        pending.append(event)
     state["pending"] = [event for event in pending if now - event["at"] < 6 * 86400000][-36:]
 
 
@@ -174,17 +223,18 @@ def main():
         return
     if sys.argv[1:] not in ([], ["--probe"]):
         raise ProbeError("invalid command")
-    readings = {}
+    results = {}
     previous = None
     for host in HOSTS:
         try:
-            previous, readings[host] = measure(host, previous)
+            previous, results[host] = measure(host, previous)
         except (ProbeError, OSError, EOFError, http.client.HTTPException, ValueError, TypeError, AttributeError, KeyError):
             # Do not retry rate limits or mistake a provider outage for an API outage.
             break
+    readings = summarize(results)
     print("RU API sample", json.dumps(readings, sort_keys=True), flush=True)
     if sys.argv[1:]:
-        return 0 if len(readings) == 2 else 1
+        return 0 if len(results) == len(HOSTS) else 1
     path = Path(os.environ["STATE_DIRECTORY"], "state.json")
     state = json.loads(path.read_text()) if path.exists() else {}
     evaluate(state, readings, int(time.time() * 1000))

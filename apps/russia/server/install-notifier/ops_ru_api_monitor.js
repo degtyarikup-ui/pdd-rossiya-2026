@@ -6,6 +6,24 @@ const LABELS = new Map([
   ['probes', 'Globalping'],
 ]);
 
+function validPair(pair, host, total, failed) {
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(failed) ||
+    !pair || typeof pair !== 'object' || Array.isArray(pair) || Object.keys(pair).length !== 7) return false;
+  const { total: matched, bothFailed, gatewayOnlyFailed, primaryOnlyFailed,
+    peerTotal, peerFailed, peerCleanSamples } = pair;
+  if (![matched, bothFailed, gatewayOnlyFailed, primaryOnlyFailed, peerTotal, peerFailed, peerCleanSamples]
+    .every(n => Number.isSafeInteger(n) && n >= 0 && n <= 5)) return false;
+  const ownOnly = host === 'gateway' ? gatewayOnlyFailed : primaryOnlyFailed;
+  const peerOnly = host === 'gateway' ? primaryOnlyFailed : gatewayOnlyFailed;
+  // Unmatched networks must be able to account for every remaining failure.
+  const ownRest = failed - bothFailed - ownOnly;
+  const peerRest = peerFailed - bothFailed - peerOnly;
+  const peerClean = matched === total && matched === peerTotal && peerFailed === 0;
+  return bothFailed + ownOnly + peerOnly <= matched &&
+    ownRest >= 0 && ownRest <= total - matched && peerRest >= 0 && peerRest <= peerTotal - matched &&
+    (peerClean ? peerCleanSamples === 1 || peerCleanSamples === 2 : peerCleanSamples === 0);
+}
+
 // Only the existing VPS heartbeat identity may submit these small counters.
 // Never accept message text, URLs, probe identities, thread IDs or chat IDs.
 export async function receiveRuApiMonitor(request, env, sendTelegram, now = Date.now()) {
@@ -22,10 +40,13 @@ export async function receiveRuApiMonitor(request, env, sendTelegram, now = Date
   }
   if (!env.BOT_TOKEN || !env.CHAT_ID || !env.TELEGRAM) return new Response(null, { status: 503 });
   if (body.kind === 'check' && Object.keys(body).length === 1) return new Response(null, { status: 204 });
-  const { host, kind, since, at, total, failed } = body;
+  const { host, kind, since, at, total, failed, paired, cleanSamples } = body;
   const recovery = kind === 'recovered';
   const probes = host === 'probes';
-  if (Object.keys(body).length !== 6 || !LABELS.has(host) || (!recovery && kind !== 'alert') ||
+  // Six fields are the original contract, including already queued alerts.
+  const extended = (!probes && !recovery && validPair(paired, host, total, failed)) ||
+    (host === 'primary' && recovery && cleanSamples === 4);
+  if (Object.keys(body).length !== (extended ? 7 : 6) || !LABELS.has(host) || (!recovery && kind !== 'alert') ||
     ![since, at, total, failed].every(Number.isSafeInteger) || since <= 0 || since > at ||
     at > now + 60000 || at < now - 7 * 86400000 ||
     (probes ? total !== 0 || failed !== 0 :
@@ -38,11 +59,22 @@ export async function receiveRuApiMonitor(request, env, sendTelegram, now = Date
     text = recovery ? '🟢 <b>Проверки из российских сетей возобновились</b>' :
       '🟠 <b>Не хватает данных Globalping</b>\nТри проверки подряд дали недостаточно результатов. Доступность API по ним оценить нельзя.';
   } else {
-    text = (recovery ? '🟢 <b>Проверки API снова проходят</b>' : '🔴 <b>Сбои доступа из российских сетей</b>') +
+    const isolated = paired?.peerCleanSamples === 2;
+    const peer = LABELS.get(host === 'gateway' ? 'primary' : 'gateway');
+    const streak = cleanSamples === 4 ? 'Четыре проверки' : 'Две проверки';
+    text = (recovery ? '🟢 <b>Проверки маршрута API снова проходят</b>' :
+      isolated ? '🟠 <b>Сбои на одном маршруте API</b>' : '🔴 <b>Сбои доступа из российских сетей</b>') +
       '\n<code>' + LABELS.get(host) + '</code>\n' +
-      (recovery ? 'Две проверки подряд прошли без ошибок. В последней проверено сетей — ' + total + '.' :
-        'Два замера подряд со сбоями. В последнем проверка не прошла в ' + failed + ' из ' + total + ' сетей.') +
-      '\nИсточник — российские узлы Globalping в сетях провайдеров.';
+      (recovery ? streak + ' подряд прошли без ошибок. В последней проверено сетей — ' + total + '.' :
+        'Два замера подряд со сбоями. В последнем проверка не прошла в ' + failed + ' из ' + total + ' сетей.');
+    if (isolated) {
+      text += '\nВ обоих замерах <code>' + peer + '</code> ответил во всех проверенных сетях.';
+    } else if (paired) {
+      text += '\nСетей с результатами по обоим маршрутам — ' + paired.total +
+        '. Из них со сбоем обоих маршрутов — ' + paired.bothFailed + '.';
+      if (paired.total !== total || paired.total !== paired.peerTotal) text += ' Сравнение неполное.';
+    }
+    text += '\nИсточник — российские узлы Globalping в сетях провайдеров.';
   }
   const response = await sendTelegram(env, text + '\n' + when, 'pdd-vps-ru:' + host + ':' + since + ':' + kind, { topic: 'errors' });
   return new Response(null, { status: response.ok ? 204 : 503 });

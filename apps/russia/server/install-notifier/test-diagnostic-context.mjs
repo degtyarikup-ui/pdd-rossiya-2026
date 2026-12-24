@@ -55,6 +55,19 @@ test('image failures retain a safe subsystem in diagnostics and CSV', async () =
   assert.doesNotMatch(JSON.stringify([...storage.data]), /private|SECRET/);
 });
 
+test('all five known missing store products survive in Telegram and CSV', async () => {
+  const {env, storage} = setup();
+  const products = ['1month', '6months', '3months', '3months.v2', '3months.trial3d'].map(s => 'ru.pdd.pddapp.sub.' + s);
+  const context = {phase:'paywall', stage:'query', requestedCount:5, returnedCount:0, missingCount:5,
+    missingIds: ['PRIVATE', ...products, products[0], 'ru.pdd.pddapp.sub.week']};
+  await reportIncident(env, {id:id(), origin:'client', category:'purchase', operation:'iap.products', code:'products_not_found', context});
+  const [record] = entries(storage, 'log:');
+  assert.deepEqual(record.context.missingIds, products);
+  assert.ok(buildErrorCsv([record]).includes(products.join(', ')));
+  assert.ok(entries(storage, 'q:')[0].text.includes(products.join(', ')));
+  assert.doesNotMatch(JSON.stringify([...storage.data]), /PRIVATE/);
+});
+
 test('new client fields survive diagnostics, Telegram and CSV without raw messages or identifiers', async () => {
   const {env, storage} = setup(), installId = id();
   const context = { phase: 'paywall', stage: 'query', attempt: 3, requestedCount: 27, returnedCount: 0,

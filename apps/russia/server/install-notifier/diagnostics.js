@@ -107,6 +107,7 @@ export function buildIncidentMessage(event, repeats = 0, overflow = 0, { heading
     typeof event.context?.retryable === 'boolean' || typeof event.context?.overloaded === 'boolean'
       ? 'Флаги хранилища: ' + ['retryable', 'overloaded'].filter(key => typeof event.context[key] === 'boolean').map(key => key + '=' + event.context[key]).join(' · ') : null,
     Number.isInteger(event.context?.returnedCount) ? `Товары: запрошено ${event.context.requestedCount ?? '—'}, получено ${event.context.returnedCount}, не найдено ${event.context.missingCount ?? '—'}` : null,
+    event.context?.missingIds?.length ? 'Нет в ответе магазина: <code>' + escape(event.context.missingIds.join(', ')) + '</code>' : null,
     event.context?.sdkCodeHash ? 'Код SDK (отпечаток): ' + escape(event.context.sdkCodeHash) : null,
     event.context?.frames?.length && !details ? 'Место: <code>' + escape(event.context.frames[0]) + '</code>' : null,
     event.country ? '🌍 ' + escape(event.country) : null,

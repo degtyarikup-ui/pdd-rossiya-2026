@@ -135,7 +135,7 @@ const HEADER = [
   'Товаров запрошено', 'Товаров получено', 'Товаров не найдено', 'Не найденные ID товаров',
   'Источник SDK', 'Отпечаток кода SDK', 'Кадры приложения', 'Тип исключения',
   'Этап чтения поддержки', 'HTTP хранилища поддержки', 'Повторяемый сбой (retryable)', 'Перегрузка (overloaded)',
-  'Получено сервером (МСК)', 'Причина Lava', 'HTTP Lava',
+  'Получено сервером (МСК)', 'Причина Lava', 'HTTP Lava', 'Первый маршрут входа', 'Успешный маршрут входа',
 ];
 
 const NOT_SENT_LABELS = {
@@ -181,6 +181,7 @@ function rowOf(record) {
     record.context?.supportStage, record.context?.upstreamStatus, record.context?.retryable, record.context?.overloaded,
     Number.isFinite(record.receivedAt) ? mskStamp(record.receivedAt) : '',
     record.context.lavaReason, record.context.lavaStatus,
+    record.context.firstRoute, record.context.successfulRoute,
   ];
 }
 

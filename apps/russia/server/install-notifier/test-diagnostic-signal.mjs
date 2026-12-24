@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TelegramQueue, sendErrorDigest } from './telegram_queue.js';
 import { reportIncident, handleClientIncident, buildIncidentMessage } from './diagnostics.js';
-import { diagnosticSignal, trackSignal, buildSignalDigest, SIGNAL_STALE_MS,
+import { diagnosticSignal, trackSignal, buildSignalDigest, buildSpikeMessage, SIGNAL_STALE_MS,
   SIGNAL_SPIKE_MIN_INSTALLS, SIGNAL_SPIKE_COOLDOWN_MS } from './diagnostic_signal.js';
 import { providerLabel, incidentGuide } from './incident_copy.js';
 import { buildErrorCsv } from './telegram_export.js';
@@ -209,6 +209,84 @@ test('different kinds of background failures do not add up to a false spike', as
   for (let i = 0; i < 10; i++) await f.send({ ts: f.now - SIGNAL_STALE_MS - 60000 });
   await f.drain();
   assert.equal(f.delivered.length, 0);
+});
+
+test('an offline backlog stays in the CSV and daily digest without causing a live spike', async t => {
+  const f = fixture(t);
+  for (let i = 0; i < 6; i++) await f.send({ ts: f.now - (2 + i) * HOUR });
+  await f.send({ ts: f.now - HOUR });
+  await f.drain();
+  assert.equal(f.delivered.length, 0);
+  const rows = await f.queue.readErrorLog(0);
+  assert.equal(rows.length, 7);
+  assert.ok(rows.every(r => r.notificationReason === 'environment' && !r.sent));
+  assert.equal(buildErrorCsv(rows).split('связь или устройство человека').length - 1, 7);
+  assert.match(buildSignalDigest(rows, f.now), /Не достали до нашего сервера при входе — 7 \(установок: 7\)/);
+  assert.deepEqual((await f.storage.get('signals:auth_server')).hours, {});
+  f.restart();
+  for (let i = 0; i < 6; i++) await f.send();
+  await f.drain();
+  assert.equal(f.delivered.length, 1);
+  assert.match(f.delivered[0].text, /6 разных установок .*событий: 6\./);
+});
+
+test('late arrivals expire by event time, allowing unordered retries and clock skew', async t => {
+  const f = fixture(t);
+  const receivedAt = f.now;
+  await f.send({ ts: f.now - HOUR + 1000 });
+  const phone = f.install(900);
+  await f.send({ installation: phone, ts: f.now + 60000 });
+  await f.send({ installation: phone, ts: f.now - HOUR + 1000 });
+  f.advance(1000);
+  for (let i = 0; i < 4; i++) await f.send();
+  await f.send({ installation: null });
+  await f.drain();
+  assert.equal(f.delivered.length, 0);
+  await f.send();
+  await f.drain();
+  assert.equal(f.delivered.length, 1);
+  assert.match(f.delivered[0].text, /6 разных установок .*событий: 6\./);
+  assert.equal((await f.storage.get('signals:auth_server')).seen[phone][0], receivedAt);
+});
+
+test('a flood of retries cannot displace other installations or inflate the hourly baseline', async t => {
+  const f = fixture(t);
+  // Start with the persisted shape from before the separate installation index.
+  const hour = Math.floor(f.now / HOUR);
+  await f.storage.put('signals:auth_server', {
+    recent: Array.from({ length: 5 }, (_, i) => [f.now, f.install(100 + i), 'auth.session · timeout', 'android', '2.2']),
+    hours: { [hour]: 5 }, alertedAt: 0,
+  });
+  for (let i = 0; i < 200; i++) await f.send({ installation: f.install(104) });
+  f.restart();
+  await f.send({ installation: f.install(105) });
+  await f.drain();
+  assert.equal(f.delivered.length, 1);
+  assert.match(f.delivered[0].text, /6 разных установок .*событий: 206\./);
+  assert.match(f.delivered[0].text, /По выборке из 200 событий/);
+  assert.equal((await f.storage.get('signals:auth_server')).hours[hour], 6);
+});
+
+test('signal storage remains bounded under load and saturated counts are labelled until expiry', () => {
+  const now = Date.UTC(2026, 10, 10, 9);
+  let state = { recent: [], hours: {}, alertedAt: now };
+  const send = (i, at) => {
+    const result = trackSignal(state, {
+      installation: i.toString(16).padStart(16, '0'), operation: 'a'.repeat(40), code: 'a'.repeat(40),
+      appVersion: '1'.repeat(16), platform: 'a'.repeat(10),
+    }, at);
+    state = result.state;
+    return result.spike;
+  };
+  for (let i = 0; i < 1100; i++) assert.equal(send(i, now), null);
+  state.alertedAt = 0;
+  const spike = send(1100, now);
+  assert.equal(spike.truncated, true);
+  assert.match(buildSpikeMessage('app', spike), /не менее \d+ разных установок/);
+  assert.ok(Buffer.byteLength(JSON.stringify(state)) < 100 * 1024);
+  assert.equal(send(1101, now + HOUR), null);
+  assert.equal(Object.keys(state.seen).length, 1);
+  assert.equal(state.times.length, 1);
 });
 
 test('the spike threshold follows the usual background level as the audience grows', () => {
