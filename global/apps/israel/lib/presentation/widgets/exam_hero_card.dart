@@ -91,8 +91,20 @@ class ExamHeroCard extends StatefulWidget {
         }
       }
     }
-    // At large text scales the lettering can take the entire card width.
-    return Rect.zero;
+    // Keep the minimum illustration unless enlarged lettering would overlap it.
+    final badgeTextBottom = badges.bottom - HomeCardBadge.padding.bottom;
+    if (title.right + gap > card.width - margin - 2 * reach * minScale ||
+        badgeTextBottom + gap / 2 >
+            card.height - margin - 2 * halfHeight * minScale) {
+      return Rect.zero;
+    }
+    return at(
+      Offset(
+        card.width - margin - reach * minScale,
+        card.height - margin - halfHeight * minScale,
+      ),
+      minScale,
+    );
   }
 
   /// Загрузить и инкрементировать индекс концепта для следующей сессии.
@@ -157,6 +169,7 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
             builder: (context, constraints) {
               final cardW = constraints.maxWidth;
               final cardH = constraints.maxHeight;
+              final rtl = Directionality.of(context) == TextDirection.rtl;
 
               final compact = cardH < 130;
               final verticalPadding = compact ? 10.0 : 14.0;
@@ -169,11 +182,12 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
               );
 
               return Stack(
+                fit: StackFit.expand,
                 children: [
-                  // Only mirror the placement. Keep the lettering and signs intact.
+                  // Only the road needs to run off the outer edge in both directions.
                   if (!art.isEmpty)
                     Positioned.fromRect(
-                      rect: Directionality.of(context) == TextDirection.rtl
+                      rect: rtl
                           ? Rect.fromLTWH(
                               cardW - art.right,
                               art.top,
@@ -182,9 +196,12 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
                             )
                           : art,
                       child: IgnorePointer(
-                        child: CustomPaint(
-                          key: const ValueKey('exam-hero-art'),
-                          painter: _buildPainterForConcept(_concept),
+                        child: Transform.flip(
+                          flipX: rtl && _concept == ExamCardConcept.overpass,
+                          child: CustomPaint(
+                            key: const ValueKey('exam-hero-art'),
+                            painter: _buildPainterForConcept(_concept),
+                          ),
                         ),
                       ),
                     ),
@@ -200,10 +217,10 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         // Верхний ряд бейджей
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
                           child: Row(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
                               _buildBadge(widget.questionsBadge),
                               const SizedBox(width: _badgeGap),

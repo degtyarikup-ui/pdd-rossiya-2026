@@ -14,6 +14,7 @@ import 'package:pdd_israel/data/services/mobile_checkout.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/widgets/inline_load_error.dart';
 import 'package:pdd_israel/presentation/widgets/paywall_notice_button.dart';
 import 'package:pdd_israel/presentation/widgets/premium_motion.dart';
@@ -791,7 +792,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
                   ],
                 ],
               ),
-            ),
+            ).withScrollFade(backgroundColor: colors.cardBackground),
           ),
         ),
       ),
