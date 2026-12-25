@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:pdd_israel/data/models/achievement.dart';
-import 'package:pdd_israel/presentation/screens/profile/widgets/achievement_badge.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/data/models/rating_models.dart';
@@ -133,11 +131,11 @@ class _RatingResultsSheetState extends State<RatingResultsSheet> {
             const SizedBox(height: 18),
             Center(
               child: hasSeasonBadge
-                  ? const AchievementBadge(
-                      id: AchievementId.rank,
-                      imageLevel: 4,
-                      unlocked: true,
-                      size: 100,
+                  ? Image.asset(
+                      'assets/images/achievements/rank_4.webp',
+                      width: 100,
+                      height: 100,
+                      fit: BoxFit.contain,
                     )
                   : result.oldLeague != result.newLeague
                   ? Row(

@@ -48,11 +48,9 @@ class AchievementBadge extends StatelessWidget {
       AchievementId.tickets => (Icons.fact_check_rounded, l.tickets),
       AchievementId.exams => (Icons.badge_rounded, l.exam),
       AchievementId.signsExpert => (Icons.traffic_rounded, l.signs),
-      AchievementId.rank => (
+      AchievementId.rank when clampedLevel < 4 => (
         Icons.emoji_events_rounded,
-        clampedLevel == 4
-            ? l.achievementRankFirst
-            : l.achievementRankTop(const [100, 10, 3][clampedLevel - 1]),
+        l.achievementRankTop(const [100, 10, 3][clampedLevel - 1]),
       ),
       _ => null,
     };
