@@ -99,7 +99,7 @@ class _OnboardingSmartPracticeStepState
               begin: 0.0,
               end: 0.48,
               child: _TopicProgressPreviewCard(
-                imageAsset: 'assets/images/home_icon_topics.png',
+                imageAsset: 'assets/images/onboarding/crossroads.webp',
                 title: l10n.onboardingTopicCrossroads,
                 subtitle: l10n.onboardingTopicScore(20, 20),
                 progress: 1.0,
@@ -116,7 +116,7 @@ class _OnboardingSmartPracticeStepState
               begin: 0.12,
               end: 0.64,
               child: _TopicProgressPreviewCard(
-                imageAsset: 'assets/images/home_icon_tickets.png',
+                imageAsset: 'assets/images/onboarding/regulator.webp',
                 title: l10n.onboardingTopicRegulator,
                 subtitle: l10n.onboardingTopicScore(17, 20),
                 progress: 0.85,
@@ -133,7 +133,7 @@ class _OnboardingSmartPracticeStepState
               begin: 0.24,
               end: 0.78,
               child: _TopicProgressPreviewCard(
-                imageAsset: 'assets/images/home_icon_errors.png',
+                imageAsset: 'assets/images/onboarding/parking.webp',
                 title: l10n.onboardingTopicParking,
                 subtitle: l10n.onboardingTopicScore(12, 20),
                 progress: 0.60,
@@ -150,7 +150,7 @@ class _OnboardingSmartPracticeStepState
               begin: 0.36,
               end: 0.92,
               child: _TopicProgressPreviewCard(
-                imageAsset: 'assets/images/home_icon_favorites.png',
+                imageAsset: 'assets/images/onboarding/road_signs.webp',
                 title: l10n.onboardingTopicSigns,
                 subtitle: l10n.onboardingTopicScore(7, 20),
                 progress: 0.35,

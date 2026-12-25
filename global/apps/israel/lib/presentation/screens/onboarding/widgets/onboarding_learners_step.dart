@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_svg/flutter_svg.dart';
@@ -55,22 +57,21 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
-        final compact = availableHeight < 500 || largeText;
+        final singleRow = availableHeight < 500 || textScale > 1.65;
         final rowGap = (availableHeight * 0.018).clamp(10.0, 15.0);
-        final textSpace = 266 * textScale.clamp(1.0, 2.0);
-        final cardHeight = ((availableHeight - textSpace) / 2).clamp(
-          96.0,
-          250.0,
-        );
+        final double cardHeight = singleRow
+            ? math.min(172.0, math.max(118.0, availableHeight * 0.30))
+            : ((availableHeight - 266) / 2).clamp(138.0, 250.0);
         final double cardWidth = (cardHeight * 0.77).roundToDouble();
         final topInset = (availableHeight * 0.014).clamp(4.0, 14.0);
-        final mosaicToStatsGap = compact
-            ? 12.0
-            : (availableHeight * 0.042).clamp(20.0, 34.0);
-        final statsToTitleGap = compact
-            ? 12.0
-            : (availableHeight * 0.032).clamp(18.0, 26.0);
+        final mosaicToStatsGap = (availableHeight * 0.042).clamp(20.0, 34.0);
+        final statsToTitleGap = (availableHeight * 0.032).clamp(18.0, 26.0);
         final bottomInset = (availableHeight * 0.028).clamp(14.0, 26.0);
+
+        // Preserve all 16 local portraits when the compact layout has one strip.
+        final strips = singleRow
+            ? [rows.expand((row) => row).toList(growable: false)]
+            : rows;
 
         return SingleChildScrollView(
           key: const ValueKey('onboarding-step-0-scroll'),
@@ -88,7 +89,7 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          for (var i = 0; i < rows.length; i++) ...[
+                          for (var i = 0; i < strips.length; i++) ...[
                             if (i > 0) SizedBox(height: rowGap),
                             AnimatedBuilder(
                               animation: _curve,
@@ -100,7 +101,7 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                                 child: child,
                               ),
                               child: _PhotoStrip(
-                                photos: rows[i],
+                                photos: strips[i],
                                 cardWidth: cardWidth,
                                 cardHeight: cardHeight,
                                 leadingInset: i.isEven
@@ -131,8 +132,7 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _LaurelStatsRow(
-                            largeText:
-                                textScale > 2 || constraints.maxWidth < 320,
+                            largeText: largeText || constraints.maxWidth < 340,
                           ),
                           SizedBox(height: statsToTitleGap),
                           Semantics(
@@ -140,7 +140,7 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                             child: Text(
                               l10n.onboardingHeroTitle,
                               style: TextStyle(
-                                fontSize: compact ? 24 : 30,
+                                fontSize: largeText ? 24 : 30,
                                 fontWeight: FontWeight.w800,
                                 height: 1.12,
                                 letterSpacing: -0.5,
@@ -269,7 +269,7 @@ class _LaurelStatsRow extends StatelessWidget {
       label: l10n.premiumRatingLabel,
       leftAsset: 'laurel_left.svg',
       rightAsset: 'laurel_right.svg',
-      leadingIcon: Icon(Icons.quiz_rounded, size: 22, color: colors.green),
+      leadingIcon: Icon(Icons.verified_rounded, size: 22, color: colors.green),
     );
 
     final passBadge = _LaurelProofBadge(

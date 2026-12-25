@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:pdd_israel/presentation/widgets/premium_badge.dart';
 import 'package:pdd_israel/presentation/widgets/app_toast.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/data/services/paywall_buttons.dart';
 import 'package:pdd_israel/data/services/premium_service.dart';
 import 'package:pdd_israel/presentation/widgets/paywall_notice_button.dart';
@@ -344,7 +346,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                 ),
                               ),
                             ),
-                          ),
+                          ).withScrollFade(backgroundColor: AppColors.accent),
                         ),
                         SafeArea(
                           top: false,
@@ -503,7 +505,7 @@ class _BenefitsHeader extends StatelessWidget {
       label: l10n.premiumRatingLabel,
       leftAsset: 'laurel_left.svg',
       rightAsset: 'laurel_right.svg',
-      star: false,
+      star: true,
     );
     final passRate = _ProofPoint(
       value: l10n.premiumPassRateValue,
@@ -639,11 +641,7 @@ class _LockedFeatureNote extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.lock_open_rounded,
-            size: MediaQuery.textScalerOf(context).scale(16),
-            color: AppColors.white,
-          ),
+          const PremiumBadge(onColoredSurface: true),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -776,11 +774,12 @@ class _CountingProofValue extends StatelessWidget {
       height: 1.1,
       fontFeatures: [FontFeature.tabularFigures()],
     );
-    final number = RegExp(r'\d+[.,]\d+').firstMatch(value);
+    final number = RegExp(r'\d+(?:[.,]\d+)?').firstMatch(value);
     if (number == null) return Text(value, style: style);
     final localizedNumber = number.group(0)!;
     final target = double.parse(localizedNumber.replaceAll(',', '.'));
     final separator = localizedNumber.contains(',') ? ',' : '.';
+    final decimals = localizedNumber.contains(separator) ? 1 : 0;
     final painter = TextPainter(
       text: TextSpan(
         text: value,
@@ -797,7 +796,7 @@ class _CountingProofValue extends StatelessWidget {
         animation: progress,
         builder: (context, _) {
           final current = (1 + (target - 1) * progress.value)
-              .toStringAsFixed(1)
+              .toStringAsFixed(decimals)
               .replaceAll('.', separator);
           return Text(
             value.replaceRange(number.start, number.end, current),

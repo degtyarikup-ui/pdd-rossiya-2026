@@ -130,19 +130,11 @@ class OnboardingPersonalizeStep extends StatelessWidget {
                             ],
                           ),
                         ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final c in TicketCategory.values.where(
-                            (c) =>
-                                c != TicketCategory.b && c != TicketCategory.c,
-                          ))
-                            ChoiceChip(
-                              label: Text(c.label),
-                              selected: c == selectedCategory,
-                              onSelected: (_) => onCategoryChanged(c),
-                            ),
-                        ],
+                      SizedBox(height: paceGap),
+                      _AdditionalCategories(
+                        compact: stackCategories,
+                        selected: selectedCategory,
+                        onChanged: onCategoryChanged,
                       ),
                     ],
                     SizedBox(height: sectionGap),
@@ -229,6 +221,207 @@ class _CategoryChoiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    return _CategorySurface(
+      selected: selected,
+      onTap: onTap,
+      child: compactHorizontal
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: colors.primaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: colors.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ExcludeSemantics(
+                    child: Image.asset(
+                      imageAsset,
+                      width: 80,
+                      height: 52,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _CategoryIndicator(selected: selected),
+                ],
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 14, 0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
+                                color: colors.primaryText,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              subtitle,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.25,
+                                color: colors.secondaryText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _CategoryIndicator(selected: selected),
+                    ],
+                  ),
+                ),
+                SizedBox(height: vehicleGap),
+                Padding(
+                  padding: const EdgeInsets.only(left: 16, bottom: 10),
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: ExcludeSemantics(
+                      child: Image.asset(
+                        imageAsset,
+                        height: vehicleHeight,
+                        fit: BoxFit.contain,
+                        alignment: Alignment.bottomRight,
+                        errorBuilder: (_, _, _) =>
+                            SizedBox(height: vehicleHeight),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// The remaining four Israeli categories are selectable independently.
+class _AdditionalCategories extends StatelessWidget {
+  const _AdditionalCategories({
+    required this.compact,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final bool compact;
+  final TicketCategory selected;
+  final ValueChanged<TicketCategory> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = AppDimensions.spacingS;
+    final columns = compact ? 2 : 4;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final category in TicketCategory.values)
+              if (category != TicketCategory.b && category != TicketCategory.c)
+                SizedBox(
+                  width: width,
+                  child: _CategorySurface(
+                    key: ValueKey('onboarding-category-${category.name}'),
+                    selected: category == selected,
+                    onTap: () {
+                      HapticFeedbackHelper.select();
+                      onChanged(category);
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: kMinInteractiveDimension,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              category.label,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: context.colors.primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _CategoryIndicator(selected: category == selected),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CategoryIndicator extends StatelessWidget {
+  const _CategoryIndicator({required this.selected});
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    selected
+        ? Icons.check_circle_rounded
+        : Icons.radio_button_unchecked_rounded,
+    size: 23,
+    color: selected ? context.colors.accent : context.colors.secondaryText,
+  );
+}
+
+class _CategorySurface extends StatelessWidget {
+  const _CategorySurface({
+    super.key,
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     const radius = 20.0;
 
     return Semantics(
@@ -249,123 +442,7 @@ class _CategoryChoiceCard extends StatelessWidget {
                 width: selected ? 2 : 1,
               ),
             ),
-            child: compactHorizontal
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.primaryText,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                subtitle,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: colors.secondaryText,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ExcludeSemantics(
-                          child: Image.asset(
-                            imageAsset,
-                            width: 80,
-                            height: 52,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          selected
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                          size: 23,
-                          color: selected
-                              ? colors.accent
-                              : colors.secondaryText,
-                        ),
-                      ],
-                    ),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 14, 0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    title,
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.15,
-                                      color: colors.primaryText,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    subtitle,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      height: 1.25,
-                                      color: colors.secondaryText,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              selected
-                                  ? Icons.check_circle_rounded
-                                  : Icons.radio_button_unchecked_rounded,
-                              size: 23,
-                              color: selected
-                                  ? colors.accent
-                                  : colors.secondaryText,
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: vehicleGap),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 16, bottom: 10),
-                        child: Align(
-                          alignment: Alignment.bottomRight,
-                          child: ExcludeSemantics(
-                            child: Image.asset(
-                              imageAsset,
-                              height: vehicleHeight,
-                              fit: BoxFit.contain,
-                              alignment: Alignment.bottomRight,
-                              errorBuilder: (_, _, _) =>
-                                  SizedBox(height: vehicleHeight),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+            child: child,
           ),
         ),
       ),
