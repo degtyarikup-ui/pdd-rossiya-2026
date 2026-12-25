@@ -91,7 +91,7 @@ export default {
     try {
       const response = await handle(request,env);
       if (request.method==='POST' && response.ok && (internal ||
-          ['/', '/api/diagnostics','/api/support/send','/api/user/purchase','/api/user/promo/claim'].includes(path))) {
+          ['/', '/api/auth/session','/api/diagnostics','/api/support/send','/api/user/purchase','/api/user/promo/claim'].includes(path))) {
         wake(env,ctx);
       }
       return response;
@@ -115,7 +115,7 @@ export default {
       const date = new Date(tick);
       const reportTime = date.getUTCMinutes()===0 && [19,20].includes(date.getUTCHours());
       if (date.getUTCMinutes()%5===0) await refreshReceipts(env,tick);
-      return drain(env,reportTime ? tick : null);
+      return drain(env,reportTime ? tick : null,date.getUTCMinutes()%5===0);
     }
     await db.batch([
       db.prepare("DELETE FROM il_tg_queue WHERE created<?").bind(now-90*86400000),

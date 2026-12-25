@@ -1,4 +1,3 @@
-import { reportRange } from './periods.js';
 import { diagnosticStatus } from './diagnostics.js';
 
 const local = new Intl.DateTimeFormat('ru-RU', {
@@ -6,67 +5,91 @@ const local = new Intl.DateTimeFormat('ru-RU', {
 });
 export const stamp = ms => local.format(ms) + ' · Израиль';
 
-export async function enqueueDaily(db, now) {
-  const range = reportRange(now);
-  if (!range) return;
-  const end = range.at(-1);
-  await db.batch(['daily','premium'].map(kind => db.prepare(
-    'INSERT OR IGNORE INTO il_tg_queue(kind,created,bucket) VALUES(?,?,?)'
-  ).bind(kind,end,kind+'/'+end)));
-}
-
-const graph = values => {
-  const max = Math.max(...values,1);
-  return values.map(n => '▁▂▃▄▅▆▇█'[Math.round(7*n/max)]).join('');
-};
-
-export async function summary(db, end, premium) {
-  const range = reportRange(end);
-  const start = range.at(-2);
-  const period = stamp(start).split(' ·')[0] + ' — ' + stamp(end);
-  const sources = premium ? ['il_store','il_grants','il_redemptions','il_invites']
-    : ["il_installs WHERE kind='new' AND", 'il_accounts', "il_events WHERE type='usage' AND",
-       "il_events WHERE type='diagnostics' AND",'il_reports','il_store'];
-  const rows = await db.batch(sources.map(src => {
-    const from = src.includes(' WHERE ') ? src : src+' WHERE';
-    const field = src.includes('usage') ? 'DISTINCT device' : '*';
-    const columns = range.slice(1).map((_,i) =>
-      'count('+field+') FILTER (WHERE created>=? AND created<?) d'+i);
-    return db.prepare('SELECT '+columns.join(',')+' FROM '+from+' created>=? AND created<?')
-      .bind(...range.slice(1).flatMap((to,i)=>[range[i],to]),range[0],end);
-  }));
-  const week = rows.map(r=>range.slice(1).map((_,i)=>r.results[0]['d'+i]));
-  const labels = premium ? ['Новые покупки','Выдачи вручную','Промокоды','Приглашения']
-    : ['Первые запуски','Новые аккаунты','Активные устройства','Диагностика','Жалобы на вопросы','Покупки'];
-  const lines = labels.map((title,i)=>graph(week[i])+'   '+title+' · '+week[i].at(-1));
-  if (premium) {
-    const row = await db.prepare('SELECT count(*) n FROM il_entitlements WHERE premium_until>?').bind(end).first();
-    lines.push('Активный Premium · '+row.n);
-  }
-  return [(premium?'⭐ Premium':'📊 Итоги за сутки')+' · ПДД Израиль',period,'',...lines,'',
-    'Графики за 7 суток, число справа за последние сутки.'].join('\n');
-}
-
-// Keep arbitrary free text, email addresses, device IDs and credentials out of Telegram.
-const technical = value => typeof value==='string' && /^[a-z][a-z0-9_.-]{0,53}$/i.test(value) &&
+// Technical diagnostics must not contain free text, email, device IDs or credentials.
+export const technical = value => typeof value==='string' && /^[a-z][a-z0-9_.:-]{0,53}$/i.test(value) &&
   !/\d{6}|[a-z0-9]{26}/i.test(value) ? value : '';
-export const version = value => /^\d{1,3}(?:\.\d{1,3}){1,3}(?:\+\d{1,5})?$/.test(value) ? value : '';
+export const version = value => typeof value === 'string' && /^\d{1,3}(?:\.\d{1,3}){1,3}(?:\+\d{1,5})?$/.test(value) ? value : '';
 export function diagnostic(ref) {
   const [category,operation,code,provider,app,platform] = JSON.parse(ref);
   const status = diagnosticStatus({category,operation,code});
   const text = [status.title,technical(operation),technical(code),
     technical(provider),technical(platform),version(app)].filter(Boolean).join(' · ');
-  return {...status,text};
+  return {...status,text, category:technical(category), operation:technical(operation),
+    code:technical(code), provider:technical(provider), platform:technical(platform), appVersion:version(app)};
 }
 
-export async function errorExport(db, all) {
-  const since = Date.now() - (all ? 90 : 1)*86400000;
-  const {results} = await db.prepare(`SELECT created,ref,repeats FROM il_tg_queue
-    WHERE created>=? AND kind='error' ORDER BY created DESC LIMIT 5000`).bind(since).all();
-  const lines = ['Время (Иерусалим)\tГруппа ошибок\tСобытия'];
-  for (const row of results) {
-    const info = diagnostic(row.ref);
-    if (info.level !== 'recovered') lines.push([stamp(row.created),info.text,row.repeats].join('\t'));
-  }
-  return lines.join('\n');
+// Called only after the identity provider has authenticated the user. The
+// account pointer is temporary. Never copy a profile or credential into D1's log.
+export function registrationNotice(env, profile, appVersion, created) {
+  if (env.COUNTRY !== 'il' || env.IL_TELEGRAM_REGISTRATIONS !== 'true' || !env.IL_TELEGRAM ||
+      !['google','apple'].includes(profile.provider)) return null;
+  return env.IL_DB.prepare(`INSERT INTO il_tg_queue(kind,ref,created)
+    SELECT 'registration',json_object('account',?1,'version',?2,'total',
+      (SELECT count(*) FROM il_accounts) + 1 -
+        EXISTS(SELECT 1 FROM il_accounts WHERE id='review_play_il')),?3
+    WHERE NOT EXISTS (SELECT 1 FROM il_accounts WHERE id=?1)`)
+    .bind(profile.id,version(appVersion),created);
+}
+
+const escape = value => String(value ?? '').replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu,' ').trim()
+  .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+
+export async function registrationMessage(db, event) {
+  const {account, total, version:app} = JSON.parse(event.ref);
+  // A pending notification must never resolve to a re-created account.
+  const row = await db.prepare('SELECT profile,platform FROM il_accounts WHERE id=? AND created=?')
+    .bind(account,event.created).first();
+  if (!row) return null;
+  const user = JSON.parse(row.profile);
+  if (user.id!==account || !['google','apple'].includes(user.provider)) return null;
+  const provider = user.provider==='google' ? '🌐 Google' : '🍏 Apple ID';
+  const platform = {ios:'🍎 iOS',android:'🤖 Android',web:'🌐 Web'};
+  const key = row.platform?.toLowerCase();
+  const meta = [Object.hasOwn(platform,key) ? platform[key] : '', version(app) && 'v'+app]
+    .filter(Boolean).join(' • ');
+  const email = escape(user.email) || '—';
+  const relay = /@(privaterelay\.appleid\.com|private\.icloud\.com)$/i.test(email);
+  return [
+    '🇮🇱 <b>'+(escape(user.name) || '—')+'</b>',
+    'Всего с аккаунтом: #'+String(total).replace(/\B(?=(\d{3})+(?!\d))/g,' '),
+    '',
+    '• <b>Email:</b> '+email+(relay?' (защищённый адрес Apple)':''),
+    '• <b>Вход:</b> '+provider,
+    '• <b>Платформа:</b> '+(meta || '—'),
+    '',
+    '• <b>ID:</b> <code>'+escape(account.slice(0,120))+'</code>',
+  ].join('\n');
+}
+
+export function purchaseMessage(event) {
+  const [store, product] = event.ref.split('/');
+  const method = store==='appstore' ? '🍏 App Store' : store==='googleplay' ? '▶️ Google Play' : '—';
+  const term = product.endsWith('.6months')?'6 месяцев':product.endsWith('.month')?'1 месяц':'—';
+  // The Israeli receipt feed confirms a longer entitlement, not a new debit.
+  const renewal = event.kind==='renew';
+  return [
+    renewal?'🔄':'⭐⭐⭐',
+    renewal?'<b>Продление Premium</b>':'<b>Покупка Premium</b>',
+    '',
+    '• <b>Тариф:</b> '+term,
+    '• <b>Оплата:</b> '+method,
+    '',
+    '🕓 Уведомление: '+stamp(event.created),
+  ].join('\n');
+}
+
+export function reportMessage(report, created) {
+  const number = /^[A-Za-z_-]{0,6}\d{1,6}$/.test(report.question) ? report.question : '';
+  const language = ['he','en','ru'].includes(report.language) ? report.language.toUpperCase() : '';
+  return [
+    '🚩🚩🚩🚩🚩🚩🚩🚩',
+    '🚩 🇮🇱 <b>Жалоба на вопрос</b>',
+    '',
+    number ? '- <code>'+number+'</code>' : null,
+    report.category ? '• <b>Категория:</b> '+escape(report.category) : null,
+    language ? '• <b>Язык:</b> '+language : null,
+    version(report.version) ? '- v'+report.version : null,
+    '',
+    '🕓 '+stamp(created),
+  ].filter(line=>line!==null).join('\n');
 }

@@ -72,6 +72,7 @@ export async function accountRequest(request, env, route, body, query) {
       requireThat(body.userId === user.id);
       await db.batch([
         db.prepare('DELETE FROM il_messages WHERE client=?').bind(user.id),
+        db.prepare("DELETE FROM il_tg_queue WHERE kind='registration' AND delivered IS NULL AND json_extract(ref,'$.account')=?").bind(user.id),
         db.prepare('DELETE FROM il_accounts WHERE id=?').bind(user.id),
       ]);
       return json({ok:true,deleted:user.id,appleRevocation:'manual_required'});

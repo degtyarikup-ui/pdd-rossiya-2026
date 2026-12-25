@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import {generateKeyPair, exportJWK, exportPKCS8, SignJWT} from 'jose';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
@@ -300,10 +301,11 @@ test('Play review credentials authenticate only an isolated ordinary account', a
 });
 
 import {drain} from '../telegram.js';
-import {enqueueDaily,summary,errorExport} from '../telegram_reports.js';
+import {enqueueDaily,summary} from '../telegram_daily.js';
+import {errorCsv} from '../telegram_error_log.js';
 import {reportRange} from '../periods.js';
 
-function telegramFixture(t) {
+function telegramFixture(t, jwk) {
   const f=fixture();
   const c={token:'123456:'+random().slice(0,35),secret:random(),chat:-100123456,owner:57,
     topics:{errors:11,purchases:12,subscriptions:13,reports:14,content:15,expenses:16,reviews:17,registrations:18}};
@@ -311,6 +313,8 @@ function telegramFixture(t) {
   const sent=[];
   const api=t.mock.method(globalThis,'fetch',async(url,options)=>{
     assert.equal(options.redirect,'manual');
+    if (jwk && ['https://www.googleapis.com/oauth2/v3/certs','https://appleid.apple.com/auth/keys'].includes(url))
+      return Response.json({keys:[jwk]});
     assert.ok(url.startsWith('https://api.telegram.org/bot'+c.token+'/'));
     const method=url.split('/').at(-1);
     const body=options.body instanceof FormData? Object.fromEntries(options.body): JSON.parse(options.body);
@@ -325,6 +329,87 @@ function telegramFixture(t) {
   }},{'x-telegram-bot-api-secret-token':secret});
   return {...f,api,sent,c,hook};
 }
+
+test('real session flow queues one private registration per account and never sends credentials',async t=>{
+  // All identities and keys here are ephemeral. The real login handler verifies
+  // local fixtures and the mock rejects any call outside the expected hosts.
+  const {publicKey,privateKey}=await generateKeyPair('RS256');
+  const {call,env,sql,sent,c,api}=telegramFixture(t,await exportJWK(publicKey));
+  env.IL_GOOGLE_AUDIENCE='il-test';
+  env.IL_TELEGRAM_REGISTRATIONS='true';
+  async function credentials(provider,sub,claims={}) {
+    const google=provider==='google';
+    const credential=await new SignJWT(claims).setSubject(sub).setIssuedAt().setExpirationTime('5m')
+      .setProtectedHeader({alg:'RS256'})
+      .setAudience(google?'il-test':'online.pdddrive.israel')
+      .setIssuer(google?'https://accounts.google.com':'https://appleid.apple.com')
+      .sign(privateKey);
+    return {provider,credential,platform:google?'android':'iOS',appVersion:'1.0.2+13',
+      email:'spoof@example.invalid',name:'ignored',device:'hidden',authorizationCode:'not-logged'};
+  }
+  const pending=()=>sql.prepare("SELECT * FROM il_tg_queue WHERE kind='registration' AND delivered IS NULL").all();
+  const review=random().slice(0,32);
+  env.IL_REVIEW_HASH=await digest('il-play-review:'+review);
+  assert.equal((await call('/api/auth/session',{provider:'review',credential:review})).status,200);
+  assert.equal((await call('/api/auth/session',{provider:'google',credential:'bad'})).status,401);
+  await login(sql,'google_existing');
+  await call('/api/auth/session',await credentials('google','existing'));
+  assert.equal(pending().length,0);
+
+  const first=await credentials('google','example',{name:'Dana & <b>Levi</b>',email:'dana@example.invalid',email_verified:true});
+  const requests=await Promise.all([call('/api/auth/session',first),call('/api/auth/session',first)]);
+  assert.deepEqual(requests.map(r=>r.status),[200,200]);
+  assert.equal(pending().length,1);
+  assert.doesNotMatch(pending()[0].ref,/Dana|example.invalid|credential|hidden|not-logged/);
+  api.mock.mockImplementationOnce(async()=>Response.json({ok:false,parameters:{retry_after:30}},{status:429}));
+  await drain(env);
+  assert.equal(pending()[0].attempts,1);
+  sql.exec('UPDATE il_tg_queue SET due=0; UPDATE il_tg_lock SET until_ms=0');
+  await Promise.all([drain(env),drain(env)]);
+  assert.deepEqual(sent.map(m=>m.method),['getChat','sendMessage']);
+  const msg=sent.at(-1);
+  assert.equal(msg.message_thread_id,c.topics.registrations);
+  assert.equal(msg.parse_mode,'HTML');
+  assert.equal(msg.protect_content,true);
+  assert.match(msg.text,/🇮🇱 <b>Dana &amp; &lt;b&gt;Levi&lt;\/b&gt;<\/b>\nВсего с аккаунтом: #2/);
+  assert.match(msg.text,/dana@example.invalid.*🌐 Google.*🤖 Android • v1.0.2\+13.*<code>google_example<\/code>/s);
+  assert.doesNotMatch(JSON.stringify(msg),/spoof|ignored|hidden|not-logged|credential/);
+  assert.ok(!JSON.stringify(msg).includes(first.credential));
+  assert.equal(sql.prepare("SELECT ref FROM il_tg_queue WHERE kind='registration'").get().ref,null);
+  await call('/api/auth/session',first);
+  assert.equal(pending().length,0);
+
+  const apple=await credentials('apple','second',{name:'Yael',email:'relay@privaterelay.appleid.com',email_verified:'true'});
+  const promises=[];
+  const response=await worker.fetch(new Request('https://example.invalid/api/auth/session',{method:'POST',
+    headers:{'content-type':'application/json','x-pdd-app':'online.pdddrive.israel'},body:JSON.stringify(apple)}),
+    env,{waitUntil:p=>promises.push(p)});
+  assert.equal(response.status,200);
+  await Promise.all(promises);
+  assert.equal(sent.length,4);
+  assert.match(sent.at(-1).text,/#3.*relay@privaterelay.appleid.com \(защищённый адрес Apple\).*🍏 Apple ID.*🍎 iOS/s);
+
+  const third=await credentials('apple','third',{email:'unverified@example.invalid'});
+  const session=await (await call('/api/auth/session',third)).json();
+  await call('/api/user/delete',{userId:'apple_third'},{authorization:'Bearer '+session.token});
+  assert.equal(pending().length,0);
+  await call('/api/auth/session',third);
+  api.mock.mockImplementationOnce(async()=>Response.json({ok:true,result:{
+    id:c.chat,type:'supergroup',is_forum:true,username:'public',
+  }}));
+  await drain(env);
+  assert.equal(sent.length,4);
+  assert.equal(pending().length,0);
+  env.IL_TELEGRAM_REGISTRATIONS='false';
+  await call('/api/auth/session',await credentials('google','disabled'));
+  assert.equal(pending().length,0);
+
+  env.IL_TELEGRAM_REGISTRATIONS='true';
+  sql.exec("CREATE TRIGGER no_session BEFORE INSERT ON il_sessions BEGIN SELECT RAISE(ABORT,'failed'); END;");
+  assert.equal((await call('/api/auth/session',await credentials('apple','rolledback'))).status,503);
+  assert.equal(pending().length,0);
+  assert.equal(sql.prepare("SELECT count(*) n FROM il_accounts WHERE id='apple_rolledback'").get().n,0);
+});
 
 test('IL keeps recovered logins in admin only and distinguishes catalog requests from payments',async t=>{
   const {call,env,sql,sent}=telegramFixture(t);
@@ -344,7 +429,7 @@ test('IL keeps recovered logins in admin only and distinguishes catalog requests
     {phase:'PRIVATE',stage:'PRIVATE',returnedCount:-1,requestedCount:101,attempt:'3'},'iOS');
   await record('d','purchase','iap.buy','googleplay','item_unavailable');
   assert.equal(sent.length,3);
-  assert.match(sent[0].text,/🟡 Не удалось загрузить тарифы.*products_not_found/);
+  assert.match(sent[0].text,/🟠 <b>Не удалось загрузить тарифы Premium<\/b>.*products_not_found/s);
   const link = new URL(sent[0].reply_markup.inline_keyboard[0][0].url);
   assert.equal(link.href,ilPanel+'/admin?section=diagnostics#diagnostics');
   const page=await call(link.pathname+link.search);
@@ -353,8 +438,8 @@ test('IL keeps recovered logins in admin only and distinguishes catalog requests
   const html=await page.text();
   assert.match(html,/Диагностика приложения/);
   assert.doesNotMatch(html,/products_not_found|retry_ok:2x/);
-  assert.match(sent[1].text,/🟡 Не удалось загрузить тарифы.*storekit_no_response/);
-  assert.match(sent[2].text,/🔴 Ошибка покупки.*iap.buy/);
+  assert.match(sent[1].text,/🟠 <b>Не удалось загрузить тарифы Premium<\/b>.*storekit_no_response/s);
+  assert.match(sent[2].text,/🟠 <b>Не удалось начать покупку Premium<\/b>.*iap.buy/s);
   assert.doesNotMatch(JSON.stringify(sent),/PRIVATE|paywall/);
   const {rows}=await (await call('/api/admin/diagnostics',undefined,admin)).json();
   assert.equal(rows.length,4);
@@ -364,32 +449,29 @@ test('IL keeps recovered logins in admin only and distinguishes catalog requests
   assert.equal(getRow('products_not_found').level,'warning');
   assert.deepEqual(JSON.parse(getRow('products_not_found').data).context,context);
   assert.equal(JSON.parse(getRow('storekit_no_response').data).context,undefined);
-  const report=await errorExport(env.IL_DB,false);
+  const report=await errorCsv(env.IL_DB,'day');
   assert.doesNotMatch(report,/auth.recovered|PRIVATE/);
-  assert.match(report,/Не удалось загрузить тарифы.*googleplay/);
+  assert.match(report,/iap.products.*googleplay/);
   assert.equal(sql.prepare('SELECT count(*) n FROM il_tg_queue WHERE delivered IS NULL').get().n,0);
 });
 
-test('Apple failures stay visible, with a one-hour cooldown per build after delivery',async t=>{
-  const {call,env,sql,sent}=telegramFixture(t);
-  const installId=random().slice(0,32);
-  async function record(id,appVersion='1.0.1+11') {
-    const event={ts:1,id,category:'auth',operation:'auth.provider',provider:'apple',code:'apple_unknown',appVersion};
-    // Simulate the next 10-minute trigger bucket.
-    sql.exec("UPDATE il_tg_queue SET bucket=NULL WHERE kind='error'");
-    await call('/api/diagnostics',{installId,platform:'iOS',events:[event]});
-    await drain(env);
+test('Apple device failures are counted in the digest, while a burst alerts the errors topic',async t=>{
+  const {call,env,sql,sent,c}=telegramFixture(t);
+  const now=Date.now();
+  for (let i=0;i<6;i++) {
+    const event={ts:now,id:'apple-'+i,category:'auth',operation:'auth.provider',
+      provider:'apple',code:'apple_unknown',appVersion:'1.0.2+12'};
+    await call('/api/diagnostics',{installId:random().slice(0,32),platform:'iOS',events:[event]});
+    if(i===0) await drain(env);
   }
-  await record('first');
-  assert.match(sent[0].text,/🔴 Не удалось войти через Apple.*apple_unknown/);
-  await record('repeat');
+  assert.equal(sent.length,0);
+  assert.equal(sql.prepare("SELECT repeats FROM il_tg_queue WHERE kind='error'").get().repeats,6);
+  await worker.scheduled({cron:'* * * * *',scheduledTime: Math.ceil(now/300000)*300000},env);
   assert.equal(sent.length,1);
-  await record('new','1.0.2+12');
-  assert.equal(sent.length,2);
-  sql.exec('UPDATE il_tg_queue SET delivered=delivered-3600001 WHERE delivered>0');
-  await record('later');
-  assert.equal(sent.length,3);
-  assert.equal(sql.prepare("SELECT count(*) n FROM il_events WHERE type='diagnostics'").get().n,4);
+  assert.equal(sent[0].message_thread_id,c.topics.errors);
+  assert.match(sent[0].text,/Всплеск ошибок.*<b>6<\/b>/s);
+  await drain(env);
+  assert.equal(sent.length,1);
 });
 
 test('IL diagnostics only, no untrusted descriptions or identity, retries and dedup',async t=>{
@@ -411,7 +493,7 @@ test('IL diagnostics only, no untrusted descriptions or identity, retries and de
   await Promise.all([drain(env),drain(env)]);
   assert.equal(sent.length,1);
   assert.equal(sent[0].message_thread_id,c.topics.errors);
-  assert.match(sent[0].text,/iap.buy.*storekit_duplicate_product_object.*iOS.*1.0.0\+9 × 2/);
+  assert.match(sent[0].text,/iOS.*1.0.0\+9.*iap.buy.*storekit_duplicate_product_object.*Повторов с прошлого сообщения: 1/s);
   assert.doesNotMatch(JSON.stringify(sent),/member-|SENSITIVE|@example/);
   await call('/api/diagnostics',{...data,events:[{...event,id:'g'}]});
   await drain(env);
@@ -429,7 +511,7 @@ test('report is private and sent to the IL topic, delivery never blocks HTTP',as
   assert.equal(res.status,200);
   await Promise.all(pending);
   assert.equal(sent[0].message_thread_id,c.topics.reports);
-  assert.match(sent[0].text,/123.*B.*HE/);
+  assert.match(sent[0].text,/123.*B.*HE/s);
   assert.doesNotMatch(JSON.stringify(sent),/private/);
 });
 
@@ -445,6 +527,7 @@ test('owner-only webhook, bound support links, idempotent reply, close and reope
   assert.doesNotMatch(JSON.stringify(sent),/private/);
   assert.equal(sent[1].reply_markup.inline_keyboard[0][0].url,
     'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#support/67');
+  assert.match(sent[1].text,/Новое обращение в техподдержку/);
   assert.match(sent[1].text,/прямо в этой теме/);
   const link='/api/admin/support?topic=67';
   assert.equal((await call(link)).status,401);
@@ -475,6 +558,7 @@ test('owner-only webhook, bound support links, idempotent reply, close and reope
   await hook({message_id:90,text:'/close'});
   await hook({message_id:91,text:'do not deliver during close'});
   await drain(env);
+  assert.match(sent.at(-2).text,/✅ Обращение завершено/);
   assert.equal(sent.at(-1).method,'closeForumTopic');
   await hook({message_id:92,text:'do not deliver after close'});
   assert.equal(answers().length,3);
@@ -509,7 +593,7 @@ test('Telegram status checks only routing and membership, without exposing bot c
       can_manage_topics:true,user:{username:'private'}}});
   });
   const data=await (await call(url,undefined,admin)).json();
-  assert.deepEqual(data.telegram,{configured:true,pending:0,deferred:0,webhook:true,
+  assert.deepEqual(data.telegram,{configured:true,registrations:false,pending:0,deferred:0,webhook:true,
     waiting:0,lastErrorAt:null,topicAdmin:true,ownerPresent:true,privateForum:true});
   assert.equal(api.mock.callCount(),4);
 });
@@ -526,9 +610,16 @@ test('exports restricted to owner in the error thread',async t=>{
   assert.equal(sent.length,1);
   assert.equal(sent[0].method,'sendDocument');
   assert.match(await sent[0].document.text(),/Иерусалим/);
+  assert.match(sent[0].document.name,/\.csv$/);
+  await hook({...cmd,message_id:89,text:'/export'});
+  await drain(env);
+  assert.match(sent.at(-1).text,/export_day_full/);
+  await hook({...cmd,message_id:90,text:'/export_all_full@PddDriveIsraelLogsBot'});
+  await drain(env);
+  assert.equal(sent.at(-1).method,'sendDocument');
 });
 
-test('no individual registration alert, one local daily pair, Israel DST, seven-day graphs',async t=>{
+test('install pings stay silent and both daily graphs go to General at 22:00 in Israel',async t=>{
   const {env,sql,call,sent,c}=telegramFixture(t);
   await login(sql,'apple_test');
   await call('/',{country:'il',kind:'new',install_id:random().slice(0,32)});
@@ -540,13 +631,17 @@ test('no individual registration alert, one local daily pair, Israel DST, seven-
   const spring=reportRange(Date.parse('2026-03-27T19:00Z'));
   assert.equal(spring.at(-1)-spring.at(-2),23*3600000);
   sql.prepare('UPDATE il_installs SET created=?').run(winter-1);
-  assert.match(await summary(env.IL_DB,winter,false),/Первые запуски · 1/);
+  assert.match(await summary(env.IL_DB,winter,false),/Первые запуски: <b>1<\/b>/);
   await enqueueDaily(env.IL_DB,winter);
   await worker.scheduled({cron:'* * * * *',scheduledTime:winter},env);
   assert.equal(sent.length,2);
-  assert.equal(sent[0].message_thread_id,undefined);
-  assert.match(sent[0].text,/22:00/);
-  assert.equal(sent[1].message_thread_id,c.topics.purchases);
+  for (const report of sent) {
+    assert.equal(report.message_thread_id,undefined);
+    assert.equal(report.method,'sendPhoto');
+    assert.equal(report.photo.type,'image/png');
+    assert.equal(report.parse_mode,'HTML');
+    assert.match(report.caption,/22:00/);
+  }
 });
 
 test('store renewal, grant, promo, content and notification routing',async t=>{
@@ -564,7 +659,11 @@ test('store renewal, grant, promo, content and notification routing',async t=>{
   assert.deepEqual(sent.map(m=>m.message_thread_id),[13,13,12,12,15,15]);
   assert.doesNotMatch(JSON.stringify(sent),/SECRET777|google_user|receipt|article|privacy/);
   assert.equal(sent[2].message_thread_id,c.topics.purchases);
-  assert.match(sent[2].text,/6 месяцев/);
+  assert.match(sent[0].text,/🎁 <b>Ручная выдача Premium/);
+  assert.match(sent[1].text,/🎟 Активирован промокод/);
+  assert.match(sent[2].text,/⭐⭐⭐\n<b>Покупка Premium.*6 месяцев.*🍏 App Store/s);
+  assert.match(sent[3].text,/🔄\n<b>Продление Premium/);
+  assert.ok(sent.every(m=>m.parse_mode==='HTML'));
 });
 
 test('only IL operator can record an expense and Telegram gets just amount and currency once',async t=>{
@@ -620,7 +719,6 @@ test('tutor uses only matching private images, including on follow-ups, and refu
   assert.match(sent.at(-1)[0].content,/No image/);
 });
 
-import { generateKeyPair, exportPKCS8, SignJWT } from 'jose';
 import { accountToken, refreshReceipts } from '../billing.js';
 
 async function paymentFixture(store) {

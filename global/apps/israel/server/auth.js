@@ -1,3 +1,4 @@
+import { registrationNotice } from './telegram_reports.js';
 import { profileSettings } from './profile.js';
 import { createRemoteJWKSet, jwtVerify, errors } from 'jose';
 import { ApiError, digest, hex, json, requireThat, text } from './http.js';
@@ -48,14 +49,18 @@ export async function login(env, body) {
   const now = Date.now();
   const expires = now + 30 * 86400000;
   const token = 'il_' + hex(crypto.getRandomValues(new Uint8Array(32)));
-  const [, , record] = await db.batch([
+  // D1 serializes the existence check and both inserts in the same transaction.
+  // If session creation fails, the registration notice rolls back with it.
+  const notice = registrationNotice(env, profile, body.appVersion, now);
+  const result = await db.batch([
+    ...(notice ? [notice] : []),
     db.prepare('INSERT OR IGNORE INTO il_accounts(id,profile,created,platform) VALUES(?,?,?,?)')
       .bind(profile.id, JSON.stringify(profile), now, text(body.platform,20)),
     db.prepare('INSERT INTO il_sessions(digest,account,expires) VALUES(?,?,?)')
       .bind(await digest(token), profile.id, expires),
     db.prepare('SELECT profile,created FROM il_accounts WHERE id=?').bind(profile.id),
   ]);
-  const row = record.results[0];
+  const row = result.at(-1).results[0];
   const user = {...JSON.parse(row.profile), createdAt: new Date(row.created).toISOString()};
   return json({ok:true, token, expiresAt:new Date(expires).toISOString(), user,
     profile:await profileSettings(db,profile.id)});
