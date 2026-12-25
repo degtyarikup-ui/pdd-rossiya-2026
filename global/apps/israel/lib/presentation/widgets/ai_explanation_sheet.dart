@@ -11,6 +11,8 @@ import 'package:pdd_israel/data/services/auth_service.dart';
 import 'package:pdd_israel/presentation/widgets/auth_modal_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
+import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
+import 'package:pdd_israel/presentation/widgets/premium_badge.dart';
 
 class AiExplanationSheet extends StatefulWidget {
   final String questionId;
@@ -274,6 +276,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return ListenableBuilder(
@@ -294,7 +297,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               maxHeight: MediaQuery.of(context).size.height * 0.88,
             ),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+              color: sheetColor,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(24),
               ),
@@ -303,11 +306,11 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               top: false,
               child: Padding(
                 padding: EdgeInsets.only(bottom: bottomInset),
-                child: Column(
+                child: AppHeaderColumn(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 1. Header with Title & Limit Badge
+                    // 1. Official source label
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                         AppDimensions.screenPadding,
@@ -317,59 +320,43 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.premiumAmberSurface,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 15,
-                                  color: colors.premiumAmber,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  appL10n.aiOfficialComment,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: colors.premiumAmber,
-                                    fontFamily: 'Onest',
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.accentSurface10,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 15,
+                                    color: colors.accent,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      appL10n.aiOfficialComment,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.accent,
+                                        fontFamily: 'Onest',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           if (isPrem)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF162B1D)
-                                    : const Color(0xFFE8F8F0),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Text(
-                                'PRO',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF2BC280),
-                                  fontFamily: 'Onest',
-                                ),
-                              ),
-                            )
+                            const PremiumBadge()
                           else
                             GestureDetector(
                               onTap: !CountryConfig.storeSales
@@ -411,7 +398,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                                 ),
                               ),
                             ),
-                          const Spacer(),
                         ],
                       ),
                     ),
@@ -422,7 +408,11 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                           ? _buildLoadingInitial(colors)
                           : _initialError != null
                           ? _buildErrorInitial(colors)
-                          : _buildChatList(colors),
+                          : AppScrollFade(
+                              underHeader: true,
+                              backgroundColor: sheetColor,
+                              child: _buildChatList(colors),
+                            ),
                     ),
 
                     // 3. Quick Suggestion Chips (only when limit not reached)
@@ -434,7 +424,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                     // 4. Input Field Bar OR Premium Limit Banner
                     if (!_isLoadingInitial && _initialError == null)
                       if (hasReachedLimit)
-                        _buildLimitReachedBanner(colors, isDark)
+                        _buildLimitReachedBanner(colors)
                       else
                         _buildInputBar(colors),
                   ],
@@ -447,7 +437,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
     );
   }
 
-  Widget _buildLimitReachedBanner(AppThemeColors colors, bool isDark) {
+  Widget _buildLimitReachedBanner(AppThemeColors colors) {
     return Container(
       margin: const EdgeInsets.fromLTRB(
         AppDimensions.screenPadding,
@@ -457,14 +447,14 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFA53C),
+        color: colors.gray,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.hourglass_empty_rounded,
-            color: Colors.white,
+            color: colors.primaryText,
             size: 22,
           ),
           const SizedBox(width: 12),
@@ -482,7 +472,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: colors.primaryText,
                     fontFamily: 'Onest',
                   ),
                 ),
@@ -495,7 +485,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                         : appL10n.aiGoPremium,
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: Colors.white.withValues(alpha: 0.95),
+                      color: colors.primaryText,
                       fontFamily: 'Onest',
                     ),
                   ),
@@ -503,10 +493,10 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               ],
             ),
           ),
-          const SizedBox(width: 10),
           if (CountryConfig.storeSales &&
               !PremiumService.instance.isPremium &&
-              !_waitingToRetry)
+              !_waitingToRetry) ...[
+            const SizedBox(width: 10),
             ElevatedButton(
               onPressed: () =>
                   PremiumPaywallSheet.show(context, source: 'ai_cta'),
@@ -534,6 +524,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -567,7 +558,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
             ElevatedButton(
               onPressed: _loadInitialExplanation,
               style: ElevatedButton.styleFrom(
-                backgroundColor: colors.premiumAmber,
+                backgroundColor: colors.accent,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -591,7 +582,7 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(
         AppDimensions.screenPadding,
-        8,
+        AppScrollFade.headerInset + 8,
         AppDimensions.screenPadding,
         14,
       ),
@@ -667,16 +658,18 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
                   Icon(
                     Icons.smart_toy_outlined,
                     size: 13.5,
-                    color: colors.premiumAmber,
+                    color: colors.accent,
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    appL10n.aiSheetTitle,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.secondaryText,
-                      fontFamily: 'Onest',
+                  Flexible(
+                    child: Text(
+                      appL10n.aiSheetTitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.secondaryText,
+                        fontFamily: 'Onest',
+                      ),
                     ),
                   ),
                 ],
@@ -721,7 +714,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
               fontSize: fontSize,
               height: height,
               fontWeight: defaultWeight,
-              fontFamily: 'Onest',
             ),
           ),
         );
@@ -735,7 +727,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
             fontSize: fontSize,
             height: height,
             fontWeight: FontWeight.w700,
-            fontFamily: 'Onest',
           ),
         ),
       );
@@ -751,7 +742,6 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
             fontSize: fontSize,
             height: height,
             fontWeight: defaultWeight,
-            fontFamily: 'Onest',
           ),
         ),
       );

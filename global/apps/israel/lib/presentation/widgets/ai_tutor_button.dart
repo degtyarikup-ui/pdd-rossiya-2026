@@ -17,7 +17,7 @@ class AiTutorButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = CustomPaint(
-      size: Size.square(size < 52 ? 22 : 26),
+      size: const Size.square(26),
       painter: const _TutorIconPainter(),
     );
     final label = appL10n.aiSheetTitle;
