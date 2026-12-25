@@ -70,7 +70,7 @@ class SignInRequiredView extends StatelessWidget {
                   ElevatedButton(
                     onPressed: () => AuthModalSheet.show(context),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: colors.accentFill,
+                      backgroundColor: colors.accent,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       minimumSize: const Size.fromHeight(52),

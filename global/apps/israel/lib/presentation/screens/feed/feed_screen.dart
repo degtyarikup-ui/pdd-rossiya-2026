@@ -4,7 +4,6 @@ import 'package:pdd_israel/data/services/achievement_award_service.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
@@ -20,7 +19,6 @@ import 'package:pdd_israel/presentation/widgets/ai_tutor_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_israel/presentation/widgets/premium_paywall_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/question_voice_toggle.dart';
-import 'package:pdd_israel/presentation/widgets/question_next_bottom_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 
@@ -55,6 +53,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
   final ValueNotifier<double> _timerProgressNotifier = ValueNotifier<double>(
     1.0,
   );
+  final ValueNotifier<int> _remainingSecondsNotifier = ValueNotifier<int>(0);
   final ValueNotifier<bool> _isCurrentAnsweredNotifier = ValueNotifier<bool>(
     false,
   );
@@ -150,6 +149,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     _pageController.dispose();
     _bounceController.dispose();
     _timerProgressNotifier.dispose();
+    _remainingSecondsNotifier.dispose();
     _isCurrentAnsweredNotifier.dispose();
     _isCurrentCorrectNotifier.dispose();
     super.dispose();
@@ -400,27 +400,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     },
   );
 
-  // A card may publish its initial timer while PageView is laying out a new
-  // child. Its sibling footer can only repaint after that frame has finished.
-  void _updateFooter(int index, VoidCallback update) {
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _currentIndex == index) update();
-      });
-    } else {
-      update();
-    }
-  }
-
   Widget _buildFeedContent(
     BuildContext context,
     List<FeedItem> displayItems,
     AppThemeColors colors,
   ) {
     final settings = ref.watch(appSettingsProvider);
-    final voiceEnabled =
-        settings.voiceEnabled && ref.watch(practiceAccessProvider);
+    final voiceEnabled = settings.voiceEnabled && ref.watch(practiceAccessProvider);
     final isPaused =
         _isAiSheetOpen || _isVoiceSheetOpen || !_isAppActive || _isRefreshing;
     final currentItem = _currentIndex < displayItems.length
@@ -431,9 +417,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
       maxWidth: AppContentFrame.compactWidth,
       child: Scaffold(
         backgroundColor: colors.homeScreenBackground,
-        body: Column(
+        body: Stack(
           children: [
-            Expanded(
+            // 1. Full-screen PageView (Cards and their top controls swipe together)
+            Positioned.fill(
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
                   if (_currentIndex == 0 && !_isRefreshing) {
@@ -477,144 +464,185 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                       },
                       onAutoNext: _autoNext,
                       onPrevious: _previousPage,
-                      onTimerTick: (progress, _) => _updateFooter(index, () {
+                      onTimerTick: (progress, remainingSec) {
                         _timerProgressNotifier.value = progress;
-                      }),
-                      onAnswerStateChanged: (isAnswered, isCorrect) =>
-                          _updateFooter(index, () {
-                            _isCurrentAnsweredNotifier.value = isAnswered;
-                            _isCurrentCorrectNotifier.value = isCorrect;
-                          }),
+                        _remainingSecondsNotifier.value = remainingSec;
+                      },
+                      onAnswerStateChanged: (isAnswered, isCorrect) {
+                        _isCurrentAnsweredNotifier.value = isAnswered;
+                        _isCurrentCorrectNotifier.value = isCorrect;
+                      },
                     );
                   },
                 ),
               ),
             ),
 
-            // Keep the controls outside the scrollable answers, even in RTL.
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimensions.screenPadding,
-                vertical: AppDimensions.spacingS,
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: _buildCaption(currentItem, colors)),
-                  const SizedBox(width: AppDimensions.spacingS),
-                  if (currentItem.rawQuestionId case final id?) ...[
-                    Consumer(
-                      builder: (context, ref, _) {
-                        final favorite = ref.watch(
-                          favoriteQuestionProvider(id),
-                        );
-                        return QuestionFavoriteButton(
-                          size: 44,
-                          isFavorite: favorite.value ?? false,
-                          onPressed: () async {
-                            HapticFeedbackHelper.tap();
-                            final category = ref
-                                .read(appSettingsProvider)
-                                .ticketCategory;
-                            final ds = ref.read(progressDataSourceProvider);
-                            await ds.toggleFavorite(id, category);
-                            ref.read(appDataRefreshProvider.notifier).state++;
+            // 2. Fixed Bottom Countdown Timing Line (Firmly pinned to bottom)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _buildBottomTimingBar(colors, currentItem),
+            ),
+
+            // 3. Floating "Свайпай ↑" Hint (Shown maximum 3 times)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 16,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _isCurrentAnsweredNotifier,
+                builder: (context, isAnswered, _) {
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: _isCurrentCorrectNotifier,
+                    builder: (context, isCorrect, _) {
+                      final shouldShowHint =
+                          _swipeHintCount < 3 && isAnswered && !isCorrect;
+                      if (!shouldShowHint) return const SizedBox.shrink();
+
+                      return Center(
+                        child: AnimatedBuilder(
+                          animation: _bounceAnimation,
+                          builder: (context, child) {
+                            return Transform.translate(
+                              offset: Offset(0, _bounceAnimation.value),
+                              child: child,
+                            );
                           },
-                        );
-                      },
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                HapticFeedbackHelper.tap();
+                                _incrementSwipeHintCount();
+                                _autoNext();
+                              },
+                              borderRadius: BorderRadius.circular(24),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.accent,
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      appL10n.feedSwipeHint,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.3,
+                                      ),
+                                    ),
+                                    SizedBox(width: 6),
+                                    Icon(
+                                      Icons.arrow_upward_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+
+            // 4. Floating AI & Favorite controls (bottom right corner, above bottom nav bar)
+            Positioned.directional(
+              textDirection: Directionality.of(context),
+              end: AppDimensions.screenPadding,
+              bottom: 24,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ...[
+                    AiTutorButton(
+                      size: 44,
+                      onPressed: () => _openAiChatForCurrentItem(currentItem),
                     ),
-                    const SizedBox(width: AppDimensions.spacingS),
+                    const SizedBox(height: 10),
                   ],
-                  AiTutorButton(
-                    size: 44,
-                    onPressed: () => _openAiChatForCurrentItem(currentItem),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final currentItem = _currentIndex < displayItems.length
+                          ? displayItems[_currentIndex]
+                          : null;
+                      final qId = currentItem?.rawQuestionId;
+                      if (qId == null) return const SizedBox.shrink();
+
+                      final isFavAsync = ref.watch(
+                        favoriteQuestionProvider(qId),
+                      );
+                      final isFav = isFavAsync.value ?? false;
+
+                      return _buildFloatingActionButton(
+                        icon: isFav
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        iconColor: isFav ? Colors.white : colors.primaryText,
+                        backgroundColor: isFav ? colors.gold : null,
+                        onTap: () async {
+                          HapticFeedbackHelper.tap();
+                          final category = ref
+                              .read(appSettingsProvider)
+                              .ticketCategory;
+                          final ds = ref.read(progressDataSourceProvider);
+                          await ds.toggleFavorite(qId, category);
+                          ref.read(appDataRefreshProvider.notifier).state++;
+                        },
+                        colors: colors,
+                      );
+                    },
                   ),
                 ],
               ),
             ),
-            _buildBottomTimingBar(colors),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildCaption(FeedItem item, AppThemeColors colors) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _isCurrentAnsweredNotifier,
-      builder: (context, isAnswered, _) => ValueListenableBuilder<bool>(
-        valueListenable: _isCurrentCorrectNotifier,
-        builder: (context, isCorrect, _) {
-          if (_swipeHintCount >= 3 || !isAnswered || isCorrect) {
-            return Row(
-              children: [
-                if (item.isAiSmart) ...[
-                  Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 16,
-                    color: colors.accent,
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                if (item.badgeText case final badge?)
-                  Flexible(
-                    child: Text(
-                      badge,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
-                        color: colors.secondaryText,
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          }
-          return Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.accentFill,
-                foregroundColor: colors.white,
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: () {
-                HapticFeedbackHelper.tap();
-                _incrementSwipeHintCount();
-                _autoNext();
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(child: Text(appL10n.feedSwipeHint, maxLines: 2)),
-                  const SizedBox(width: 6),
-                  AnimatedBuilder(
-                    animation: _bounceAnimation,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(
-                        0,
-                        MediaQuery.disableAnimationsOf(context)
-                            ? 0
-                            : _bounceAnimation.value * .55,
-                      ),
-                      child: child,
-                    ),
-                    child: const Icon(Icons.arrow_upward_rounded, size: 18),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+  Widget _buildFloatingActionButton({
+    required IconData icon,
+    required Color iconColor,
+    Color? backgroundColor,
+    required VoidCallback onTap,
+    required AppThemeColors colors,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: backgroundColor ?? colors.cardBackground,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: backgroundColor != null
+                ? Colors.transparent
+                : colors.divider,
+            width: 1,
+          ),
+        ),
+        child: Center(child: Icon(icon, color: iconColor, size: 20)),
       ),
     );
   }
 
-  Widget _buildBottomTimingBar(AppThemeColors colors) {
+  Widget _buildBottomTimingBar(AppThemeColors colors, FeedItem currentItem) {
     return IgnorePointer(
       child: ValueListenableBuilder<bool>(
         valueListenable: _isCurrentAnsweredNotifier,
@@ -627,11 +655,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                 builder: (context, progress, _) {
                   Color barColor;
                   if (isAnswered) {
-                    barColor = isCorrect ? colors.greenStroke : colors.red;
+                    barColor = isCorrect ? colors.green : colors.red;
                   } else if (progress > 0.3) {
                     barColor = colors.accent;
                   } else if (progress > 0.15) {
-                    barColor = colors.goldStroke;
+                    barColor = colors.gold;
                   } else {
                     barColor = colors.red;
                   }
@@ -640,7 +668,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                     height: 3.5,
                     child: LinearProgressIndicator(
                       value: (isAnswered) ? 1.0 : progress,
-                      backgroundColor: colors.lightBlueGray,
+                      backgroundColor: colors.cardBackground.withValues(
+                        alpha: 0.5,
+                      ),
                       valueColor: AlwaysStoppedAnimation<Color>(barColor),
                       minHeight: 3.5,
                     ),

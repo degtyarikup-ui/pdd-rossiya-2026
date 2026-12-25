@@ -215,7 +215,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: colors.accentSurface10,
+                    color: colors.accent.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -242,7 +242,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: colors.accentSurface10,
+                    color: colors.accent.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -320,13 +320,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (ctx) => Scaffold(
-          backgroundColor: AppColors.black,
+          backgroundColor: Colors.black,
           appBar: AppBar(
-            backgroundColor: AppColors.black,
-            systemOverlayStyle: SystemUiOverlayStyle.light,
+            backgroundColor: Colors.black,
             elevation: 0,
             leading: IconButton(
-              icon: const Icon(Icons.close_rounded, color: AppColors.white),
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
               onPressed: () => Navigator.of(ctx).pop(),
             ),
           ),
@@ -548,59 +547,51 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               ),
               child: Row(
                 children: [
-                  Tooltip(
-                    message: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    child: AppChromeIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      onTap: () {
-                        HapticFeedbackHelper.tap();
-                        Navigator.of(context).pop();
-                      },
-                    ),
+                  AppChromeIconButton(
+                    icon: Icons.arrow_back_rounded,
+                    onTap: () {
+                      HapticFeedbackHelper.tap();
+                      Navigator.of(context).pop();
+                    },
                   ),
                   const SizedBox(width: AppDimensions.spacingM),
-                  if (MediaQuery.sizeOf(context).width >= 375 &&
-                      MediaQuery.textScalerOf(context).scale(16) <= 20) ...[
-                    ClipOval(
-                      child: Image.asset(
-                        'assets/images/support_manager.webp',
-                        width: 40,
-                        height: 40,
-                        fit: BoxFit.cover,
-                        excludeFromSemantics: true,
-                      ),
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: colors.accent.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
                     ),
-                    const SizedBox(width: AppDimensions.spacingS),
-                  ],
+                    child: Icon(
+                      Icons.support_agent_rounded,
+                      color: colors.accent,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: AppDimensions.spacingS),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            appL10n.supportChatTitle,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: colors.primaryText,
-                            ),
+                        Text(
+                          appL10n.supportChatTitle,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colors.primaryText,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            appL10n.supportChatSubtitle,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.secondaryText,
-                            ),
+                        Text(
+                          appL10n.supportChatSubtitle,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: colors.secondaryText,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
@@ -650,54 +641,33 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                 ),
               )
             : SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Column(
-                    children: [
-                      Expanded(
-                        child: _isLoading
-                            ? const Center(child: AppLoadingIndicator())
-                            : _messages.isEmpty
-                            ? _buildEmptyState(colors)
-                            : RefreshIndicator(
-                                color: colors.accent,
-                                onRefresh: () =>
-                                    _refreshMessages(silent: false),
-                                child: ListView.builder(
-                                  controller: _scrollController,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    AppDimensions.spacingM,
-                                    AppScrollFade.headerInset +
-                                        AppDimensions.spacingM,
-                                    AppDimensions.spacingM,
-                                    AppDimensions.spacingM,
-                                  ),
-                                  itemCount: _messages.length,
-                                  itemBuilder: (context, index) {
-                                    return _buildMessageItem(
-                                      _messages[index],
-                                      colors,
-                                    );
-                                  },
-                                ).withScrollFade(underHeader: true),
-                              ),
-                      ),
-                      // Keep the composer reachable with a keyboard, photo
-                      // preview and large text on a short landscape screen.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: constraints.maxHeight * .8,
-                        ),
-                        child: SingleChildScrollView(
-                          reverse: true,
-                          primary: false,
-                          child: _buildInputArea(
-                            colors,
-                            compact: constraints.maxHeight < 350,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: _isLoading
+                          ? const Center(child: AppLoadingIndicator())
+                          : _messages.isEmpty
+                          ? _buildEmptyState(colors)
+                          : RefreshIndicator(
+                              color: colors.accent,
+                              onRefresh: () => _refreshMessages(silent: false),
+                              child: ListView.builder(
+                                controller: _scrollController,
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppDimensions.spacingM, AppScrollFade.headerInset + AppDimensions.spacingM, AppDimensions.spacingM, AppDimensions.spacingM,
+                                ),
+                                itemCount: _messages.length,
+                                itemBuilder: (context, index) {
+                                  return _buildMessageItem(
+                                    _messages[index],
+                                    colors,
+                                  );
+                                },
+                              ).withScrollFade(underHeader: true),
+                            ),
+                    ),
+                    _buildInputArea(colors),
+                  ],
                 ),
               ),
       ),
@@ -715,7 +685,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
-                color: colors.accentSurface10,
+                color: colors.accent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -796,7 +766,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             Container(
               width: 28,
               height: 28,
-              margin: const EdgeInsetsDirectional.only(end: 8, bottom: 4),
+              margin: const EdgeInsets.only(right: 8, bottom: 4),
               child: ClipOval(
                 child: Image.asset(
                   'assets/images/support_manager.webp',
@@ -819,12 +789,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     : AppDimensions.spacingS + 2,
               ),
               decoration: BoxDecoration(
-                color: isUser ? colors.accentFill : colors.cardBackground,
-                borderRadius: BorderRadiusDirectional.only(
-                  topStart: const Radius.circular(16),
-                  topEnd: const Radius.circular(16),
-                  bottomStart: Radius.circular(isUser ? 16 : 4),
-                  bottomEnd: Radius.circular(isUser ? 4 : 16),
+                color: isUser ? colors.accent : colors.cardBackground,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(16),
+                  topRight: const Radius.circular(16),
+                  bottomLeft: Radius.circular(isUser ? 16 : 4),
+                  bottomRight: Radius.circular(isUser ? 4 : 16),
                 ),
                 border: isUser
                     ? null
@@ -840,8 +810,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                 children: [
                   if (!isUser) ...[
                     Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        start: imageProvider != null ? 4 : 0,
+                      padding: EdgeInsets.only(
+                        left: imageProvider != null ? 4 : 0,
                         bottom: 4,
                       ),
                       child: Text(
@@ -874,37 +844,37 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     ),
                   const SizedBox(height: 4),
                   Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      end: imageProvider != null ? 4 : 0,
+                    padding: EdgeInsets.only(
+                      right: imageProvider != null ? 4 : 0,
                     ),
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 4,
-                      runSpacing: 4,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           timeStr,
-                          textDirection: TextDirection.ltr,
                           style: TextStyle(
                             fontSize: 10.5,
-                            color: isUser ? colors.white : colors.secondaryText,
+                            color: isUser
+                                ? Colors.white.withValues(alpha: 0.7)
+                                : colors.secondaryText,
                           ),
                         ),
                         if (isUser) ...[
+                          const SizedBox(width: 4),
                           if (msg.status == SupportMessageStatus.sending)
                             SizedBox(
                               width: 10,
                               height: 10,
                               child: CircularProgressIndicator(
                                 strokeWidth: 1.5,
-                                color: colors.white,
+                                color: Colors.white.withValues(alpha: 0.7),
                               ),
                             )
                           else if (msg.status == SupportMessageStatus.sent)
                             Icon(
                               Icons.done_all_rounded,
                               size: 13,
-                              color: colors.white,
+                              color: Colors.white.withValues(alpha: 0.8),
                             )
                           else if (msg.status == SupportMessageStatus.failed)
                             GestureDetector(
@@ -912,22 +882,18 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
+                                  const Icon(
                                     Icons.error_outline_rounded,
                                     size: 13,
-                                    color: colors.white,
+                                    color: Colors.redAccent,
                                   ),
-                                  const SizedBox(width: 3),
-                                  Flexible(
-                                    child: Text(
-                                      appL10n.supportChatRetry,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        decoration: TextDecoration.underline,
-                                        decorationColor: colors.white,
-                                      ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    appL10n.supportChatRetry,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: Colors.redAccent,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ],
@@ -946,7 +912,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     );
   }
 
-  Widget _buildInputArea(AppThemeColors colors, {required bool compact}) {
+  Widget _buildInputArea(AppThemeColors colors) {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppDimensions.spacingM,
@@ -1001,7 +967,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Flexible(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 180),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -1092,25 +1059,16 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     controller: _textController,
                     focusNode: _focusNode,
                     minLines: 1,
-                    maxLines: compact ? 2 : 4,
+                    maxLines: 4,
                     textCapitalization: TextCapitalization.sentences,
                     style: TextStyle(fontSize: 14.5, color: colors.primaryText),
                     decoration: InputDecoration(
                       hintText: appL10n.supportChatPlaceholder,
-                      hintMaxLines: 1,
-                      filled: false,
                       hintStyle: TextStyle(
                         fontSize: 14,
                         color: colors.secondaryText,
                       ),
                       border: InputBorder.none,
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(22),
-                        borderSide: BorderSide(
-                          color: colors.accent,
-                          width: 1.2,
-                        ),
-                      ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 10,
@@ -1138,26 +1096,24 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: canSend || _isSending
-                              ? colors.accentFill
-                              : colors.gray,
+                          color: canSend
+                              ? colors.accent
+                              : colors.divider.withValues(alpha: 0.4),
                           shape: BoxShape.circle,
                         ),
                         child: Center(
                           child: _isSending
-                              ? SizedBox(
+                              ? const SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: colors.white,
+                                    color: Colors.white,
                                   ),
                                 )
-                              : Icon(
+                              : const Icon(
                                   Icons.send_rounded,
-                                  color: canSend
-                                      ? colors.white
-                                      : colors.secondaryText,
+                                  color: Colors.white,
                                   size: 19,
                                 ),
                         ),

@@ -1,4 +1,3 @@
-import 'package:pdd_israel/presentation/widgets/question_answer_card.dart';
 import 'package:pdd_israel/presentation/widgets/question_keyboard_shortcuts.dart';
 import 'package:pdd_israel/presentation/widgets/question_content_layout.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
@@ -814,7 +813,9 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
           height: AppChromeIconButton.size,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: _remainingTime < 120 ? colors.redLight : colors.lightAccent,
+            color: _remainingTime < 120
+                ? colors.redLight
+                : colors.accentSurface10,
             borderRadius: BorderRadius.circular(AppChromeIconButton.radius),
           ),
           child: Row(
@@ -830,7 +831,6 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                 fit: BoxFit.scaleDown,
                 child: Text(
                   _formatTime(_remainingTime),
-                  textDirection: TextDirection.ltr,
                   style: TextStyle(
                     fontSize: 15,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -854,7 +854,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
             children: [
               Row(children: [closeButton, gap, title, gap, voice]),
               const SizedBox(height: 8),
-              Align(alignment: AlignmentDirectional.centerEnd, child: timer),
+              Align(alignment: Alignment.centerRight, child: timer),
             ],
           );
         }
@@ -874,7 +874,12 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
 
     return QuestionContentLayout(
       pageIndex: pageIndex,
-      image: hasImage ? QuestionImage(assetPath: imagePath) : null,
+      image: hasImage
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+              child: QuestionImage(assetPath: imagePath),
+            )
+          : null,
       question: Text(
         questionText,
         style: TextStyle(
@@ -1012,18 +1017,17 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
         final answered = _savedAnswers[index] != null;
         final isAdditional = index >= _mainCount;
         final backgroundColor = isCurrent
-            ? colors.accentFill
+            ? colors.accent
             : answered
-            ? colors.lightAccent
+            ? colors.accent.withValues(alpha: 0.42)
             : isAdditional
-            ? colors.goldFill
+            ? colors.gold.withValues(alpha: 0.5)
             : colors.gray;
 
         return QuestionNumberChip(
           number: index + 1,
           backgroundColor: backgroundColor,
           muted: !isCurrent && !answered && !isAdditional,
-          foregroundColor: !isCurrent && answered ? colors.accent : null,
           onTap: () => _goToQuestion(index),
         );
       },
@@ -1036,24 +1040,93 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     required int index,
     required String text,
   }) {
+    final colors = AppColors.of(context);
     final saved = _savedAnswers[questionIndex];
     final isAnswered = saved != null;
     final isSelected = isAnswered
         ? (saved == index)
         : (questionIndex == _currentIndex && _selectedAnswerIndex == index);
 
-    return QuestionAnswerCard(
-      keyPrefix: 'exam',
-      number: index + 1,
-      text: text,
-      mark: isSelected
-          ? AnswerMark.selected
-          : isAnswered
-          ? AnswerMark.muted
-          : AnswerMark.idle,
-      onTap: !isAnswered && questionIndex == _currentIndex
-          ? () => _selectAnswer(index)
-          : null,
+    Color backgroundColor;
+    Color textColor;
+
+    if (isAnswered) {
+      if (isSelected) {
+        backgroundColor = colors.accentSurface10;
+        textColor = colors.primaryText;
+      } else {
+        backgroundColor = colors.cardBackground;
+        textColor = colors.secondaryText;
+      }
+    } else if (isSelected) {
+      backgroundColor = colors.accentSurface10;
+      textColor = colors.primaryText;
+    } else {
+      backgroundColor = colors.cardBackground;
+      textColor = colors.primaryText;
+    }
+
+    final canTap = !isAnswered && questionIndex == _currentIndex;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: canTap ? () => _selectAnswer(index) : null,
+        borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          padding: const EdgeInsets.all(AppDimensions.spacingL),
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: isAnswered
+                      ? (isSelected
+                            ? colors.accent.withValues(alpha: 0.2)
+                            : colors.gray)
+                      : isSelected
+                      ? colors.accent.withValues(alpha: 0.12)
+                      : colors.gray,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    '${index + 1}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isAnswered
+                          ? (isSelected ? colors.accent : colors.secondaryText)
+                          : isSelected
+                          ? colors.accent
+                          : colors.secondaryText,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppDimensions.spacingM),
+              Expanded(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: textColor,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

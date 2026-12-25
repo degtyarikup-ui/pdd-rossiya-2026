@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart';
 import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
@@ -7,7 +7,6 @@ import 'package:pdd_israel/data/models/ticket_category.dart';
 import 'package:pdd_israel/data/services/onboarding_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/screens/onboarding/widgets/onboarding_heading.dart';
 
 /// Экран 4 онбординга: дата готовности к экзамену по выбранному темпу и
 /// краткие факты о базе.
@@ -83,8 +82,10 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
     final colors = AppColors.of(context);
     final l10n = context.l10n;
     final config = CountryConfig.current;
-    final rules = config.examRules;
     final questions = widget.category.questionCount(l10n.localeName);
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final largeText = textScale > 1.3;
+
     final baseNow = widget.now ?? DateTime.now();
     final targetDate = DateTime(
       baseNow.year,
@@ -98,16 +99,11 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
-        final compact = availableHeight < 530;
-        final topPad = compact ? 4.0 : 12.0;
-        final sectionGap = compact ? 12.0 : 22.0;
-        final chartHeight = (availableHeight * (compact ? .23 : .285)).clamp(
-          92.0,
-          216.0,
-        );
-        final itemVerticalPad = compact
-            ? 8.0
-            : (availableHeight * .022).clamp(10.0, 18.0);
+        final topPad = (availableHeight * 0.022).clamp(10.0, 18.0);
+        final sectionGap = (availableHeight * 0.04).clamp(20.0, 32.0);
+        final chartHeight = (availableHeight * 0.275).clamp(148.0, 214.0);
+        final itemGap = (availableHeight * 0.018).clamp(10.0, 15.0);
+        final itemVerticalPad = (availableHeight * 0.025).clamp(13.0, 19.0);
 
         return SingleChildScrollView(
           key: const ValueKey('onboarding-step-3-scroll'),
@@ -120,14 +116,27 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
                   AppDimensions.screenPadding,
                   topPad,
                   AppDimensions.screenPadding,
-                  8,
+                  AppDimensions.spacingXL,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    OnboardingHeading(
-                      title: l10n.onboardingPlanReadyTitle(headlineDateLabel),
-                      subtitle: config.hasCdCategory
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.onboardingPlanReadyTitle(headlineDateLabel),
+                        style: TextStyle(
+                          fontSize: largeText ? 24 : 30,
+                          fontWeight: FontWeight.w800,
+                          height: 1.12,
+                          letterSpacing: -0.5,
+                          color: colors.primaryText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      config.hasCdCategory
                           ? l10n.onboardingPlanReadySubtitle(
                               categoryLabel,
                               widget.pace.minutesPerDay,
@@ -135,7 +144,13 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
                           : l10n.onboardingPlanReadyPaceOnlySubtitle(
                               widget.pace.minutesPerDay,
                             ),
-                      compact: compact,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w400,
+                        height: 1.35,
+                        color: colors.secondaryText,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                     SizedBox(height: sectionGap),
                     _ReadinessForecastCard(
@@ -145,83 +160,22 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
                       animation: _chartController,
                     ),
                     SizedBox(height: sectionGap),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.cardBackground,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: colors.divider),
+                    _PlanCheckItem(
+                      text: l10n.onboardingPlanItemTickets(
+                        (questions / config.examRules.mainCount).ceil(),
+                        questions,
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Column(
-                          children: [
-                            for (final (index, item) in [
-                              (
-                                Icons.style_rounded,
-                                colors.accent,
-                                colors.lightAccent,
-                                l10n.onboardingPlanItemTickets(
-                                  (questions / rules.mainCount).ceil(),
-                                  questions,
-                                ),
-                              ),
-                              (
-                                Icons.timer_rounded,
-                                colors.goldStroke,
-                                colors.goldLightSurface,
-                                l10n.onboardingPlanItemExam(
-                                  rules.mainCount,
-                                  rules.totalMinutes,
-                                  rules.maxMistakes,
-                                ),
-                              ),
-                              (
-                                Icons.offline_pin_rounded,
-                                colors.greenStroke,
-                                colors.greenLight,
-                                l10n.onboardingPlanItemOffline,
-                              ),
-                            ].indexed) ...[
-                              if (index > 0)
-                                Divider(height: 1, indent: compact ? 36 : 46),
-                              Padding(
-                                padding: EdgeInsets.symmetric(
-                                  vertical: itemVerticalPad,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: compact ? 28 : 34,
-                                      height: compact ? 28 : 34,
-                                      decoration: BoxDecoration(
-                                        color: item.$3,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Icon(
-                                        item.$1,
-                                        color: item.$2,
-                                        size: compact ? 17 : 21,
-                                      ),
-                                    ),
-                                    SizedBox(width: compact ? 8 : 12),
-                                    Expanded(
-                                      child: Text(
-                                        item.$4,
-                                        style: TextStyle(
-                                          fontSize: compact ? 13.5 : 15.5,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.28,
-                                          color: colors.primaryText,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
+                      verticalPadding: itemVerticalPad,
+                    ),
+                    SizedBox(height: itemGap),
+                    _PlanCheckItem(
+                      text: l10n.onboardingPlanItemExam,
+                      verticalPadding: itemVerticalPad,
+                    ),
+                    SizedBox(height: itemGap),
+                    _PlanCheckItem(
+                      text: l10n.onboardingPlanItemOffline,
+                      verticalPadding: itemVerticalPad,
                     ),
                   ],
                 ),
@@ -230,6 +184,59 @@ class _OnboardingPlanReadyStepState extends State<OnboardingPlanReadyStep>
           ),
         ).withScrollFade(backgroundColor: Colors.transparent);
       },
+    );
+  }
+}
+
+class _PlanCheckItem extends StatelessWidget {
+  const _PlanCheckItem({required this.text, required this.verticalPadding});
+
+  final String text;
+  final double verticalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.cardBackground,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.divider, width: 1),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: verticalPadding,
+        ),
+        child: Row(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.greenLight,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: Icon(Icons.check_rounded, size: 19, color: colors.green),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.32,
+                  color: colors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -259,7 +266,7 @@ class _ReadinessForecastCard extends StatelessWidget {
         border: Border.all(color: colors.divider, width: 1),
       ),
       child: Padding(
-        padding: EdgeInsets.all(chartHeight < 130 ? 12 : 18),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -272,33 +279,63 @@ class _ReadinessForecastCard extends StatelessWidget {
                     final progress = Curves.easeOutCubic.transform(
                       animation.value,
                     );
-                    // Mirror only the plot. The date labels already follow
-                    // the reading direction of the surrounding Row/Wrap.
-                    return Transform.flip(
-                      key: const ValueKey('onboarding-forecast-plot'),
-                      flipX: Directionality.of(context) == TextDirection.rtl,
-                      child: CustomPaint(
-                        size: Size(double.infinity, chartHeight),
-                        painter: _ForecastCurvePainter(
-                          progress: progress,
-                          startColor: colors.accent,
-                          midColor: Color.lerp(
-                            colors.accent,
-                            colors.greenStroke,
-                            .6,
-                          )!,
-                          endColor: colors.greenStroke,
-                          axisColor: colors.divider,
-                          surfaceColor: colors.cardBackground,
-                          flagDarkColor: colors.primaryText,
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _ForecastCurvePainter(
+                              progress: progress,
+                              startColor: colors.red,
+                              midColor: colors.gold,
+                              endColor: colors.green,
+                              axisColor: colors.divider,
+                              surfaceColor: colors.cardBackground,
+                              flagDarkColor: colors.primaryText,
+                            ),
+                          ),
                         ),
-                      ),
+                        Positioned(
+                          right: 32,
+                          top: 8,
+                          child: Opacity(
+                            opacity: ((progress - 0.55) / 0.45).clamp(0.0, 1.0),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.cardBackground,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: colors.divider,
+                                  width: 1,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  '100%',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.primaryText,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),
               ),
             ),
-            SizedBox(height: chartHeight < 130 ? 4 : 10),
+            const SizedBox(height: 12),
             if (largeText)
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
@@ -377,12 +414,8 @@ class _ForecastCurvePainter extends CustomPainter {
       ..color = axisColor
       ..strokeWidth = 1.2;
 
-    for (var i = 1; i <= 3; i++) {
-      final y = bottomY - (bottomY - topY) * i / 3;
-      for (double x = leftX; x < rightX - 4; x += 9) {
-        canvas.drawLine(Offset(x, y), Offset(x + 4, y), axisPaint);
-      }
-    }
+    // Вертикальная стартовая ось и нижняя базовая линия.
+    canvas.drawLine(Offset(leftX, topY - 4), Offset(leftX, bottomY), axisPaint);
     canvas.drawLine(Offset(leftX, bottomY), Offset(rightX, bottomY), axisPaint);
 
     final fullCurve = Path()
@@ -513,9 +546,6 @@ class _ForecastCurvePainter extends CustomPainter {
   bool shouldRepaint(covariant _ForecastCurvePainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.startColor != startColor ||
-      oldDelegate.midColor != midColor ||
-      oldDelegate.surfaceColor != surfaceColor ||
-      oldDelegate.flagDarkColor != flagDarkColor ||
       oldDelegate.endColor != endColor ||
       oldDelegate.axisColor != axisColor;
 }

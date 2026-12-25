@@ -979,9 +979,12 @@ class _SheetActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final (background, foreground) = switch (tone) {
-      _SheetButtonTone.primary => (colors.accentFill, AppColors.white),
+      _SheetButtonTone.primary => (colors.accent, AppColors.white),
       _SheetButtonTone.neutral => (colors.gray, colors.primaryText),
-      _SheetButtonTone.destructive => (colors.redLight, colors.red),
+      _SheetButtonTone.destructive => (
+        colors.red.withValues(alpha: colors.isDark ? 0.18 : 0.12),
+        colors.red,
+      ),
     };
 
     return PremiumPressFeedback(

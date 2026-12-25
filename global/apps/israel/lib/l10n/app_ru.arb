@@ -732,7 +732,7 @@
   "@interfaceSection": {
     "description": "Заголовок секции настроек интерфейса"
   },
-  "premiumAccessTitle": "Премиум-доступ",
+  "premiumAccessTitle": "Премиум доступ",
   "premiumBannerValidUntil": "Действует\nдо {date}",
   "@premiumBannerValidUntil": {
     "placeholders": {
@@ -898,8 +898,10 @@
   "notificationPromptLater": "Не сейчас",
   "premiumBannerSubtitle": "Лента без лимита, озвучка и больше вопросов ИИ",
   "premiumPlansTitle": "Выберите свой Премиум",
-  "examQuestionUnit": "вопросов",
-  "examMinuteUnit": "минут",
+  "premiumRatingValue": "30",
+  "premiumRatingLabel": "вопросов",
+  "premiumPassRateValue": "40",
+  "premiumPassRateLabel": "минут",
   "premiumBenefitAiTitle": "ИИ-инструктор",
   "premiumBenefitAiDetail": "больше вопросов в день",
   "premiumBenefitVoiceTitle": "Качественная",
@@ -1475,9 +1477,9 @@
     }
   },
   "onboardingHeroTitle": "Теория вождения в Израиле",
-  "onboardingHeroSubtitle": "Тренируйтесь на вопросах из базы Минтранса Израиля",
-  "onboardingSmartTitle": "Что стоит подтянуть?",
-  "onboardingSmartSubtitle": "Следите за прогрессом по {topics} темам и разбирайте ошибки",
+  "onboardingHeroSubtitle": "Тренируйтесь на вопросах Минтранса Израиля",
+  "onboardingSmartTitle": "Сразу видно,\nчто подтянуть",
+  "onboardingSmartSubtitle": "Темы для тренировки — {topics}. Статистика и работа над ошибками",
   "@onboardingSmartSubtitle": {
     "placeholders": {
       "topics": {
@@ -1486,10 +1488,10 @@
     }
   },
   "onboardingProgressExample": "Пример прогресса",
-  "studyTopicTrafficLaws": "Правила",
-  "studyTopicSafety": "Безопасность",
-  "studyTopicVehicle": "Устройство автомобиля",
-  "studyTopicSigns": "Знаки и разметка",
+  "onboardingTopicCrossroads": "Правила",
+  "onboardingTopicRegulator": "Безопасность",
+  "onboardingTopicParking": "Устройство автомобиля",
+  "onboardingTopicSigns": "Знаки и разметка",
   "onboardingTopicScore": "{done} из {total}",
   "@onboardingTopicScore": {
     "placeholders": {
@@ -1501,28 +1503,15 @@
       }
     }
   },
-  "onboardingSetupTitle": "Ваш план занятий",
+  "onboardingSetupTitle": "Категория и темп",
   "onboardingSetupPaceOnlyTitle": "Темп занятий",
-  "onboardingCategorySection": "Категория прав",
-  "licenseCar": "Легковая",
-  "licenseMotorcycle": "Мотоцикл",
-  "licenseTruck": "Грузовик",
-  "licenseHeavyTruck": "Тяжёлый грузовик",
-  "licenseBus": "Автобус",
-  "licenseTractor": "Трактор",
-  "onboardingMistakeLimit": "до {count}",
-  "onboardingMistakeUnit": "ошибок",
-  "onboardingSeePlan": "Показать план",
-  "onboardingConfirmPlan": "Сохранить план",
-  "@onboardingMistakeLimit": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "onboardingPaceSection": "Сколько времени в день?",
-  "onboardingPaceMinutes": "{minutes} мин в день",
+  "onboardingCategorySection": "Категория",
+  "onboardingCategoryAbTitle": "B",
+  "onboardingCategoryAbSubtitle": "Легковые автомобили",
+  "onboardingCategoryCdTitle": "C",
+  "onboardingCategoryCdSubtitle": "Грузовики",
+  "onboardingPaceSection": "Время в день",
+  "onboardingPaceMinutes": "{minutes} мин в день",
   "@onboardingPaceMinutes": {
     "placeholders": {
       "minutes": {
@@ -1530,10 +1519,10 @@
       }
     }
   },
-  "onboardingPaceCalmSub": "≈ 4 недели",
-  "onboardingPaceOptimalSub": "≈ 18 дней",
-  "onboardingPaceIntensiveSub": "≈ 10 дней",
-  "onboardingPlanReadyTitle": "План занятий\nдо {date}",
+  "onboardingPaceCalmSub": "~4 недели",
+  "onboardingPaceOptimalSub": "~18 дней",
+  "onboardingPaceIntensiveSub": "~10 дней",
+  "onboardingPlanReadyTitle": "План занятий\nдо {date}",
   "@onboardingPlanReadyTitle": {
     "placeholders": {
       "date": {
@@ -1541,7 +1530,7 @@
       }
     }
   },
-  "onboardingPlanReadySubtitle": "Категория {category} · {minutes} мин в день",
+  "onboardingPlanReadySubtitle": "Категория {category} · {minutes} мин в день",
   "@onboardingPlanReadySubtitle": {
     "placeholders": {
       "category": {
@@ -1571,21 +1560,8 @@
       }
     }
   },
-  "onboardingPlanItemExam": "Экзамен · {count} вопросов за {minutes} минут, до {limit} ошибок",
-  "@onboardingPlanItemExam": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "minutes": {
-        "type": "int"
-      },
-      "limit": {
-        "type": "int"
-      }
-    }
-  },
-  "onboardingPlanItemOffline": "Билеты доступны офлайн и без рекламы",
+  "onboardingPlanItemExam": "Экзамен · 30 вопросов за 40 минут, до 4 ошибок",
+  "onboardingPlanItemOffline": "Билеты доступны офлайн и без рекламы",
   "onboardingForecastToday": "Сегодня",
   "debugSection": "Отладка",
   "debugRestartOnboarding": "Открыть предпросмотр онбординга",

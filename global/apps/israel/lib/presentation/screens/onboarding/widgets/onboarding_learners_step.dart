@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
-import 'package:pdd_israel/presentation/screens/onboarding/widgets/onboarding_heading.dart';
-import 'package:pdd_israel/presentation/widgets/exam_facts.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
@@ -47,60 +46,55 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final l10n = context.l10n;
     final rows = CountryConfig.onboardingLearnerRows;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final largeText = textScale > 1.3;
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final height = constraints.maxHeight;
-        final compact = height < 530 || scale > 1.25;
-        final gap = (height * .035).clamp(12.0, 28.0);
-        final reserved = (compact ? 210 : 272) * scale.clamp(1.0, 1.5);
-        final cardHeight = ((height - reserved) / 2).clamp(92.0, 255.0);
-        final cardWidth = (cardHeight * .78).roundToDouble();
-        Widget inset(Widget child) => Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimensions.screenPadding,
-              ),
-              child: child,
-            ),
-          ),
+        final availableHeight = constraints.maxHeight;
+        final compact = availableHeight < 500 || largeText;
+        final rowGap = (availableHeight * 0.018).clamp(10.0, 15.0);
+        final textSpace = 266 * textScale.clamp(1.0, 2.0);
+        final cardHeight = ((availableHeight - textSpace) / 2).clamp(
+          96.0,
+          250.0,
         );
+        final double cardWidth = (cardHeight * 0.77).roundToDouble();
+        final topInset = (availableHeight * 0.014).clamp(4.0, 14.0);
+        final mosaicToStatsGap = compact
+            ? 12.0
+            : (availableHeight * 0.042).clamp(20.0, 34.0);
+        final statsToTitleGap = compact
+            ? 12.0
+            : (availableHeight * 0.032).clamp(18.0, 26.0);
+        final bottomInset = (availableHeight * 0.028).clamp(14.0, 26.0);
 
         return SingleChildScrollView(
           key: const ValueKey('onboarding-step-0-scroll'),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: height),
+            constraints: BoxConstraints(minHeight: availableHeight),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                inset(
-                  OnboardingHeading(
-                    title: l10n.onboardingHeroTitle,
-                    subtitle: l10n.onboardingHeroSubtitle,
-                    compact: compact,
-                  ),
-                ),
                 Padding(
-                  padding: EdgeInsets.symmetric(vertical: gap),
+                  padding: EdgeInsets.only(top: topInset),
                   child: ExcludeSemantics(
                     child: FadeTransition(
-                      opacity: _curve.drive(Tween(begin: .35, end: 1.0)),
+                      opacity: _curve.drive(Tween(begin: 0.35, end: 1.0)),
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           for (var i = 0; i < rows.length; i++) ...[
-                            if (i > 0) SizedBox(height: compact ? 8 : 12),
+                            if (i > 0) SizedBox(height: rowGap),
                             AnimatedBuilder(
                               animation: _curve,
                               builder: (context, child) => Transform.translate(
                                 offset: Offset(
-                                  (i.isEven != rtl ? 22 : -22) *
-                                      (1 - _curve.value),
+                                  (i.isEven ? 18 : -18) * (1 - _curve.value),
                                   0,
                                 ),
                                 child: child,
@@ -109,10 +103,12 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                                 photos: rows[i],
                                 cardWidth: cardWidth,
                                 cardHeight: cardHeight,
-                                leadingInset: AppDimensions.screenPadding,
+                                leadingInset: i.isEven
+                                    ? AppDimensions.screenPadding
+                                    : 14,
                                 initialOffset: i.isEven
                                     ? 0
-                                    : (cardWidth * .56).roundToDouble(),
+                                    : (cardWidth * 0.44).roundToDouble(),
                               ),
                             ),
                           ],
@@ -121,7 +117,52 @@ class _OnboardingLearnersStepState extends State<OnboardingLearnersStep>
                     ),
                   ),
                 ),
-                inset(ExamFacts(compact: compact)),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppDimensions.screenPadding,
+                        mosaicToStatsGap,
+                        AppDimensions.screenPadding,
+                        bottomInset,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _LaurelStatsRow(
+                            largeText:
+                                textScale > 2 || constraints.maxWidth < 320,
+                          ),
+                          SizedBox(height: statsToTitleGap),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              l10n.onboardingHeroTitle,
+                              style: TextStyle(
+                                fontSize: compact ? 24 : 30,
+                                fontWeight: FontWeight.w800,
+                                height: 1.12,
+                                letterSpacing: -0.5,
+                                color: colors.primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            l10n.onboardingHeroSubtitle,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w400,
+                              height: 1.38,
+                              color: colors.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -181,14 +222,11 @@ class _PhotoStripState extends State<_PhotoStrip> {
           end: AppDimensions.screenPadding,
         ),
         itemCount: widget.photos.length,
-        separatorBuilder: (_, _) =>
-            SizedBox(width: widget.cardHeight < 140 ? 8 : 12),
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
         itemBuilder: (context, index) {
           final asset = widget.photos[index];
           return ClipRRect(
-            borderRadius: BorderRadius.circular(
-              widget.cardHeight < 140 ? 14 : 20,
-            ),
+            borderRadius: BorderRadius.circular(20),
             child: Container(
               width: widget.cardWidth,
               height: widget.cardHeight,
@@ -211,6 +249,146 @@ class _PhotoStripState extends State<_PhotoStrip> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _LaurelStatsRow extends StatelessWidget {
+  const _LaurelStatsRow({required this.largeText});
+
+  final bool largeText;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = AppColors.of(context);
+
+    final ratingBadge = _LaurelProofBadge(
+      value: l10n.premiumRatingValue,
+      label: l10n.premiumRatingLabel,
+      leftAsset: 'laurel_left.svg',
+      rightAsset: 'laurel_right.svg',
+      leadingIcon: Icon(Icons.quiz_rounded, size: 22, color: colors.green),
+    );
+
+    final passBadge = _LaurelProofBadge(
+      value: l10n.premiumPassRateValue,
+      label: l10n.premiumPassRateLabel,
+      leftAsset: 'laurel_pass_left.svg',
+      rightAsset: 'laurel_pass_right.svg',
+    );
+
+    if (largeText) {
+      return Column(
+        children: [
+          ratingBadge,
+          const SizedBox(height: AppDimensions.spacingM),
+          passBadge,
+        ],
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: ratingBadge),
+        const SizedBox(width: AppDimensions.spacingM),
+        Expanded(child: passBadge),
+      ],
+    );
+  }
+}
+
+class _LaurelProofBadge extends StatelessWidget {
+  const _LaurelProofBadge({
+    required this.value,
+    required this.label,
+    required this.leftAsset,
+    required this.rightAsset,
+    this.leadingIcon,
+  });
+
+  final String value;
+  final String label;
+  final String leftAsset;
+  final String rightAsset;
+  final Widget? leadingIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final showLaurels = MediaQuery.textScalerOf(context).scale(14) <= 18;
+    final laurelFilter = ColorFilter.mode(
+      colors.secondaryText.withValues(alpha: 0.72),
+      BlendMode.srcIn,
+    );
+
+    return Semantics(
+      label: '$value, $label',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (showLaurels)
+            SizedBox(
+              width: 18,
+              height: 52,
+              child: SvgPicture.asset(
+                'assets/images/premium/$leftAsset',
+                colorFilter: laurelFilter,
+              ),
+            ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 5,
+                    children: [
+                      ?leadingIcon,
+                      Text(
+                        value,
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                          letterSpacing: -0.4,
+                          color: colors.primaryText,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      height: 1.2,
+                      color: colors.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (showLaurels)
+            SizedBox(
+              width: 18,
+              height: 52,
+              child: SvgPicture.asset(
+                'assets/images/premium/$rightAsset',
+                colorFilter: laurelFilter,
+              ),
+            ),
+        ],
       ),
     );
   }

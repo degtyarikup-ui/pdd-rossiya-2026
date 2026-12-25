@@ -109,7 +109,7 @@ class PremiumPlanCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               height: 1.35,
-              color: colors.secondaryText,
+              color: colors.primaryText.withValues(alpha: 0.65),
             ),
           ),
         ],

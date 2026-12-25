@@ -48,7 +48,7 @@ class AppNoticeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = notice.accent ?? context.colors.accentFill;
+    final accent = notice.accent ?? theme.colorScheme.primary;
     final onAccent = notice.accent == null
         ? Colors.white
         : textOnNoticeAccent(accent);
@@ -376,7 +376,9 @@ class AppNoticeBanner extends StatelessWidget {
     final contrast =
         (math.max(tintLuminance, accentLuminance) + .05) /
         (math.min(tintLuminance, accentLuminance) + .05);
-    final chipInk = contrast < 4.5 ? colors.primaryText : accent;
+    final chipInk = notice.accent != null && contrast < 4.5
+        ? colors.primaryText
+        : accent;
     return _surface(
       context,
       Padding(

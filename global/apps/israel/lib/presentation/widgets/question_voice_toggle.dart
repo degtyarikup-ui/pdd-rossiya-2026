@@ -139,7 +139,7 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
     final background = locked && !colors.isDark
         ? PremiumBadge.buttonBackground
         : enabled
-        ? colors.lightAccent
+        ? colors.accentSurface10
         : colors.cardBackground;
     final canChooseSpeed = premium;
     final speed = _voiceSpeedLabel(settings.voiceSpeed);
@@ -216,7 +216,6 @@ class _QuestionVoiceToggleState extends ConsumerState<QuestionVoiceToggle> {
                                     ? const PremiumBadge(onColoredSurface: true)
                                     : Text(
                                         '${speed}x',
-                                        textDirection: TextDirection.ltr,
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
@@ -307,7 +306,7 @@ class _VoiceSpeedPicker extends ConsumerWidget {
                 ],
               ),
               Align(
-                alignment: AlignmentDirectional.centerStart,
+                alignment: Alignment.centerLeft,
                 child: Semantics(
                   header: true,
                   child: Text(
@@ -355,7 +354,7 @@ class _VoiceSpeedPicker extends ConsumerWidget {
                 max: (AppSettings.voiceSpeeds.length - 1).toDouble(),
                 divisions: AppSettings.voiceSpeeds.length - 1,
                 activeColor: colors.accent,
-                inactiveColor: colors.lightAccent,
+                inactiveColor: colors.accentSurface10,
                 label: '${_voiceSpeedLabel(settings.voiceSpeed)}x',
                 semanticFormatterCallback: (value) => appL10n.voiceSpeedValue(
                   _voiceSpeedLabel(AppSettings.voiceSpeeds[value.round()]),
@@ -385,7 +384,7 @@ class _VoiceSpeedPicker extends ConsumerWidget {
                                 ? colors.accent
                                 : colors.secondaryText,
                             backgroundColor: i == index
-                                ? colors.lightAccent
+                                ? colors.accentSurface10
                                 : Colors.transparent,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),

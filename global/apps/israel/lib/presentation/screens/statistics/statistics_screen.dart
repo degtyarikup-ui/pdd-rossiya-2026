@@ -5,11 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
+import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/core/utils/safe_user_message.dart';
 import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
+import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
 import 'daily_answers_card.dart';
@@ -73,11 +74,49 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   : constraints.maxWidth <= 375
                   ? AppDimensions.spacingL
                   : AppDimensions.screenPadding;
+              final headerPadding = constraints.maxHeight < 420 ? 8.0 : 16.0;
               return AppHeaderColumn(
                 children: [
-                  AppSectionHeader(
-                    title: appL10n.studyStatistics,
-                    inset: inset,
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: inset,
+                      vertical: headerPadding,
+                    ),
+                    child: Row(
+                      children: [
+                        Tooltip(
+                          message: MaterialLocalizations.of(
+                            context,
+                          ).backButtonTooltip,
+                          child: AppChromeIconButton(
+                            icon: Icons.arrow_back_ios_new_rounded,
+                            onTap: () {
+                              HapticFeedbackHelper.tap();
+                              Navigator.maybePop(context);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: AppDimensions.spacingM),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                appL10n.studyStatistics,
+                                style: TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.primaryText,
+                                  letterSpacing: -.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   Expanded(
                     child: SingleChildScrollView(

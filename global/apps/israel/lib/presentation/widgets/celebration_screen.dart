@@ -120,7 +120,7 @@ class _CelebrationScreenState extends State<CelebrationScreen>
     final reduced = MediaQuery.disableAnimationsOf(context);
     final background =
         widget.background ??
-        (widget.isStreak ? AppColors.goldFill : AppColors.accentFill);
+        (widget.isStreak ? AppColors.gold : AppColors.accent);
     _syncGlowPosition();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
@@ -246,10 +246,12 @@ class _CelebrationScreenState extends State<CelebrationScreen>
                                       Text(
                                         widget.description,
                                         textAlign: TextAlign.center,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 16,
                                           height: 1.45,
-                                          color: AppColors.white,
+                                          color: AppColors.white.withValues(
+                                            alpha: .8,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(height: 20),
@@ -259,7 +261,7 @@ class _CelebrationScreenState extends State<CelebrationScreen>
                                           vertical: 7,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: AppColors.black.withValues(
+                                          color: AppColors.white.withValues(
                                             alpha: .16,
                                           ),
                                           borderRadius: BorderRadius.circular(
@@ -364,11 +366,11 @@ class _AwardGlow extends CustomPainter {
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3)
       ..shader = RadialGradient(
         colors: [
-          AppColors.black.withValues(alpha: 0),
-          AppColors.black.withValues(alpha: .12),
-          AppColors.black.withValues(alpha: .08),
-          AppColors.black.withValues(alpha: .035),
-          AppColors.black.withValues(alpha: 0),
+          AppColors.white.withValues(alpha: 0),
+          AppColors.white.withValues(alpha: .18),
+          AppColors.white.withValues(alpha: .12),
+          AppColors.white.withValues(alpha: .035),
+          AppColors.white.withValues(alpha: 0),
         ],
         stops: const [0, .18, .4, .72, 1],
       ).createShader(Rect.fromCircle(center: origin, radius: rayRadius));
@@ -390,8 +392,7 @@ class _AwardGlow extends CustomPainter {
     final glowRadius = badgeSize * 1.55;
     canvas.save();
     canvas.translate(origin.dx, origin.dy);
-    // Keep the white glow around the artwork and off the white title.
-    canvas.scale(1, .425);
+    canvas.scale(1, 1 / 1.4);
     canvas.drawCircle(
       Offset.zero,
       glowRadius,

@@ -15,7 +15,7 @@ import 'package:pdd_israel/domain/services/mistakes_test_generator.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/screens/training/training_screen.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
+import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 
 class MistakesScreen extends ConsumerStatefulWidget {
@@ -61,7 +61,33 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
           children: [
             SafeArea(
               bottom: false,
-              child: AppSectionHeader(title: appL10n.mistakesTitle),
+              child: Padding(
+                padding: const EdgeInsets.all(AppDimensions.screenPadding),
+                child: Row(
+                  children: [
+                    AppChromeIconButton(
+                      icon: Icons.arrow_back_ios_new_rounded,
+                      onTap: () {
+                        HapticFeedbackHelper.tap();
+                        Navigator.pop(context);
+                      },
+                    ),
+                    const SizedBox(width: AppDimensions.spacingM),
+                    Expanded(
+                      child: Text(
+                        appL10n.mistakesTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          color: colors.primaryText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             Expanded(
               child: _buildBody(
@@ -237,7 +263,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                   ),
                 if (hasExtraTopics)
                   Align(
-                    alignment: AlignmentDirectional.centerStart,
+                    alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: () {
                         HapticFeedbackHelper.select();
@@ -341,7 +367,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
   }) {
     final colors = AppColors.of(context);
     return Material(
-      color: colors.accentFill,
+      color: colors.accent,
       borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -355,7 +381,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: colors.black.withValues(alpha: 0.12),
+                  color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
@@ -383,7 +409,7 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
                       appL10n.frequentMistakesTestSubtitle(questionCount),
                       style: TextStyle(
                         fontSize: 13,
-                        color: colors.white,
+                        color: Colors.white.withValues(alpha: 0.86),
                         height: 1.3,
                       ),
                     ),
@@ -637,7 +663,6 @@ class _MistakesScreenState extends ConsumerState<MistakesScreen> {
               const SizedBox(height: AppDimensions.spacingL),
               Text(
                 appL10n.noMistakesYet,
-                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w600,

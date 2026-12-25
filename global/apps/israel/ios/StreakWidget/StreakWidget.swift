@@ -175,7 +175,7 @@ struct StreakWidgetView: View {
         flame(height: height)
             .opacity(entry.done || (!small && !large) ? 1 : 0.74)
             .background {
-                if entry.done { CelebrationBackground(diameter: rayDiameter).opacity(0.20) }
+                if entry.done { CelebrationBackground(diameter: rayDiameter).opacity(0.85) }
             }
     }
 
@@ -261,7 +261,7 @@ struct StreakWidgetView: View {
 private struct WidgetBackdrop: ViewModifier {
     let done: Bool
     private var fill: Color {
-        done ? Color(red: 154 / 255, green: 82 / 255, blue: 0)
+        done ? Color(red: 1, green: 165 / 255, blue: 60 / 255)
              : Color(red: 37 / 255, green: 39 / 255, blue: 46 / 255)
     }
 

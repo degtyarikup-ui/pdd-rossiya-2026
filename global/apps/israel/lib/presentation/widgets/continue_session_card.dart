@@ -101,7 +101,10 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
           ),
           child: Container(
             decoration: BoxDecoration(
-              color: colors.lightAccent,
+              // Тот же синий, что у карточки экзамена: белая карточка терялась
+              // между белой статистикой и белым фоном, а это главное действие
+              // на экране — вернуться туда, где человек остановился.
+              color: colors.accent,
               borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
             ),
             child: Material(
@@ -153,8 +156,8 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
                       Container(
                         width: 36,
                         height: 36,
-                        decoration: const BoxDecoration(
-                          color: AppColors.accentFill,
+                        decoration: BoxDecoration(
+                          color: AppColors.white.withValues(alpha: 0.22),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
@@ -170,10 +173,10 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
                           children: [
                             Text(
                               appL10n.continueSession,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: colors.primaryText,
+                                color: AppColors.white,
                               ),
                             ),
                             const SizedBox(height: 1),
@@ -187,11 +190,7 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Color.lerp(
-                                  colors.primaryText,
-                                  colors.secondaryText,
-                                  .64,
-                                ),
+                                color: AppColors.white.withValues(alpha: 0.75),
                               ),
                             ),
                           ],
@@ -203,11 +202,7 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
                         icon: Icon(
                           Icons.close_rounded,
                           size: 18,
-                          color: Color.lerp(
-                            colors.primaryText,
-                            colors.secondaryText,
-                            .64,
-                          ),
+                          color: AppColors.white.withValues(alpha: 0.75),
                         ),
                         tooltip: appL10n.continueSessionDismiss,
                         onPressed: _onDismiss,

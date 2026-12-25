@@ -298,7 +298,7 @@ class _TicketStrip extends StatelessWidget {
                         height: tagHeight,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: colors.accentFill,
+                            color: colors.primaryText,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: FittedBox(
@@ -306,7 +306,7 @@ class _TicketStrip extends StatelessWidget {
                             child: Text(
                               '${tickets[index].number}',
                               style: TextStyle(
-                                color: colors.white,
+                                color: colors.cardBackground,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -353,12 +353,12 @@ class _TicketBars extends CustomPainter {
       }
 
       if (i == index) {
-        draw(colors.accentSurface10, size.height + 4);
+        draw(colors.primaryText.withValues(alpha: .1), size.height + 4);
       }
       final color = i == index
           ? colors.primaryText
           : ticket.passed
-          ? colors.greenStroke
+          ? colors.green
           : ticket.started
           ? colors.accent
           : colors.statisticsTrack;
@@ -418,8 +418,8 @@ class _QuestionGrid extends StatelessWidget {
 
         Widget chip(int i) {
           final (background, status) = switch (results[i]) {
-            true => (colors.greenFill, appL10n.correctAnswer),
-            false => (colors.redFill, appL10n.statisticsWrong),
+            true => (colors.green, appL10n.correctAnswer),
+            false => (colors.red, appL10n.statisticsWrong),
             null => (colors.gray, appL10n.statisticsUnanswered),
           };
           return Semantics(

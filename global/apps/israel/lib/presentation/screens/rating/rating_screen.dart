@@ -17,7 +17,6 @@ import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
 import 'package:pdd_israel/presentation/screens/rating/leagues_screen.dart';
 import 'package:pdd_israel/presentation/screens/tickets/tickets_screen.dart';
-import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
 import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/app_loading_indicator.dart';
 import 'package:pdd_israel/presentation/widgets/auth_modal_sheet.dart';
@@ -285,30 +284,64 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
             children: [
               SafeArea(
                 bottom: false,
-                child: AppSectionHeader(
-                  title: appL10n.ratingTitle,
-                  actions: [
-                    SizedBox.square(
-                      dimension: AppChromeIconButton.size,
-                      child: user != null && currentWeek && !overview.stale
-                          ? AnimatedBuilder(
-                              animation: tabController,
-                              builder: (_, share) => tabController.index == 0
-                                  ? share!
-                                  : const SizedBox.shrink(),
-                              child: Tooltip(
-                                message: appL10n.share,
-                                child: AppChromeIconButton(
-                                  key: const ValueKey('rating-share-button'),
-                                  icon: Icons.ios_share_rounded,
-                                  onTap: () =>
-                                      unawaited(_shareRating(overview)),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.screenPadding,
+                    AppDimensions.spacingM,
+                    AppDimensions.screenPadding,
+                    AppDimensions.spacingM,
+                  ),
+                  child: Row(
+                    children: [
+                      Tooltip(
+                        message: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
+                        child: AppChromeIconButton(
+                          icon: Icons.arrow_back_ios_new_rounded,
+                          onTap: () {
+                            HapticFeedbackHelper.tap();
+                            Navigator.maybePop(context);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: AppDimensions.spacingS),
+                      Expanded(
+                        child: Text(
+                          appL10n.ratingTitle,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: colors.primaryText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppDimensions.spacingS),
+                      SizedBox.square(
+                        dimension: AppChromeIconButton.size,
+                        child: user != null && currentWeek && !overview.stale
+                            ? AnimatedBuilder(
+                                animation: tabController,
+                                builder: (_, share) => tabController.index == 0
+                                    ? share!
+                                    : const SizedBox.shrink(),
+                                child: Tooltip(
+                                  message: appL10n.share,
+                                  child: AppChromeIconButton(
+                                    key: const ValueKey('rating-share-button'),
+                                    icon: Icons.ios_share_rounded,
+                                    onTap: () =>
+                                        unawaited(_shareRating(overview)),
+                                  ),
                                 ),
-                              ),
-                            )
-                          : null,
-                    ),
-                  ],
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (user != null && hasSchool)
@@ -447,6 +480,13 @@ RatingEntry? _leagueMe(RatingCohort cohort) {
   return cohort.top.where((row) => row.isMe && ranked(row)).firstOrNull;
 }
 
+// Keep the app accent, with a small local adjustment for 14–16 px labels.
+// White on the raw dark-theme blue is only 3.4:1.
+extension _RatingContrast on AppThemeColors {
+  Color get ratingFill => Color.lerp(accent, black, isDark ? .2 : .08)!;
+  Color get ratingInk => Color.lerp(accent, primaryText, isDark ? .16 : .10)!;
+}
+
 class _RatingSegmentedBar extends StatelessWidget {
   const _RatingSegmentedBar({
     required this.labels,
@@ -490,7 +530,7 @@ class _RatingSegmentedBar extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: i == selectedIndex
-                          ? colors.accentFill
+                          ? colors.ratingFill
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -503,8 +543,8 @@ class _RatingSegmentedBar extends StatelessWidget {
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: i == selectedIndex
-                              ? colors.white
-                              : colors.secondaryText,
+                              ? AppColors.white
+                              : colors.primaryText.withValues(alpha: .68),
                         ),
                       ),
                     ),
@@ -559,13 +599,13 @@ class _GuestView extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.35,
-                  color: colors.secondaryText,
+                  color: colors.primaryText.withValues(alpha: .68),
                 ),
               ),
               const SizedBox(height: 22),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: context.colors.accentFill,
+                  backgroundColor: context.colors.ratingFill,
                 ),
                 onPressed: () => AuthModalSheet.show(context),
                 child: Text(appL10n.ratingSignInAction),
@@ -614,11 +654,11 @@ class _LeagueHeader extends StatelessWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: colors.accent,
+              color: colors.ratingInk,
             ),
           ),
         ),
-        Icon(Icons.chevron_right_rounded, size: 20, color: colors.accent),
+        Icon(Icons.chevron_right_rounded, size: 20, color: colors.ratingInk),
       ],
     );
     return Material(
@@ -661,7 +701,7 @@ class _LeagueHeader extends StatelessWidget {
                         Text(
                           standing,
                           style: TextStyle(
-                            color: colors.secondaryText,
+                            color: colors.primaryText.withValues(alpha: .68),
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             height: 1.3,
@@ -713,7 +753,9 @@ class _SchoolHeader extends StatelessWidget {
                 if (group.school.isNotEmpty)
                   Text(
                     group.school,
-                    style: TextStyle(color: colors.secondaryText),
+                    style: TextStyle(
+                      color: colors.primaryText.withValues(alpha: .68),
+                    ),
                   ),
               ],
             ),
@@ -879,7 +921,7 @@ class _RankedBoardState extends State<_RankedBoard> {
             left: AppDimensions.screenPadding,
             right: AppDimensions.screenPadding,
             child: Material(
-              color: context.colors.accentFill,
+              color: context.colors.ratingFill,
               borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
               child: InkWell(
                 key: const ValueKey('rating-floating-me'),
@@ -942,7 +984,7 @@ class _Leaderboard extends StatelessWidget {
     final headerStyle = TextStyle(
       fontSize: 13,
       fontWeight: FontWeight.w500,
-      color: colors.secondaryText,
+      color: colors.primaryText.withValues(alpha: .65),
     );
     return Container(
       decoration: BoxDecoration(
@@ -1026,7 +1068,12 @@ class _ZoneDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final ink = promote ? colors.green : colors.red;
+    final tint = promote ? colors.green : colors.red;
+    final ink = Color.lerp(
+      tint,
+      colors.primaryText,
+      colors.isDark ? .18 : .37,
+    )!;
     final style = TextStyle(
       fontSize: 13,
       fontWeight: FontWeight.w600,
@@ -1036,7 +1083,7 @@ class _ZoneDivider extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: ColoredBox(
-        color: promote ? colors.greenLight : colors.redLight,
+        color: tint.withValues(alpha: .08),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           child: Row(
@@ -1096,7 +1143,7 @@ class _RatingRow extends StatelessWidget {
     final medal = pinned || entry.score <= 0
         ? null
         : switch (entry.rank) {
-            1 => colors.goldArt,
+            1 => colors.gold,
             2 => colors.secondaryText,
             3 => LeagueStyle.of(1).primary,
             _ => null,
@@ -1159,10 +1206,10 @@ class _RatingRow extends StatelessWidget {
                               ? Color.lerp(
                                   medal,
                                   colors.primaryText,
-                                  colors.isDark ? .50 : .60,
+                                  colors.isDark ? .32 : .60,
                                 )
                               : !isMe
-                              ? colors.secondaryText
+                              ? colors.primaryText.withValues(alpha: .65)
                               : ink,
                           fontWeight: medal != null
                               ? FontWeight.w800
@@ -1246,12 +1293,15 @@ class _StartWeekCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             appL10n.ratingCohortJoinHint,
-            style: TextStyle(color: colors.secondaryText, height: 1.4),
+            style: TextStyle(
+              color: colors.primaryText.withValues(alpha: .7),
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 20),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: context.colors.accentFill,
+              backgroundColor: context.colors.ratingFill,
             ),
             key: const ValueKey('rating-start-tickets'),
             onPressed: onOpenTickets,
@@ -1286,7 +1336,7 @@ class _LoadState extends StatelessWidget {
             const SizedBox(height: 12),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: context.colors.accentFill,
+                backgroundColor: context.colors.ratingFill,
               ),
               onPressed: onRetry,
               child: Text(appL10n.studyRatingReload),
@@ -1332,7 +1382,7 @@ class _StaleBanner extends StatelessWidget {
                 appL10n.studyRatingReload,
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: colors.accent,
+                  color: colors.ratingInk,
                 ),
               ),
             ],

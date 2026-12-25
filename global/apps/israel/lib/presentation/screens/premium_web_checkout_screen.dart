@@ -478,7 +478,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
         ? 2
         : 1;
     const pageForeground = AppColors.white;
-    const pageBackground = AppColors.accentFill;
+    const pageBackground = AppColors.accent;
     final title = !_signedIn
         ? appL10n.checkoutSignInTitle
         : _paid
@@ -778,7 +778,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                                   ? null
                                   : _pay,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: colors.accentFill,
+                                backgroundColor: colors.accent,
                                 foregroundColor: AppColors.white,
                                 minimumSize: const Size.fromHeight(56),
                                 padding: const EdgeInsets.all(16),
@@ -795,6 +795,7 @@ class _PremiumWebCheckoutScreenState extends State<PremiumWebCheckoutScreen>
                                       height: 22,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
+                                        color: AppColors.white,
                                       ),
                                     )
                                   : Text(

@@ -101,9 +101,9 @@ class _PddScreenState extends ConsumerState<PddScreen> {
                       Expanded(
                         child: Text(
                           appL10n.pdd,
-                          textAlign: TextAlign.start,
+                          textAlign: TextAlign.left,
                           style: TextStyle(
-                            fontSize: 26,
+                            fontSize: 28,
                             fontWeight: FontWeight.w700,
                             height: 1.0,
                             color: colors.primaryText,
@@ -426,8 +426,6 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
                   children: [
                     ...blocks.map((block) {
                       final target = _isTarget(block);
-                      // The local study reference stores one Q&A per block.
-                      final breakAt = block.indexOf('\n');
                       return Padding(
                         key: target ? _highlightKey : null,
                         padding: const EdgeInsets.only(
@@ -444,32 +442,13 @@ class _PddDetailScreenState extends State<PddDetailScreen> {
                                 ? Border.all(color: colors.accent, width: 2)
                                 : null,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (breakAt > 0) ...[
-                                Text(
-                                  block.substring(0, breakAt),
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.35,
-                                    color: colors.primaryText,
-                                  ),
-                                ),
-                                const SizedBox(height: AppDimensions.spacingS),
-                              ],
-                              Text(
-                                breakAt > 0
-                                    ? block.substring(breakAt + 1)
-                                    : block,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  height: 1.5,
-                                  color: colors.primaryText,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            block,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.65,
+                              color: colors.primaryText,
+                            ),
                           ),
                         ),
                       );

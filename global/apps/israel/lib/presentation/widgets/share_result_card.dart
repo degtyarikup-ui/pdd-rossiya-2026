@@ -59,6 +59,7 @@ class ShareResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final background = passed ? ResultStage.success : ResultStage.failure;
+    const dim = Color(0xB3FFFFFF);
 
     // Шрифт задаём здесь явно, а не наследуем из темы: карточка рендерится
     // офскрин, вне дерева MaterialApp, поэтому ThemeData.fontFamily до неё не
@@ -173,7 +174,11 @@ class ShareResultCard extends StatelessWidget {
                   children: [
                     for (final stat in stats)
                       Expanded(
-                        child: _Stat(value: stat.value, label: stat.label),
+                        child: _Stat(
+                          value: stat.value,
+                          label: stat.label,
+                          dim: dim,
+                        ),
                       ),
                   ],
                 ),
@@ -191,7 +196,7 @@ class ShareResultCard extends StatelessWidget {
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: 32),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: .16),
+                      color: const Color(0x2EFFFFFF),
                       borderRadius: BorderRadius.circular(24),
                     ),
                     child: FittedBox(
@@ -219,6 +224,7 @@ class ShareResultCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 36,
                     fontWeight: FontWeight.w500,
+                    color: dim,
                   ),
                 ),
               ),
@@ -231,10 +237,11 @@ class ShareResultCard extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
+  const _Stat({required this.value, required this.label, required this.dim});
 
   final String value;
   final String label;
+  final Color dim;
 
   @override
   Widget build(BuildContext context) {
@@ -254,7 +261,11 @@ class _Stat extends StatelessWidget {
           child: Text(
             label,
             maxLines: 1,
-            style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w500),
+            style: TextStyle(
+              fontSize: 36,
+              fontWeight: FontWeight.w500,
+              color: dim,
+            ),
           ),
         ),
       ],

@@ -567,8 +567,10 @@
   "notificationPromptLater": "מאוחר יותר",
   "premiumBannerSubtitle": "שאלות ללא הגבלה, הקראה ועזרה מהמורה החכם",
   "premiumPlansTitle": "בחירת מסלול פרימיום",
-  "examQuestionUnit": "שאלות",
-  "examMinuteUnit": "דקות",
+  "premiumRatingValue": "30",
+  "premiumRatingLabel": "שאלות",
+  "premiumPassRateValue": "40",
+  "premiumPassRateLabel": "דקות",
   "premiumBenefitAiTitle": "מורה חכם",
   "premiumBenefitAiDetail": "יותר שאלות ביום",
   "premiumBenefitVoiceTitle": "הקראה איכותית",
@@ -986,8 +988,8 @@
       }
     }
   },
-  "onboardingSmartTitle": "מה כדאי לשפר?",
-  "onboardingSmartSubtitle": "מעקב אחר ההתקדמות בכל {topics} הנושאים וחזרה על שאלות שטעית בהן",
+  "onboardingSmartTitle": "מה צריך לשפר?",
+  "onboardingSmartSubtitle": "{topics} נושאים, סטטיסטיקה וחזרה על טעויות",
   "@onboardingSmartSubtitle": {
     "placeholders": {
       "topics": {
@@ -996,10 +998,10 @@
     }
   },
   "onboardingProgressExample": "דוגמה להתקדמות",
-  "studyTopicTrafficLaws": "חוקי התנועה",
-  "studyTopicSafety": "בטיחות",
-  "studyTopicVehicle": "הכרת הרכב",
-  "studyTopicSigns": "תמרורים",
+  "onboardingTopicCrossroads": "חוקי התנועה",
+  "onboardingTopicRegulator": "בטיחות",
+  "onboardingTopicParking": "הכרת הרכב",
+  "onboardingTopicSigns": "תמרורים",
   "onboardingTopicScore": "{done} מתוך {total}",
   "@onboardingTopicScore": {
     "placeholders": {
@@ -1011,20 +1013,14 @@
       }
     }
   },
-  "onboardingSetupTitle": "תוכנית הלימוד שלך",
+  "onboardingSetupTitle": "דרגת רישיון וקצב לימוד",
   "onboardingSetupPaceOnlyTitle": "קצב לימוד",
   "onboardingCategorySection": "דרגת רישיון",
-  "licenseCar": "רכב פרטי",
-  "licenseMotorcycle": "אופנוע",
-  "licenseTruck": "משא קל",
-  "licenseHeavyTruck": "משא כבד",
-  "licenseBus": "אוטובוס",
-  "licenseTractor": "טרקטור",
-  "onboardingMistakeLimit": "עד {count}",
-  "onboardingMistakeUnit": "טעויות",
-  "onboardingSeePlan": "להצגת התוכנית",
-  "onboardingConfirmPlan": "שמירת התוכנית",
-  "onboardingPaceSection": "כמה זמן ביום?",
+  "onboardingCategoryAbTitle": "B",
+  "onboardingCategoryAbSubtitle": "רכב פרטי",
+  "onboardingCategoryCdTitle": "C",
+  "onboardingCategoryCdSubtitle": "משאית",
+  "onboardingPaceSection": "זמן לימוד ביום",
   "onboardingPaceMinutes": "{minutes} דקות ביום",
   "@onboardingPaceMinutes": {
     "placeholders": {
@@ -1074,16 +1070,13 @@
       }
     }
   },
-  "onboardingPlanItemExam": "{count} שאלות ב־{minutes} דקות, עד {limit} טעויות",
+  "onboardingPlanItemExam": "30 שאלות ב־40 דקות, עד 4 טעויות",
   "@onboardingPlanItemExam": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "office": {
+        "type": "String"
       },
-      "minutes": {
-        "type": "int"
-      },
-      "limit": {
+      "extra": {
         "type": "int"
       }
     }

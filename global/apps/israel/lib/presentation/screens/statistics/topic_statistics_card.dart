@@ -214,7 +214,7 @@ class _TopicRow extends StatelessWidget {
                       value: topic.fraction,
                       minHeight: 5,
                       color: topic.answered == total
-                          ? colors.greenStroke
+                          ? colors.green
                           : colors.accent,
                       backgroundColor: colors.statisticsTrack,
                       borderRadius: BorderRadius.circular(5),

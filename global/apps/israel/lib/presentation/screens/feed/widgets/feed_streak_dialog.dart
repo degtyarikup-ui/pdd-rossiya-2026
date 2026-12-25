@@ -33,7 +33,7 @@ class FeedStreakMilestone {
           subtitle: appL10n.streakSubtitle5,
           imagePath: 'assets/images/streaks/streak_5.png',
           fallbackIcon: Icons.local_fire_department_rounded,
-          accentColor: AppColors.goldArt,
+          accentColor: Color(0xFFFFA53C),
         );
       case 10:
         return FeedStreakMilestone(
@@ -43,7 +43,7 @@ class FeedStreakMilestone {
           subtitle: appL10n.streakSubtitle10,
           imagePath: 'assets/images/streaks/streak_10.png',
           fallbackIcon: Icons.bolt_rounded,
-          accentColor: AppColors.goldArt,
+          accentColor: Color(0xFFFFA53C),
         );
       case 20:
         return FeedStreakMilestone(
@@ -53,7 +53,7 @@ class FeedStreakMilestone {
           subtitle: appL10n.streakSubtitle20,
           imagePath: 'assets/images/streaks/streak_20.png',
           fallbackIcon: Icons.speed_rounded,
-          accentColor: AppColors.redArt,
+          accentColor: Color(0xFFED4621),
         );
       case 50:
         return FeedStreakMilestone(
@@ -147,7 +147,7 @@ class FeedStreakDialog extends StatelessWidget {
                     Icon(
                       milestone.fallbackIcon,
                       size: 16,
-                      color: colors.primaryText,
+                      color: milestone.accentColor,
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -155,7 +155,7 @@ class FeedStreakDialog extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: colors.primaryText,
+                        color: milestone.accentColor,
                         letterSpacing: 0.3,
                       ),
                     ),
@@ -230,8 +230,8 @@ class FeedStreakDialog extends StatelessWidget {
                     onContinue();
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.accentFill,
-                    foregroundColor: colors.white,
+                    backgroundColor: milestone.accentColor,
+                    foregroundColor: Colors.white,
                     elevation: 0,
                     shadowColor: Colors.transparent,
                     padding: const EdgeInsets.symmetric(vertical: 14),

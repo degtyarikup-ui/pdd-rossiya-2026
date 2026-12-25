@@ -134,7 +134,6 @@ class _DailyAnswersCardState extends State<DailyAnswersCard> {
                             height: 1.1,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -.9,
-                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         TextSpan(
@@ -193,12 +192,12 @@ class _DailyAnswersCardState extends State<DailyAnswersCard> {
                   onTap: () => _changePeriod(period),
                   child: Ink(
                     decoration: BoxDecoration(
-                      color: _period == period ? colors.accentFill : null,
+                      color: _period == period ? colors.cardBackground : null,
                       borderRadius: BorderRadius.circular(7),
                     ),
                     padding: EdgeInsets.symmetric(
                       horizontal: compact ? 5 : 8,
-                      vertical: 7,
+                      vertical: 5,
                     ),
                     child: Text(
                       appL10n.statisticsPeriod(period),
@@ -208,7 +207,7 @@ class _DailyAnswersCardState extends State<DailyAnswersCard> {
                         fontSize: compact ? 11 : 12,
                         height: 16 / 12,
                         color: _period == period
-                            ? colors.white
+                            ? colors.primaryText
                             : colors.statisticsMuted,
                       ),
                     ),
@@ -409,7 +408,7 @@ class _DailyPlot extends CustomPainter {
     final base = size.height - top;
     final left = _edge * size.width;
     final right = size.width - left;
-    paint.color = colors.statisticsTrack;
+    paint.color = colors.isDark ? const Color(0xff2b2d34) : colors.divider;
     for (final y in [top, size.height / 2]) {
       for (var x = left; x < right; x += 7) {
         canvas.drawLine(Offset(x, y), Offset(math.min(x + 3, right), y), paint);
@@ -473,7 +472,7 @@ class _DailyPlot extends CustomPainter {
       );
     }
     final x = _x(index, values.length, size.width);
-    paint.color = ink.withValues(alpha: .80);
+    paint.color = ink.withValues(alpha: .38);
     for (var y = 5.0; y < base; y += 6) {
       canvas.drawLine(Offset(x, y), Offset(x, math.min(y + 3, base)), paint);
     }

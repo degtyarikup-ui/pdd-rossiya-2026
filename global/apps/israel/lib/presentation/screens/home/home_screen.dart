@@ -5,8 +5,7 @@ import 'package:pdd_israel/core/layout/app_content_frame.dart';
 
 import 'dart:async';
 
-import 'package:pdd_israel/presentation/screens/home/study_mode_icon.dart';
-import 'package:pdd_israel/presentation/widgets/app_press_feedback.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdd_israel/core/config/store_config.dart';
 import 'package:pdd_israel/data/services/store_review_link.dart';
 import 'package:pdd_israel/presentation/screens/training/marathon_entry.dart';
@@ -594,7 +593,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               ? ProgressPanelCard.heightFor(textScaler)
               : AppNoticeBannerSlot.textHeightFor(textScaler);
           final room = totalH - AppChromeIconButton.size - topPanelHeight;
-          final largeText = textScaler.scale(_StudyCard.labelFontSize) > 24;
+          final largeText = textScaler.scale(_homeNavLabelFontSize) > 24;
           final compactResume =
               !desktop &&
               hasContinueCard &&
@@ -617,6 +616,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               ? AppDimensions.spacingS
               : AppDimensions.spacingL;
           final gap = compact ? AppDimensions.spacingS : AppDimensions.spacingM;
+          final availableH = remaining - 3 * edge - 4 * gap;
 
           final topRowHeight = math.max(
             AppDimensions.iconSize,
@@ -628,39 +628,23 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
               : topRowHeight +
                     2 * AppDimensions.spacingL +
                     AppDimensions.spacingM +
-                    textScaler.scale(_StudyCard.labelFontSize) * 1.1;
-          // Keep the exam beside the grid on short landscape phones. On
-          // landscape tablets a full-width exam above two rows avoids a tall,
-          // mostly empty exam panel. Portrait always keeps the paired rows.
-          final landscape =
-              constraints.maxWidth >= 720 &&
-              size.width > size.height &&
-              textScaler.scale(18) <= 27;
-          final sideBySide = landscape && totalH < 520;
-          final columns = landscape && !sideBySide ? 3 : 2;
+                    textScaler.scale(_homeNavLabelFontSize) * 1.1;
           final double examHeight;
           final double buttonHeight;
-          if (sideBySide) {
-            final columnHeight = totalH - AppChromeIconButton.size - 3 * edge;
-            examHeight = math.max(100, remaining - 3 * edge - gap);
-            buttonHeight = math.max(
-              minButtonHeight,
-              (columnHeight - 2 * gap) / 3,
-            );
+          final wide =
+              constraints.maxWidth >= 720 && textScaler.scale(18) <= 27;
+
+          if (wide && totalH >= 550) {
+            examHeight = 220;
+            buttonHeight = math.max(minButtonHeight, 128);
           } else {
-            final rows = 6 ~/ columns;
-            final availableH = remaining - 3 * edge - (rows + 1) * gap;
             final minExam = largeText ? 140.0 : 90.0;
-            final examShare = columns == 3 ? .44 : .33;
             examHeight = math
-                .min(
-                  availableH * examShare,
-                  availableH - rows * minButtonHeight,
-                )
-                .clamp(minExam, constraints.maxWidth >= 600 ? 360.0 : 220.0);
+                .min(availableH * .31, availableH - 3 * minButtonHeight)
+                .clamp(minExam, 220.0);
             buttonHeight = math.max(
               minButtonHeight,
-              (availableH - examHeight) / rows,
+              (availableH - examHeight) / 3,
             );
           }
 
@@ -724,58 +708,113 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
             ?resume,
             _buildExamHero(categoryLabel, height: examHeight),
           ];
-          Widget modeCard(
-            StudyMode mode,
-            String label,
-            VoidCallback onTap, {
-            int count = 0,
-            bool loading = false,
-          }) => Expanded(
-            child: _StudyCard(
-              mode: mode,
-              label: label,
-              height: buttonHeight,
-              onTap: onTap,
-              count: count,
-              loading: loading,
-            ),
-          );
-          final modes = [
-            modeCard(
-              StudyMode.topics,
-              appL10n.topics,
-              () => _openSection(const TopicsScreen()),
-            ),
-            modeCard(
-              StudyMode.tickets,
-              appL10n.tickets,
-              () => _openSection(const TicketsScreen()),
-            ),
-            modeCard(
-              StudyMode.mistakes,
-              appL10n.mistakes,
-              () => _openSection(const MistakesScreen()),
-              count: mistakeCount,
-            ),
-            modeCard(
-              StudyMode.favorites,
-              appL10n.favorites,
-              () => _openSection(const FavoritesScreen()),
-              count: favoriteCount,
-            ),
-            modeCard(StudyMode.rate, appL10n.rateUs, _rateApp),
-            modeCard(
-              StudyMode.marathon,
-              appL10n.marathon,
-              _openMarathon,
-              loading: _openingMarathon,
-            ),
-          ];
           final modeSections = <Widget>[
-            for (var i = 0; i < modes.length; i += columns) ...[
-              if (i > 0) SizedBox(height: gap),
-              Row(spacing: gap, children: modes.sublist(i, i + columns)),
-            ],
+            Row(
+              children: [
+                Expanded(
+                  child: _buildModeCard(
+                    context: context,
+                    iconAsset: 'assets/images/home_icon_topics.png',
+                    label: appL10n.topics,
+                    height: buttonHeight,
+                    onTap: () {
+                      HapticFeedbackHelper.tap();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const TopicsScreen()),
+                      );
+                    },
+                  ),
+                ),
+                SizedBox(width: gap),
+                Expanded(
+                  child: _buildModeCard(
+                    context: context,
+                    iconAsset: 'assets/images/home_icon_tickets.png',
+                    label: appL10n.tickets,
+                    height: buttonHeight,
+                    onTap: () {
+                      HapticFeedbackHelper.tap();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const TicketsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: gap),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildModeCard(
+                    context: context,
+                    iconAsset: 'assets/images/home_icon_errors.png',
+                    label: appL10n.mistakes,
+                    questionCount: mistakeCount,
+                    height: buttonHeight,
+                    onTap: () {
+                      HapticFeedbackHelper.tap();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const MistakesScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                SizedBox(width: gap),
+                Expanded(
+                  child: _buildModeCard(
+                    context: context,
+                    iconAsset: 'assets/images/home_icon_favorites.png',
+                    label: appL10n.favorites,
+                    questionCount: favoriteCount,
+                    height: buttonHeight,
+                    onTap: () {
+                      HapticFeedbackHelper.tap();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const FavoritesScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: gap),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildModeCard(
+                    context: context,
+                    iconAsset: 'assets/images/home_icon_rate.svg',
+                    foregroundColor: colors.gold,
+                    surfaceColor: colors.gold.withValues(alpha: 0.2),
+                    label: appL10n.rateUs,
+                    height: buttonHeight,
+                    onTap: _rateApp,
+                  ),
+                ),
+                SizedBox(width: gap),
+                Expanded(
+                  child: _buildModeCard(
+                    context: context,
+                    iconAsset: 'assets/images/home_icon_marathon.svg',
+                    label: appL10n.marathon,
+                    height: buttonHeight,
+                    loading: _openingMarathon,
+                    onTap: _openMarathon,
+                  ),
+                ),
+              ],
+            ),
           ];
           final content = SingleChildScrollView(
             clipBehavior: Clip.none,
@@ -788,7 +827,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (sideBySide)
+                if (wide)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -833,9 +872,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
     return AppContentFrame(
       maxWidth: desktop
           ? AppContentFrame.desktopContentWidth
-          : size.width > size.height
-          ? AppContentFrame.catalogueWidth
-          : AppContentFrame.readingWidth,
+          : AppContentFrame.catalogueWidth,
       child: ValueListenableBuilder<List<AppNotice>>(
         valueListenable: RemoteNotificationsService.instance.banners,
         builder: (context, banners, _) => layout(banners),
@@ -862,6 +899,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
       },
     );
   }
+
+  static const double _homeNavLabelFontSize = 18;
 
   Widget _buildExamHero(String categoryLabel, {required double height}) {
     return ExamHeroCard(
@@ -912,128 +951,130 @@ class _HomeTabState extends ConsumerState<_HomeTab> with RouteAware {
       MaterialPageRoute(builder: (_) => ExamScreen(allQuestions: allQuestions)),
     );
   }
-}
 
-class _StudyCard extends StatelessWidget {
-  const _StudyCard({
-    required this.mode,
-    required this.label,
-    required this.height,
-    required this.onTap,
-    required this.count,
-    required this.loading,
-  });
-
-  static const double labelFontSize = 18;
-
-  final StudyMode mode;
-  final String label;
-  final double height;
-  final VoidCallback onTap;
-  final int count;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildModeCard({
+    required BuildContext context,
+    required String iconAsset,
+    bool loading = false,
+    Color? foregroundColor,
+    Color? surfaceColor,
+    required String label,
+    int questionCount = 0,
+    required double height,
+    required VoidCallback onTap,
+  }) {
     final colors = AppColors.of(context);
+    final foreground = foregroundColor ?? colors.accent;
     final scaler = MediaQuery.textScalerOf(context);
-    final spacious = height >= 165;
-    final fontSize = spacious ? 22.0 : labelFontSize;
-    final textHeight = scaler.scale(fontSize) * 1.15;
-    final badgeHeight =
-        scaler.scale(HomeCardBadge.textStyle.fontSize!) * 1.45 +
-        HomeCardBadge.padding.vertical;
-    final roomyPadding = (height * .14).clamp(7.0, 20.0);
     final inline =
         height <
-        textHeight + math.max(badgeHeight, 28.0) + 2 * roomyPadding + 4;
-    final padding = inline ? 8.0 : roomyPadding;
-    final available = height - 2 * padding - textHeight - 4;
+        math.max(
+          64,
+          scaler.scale(_homeNavLabelFontSize) * 1.1 +
+              scaler.scale(HomeCardBadge.textStyle.fontSize!) * 1.45 +
+              HomeCardBadge.padding.vertical +
+              16,
+        );
     final iconSize = inline
-        ? 26.0
-        : math.min(available, (height * .38).clamp(28.0, 64.0));
-    final icon = StudyModeIcon(mode: mode, size: iconSize, loading: loading);
-    final badge = count == 0
+        ? AppDimensions.smallIconSize
+        : AppDimensions.iconSize;
+    final icon = loading
+        ? SizedBox(
+            width: iconSize,
+            height: iconSize,
+            child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
+          )
+        : iconAsset.endsWith('.svg')
+        ? SvgPicture.asset(
+            iconAsset,
+            colorFilter: foregroundColor == null
+                ? null
+                : ColorFilter.mode(foregroundColor, BlendMode.srcIn),
+            width: iconSize,
+            height: iconSize,
+          )
+        : Image.asset(
+            iconAsset,
+            width: iconSize,
+            height: iconSize,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            gaplessPlayback: true,
+          );
+    final badge = questionCount == 0
         ? null
         : HomeCardBadge.count(
-            count: count,
-            backgroundColor: mode.badgeSurface(colors),
-            textColor: mode.badgeText(colors),
+            count: questionCount,
+            backgroundColor: colors.accent,
+            textColor: colors.white,
           );
     final title = FittedBox(
       fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.bottomStart,
+      alignment: AlignmentDirectional.centerStart,
       child: Text(
         label,
         maxLines: 1,
         style: TextStyle(
-          fontSize: inline ? 14 : fontSize,
+          fontSize: inline ? 12 : _homeNavLabelFontSize,
           fontWeight: FontWeight.w600,
-          height: 1.15,
-          letterSpacing: -.25,
-          color: colors.primaryText,
+          height: 1.1,
+          color: foreground,
         ),
       ),
     );
-    return AppPressFeedback(
-      pressedScale: .965,
-      enabled: !loading,
-      child: Material(
-        color: colors.cardBackground,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: loading ? null : onTap,
-          child: Container(
-            height: height,
-            padding: EdgeInsets.symmetric(
-              horizontal: inline ? 8 : padding.clamp(12, 20),
-              vertical: padding,
-            ),
-            child: inline
-                ? badge == null
-                      ? Row(
-                          spacing: 6,
-                          children: [
-                            icon,
-                            Expanded(
-                              child: SizedBox(
-                                height: scaler.scale(14) * 1.15,
-                                child: title,
-                              ),
-                            ),
-                          ],
-                        )
-                      : FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 6,
-                            children: [icon, title, badge],
-                          ),
-                        )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          icon,
-                          if (badge != null)
-                            Flexible(
+        onTap: onTap,
+        child: Container(
+          height: height,
+          padding: EdgeInsets.symmetric(
+            horizontal: inline
+                ? AppDimensions.spacingS
+                : AppDimensions.spacingL,
+            vertical: height < AppDimensions.topicButtonHeight
+                ? 6
+                : AppDimensions.spacingL,
+          ),
+          decoration: BoxDecoration(
+            color: surfaceColor ?? colors.accentSurface10,
+            borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+          ),
+          child: inline
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppDimensions.spacingXS,
+                    children: [icon, title, ?badge],
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        icon,
+                        if (badge != null) ...[
+                          const SizedBox(width: AppDimensions.spacingS),
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: badge,
                               ),
                             ),
+                          ),
                         ],
-                      ),
-                      title,
-                    ],
-                  ),
-          ),
+                      ],
+                    ),
+                    title,
+                  ],
+                ),
         ),
       ),
     );

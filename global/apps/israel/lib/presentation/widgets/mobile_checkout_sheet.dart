@@ -395,7 +395,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
                           : Colors.transparent,
                       border: Border.all(
                         color: foreign == usd
-                            ? colors.accent
+                            ? colors.accent.withValues(alpha: .45)
                             : Colors.transparent,
                       ),
                       borderRadius: BorderRadius.circular(12),
@@ -448,7 +448,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
                                 height: 1.22,
                                 color: foreign == usd
                                     ? colors.primaryText
-                                    : colors.secondaryText,
+                                    : colors.primaryText.withValues(alpha: .64),
                               ),
                             ),
                           ),
@@ -472,7 +472,7 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
         key: const ValueKey('mobile-checkout-action'),
         onPressed: action,
         style: paywallButtonStyle(
-          background: colors.accentFill,
+          background: colors.accent,
           foreground: AppColors.white,
         ),
         child: loading

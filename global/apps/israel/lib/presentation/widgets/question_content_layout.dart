@@ -33,6 +33,7 @@ class QuestionContentLayout extends StatelessWidget {
             : constraints.maxWidth >= 960;
         final prompt = <Widget>[
           if (image != null) ...[
+            const SizedBox(height: AppDimensions.spacingM),
             if (wide)
               ConstrainedBox(
                 constraints: BoxConstraints(
@@ -43,11 +44,12 @@ class QuestionContentLayout extends StatelessWidget {
             else
               image!,
           ],
-          if (image != null) const SizedBox(height: AppDimensions.spacingL),
+          const SizedBox(height: AppDimensions.spacingL),
           question,
           const SizedBox(height: AppDimensions.spacingL),
         ];
         if (!wide) {
+          // Same spacing and scroll structure as the original phone page.
           return SingleChildScrollView(
             clipBehavior: Clip.none,
             key: ValueKey<int>(pageIndex),
@@ -76,7 +78,7 @@ class QuestionContentLayout extends StatelessWidget {
                   clipBehavior: Clip.none,
                   key: PageStorageKey('question-prompt-$pageIndex'),
                   primary: false,
-                  padding: const EdgeInsets.only(top: 16, bottom: 24),
+                  padding: const EdgeInsets.only(bottom: 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: prompt,
@@ -89,7 +91,7 @@ class QuestionContentLayout extends StatelessWidget {
                   clipBehavior: Clip.none,
                   key: PageStorageKey('question-answers-$pageIndex'),
                   primary: false,
-                  padding: const EdgeInsets.only(top: 16),
+                  padding: const EdgeInsets.only(top: 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

@@ -567,8 +567,10 @@
   "notificationPromptLater": "Not now",
   "premiumBannerSubtitle": "Unlimited question feed, narration and more AI help",
   "premiumPlansTitle": "Choose your Premium plan",
-  "examQuestionUnit": "questions",
-  "examMinuteUnit": "minutes",
+  "premiumRatingValue": "30",
+  "premiumRatingLabel": "questions",
+  "premiumPassRateValue": "40",
+  "premiumPassRateLabel": "minutes",
   "premiumBenefitAiTitle": "AI instructor",
   "premiumBenefitAiDetail": "Higher daily limit",
   "premiumBenefitVoiceTitle": "High-quality",
@@ -986,8 +988,8 @@
       }
     }
   },
-  "onboardingSmartTitle": "Where to focus",
-  "onboardingSmartSubtitle": "Track your progress across all {topics} topics and practise questions you missed",
+  "onboardingSmartTitle": "See weak spots\nat a glance",
+  "onboardingSmartSubtitle": "{topics} topics, progress tracking and mistake review",
   "@onboardingSmartSubtitle": {
     "placeholders": {
       "topics": {
@@ -996,10 +998,10 @@
     }
   },
   "onboardingProgressExample": "Sample progress",
-  "studyTopicTrafficLaws": "Traffic rules",
-  "studyTopicSafety": "Safety",
-  "studyTopicVehicle": "Know your vehicle",
-  "studyTopicSigns": "Traffic signs",
+  "onboardingTopicCrossroads": "Traffic rules",
+  "onboardingTopicRegulator": "Safety",
+  "onboardingTopicParking": "Know your vehicle",
+  "onboardingTopicSigns": "Traffic signs",
   "onboardingTopicScore": "{done} of {total}",
   "@onboardingTopicScore": {
     "placeholders": {
@@ -1011,21 +1013,15 @@
       }
     }
   },
-  "onboardingSetupTitle": "Your study plan",
+  "onboardingSetupTitle": "Category & pace",
   "onboardingSetupPaceOnlyTitle": "Daily pace",
-  "onboardingCategorySection": "Licence category",
-  "licenseCar": "Car",
-  "licenseMotorcycle": "Motorcycle",
-  "licenseTruck": "Truck",
-  "licenseHeavyTruck": "Heavy truck",
-  "licenseBus": "Bus",
-  "licenseTractor": "Tractor",
-  "onboardingMistakeLimit": "Up to {count}",
-  "onboardingMistakeUnit": "mistakes",
-  "onboardingSeePlan": "View my plan",
-  "onboardingConfirmPlan": "Save my plan",
-  "onboardingPaceSection": "How much time per day?",
-  "onboardingPaceMinutes": "{minutes} min/day",
+  "onboardingCategorySection": "Category",
+  "onboardingCategoryAbTitle": "B",
+  "onboardingCategoryAbSubtitle": "Cars",
+  "onboardingCategoryCdTitle": "C",
+  "onboardingCategoryCdSubtitle": "Trucks",
+  "onboardingPaceSection": "Time per day",
+  "onboardingPaceMinutes": "{minutes} min / day",
   "@onboardingPaceMinutes": {
     "placeholders": {
       "minutes": {
@@ -1033,9 +1029,9 @@
       }
     }
   },
-  "onboardingPaceCalmSub": "≈ 4 weeks",
-  "onboardingPaceOptimalSub": "≈ 18 days",
-  "onboardingPaceIntensiveSub": "≈ 10 days",
+  "onboardingPaceCalmSub": "~4 weeks",
+  "onboardingPaceOptimalSub": "~18 days",
+  "onboardingPaceIntensiveSub": "~10 days",
   "onboardingPlanReadyTitle": "Study plan\nthrough {date}",
   "@onboardingPlanReadyTitle": {
     "placeholders": {
@@ -1074,21 +1070,18 @@
       }
     }
   },
-  "onboardingPlanItemExam": "Exam · {count} questions in {minutes} minutes, up to {limit} mistakes",
+  "onboardingPlanItemExam": "Exam · 30 questions in 40 minutes, up to 4 mistakes",
   "@onboardingPlanItemExam": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "office": {
+        "type": "String"
       },
-      "minutes": {
-        "type": "int"
-      },
-      "limit": {
+      "extra": {
         "type": "int"
       }
     }
   },
-  "onboardingPlanItemOffline": "Practise offline without ads",
+  "onboardingPlanItemOffline": "Practice sets work offline and have no ads",
   "onboardingForecastToday": "Today",
   "debugSection": "Debug",
   "debugRestartOnboarding": "Preview onboarding",

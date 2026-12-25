@@ -1665,10 +1665,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumPlansTitle => 'Choose your Premium plan';
 
   @override
-  String get examQuestionUnit => 'questions';
+  String get premiumRatingValue => '30';
 
   @override
-  String get examMinuteUnit => 'minutes';
+  String get premiumRatingLabel => 'questions';
+
+  @override
+  String get premiumPassRateValue => '40';
+
+  @override
+  String get premiumPassRateLabel => 'minutes';
 
   @override
   String get premiumBenefitAiTitle => 'AI instructor';
@@ -2519,27 +2525,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Practise with questions from the Israeli Ministry of Transport';
 
   @override
-  String get onboardingSmartTitle => 'Where to focus';
+  String get onboardingSmartTitle => 'See weak spots\nat a glance';
 
   @override
   String onboardingSmartSubtitle(int topics) {
-    return 'Track your progress across all $topics topics and practise questions you missed';
+    return '$topics topics, progress tracking and mistake review';
   }
 
   @override
   String get onboardingProgressExample => 'Sample progress';
 
   @override
-  String get studyTopicTrafficLaws => 'Traffic rules';
+  String get onboardingTopicCrossroads => 'Traffic rules';
 
   @override
-  String get studyTopicSafety => 'Safety';
+  String get onboardingTopicRegulator => 'Safety';
 
   @override
-  String get studyTopicVehicle => 'Know your vehicle';
+  String get onboardingTopicParking => 'Know your vehicle';
 
   @override
-  String get studyTopicSigns => 'Traffic signs';
+  String get onboardingTopicSigns => 'Traffic signs';
 
   @override
   String onboardingTopicScore(int done, int total) {
@@ -2547,62 +2553,42 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get onboardingSetupTitle => 'Your study plan';
+  String get onboardingSetupTitle => 'Category & pace';
 
   @override
   String get onboardingSetupPaceOnlyTitle => 'Daily pace';
 
   @override
-  String get onboardingCategorySection => 'Licence category';
+  String get onboardingCategorySection => 'Category';
 
   @override
-  String get licenseCar => 'Car';
+  String get onboardingCategoryAbTitle => 'B';
 
   @override
-  String get licenseMotorcycle => 'Motorcycle';
+  String get onboardingCategoryAbSubtitle => 'Cars';
 
   @override
-  String get licenseTruck => 'Truck';
+  String get onboardingCategoryCdTitle => 'C';
 
   @override
-  String get licenseHeavyTruck => 'Heavy truck';
+  String get onboardingCategoryCdSubtitle => 'Trucks';
 
   @override
-  String get licenseBus => 'Bus';
-
-  @override
-  String get licenseTractor => 'Tractor';
-
-  @override
-  String onboardingMistakeLimit(int count) {
-    return 'Up to $count';
-  }
-
-  @override
-  String get onboardingMistakeUnit => 'mistakes';
-
-  @override
-  String get onboardingSeePlan => 'View my plan';
-
-  @override
-  String get onboardingConfirmPlan => 'Save my plan';
-
-  @override
-  String get onboardingPaceSection => 'How much time per day?';
+  String get onboardingPaceSection => 'Time per day';
 
   @override
   String onboardingPaceMinutes(int minutes) {
-    return '$minutes min/day';
+    return '$minutes min / day';
   }
 
   @override
-  String get onboardingPaceCalmSub => '≈ 4 weeks';
+  String get onboardingPaceCalmSub => '~4 weeks';
 
   @override
-  String get onboardingPaceOptimalSub => '≈ 18 days';
+  String get onboardingPaceOptimalSub => '~18 days';
 
   @override
-  String get onboardingPaceIntensiveSub => '≈ 10 days';
+  String get onboardingPaceIntensiveSub => '~10 days';
 
   @override
   String onboardingPlanReadyTitle(String date) {
@@ -2625,12 +2611,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String onboardingPlanItemExam(int count, int minutes, int limit) {
-    return 'Exam · $count questions in $minutes minutes, up to $limit mistakes';
-  }
+  String get onboardingPlanItemExam =>
+      'Exam · 30 questions in 40 minutes, up to 4 mistakes';
 
   @override
-  String get onboardingPlanItemOffline => 'Practise offline without ads';
+  String get onboardingPlanItemOffline =>
+      'Practice sets work offline and have no ads';
 
   @override
   String get onboardingForecastToday => 'Today';

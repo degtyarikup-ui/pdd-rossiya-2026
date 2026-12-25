@@ -58,62 +58,45 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     required this.isDark,
   });
 
-  // Filled controls keep white labels in both themes. Inline text and
-  // outlines use the theme's accent, green, red or gold on neutral surfaces.
-  Color get accentFill => AppColors.accentFill;
-  Color get greenFill => AppColors.greenFill;
-  Color get redFill => AppColors.redFill;
-  Color get goldFill => AppColors.goldFill;
-
-  // Progress strokes need to stand out from the track, even in daylight.
-  Color get greenStroke => isDark ? green : const Color(0xFF009B61);
-  Color get goldStroke => isDark ? gold : const Color(0xFFCF6900);
-
-  // Bright colours are reserved for artwork and other decorative details.
-  Color get accentArt => AppColors.accentArt;
-  Color get greenArt => AppColors.greenArt;
-  Color get redArt => AppColors.redArt;
-  Color get goldArt => AppColors.goldArt;
-
   static const light = AppThemeColors(
-    accent: AppColors.accent,
-    lightAccent: AppColors.lightAccent,
-    primaryText: AppColors.primaryText,
-    secondaryText: AppColors.secondaryText,
-    background: AppColors.background,
-    cardBackground: AppColors.cardBackground,
-    green: AppColors.green,
-    greenLight: AppColors.greenLight,
-    red: AppColors.red,
-    redLight: AppColors.redLight,
-    gray: AppColors.gray,
-    lightBlueGray: AppColors.lightBlueGray,
-    searchFieldFill: AppColors.searchFieldFill,
-    gold: AppColors.gold,
-    goldLightSurface: AppColors.goldLightSurface,
-    premiumAmber: AppColors.gold,
-    premiumAmberSurface: AppColors.goldLightSurface,
-    divider: AppColors.divider,
-    homeScreenBackground: AppColors.homeScreenBackground,
-    homeStatGraySurface: AppColors.homeStatGraySurface,
-    accentSurface10: AppColors.accentSurface10,
-    homeRedSurface: AppColors.homeRedSurface,
-    homeGreenSurface: AppColors.homeGreenSurface,
-    white: AppColors.white,
-    black: AppColors.black,
+    accent: Color(0xFF0574F8),
+    lightAccent: Color(0xFFE8F2FE),
+    primaryText: Color(0xFF121212),
+    secondaryText: Color(0xFFA1A6B7),
+    background: Color(0xFFF8F8FA),
+    cardBackground: Color(0xFFFFFFFF),
+    green: Color(0xFF2BC280),
+    greenLight: Color(0xFFE8F8F0),
+    red: Color(0xFFED4621),
+    redLight: Color(0xFFFFECE8),
+    gray: Color(0xFFEFF0F4),
+    lightBlueGray: Color(0xFFEFF0F4),
+    searchFieldFill: Color(0xFFF2F2F7),
+    gold: Color(0xFFFFA53C),
+    goldLightSurface: Color(0xFFFFF7ED),
+    premiumAmber: Color(0xFFFFA53C),
+    premiumAmberSurface: Color(0xFFFFF7ED),
+    divider: Color(0xFFE8E8E8),
+    homeScreenBackground: Color(0xFFF8F9FA),
+    homeStatGraySurface: Color(0xFFF5F5F5),
+    accentSurface10: Color(0x1A0574F8),
+    homeRedSurface: Color(0xFFFFECE8),
+    homeGreenSurface: Color(0xFFE8F8F0),
+    white: Color(0xFFFFFFFF),
+    black: Color(0xFF000000),
     isDark: false,
   );
 
   static const dark = AppThemeColors(
-    accent: Color(0xFF63ABFF),
+    accent: Color(0xFF298BFE),
     lightAccent: Color(0xFF18283C),
     primaryText: Color(0xFFF2F3F7),
-    secondaryText: Color(0xFFA0A7B9),
+    secondaryText: Color(0xFF8A90A2),
     background: Color(0xFF121214),
     cardBackground: Color(0xFF1C1D22),
-    green: Color(0xFF40CF90),
+    green: Color(0xFF2BC280),
     greenLight: Color(0xFF162B1D),
-    red: Color(0xFFFF805F),
+    red: Color(0xFFED4621),
     redLight: Color(0xFF341717),
     gray: Color(0xFF25272E),
     lightBlueGray: Color(0xFF25272E),
@@ -259,38 +242,28 @@ class AppColors {
   }
 
   // --- Static fallback & constant tokens (unified brand palette) ---
-  static const Color accentArt = Color(0xFF0574F8);
-  static const Color greenArt = Color(0xFF2BC280);
-  static const Color redArt = Color(0xFFED4621);
-  static const Color goldArt = Color(0xFFFFA53C);
-
-  static const Color accentFill = Color(0xFF0061D7);
-  static const Color greenFill = Color(0xFF00764B);
-  static const Color redFill = Color(0xFFC53117);
-  static const Color goldFill = Color(0xFF9A5200);
-
-  static const Color accent = accentFill;
+  static const Color accent = Color(0xFF0574F8);
   static const Color premiumLime = Color(0xFFDFFF12);
   static const Color premiumRatingStar = Color(0xFFFFEA00);
   static const Color lightAccent = Color(0xFFE8F2FE);
   static const Color primaryText = Color(0xFF121212);
-  static const Color secondaryText = Color(0xFF5F6779);
+  static const Color secondaryText = Color(0xFFA1A6B7);
   static const Color background = Color(0xFFF8F8FA);
   static const Color white = Color(0xFFFFFFFF);
   static const Color cardBackground = Color(0xFFFFFFFF);
-  static const Color green = greenFill;
+  static const Color green = Color(0xFF2BC280);
   static const Color greenLight = Color(0xFFE8F8F0);
-  static const Color red = redFill;
+  static const Color red = Color(0xFFED4621);
   static const Color redLight = Color(0xFFFFECE8);
   static const Color gray = Color(0xFFEFF0F4);
   static const Color lightBlueGray = Color(0xFFEFF0F4);
   static const Color searchFieldFill = Color(0xFFF2F2F7);
-  static const Color gold = goldFill;
+  static const Color gold = Color(0xFFFFA53C);
   static const Color goldLightSurface = Color(0xFFFFF7ED);
   static const Color divider = Color(0xFFE8E8E8);
   static const Color black = Color(0xFF000000);
 
-  static const Color homeScreenBackground = background;
+  static const Color homeScreenBackground = Color(0xFFF8F9FA);
   static const Color homeStatGraySurface = Color(0xFFF5F5F5);
   static const Color accentSurface10 = Color(0x1A0574F8);
   static const Color homeRedSurface = Color(0xFFFFECE8);

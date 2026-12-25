@@ -5,9 +5,7 @@ import 'package:pdd_israel/core/config/country_config.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
-import 'package:pdd_israel/presentation/screens/onboarding/widgets/onboarding_heading.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/study_topic_art.dart';
 
 /// Экран 2 онбординга: наглядный прогресс по темам и практика без воды.
 class OnboardingSmartPracticeStep extends StatefulWidget {
@@ -50,22 +48,121 @@ class _OnboardingSmartPracticeStepState
     final colors = AppColors.of(context);
     final l10n = context.l10n;
     final config = CountryConfig.current;
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final largeText = textScale > 1.3;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
-        final compact = availableHeight < 530;
-        final topPad = compact ? 4.0 : 12.0;
-        final headerToCardsGap = compact ? 12.0 : 26.0;
-        final cardGap = compact ? 8.0 : 14.0;
-        final pad = ((availableHeight - 440) / 10).clamp(7.0, 24.0);
-        final thumbSize = (availableHeight * .095).clamp(38.0, 68.0);
-        final ringSize = (availableHeight * .082).clamp(40.0, 58.0);
-        final topics = [
-          ('traffic_laws', 20, colors.greenStroke),
-          ('safety', 17, colors.accent),
-          ('vehicle', 12, colors.goldStroke),
-          ('signs', 7, colors.red),
-        ];
+        final topPad = (availableHeight * 0.022).clamp(10.0, 18.0);
+        final headerToCardsGap = (availableHeight * 0.044).clamp(20.0, 36.0);
+        final cardGap = (availableHeight * 0.022).clamp(12.0, 18.0);
+        final cardVerticalPad = (availableHeight * 0.031).clamp(14.0, 24.0);
+        final thumbSize = (availableHeight * 0.082).clamp(48.0, 62.0);
+        final ringSize = (availableHeight * 0.074).clamp(48.0, 56.0);
+
+        final textBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.onboardingSmartTitle,
+                style: TextStyle(
+                  fontSize: largeText ? 24 : 30,
+                  fontWeight: FontWeight.w800,
+                  height: 1.12,
+                  letterSpacing: -0.5,
+                  color: colors.primaryText,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              l10n.onboardingSmartSubtitle(config.topicsCount),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                height: 1.38,
+                color: colors.secondaryText,
+              ),
+            ),
+          ],
+        );
+
+        final cardsBlock = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _StaggeredSlide(
+              animation: _controller,
+              begin: 0.0,
+              end: 0.48,
+              child: _TopicProgressPreviewCard(
+                imageAsset: 'assets/images/home_icon_topics.png',
+                title: l10n.onboardingTopicCrossroads,
+                subtitle: l10n.onboardingTopicScore(20, 20),
+                progress: 1.0,
+                progressAnimation: _controller,
+                ringColor: colors.green,
+                verticalPadding: cardVerticalPad,
+                thumbSize: thumbSize,
+                ringSize: ringSize,
+              ),
+            ),
+            SizedBox(height: cardGap),
+            _StaggeredSlide(
+              animation: _controller,
+              begin: 0.12,
+              end: 0.64,
+              child: _TopicProgressPreviewCard(
+                imageAsset: 'assets/images/home_icon_tickets.png',
+                title: l10n.onboardingTopicRegulator,
+                subtitle: l10n.onboardingTopicScore(17, 20),
+                progress: 0.85,
+                progressAnimation: _controller,
+                ringColor: colors.accent,
+                verticalPadding: cardVerticalPad,
+                thumbSize: thumbSize,
+                ringSize: ringSize,
+              ),
+            ),
+            SizedBox(height: cardGap),
+            _StaggeredSlide(
+              animation: _controller,
+              begin: 0.24,
+              end: 0.78,
+              child: _TopicProgressPreviewCard(
+                imageAsset: 'assets/images/home_icon_errors.png',
+                title: l10n.onboardingTopicParking,
+                subtitle: l10n.onboardingTopicScore(12, 20),
+                progress: 0.60,
+                progressAnimation: _controller,
+                ringColor: colors.gold,
+                verticalPadding: cardVerticalPad,
+                thumbSize: thumbSize,
+                ringSize: ringSize,
+              ),
+            ),
+            SizedBox(height: cardGap),
+            _StaggeredSlide(
+              animation: _controller,
+              begin: 0.36,
+              end: 0.92,
+              child: _TopicProgressPreviewCard(
+                imageAsset: 'assets/images/home_icon_favorites.png',
+                title: l10n.onboardingTopicSigns,
+                subtitle: l10n.onboardingTopicScore(7, 20),
+                progress: 0.35,
+                progressAnimation: _controller,
+                ringColor: colors.red,
+                verticalPadding: cardVerticalPad,
+                thumbSize: thumbSize,
+                ringSize: ringSize,
+              ),
+            ),
+          ],
+        );
 
         return SingleChildScrollView(
           key: const ValueKey('onboarding-step-1-scroll'),
@@ -78,18 +175,12 @@ class _OnboardingSmartPracticeStepState
                   AppDimensions.screenPadding,
                   topPad,
                   AppDimensions.screenPadding,
-                  8,
+                  AppDimensions.spacingXL,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    OnboardingHeading(
-                      title: l10n.onboardingSmartTitle,
-                      subtitle: l10n.onboardingSmartSubtitle(
-                        config.topicsCount,
-                      ),
-                      compact: compact,
-                    ),
+                    textBlock,
                     SizedBox(height: headerToCardsGap),
                     Text(
                       l10n.onboardingProgressExample,
@@ -100,25 +191,7 @@ class _OnboardingSmartPracticeStepState
                       ),
                     ),
                     const SizedBox(height: AppDimensions.spacingS),
-                    for (final (index, topic) in topics.indexed) ...[
-                      if (index > 0) SizedBox(height: cardGap),
-                      _StaggeredSlide(
-                        animation: _controller,
-                        begin: .12 * index,
-                        end: .52 + .14 * index,
-                        child: _TopicProgressPreviewCard(
-                          topicId: topic.$1,
-                          title: studyTopicTitle(l10n, topic.$1)!,
-                          subtitle: l10n.onboardingTopicScore(topic.$2, 20),
-                          progress: topic.$2 / 20,
-                          progressAnimation: _controller,
-                          ringColor: topic.$3,
-                          verticalPadding: pad,
-                          thumbSize: thumbSize,
-                          ringSize: ringSize,
-                        ),
-                      ),
-                    ],
+                    cardsBlock,
                   ],
                 ),
               ),
@@ -164,7 +237,7 @@ class _StaggeredSlide extends StatelessWidget {
 
 class _TopicProgressPreviewCard extends StatelessWidget {
   const _TopicProgressPreviewCard({
-    required this.topicId,
+    required this.imageAsset,
     required this.title,
     required this.subtitle,
     required this.progress,
@@ -175,7 +248,7 @@ class _TopicProgressPreviewCard extends StatelessWidget {
     required this.ringSize,
   });
 
-  final String topicId;
+  final String imageAsset;
   final String title;
   final String subtitle;
   final double progress;
@@ -188,7 +261,6 @@ class _TopicProgressPreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
     final percentText = '${(progress * 100).round()}%';
 
     return Semantics(
@@ -202,15 +274,30 @@ class _TopicProgressPreviewCard extends StatelessWidget {
         ),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: thumbSize < 48 ? 12 : 16,
+            horizontal: 18,
             vertical: verticalPadding,
           ),
           child: Row(
             children: [
-              if (!largeText) ...[
-                StudyTopicArt(topicId: topicId, size: thumbSize),
-                SizedBox(width: thumbSize < 48 ? 10 : 16),
-              ],
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: thumbSize,
+                  height: thumbSize,
+                  color: colors.gray,
+                  padding: const EdgeInsets.all(5),
+                  child: Image.asset(
+                    imageAsset,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.traffic_rounded,
+                      color: colors.accent,
+                      size: 26,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,7 +305,7 @@ class _TopicProgressPreviewCard extends StatelessWidget {
                     Text(
                       title,
                       style: TextStyle(
-                        fontSize: thumbSize < 48 ? 14 : 16.5,
+                        fontSize: 16.5,
                         fontWeight: FontWeight.w700,
                         height: 1.22,
                         color: colors.primaryText,
@@ -228,8 +315,8 @@ class _TopicProgressPreviewCard extends StatelessWidget {
                     Text(
                       subtitle,
                       style: TextStyle(
-                        fontSize: thumbSize < 48 ? 12 : 14,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
                         height: 1.25,
                         color: colors.secondaryText,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -255,22 +342,13 @@ class _TopicProgressPreviewCard extends StatelessWidget {
                         trackColor: colors.gray,
                       ),
                       child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              percentText,
-                              textDirection: TextDirection.ltr,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: colors.primaryText,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
+                        child: Text(
+                          percentText,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: colors.primaryText,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),

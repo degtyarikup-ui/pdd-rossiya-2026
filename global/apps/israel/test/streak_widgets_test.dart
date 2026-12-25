@@ -174,7 +174,7 @@ void main() {
     expect(find.text('Продолжить'), findsOneWidget);
     expect(
       tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-      AppColors.goldFill,
+      AppColors.gold,
     );
     expect(find.byType(BurningFlame), findsOneWidget);
     // Ни одной обводки: состояние передаёт только цвет.

@@ -50,11 +50,11 @@ class PremiumBannerCard extends ConsumerWidget {
             key: ValueKey(
               isPremium ? 'premium-banner-active' : 'premium-banner-free',
             ),
-            color: isPremium ? AppColors.premiumLime : AppColors.accentFill,
+            color: isPremium ? AppColors.premiumLime : AppColors.accent,
             child: InkWell(
               onTap: openPremium,
-              splashColor: AppColors.black.withValues(alpha: 0.10),
-              highlightColor: AppColors.black.withValues(alpha: 0.05),
+              splashColor: foreground.withValues(alpha: 0.12),
+              highlightColor: foreground.withValues(alpha: 0.06),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
@@ -123,7 +123,7 @@ class PremiumBannerCard extends ConsumerWidget {
                           style: TextStyle(
                             fontSize: width >= 480 ? 15 : 13,
                             fontWeight: FontWeight.w400,
-                            color: foreground,
+                            color: foreground.withValues(alpha: 0.9),
                             height: 1.3,
                           ),
                         );
@@ -310,17 +310,7 @@ class _PremiumBannerArtworkState extends State<PremiumBannerArtwork>
                       ).createShader(rect),
                       child: _RotatingPremiumRays(isPremium: widget.isPremium),
                     )
-                  // The banner rays overhang the car into the subtitle.
-                  // Fade their leading third before the entire scene flips
-                  // in RTL, so the text always sits on the solid fill.
-                  : ShaderMask(
-                      blendMode: BlendMode.dstIn,
-                      shaderCallback: (rect) => const LinearGradient(
-                        colors: [Colors.transparent, Colors.white],
-                        stops: [.32, .5],
-                      ).createShader(rect),
-                      child: _RotatingPremiumRays(isPremium: widget.isPremium),
-                    ),
+                  : _RotatingPremiumRays(isPremium: widget.isPremium),
             ),
             if (widget.centered)
               Positioned.fill(

@@ -112,7 +112,7 @@ class _SchoolLoginScreenState extends State<SchoolLoginScreen> {
         FilledButton(
           onPressed: busy ? null : _continue,
           style: FilledButton.styleFrom(
-            backgroundColor: colors.accentFill,
+            backgroundColor: AppColors.accent,
             visualDensity: VisualDensity.standard,
             foregroundColor: Colors.white,
             minimumSize: const Size.fromHeight(52),
@@ -150,7 +150,9 @@ class _SchoolLoginScreenState extends State<SchoolLoginScreen> {
           onPressed: busy ? null : _switchAccount,
           style: TextButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
-            foregroundColor: colors.secondaryText,
+            foregroundColor: colors.isDark
+                ? const Color(0xFFBCC0CC)
+                : const Color(0xFF575D70),
             visualDensity: VisualDensity.standard,
             textStyle: const TextStyle(
               fontFamily: 'Onest',
@@ -295,7 +297,9 @@ class _AccountIdentity extends StatelessWidget {
                 Text(
                   detail,
                   style: TextStyle(
-                    color: colors.secondaryText,
+                    color: colors.isDark
+                        ? const Color(0xFFA8ACBA)
+                        : const Color(0xFF575D70),
                     fontSize: 14,
                     height: 1.4,
                   ),

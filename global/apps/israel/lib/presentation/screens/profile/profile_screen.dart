@@ -14,8 +14,6 @@ import 'package:pdd_israel/data/repositories/providers.dart';
 import 'package:pdd_israel/data/services/progress_sync_service.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/inline_load_error.dart';
-import 'package:pdd_israel/presentation/widgets/app_press_feedback.dart';
 import 'package:pdd_israel/presentation/widgets/user_avatar.dart';
 import 'package:pdd_israel/presentation/widgets/achievement_labels.dart';
 import 'package:pdd_israel/presentation/screens/profile/widgets/achievement_badge.dart';
@@ -29,7 +27,6 @@ import 'package:pdd_israel/presentation/widgets/premium_banner_card.dart';
 import 'package:pdd_israel/presentation/widgets/profile_notice_banner.dart';
 import 'package:pdd_israel/presentation/widgets/profile_modal_sheet.dart';
 import 'package:pdd_israel/presentation/widgets/streak_widgets.dart';
-import 'package:pdd_israel/presentation/screens/statistics/statistics_style.dart';
 
 /// Подпись уровня «Покорителя рейтинга»: топ-100 / топ-10 / топ-3 / 1 место.
 String _rankLevelLabel(int levelIndex) => switch (levelIndex) {
@@ -55,8 +52,6 @@ class ProfileScreen extends ConsumerWidget {
       backgroundColor: colors.cardBackground,
       showDragHandle: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 600),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -190,8 +185,9 @@ class ProfileScreen extends ConsumerWidget {
               MediaQuery.paddingOf(context).bottom + AppDimensions.spacingXXXL,
             ),
             children: [
-              _AccountCard(profile: currentUser),
-              if (currentUser != null)
+              // Карточка аккаунта
+              if (currentUser != null) ...[
+                _UserProfileCard(profile: currentUser),
                 ValueListenableBuilder<bool>(
                   valueListenable: ProgressSyncService.instance.waitingForSync,
                   builder: (context, waiting, _) => waiting
@@ -206,7 +202,11 @@ class ProfileScreen extends ConsumerWidget {
                         )
                       : const SizedBox.shrink(),
                 ),
-              const SizedBox(height: AppDimensions.spacingM),
+                const SizedBox(height: AppDimensions.spacingM),
+              ] else ...[
+                const _SignInCard(),
+                const SizedBox(height: AppDimensions.spacingM),
+              ],
 
               // Премиум-баннер
               if (CountryConfig.storeSales) const PremiumBannerCard(),
@@ -217,105 +217,78 @@ class ProfileScreen extends ConsumerWidget {
               ],
               const SizedBox(height: AppDimensions.spacingXL),
 
-              Wrap(
-                spacing: AppDimensions.spacingS,
-                runSpacing: AppDimensions.spacingXS,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              // Раздел «Достижения»
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Semantics(
-                    header: true,
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: AppDimensions.spacingXS,
+                      bottom: AppDimensions.spacingS,
+                    ),
                     child: Text(
                       appL10n.achievements,
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.3,
-                        color: colors.primaryText,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.secondaryText,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
-                  if (achievements.isNotEmpty)
-                    Text(
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      end: AppDimensions.spacingXS,
+                      bottom: AppDimensions.spacingS,
+                    ),
+                    child: Text(
                       appL10n.achievementsEarnedCount(
                         unlockedCount,
                         totalCount,
                       ),
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: unlockedCount > 0
                             ? colors.accent
                             : colors.secondaryText,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                  ),
                 ],
               ),
-              const SizedBox(height: AppDimensions.spacingM),
-              if (achievements.isEmpty && achievementsAsync.hasError)
-                InlineLoadError(
-                  message: appL10n.dataLoadError,
-                  action: TextButton(
-                    onPressed: () => ref.invalidate(achievementsProvider),
-                    child: Text(appL10n.studyRetry),
-                  ),
-                )
-              else if (achievements.isEmpty && achievementsAsync.isLoading)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    semanticsLabel: appL10n.appLoading,
-                  ),
-                )
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Keep the labels readable on narrow phones and use the
-                    // spare width on tablets for an extra column.
-                    const gap = AppDimensions.spacingM;
-                    final minWidth =
-                        104 + MediaQuery.textScalerOf(context).scale(15) * 2;
-                    final columns =
-                        ((constraints.maxWidth + gap) / (minWidth + gap))
-                            .floor()
-                            .clamp(1, 3);
-                    return Column(
-                      spacing: gap,
-                      children: [
-                        for (
-                          var row = 0;
-                          row < achievements.length;
-                          row += columns
-                        )
-                          IntrinsicHeight(
-                            child: Row(
-                              spacing: gap,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (var col = 0; col < columns; col++)
-                                  Expanded(
-                                    child: row + col < achievements.length
-                                        ? _AchievementGridCell(
-                                            achievement:
-                                                achievements[row + col],
-                                            onTap: () {
-                                              HapticFeedbackHelper.tap();
-                                              _showAchievementDetails(
-                                                context,
-                                                achievements[row + col],
-                                              );
-                                            },
-                                          )
-                                        : const SizedBox.shrink(),
-                                  ),
-                              ],
-                            ),
-                          ),
+              const SizedBox(height: AppDimensions.spacingS),
+
+              // Сетка значков: 2 колонки, карточки в ряду одной высоты
+              // (IntrinsicHeight), без фиксированной высоты — крупный
+              // системный шрифт просто делает ряд выше.
+              for (var row = 0; row < achievements.length; row += 2) ...[
+                if (row > 0) const SizedBox(height: 12),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var col = 0; col < 2; col++) ...[
+                        if (col > 0) const SizedBox(width: 12),
+                        Expanded(
+                          child: row + col < achievements.length
+                              ? _AchievementGridCell(
+                                  achievement: achievements[row + col],
+                                  onTap: () {
+                                    HapticFeedbackHelper.tap();
+                                    _showAchievementDetails(
+                                      context,
+                                      achievements[row + col],
+                                    );
+                                  },
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                       ],
-                    );
-                  },
+                    ],
+                  ),
                 ),
+              ],
             ],
           ),
         ),
@@ -328,91 +301,127 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-class _AccountCard extends StatelessWidget {
-  const _AccountCard({required this.profile});
+class _UserProfileCard extends StatelessWidget {
+  final UserProfile profile;
 
-  final UserProfile? profile;
+  const _UserProfileCard({required this.profile});
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final user = profile;
-    final subtitle = user?.email ?? appL10n.signInCardSubtitle;
-    void open() {
-      if (user == null) {
-        AuthModalSheet.show(context);
-      } else {
-        ProfileModalSheet.show(context, user);
-      }
-    }
-
-    return Semantics(
-      button: true,
-      child: AppPressFeedback(
-        pressedScale: .975,
-        child: Material(
+    return GestureDetector(
+      onTap: () => ProfileModalSheet.show(context, profile),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
           color: colors.cardBackground,
           borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: open,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
+        ),
+        child: Row(
+          children: [
+            UserAvatar.profile(profile),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (user != null)
-                    UserAvatar.profile(user, size: 48)
-                  else
-                    const UserAvatar(useDefault: true, size: 48),
-                  const SizedBox(width: AppDimensions.spacingM),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user?.name ?? appL10n.signInCardTitle,
-                          maxLines: user != null ? 1 : null,
-                          overflow: user != null ? TextOverflow.ellipsis : null,
-                          style: TextStyle(
-                            fontSize: 16,
-                            height: 1.25,
-                            fontWeight: FontWeight.w700,
-                            color: colors.primaryText,
-                          ),
-                        ),
-                        if (subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle,
-                            textDirection: user != null
-                                ? TextDirection.ltr
-                                : null,
-                            maxLines: user != null ? 1 : null,
-                            overflow: user != null
-                                ? TextOverflow.ellipsis
-                                : null,
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.35,
-                              color: colors.secondaryText,
-                            ),
-                          ),
-                        ],
-                      ],
+                  Text(
+                    profile.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.primaryText,
                     ),
                   ),
-                  const SizedBox(width: AppDimensions.spacingS),
-                  Icon(
-                    user == null
-                        ? Icons.arrow_forward_rounded
-                        : Icons.edit_outlined,
-                    size: 20,
-                    color: colors.accent,
+                  if (profile.email.isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      profile.email,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: colors.secondaryText,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SignInCard extends StatelessWidget {
+  const _SignInCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return GestureDetector(
+      onTap: () => AuthModalSheet.show(context),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colors.cardBackground,
+          borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.searchFieldFill,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.account_circle_outlined,
+                color: colors.secondaryText,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    appL10n.signInCardTitle,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.primaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    appL10n.signInCardSubtitle,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colors.secondaryText,
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: colors.secondaryText,
+              size: 20,
+            ),
+          ],
         ),
       ),
     );
@@ -469,6 +478,8 @@ class _AchievementGridCell extends StatelessWidget {
                   color: colors.primaryText,
                 ),
                 textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
               const Spacer(),
               const SizedBox(height: 10),
@@ -478,7 +489,7 @@ class _AchievementGridCell extends StatelessWidget {
                 total: achievement.levels.length,
                 progress: progress,
                 fill: unlocked ? metal.ink(isDark) : colors.accent,
-                track: colors.statisticsTrack,
+                track: colors.searchFieldFill,
               ),
               const SizedBox(height: 8),
               Text(
@@ -506,7 +517,6 @@ class _AchievementGridCell extends StatelessWidget {
     return Semantics(
       label: semanticsLabel,
       button: true,
-      onTap: onTap,
       excludeSemantics: true,
       child: unlocked
           ? AchievementTierBackground(
@@ -601,8 +611,8 @@ class _AchievementLevelItem extends StatelessWidget {
             child: LinearProgressIndicator(
               value: target > 0 ? (current / target).clamp(0.0, 1.0) : 0.0,
               minHeight: 4,
-              color: isLevelUnlocked ? colors.greenStroke : colors.accent,
-              backgroundColor: colors.statisticsTrack,
+              color: isLevelUnlocked ? colors.green : colors.accent,
+              backgroundColor: colors.searchFieldFill,
             ),
           ),
         ),

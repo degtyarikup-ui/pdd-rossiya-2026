@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:pdd_israel/presentation/widgets/exam_facts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pdd_israel/presentation/widgets/app_toast.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
@@ -52,9 +51,20 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   bool _entranceStarted = false;
   late final AnimationController _timeline = AnimationController(
     vsync: this,
-    duration: PremiumMotion.entrance,
+    duration: PremiumMotion.statistics,
   );
-  Animation<double> get _entrance => _timeline;
+  late final Animation<double> _entrance = _timeline.drive(
+    CurveTween(
+      curve: Interval(
+        0,
+        PremiumMotion.entrance.inMilliseconds /
+            PremiumMotion.statistics.inMilliseconds,
+      ),
+    ),
+  );
+  late final Animation<double> _statistics = _timeline.drive(
+    CurveTween(curve: const Interval(.08, 1, curve: Curves.easeOutCubic)),
+  );
 
   String get _analyticsSource =>
       widget.source ??
@@ -217,9 +227,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final compact =
-        _buttons.standard && _buttons.lava ||
-        MediaQuery.sizeOf(context).height < 760;
+    final compact = _buttons.standard && _buttons.lava;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
@@ -230,10 +238,10 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle.light.copyWith(
             statusBarColor: Colors.transparent,
-            systemNavigationBarColor: AppColors.accentFill,
+            systemNavigationBarColor: AppColors.accent,
           ),
           child: Scaffold(
-            backgroundColor: AppColors.accentFill,
+            backgroundColor: AppColors.accent,
             body: SafeArea(
               top: false,
               bottom: false,
@@ -261,12 +269,13 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                           compact: compact,
                                           width: width,
                                           entrance: _entrance,
+                                          statistics: _statistics,
                                           lockedFeature: widget.lockedFeature,
                                         ),
                                         Padding(
                                           padding: EdgeInsets.fromLTRB(
                                             AppDimensions.screenPadding,
-                                            compact ? 18 : 32,
+                                            compact ? 24 : 46,
                                             AppDimensions.screenPadding,
                                             24,
                                           ),
@@ -288,7 +297,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                                 ),
                                               ),
                                               SizedBox(
-                                                height: compact ? 10 : 20,
+                                                height: compact ? 14 : 24,
                                               ),
                                               PremiumReveal(
                                                 key: const ValueKey(
@@ -308,7 +317,7 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                                                 ),
                                               ),
                                               SizedBox(
-                                                height: compact ? 10 : 20,
+                                                height: compact ? 14 : 24,
                                               ),
                                               PremiumReveal(
                                                 key: const ValueKey(
@@ -393,9 +402,9 @@ class _PremiumBenefitsScreenState extends State<PremiumBenefitsScreen>
                         ),
                       ],
                     ),
-                    PositionedDirectional(
+                    Positioned(
                       top: MediaQuery.paddingOf(context).top + 12,
-                      start: math.max(
+                      left: math.max(
                         AppDimensions.screenPadding,
                         (pageConstraints.maxWidth - 600) / 2 +
                             AppDimensions.screenPadding,
@@ -441,11 +450,13 @@ class _BenefitsHeader extends StatelessWidget {
     required this.compact,
     required this.width,
     required this.entrance,
+    required this.statistics,
     this.lockedFeature,
   });
 
   final double width;
   final Animation<double> entrance;
+  final Animation<double> statistics;
   final String? lockedFeature;
 
   @override
@@ -486,6 +497,21 @@ class _BenefitsHeader extends StatelessWidget {
     final fontSize = widestWord > availableWidth
         ? headlineStyle.fontSize! * availableWidth / widestWord * .98
         : headlineStyle.fontSize!;
+    final rating = _ProofPoint(
+      value: l10n.premiumRatingValue,
+      progress: statistics,
+      label: l10n.premiumRatingLabel,
+      leftAsset: 'laurel_left.svg',
+      rightAsset: 'laurel_right.svg',
+      star: false,
+    );
+    final passRate = _ProofPoint(
+      value: l10n.premiumPassRateValue,
+      progress: statistics,
+      label: l10n.premiumPassRateLabel,
+      leftAsset: 'laurel_pass_left.svg',
+      rightAsset: 'laurel_pass_right.svg',
+    );
     return Stack(
       children: [
         PremiumReveal(
@@ -502,22 +528,23 @@ class _BenefitsHeader extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Image.asset(
-                    'assets/images/premium/coast.webp',
+                    'assets/images/premium/hero.png',
                     fit: BoxFit.cover,
-                    alignment: Alignment.center,
+                    alignment: Alignment.bottomCenter,
                     cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
                         .ceil()
                         .clamp(1, 1024),
                   ),
-                  DecoratedBox(
+                  const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: const [.60, .96],
+                        stops: [0, .57, .98],
                         colors: [
-                          AppColors.accentFill.withValues(alpha: 0),
-                          AppColors.accentFill,
+                          Color(0x000574F8),
+                          Color(0x000574F8),
+                          AppColors.accent,
                         ],
                       ),
                     ),
@@ -561,17 +588,30 @@ class _BenefitsHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!compact && !largeText) ...[
-                const SizedBox(height: 22),
-                PremiumReveal(
-                  key: const ValueKey('premium-reveal-stats'),
-                  progress: entrance,
-                  begin: .1,
-                  end: .58,
-                  distance: 10,
-                  child: const ExamFacts(onBlue: true),
-                ),
-              ],
+              const SizedBox(height: 28),
+              PremiumReveal(
+                key: const ValueKey('premium-reveal-stats'),
+                progress: entrance,
+                begin: .1,
+                end: .58,
+                distance: 10,
+                child: largeText
+                    ? Column(
+                        children: [
+                          rating,
+                          const SizedBox(height: 16),
+                          passRate,
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: rating),
+                          const SizedBox(width: 16),
+                          Expanded(child: passRate),
+                        ],
+                      ),
+              ),
             ],
           ),
         ),
@@ -590,7 +630,7 @@ class _LockedFeatureNote extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     key: const ValueKey('premium-locked-feature'),
     decoration: BoxDecoration(
-      color: AppColors.white.withValues(alpha: .08),
+      color: AppColors.white.withValues(alpha: .16),
       // One line reads as a pill; wrapped large text keeps soft corners.
       borderRadius: BorderRadius.circular(18),
     ),
@@ -623,6 +663,153 @@ class _LockedFeatureNote extends StatelessWidget {
   );
 }
 
+class _ProofPoint extends StatelessWidget {
+  const _ProofPoint({
+    required this.value,
+    required this.progress,
+    required this.label,
+    required this.leftAsset,
+    required this.rightAsset,
+    this.star = false,
+  });
+
+  final String value;
+  final Animation<double> progress;
+  final String label;
+  final String leftAsset;
+  final String rightAsset;
+  final bool star;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '$value, $label',
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // At large accessibility sizes the factual text takes priority over
+          // decoration, without shrinking or truncating either statistic.
+          final showLaurels =
+              constraints.maxWidth >= 150 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 18;
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (showLaurels)
+                SizedBox(
+                  width: 22,
+                  height: 54,
+                  child: SvgPicture.asset('assets/images/premium/$leftAsset'),
+                ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
+                      children: [
+                        if (star)
+                          SvgPicture.asset(
+                            'assets/images/premium/star.svg',
+                            colorFilter: const ColorFilter.mode(
+                              AppColors.premiumRatingStar,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        _CountingProofValue(
+                          key: ValueKey(
+                            star
+                                ? 'premium-rating-value'
+                                : 'premium-pass-value',
+                          ),
+                          value: value,
+                          progress: progress,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.2,
+                        color: AppColors.white.withValues(alpha: .6),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (showLaurels)
+                SizedBox(
+                  width: 22,
+                  height: 54,
+                  child: SvgPicture.asset('assets/images/premium/$rightAsset'),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Keeps localized punctuation and the final width throughout the count-up.
+/// The enclosing proof point announces only the final statistic to readers.
+class _CountingProofValue extends StatelessWidget {
+  const _CountingProofValue({
+    super.key,
+    required this.value,
+    required this.progress,
+  });
+
+  final String value;
+  final Animation<double> progress;
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      fontSize: 26,
+      fontWeight: FontWeight.w700,
+      color: AppColors.white,
+      height: 1.1,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    final number = RegExp(r'\d+[.,]\d+').firstMatch(value);
+    if (number == null) return Text(value, style: style);
+    final localizedNumber = number.group(0)!;
+    final target = double.parse(localizedNumber.replaceAll(',', '.'));
+    final separator = localizedNumber.contains(',') ? ',' : '.';
+    final painter = TextPainter(
+      text: TextSpan(
+        text: value,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final size = painter.size;
+    painter.dispose();
+    return SizedBox.fromSize(
+      size: size,
+      child: AnimatedBuilder(
+        animation: progress,
+        builder: (context, _) {
+          final current = (1 + (target - 1) * progress.value)
+              .toStringAsFixed(1)
+              .replaceAll('.', separator);
+          return Text(
+            value.replaceRange(number.start, number.end, current),
+            textAlign: TextAlign.center,
+            style: style,
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _Benefit extends StatelessWidget {
   const _Benefit({
     required this.asset,
@@ -642,20 +829,17 @@ class _Benefit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).height < 680;
-    final textStyle = TextStyle(
-      fontSize: compact ? 16 : 19,
+    const textStyle = TextStyle(
+      fontSize: 19,
       fontWeight: FontWeight.w700,
       height: 1.1,
     );
-    final mutedColor = AppColors.white.withValues(alpha: .92);
+    final mutedColor = AppColors.white.withValues(alpha: .4);
     final titleStyle = textStyle.copyWith(
       color: emphasizeDetail ? mutedColor : AppColors.white,
-      fontWeight: emphasizeDetail ? FontWeight.w500 : FontWeight.w700,
     );
     final detailStyle = textStyle.copyWith(
       color: emphasizeDetail ? AppColors.white : mutedColor,
-      fontWeight: emphasizeDetail ? FontWeight.w700 : FontWeight.w500,
     );
     final icon = SvgPicture.asset(
       'assets/images/premium/$asset',
@@ -664,7 +848,7 @@ class _Benefit extends StatelessWidget {
     return Row(
       children: [
         SizedBox.square(
-          dimension: compact ? 44 : 56,
+          dimension: 56,
           child: voiceIcon
               ? DecoratedBox(
                   decoration: BoxDecoration(
@@ -675,7 +859,7 @@ class _Benefit extends StatelessWidget {
                   ),
                   child: Center(
                     child: SizedBox.square(
-                      dimension: 24,
+                      dimension: 56 * 24 / 80,
                       child: const Icon(
                         Icons.record_voice_over_rounded,
                         size: 24,
@@ -686,7 +870,7 @@ class _Benefit extends StatelessWidget {
                 )
               : icon,
         ),
-        SizedBox(width: compact ? 12 : 16),
+        const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

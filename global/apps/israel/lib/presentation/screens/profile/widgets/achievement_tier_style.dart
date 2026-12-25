@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/data/models/achievement.dart';
 
 /// Оформление уровня ачивки (вариант «Лучи», docs/application/achievements-3d.md):
@@ -22,9 +21,8 @@ class TierMetal {
   final Color award;
 
   /// Насыщенный цвет металла для полоски уровня и подписи.
-  Color ink(bool isDark) => isDark
-      ? Color.lerp(mid, light, .55)!
-      : Color.lerp(deep, AppColors.primaryText, .22)!;
+  Color ink(bool isDark) =>
+      isDark ? Color.lerp(mid, light, .25)! : Color.lerp(mid, deep, .45)!;
 
   static TierMetal of(int level) => switch (level.clamp(1, 4)) {
     1 => bronze,
@@ -38,7 +36,7 @@ class TierMetal {
     mid: Color(0xFFC9834F),
     deep: Color(0xFF7C4524),
     glow: Color(0xFFF0965A),
-    award: Color(0xFF975127),
+    award: Color(0xFFB36A3A),
   );
 
   static const silver = TierMetal(
@@ -46,7 +44,7 @@ class TierMetal {
     mid: Color(0xFFB4BECB),
     deep: Color(0xFF5F6B7C),
     glow: Color(0xFF7FA6DD),
-    award: Color(0xFF576578),
+    award: Color(0xFF6F7E95),
   );
 
   static const gold = TierMetal(
@@ -54,7 +52,7 @@ class TierMetal {
     mid: Color(0xFFF0B22E),
     deep: Color(0xFF9A640C),
     glow: Color(0xFFFFBE2E),
-    award: AppColors.goldFill,
+    award: Color(0xFFFFA53C),
   );
 
   /// Платина — синий в тон акценту; экран награды — акцентный синий.
@@ -63,7 +61,7 @@ class TierMetal {
     mid: Color(0xFF3D8EFA),
     deep: Color(0xFF0458C4),
     glow: Color(0xFF3B8BFF),
-    award: AppColors.accentFill,
+    award: Color(0xFF0574F8),
   );
 }
 
@@ -111,7 +109,7 @@ class AchievementTierBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = TierMetal.of(level);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final base = context.colors.cardBackground;
+    final base = isDark ? const Color(0xFF1C1D22) : Colors.white;
     final tint = isDark ? m.deep : Color.lerp(m.mid, m.deep, .2)!;
     final borderRadius = BorderRadius.circular(radius);
     return DecoratedBox(
@@ -304,7 +302,7 @@ class TierLevelBar extends StatelessWidget {
             child: LinearProgressIndicator(
               value: i < level ? 1 : (i == level ? progress : 0),
               minHeight: 4,
-              color: i < level ? fill : fill.withValues(alpha: .80),
+              color: i < level ? fill : fill.withValues(alpha: .45),
               backgroundColor: track,
             ),
           ),

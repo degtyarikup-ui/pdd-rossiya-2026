@@ -719,7 +719,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet>
                               ? _handleSbpPayment
                               : () => _handlePurchase(shownOffer),
                           style: paywallButtonStyle(
-                            background: colors.accentFill,
+                            background: colors.accent,
                             foreground: AppColors.white,
                           ),
                           child: _isLoading
@@ -728,6 +728,7 @@ class _PremiumPlansSheetState extends State<PremiumPlansSheet>
                                   height: 24,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
+                                    color: AppColors.white,
                                   ),
                                 )
                               : Text(

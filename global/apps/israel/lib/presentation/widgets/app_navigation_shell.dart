@@ -232,13 +232,7 @@ class _NavigationPill extends StatelessWidget {
             key: const ValueKey('navigation-pill'),
             decoration: ShapeDecoration(
               color: colors.cardBackground,
-              shape: StadiumBorder(
-                side: BorderSide(
-                  color: colors.primaryText.withValues(
-                    alpha: colors.isDark ? .08 : .05,
-                  ),
-                ),
-              ),
+              shape: const StadiumBorder(),
             ),
             child: Padding(
               padding: const EdgeInsets.all(gap),
@@ -327,11 +321,7 @@ class _SlidingSelection extends StatelessWidget {
               child: const DecoratedBox(
                 key: ValueKey('navigation-selection'),
                 decoration: ShapeDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [AppColors.accentFill, Color(0xFF054BBD)],
-                  ),
+                  color: AppColors.accent,
                   shape: StadiumBorder(),
                 ),
               ),

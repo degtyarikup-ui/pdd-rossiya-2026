@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
-import 'package:pdd_israel/presentation/widgets/app_press_feedback.dart';
+import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/home_card_badge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -57,11 +57,11 @@ class ExamHeroCard extends StatefulWidget {
     required Rect badges,
     required Rect title,
   }) {
-    final margin = (card.shortestSide * .065).clamp(6.0, 20.0);
+    const margin = 6.0;
     const gap = 4.0;
     const reach = _ExamArtPainter.artSize / 2;
     const halfHeight = 54.0;
-    final maxScale = math.min(2.2, math.max(1.2, card.width / 310));
+    const maxScale = 1.2;
     const minScale = 0.45;
 
     double distance(Rect rect, Offset point) {
@@ -134,145 +134,110 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
 
   @override
   Widget build(BuildContext context) {
-    return AppPressFeedback(
-      pressedScale: .98,
-      child: Material(
-        clipBehavior: Clip.antiAlias,
+    final colors = AppColors.of(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        color: AppColors.accentFill,
-        child: Ink(
+        onTap: () {
+          HapticFeedbackHelper.tap();
+          widget.onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOutCubic,
           height: widget.height,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              // Darken the title area across its full width, including RTL
-              // and large-text layouts where it reaches the lane markings.
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0, .46, 1],
-              colors: [Color(0xFF1981FA), Color(0xFF0750C8), Color(0xFF0345BD)],
-            ),
+          decoration: BoxDecoration(
+            color: colors.accent,
+            borderRadius: BorderRadius.circular(20),
           ),
-          child: InkWell(
-            onTap: widget.onTap,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final cardW = constraints.maxWidth;
-                final cardH = constraints.maxHeight;
+          clipBehavior: Clip.antiAlias,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final cardW = constraints.maxWidth;
+              final cardH = constraints.maxHeight;
 
-                final compact = cardH < 130;
-                final spacious = cardW >= 500 && cardH >= 200;
-                final verticalPadding = compact
-                    ? 10.0
-                    : spacious
-                    ? 24.0
-                    : 16.0;
-                final titleStyle = _titleStyle(compact, spacious);
-                final art = _placeArt(
-                  context,
-                  card: Size(cardW, cardH),
-                  verticalPadding: verticalPadding,
-                  titleStyle: titleStyle,
-                );
+              final compact = cardH < 130;
+              final verticalPadding = compact ? 10.0 : 14.0;
+              final titleStyle = _titleStyle(compact);
+              final art = _placeArt(
+                context,
+                card: Size(cardW, cardH),
+                verticalPadding: verticalPadding,
+                titleStyle: titleStyle,
+              );
 
-                return Stack(
-                  children: [
-                    if (_concept != ExamCardConcept.overpass || art.isEmpty)
-                      Positioned.fill(
+              return Stack(
+                children: [
+                  // Only mirror the placement. Keep the lettering and signs intact.
+                  if (!art.isEmpty)
+                    Positioned.fromRect(
+                      rect: Directionality.of(context) == TextDirection.rtl
+                          ? Rect.fromLTWH(
+                              cardW - art.right,
+                              art.top,
+                              art.width,
+                              art.height,
+                            )
+                          : art,
+                      child: IgnorePointer(
                         child: CustomPaint(
-                          painter: _LanePainter(Directionality.of(context)),
+                          key: const ValueKey('exam-hero-art'),
+                          painter: _buildPainterForConcept(_concept),
                         ),
-                      ),
-                    // Mirror the position but preserve lettering. The long
-                    // route exits through the outer edge in both directions.
-                    if (!art.isEmpty)
-                      Positioned.fromRect(
-                        rect: Directionality.of(context) == TextDirection.rtl
-                            ? Rect.fromLTWH(
-                                cardW - art.right,
-                                art.top,
-                                art.width,
-                                art.height,
-                              )
-                            : art,
-                        child: IgnorePointer(
-                          child: Transform.flip(
-                            flipX:
-                                _concept == ExamCardConcept.overpass &&
-                                Directionality.of(context) == TextDirection.rtl,
-                            child: CustomPaint(
-                              key: const ValueKey('exam-hero-art'),
-                              painter: _buildPainterForConcept(_concept),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Текстовый контент (бейджи + заголовок)
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: _horizontalPadding,
-                        vertical: verticalPadding,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Верхний ряд бейджей
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildBadge(widget.questionsBadge),
-                                const SizedBox(width: _badgeGap),
-                                _buildBadge(widget.timeBadge),
-                                const SizedBox(width: _badgeGap),
-                                _buildBadge(widget.categoryBadge),
-                              ],
-                            ),
-                          ),
-
-                          // Заголовок «Экзамен»
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: _arrowGap,
-                                children: [
-                                  Text(appL10n.exam, style: titleStyle),
-                                  Icon(
-                                    Icons.arrow_forward_rounded,
-                                    color: Colors.white,
-                                    size: titleStyle.fontSize,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ),
-                  ],
-                );
-              },
-            ),
+
+                  // Текстовый контент (бейджи + заголовок)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: _horizontalPadding,
+                      vertical: verticalPadding,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // Верхний ряд бейджей
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildBadge(widget.questionsBadge),
+                              const SizedBox(width: _badgeGap),
+                              _buildBadge(widget.timeBadge),
+                              const SizedBox(width: _badgeGap),
+                              _buildBadge(widget.categoryBadge),
+                            ],
+                          ),
+                        ),
+
+                        // Заголовок «Экзамен»
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(appL10n.exam, style: titleStyle),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  static const double _arrowGap = 8;
   static const double _horizontalPadding = 18;
   static const double _badgeGap = 6;
 
-  static TextStyle _titleStyle(bool compact, bool spacious) => TextStyle(
-    fontSize: compact
-        ? 23
-        : spacious
-        ? 36
-        : 28,
+  static TextStyle _titleStyle(bool compact) => TextStyle(
+    fontSize: compact ? 22 : 26,
     fontWeight: FontWeight.w700,
     color: Colors.white,
     letterSpacing: -0.3,
@@ -325,7 +290,7 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
       title: Rect.fromLTWH(
         _horizontalPadding,
         card.height - verticalPadding - title.height,
-        title.width + _arrowGap + titleStyle.fontSize!,
+        title.width,
         title.height,
       ),
     );
@@ -334,7 +299,7 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
   Widget _buildBadge(String text) {
     return HomeCardBadge(
       label: text,
-      backgroundColor: _ArtColors.ink.withValues(alpha: .58),
+      backgroundColor: Colors.white.withValues(alpha: 0.22),
     );
   }
 
@@ -368,43 +333,15 @@ class _ExamHeroCardState extends State<ExamHeroCard> {
   }
 }
 
-/// Sweeping lane behind the rotating artwork. The sign itself is never
-/// reflected in Hebrew. The route illustration already includes a road.
-class _LanePainter extends CustomPainter {
-  const _LanePainter(this.direction);
-  final TextDirection direction;
-
+/// The same lightweight vector artwork used by the phone exam card.
+class ExamHeroArtwork extends StatelessWidget {
+  const ExamHeroArtwork({super.key, this.concept = ExamCardConcept.license});
+  final ExamCardConcept concept;
   @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    canvas.save();
-    if (direction == TextDirection.rtl) {
-      canvas.translate(w, 0);
-      canvas.scale(-1, 1);
-    }
-    final lane = Path()
-      ..moveTo(.59 * w, 1.3 * h)
-      ..cubicTo(.70 * w, .2 * h, .85 * w, .9 * h, .95 * w, -.3 * h);
-    final width = math.min(.19 * w, .48 * h);
-    canvas.drawPath(lane, _stroke(const Color(0x15FFFFFF), width));
-    final dash = _stroke(Colors.white, width * .045)
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0x52FFFFFF), Color(0x1BFFFFFF)],
-        stops: [.16, .4],
-      ).createShader(Offset.zero & size);
-    for (final metric in lane.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += width * .48) {
-        canvas.drawPath(metric.extractPath(d, d + width * .24), dash);
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_LanePainter old) => old.direction != direction;
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _ExamHeroCardState._buildPainterForConcept(concept),
+    size: Size.infinite,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -449,7 +386,7 @@ abstract class _ExamArtPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(size.shortestSide / artSize);
+    canvas.scale(math.min(size.shortestSide / artSize, 1.25));
     canvas.rotate(tilt * math.pi / 180);
     paintArt(canvas);
     canvas.restore();
@@ -517,37 +454,13 @@ void _drawCheck(Canvas canvas, Offset center, double size, double width) {
   );
 }
 
-void _drawPlate(Canvas canvas, RRect plate) {
-  canvas.drawRRect(
-    plate.shift(const Offset(0, 6)),
-    _fill(const Color(0x30002180)),
-  );
-  canvas.drawRRect(
-    plate.shift(const Offset(0, 3)),
-    _fill(const Color(0xFF98BFFF)),
-  );
-  canvas.drawRRect(
-    plate,
-    Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [_ArtColors.paper, _ArtColors.paper, Color(0xFFE4EFFF)],
-      ).createShader(plate.outerRect),
-  );
-}
-
 // Знак «Учебное транспортное средство»
 class _LearnerPlatePainter extends _ExamArtPainter {
   const _LearnerPlatePainter() : super(tilt: -6);
 
   @override
   void paintArt(Canvas canvas) {
-    _drawPlate(canvas, _rrect(-43, -43, 86, 86, 10));
-    canvas.drawRRect(
-      _rrect(-38, -38, 76, 76, 7),
-      _stroke(_ArtColors.mist, 1.6),
-    );
+    canvas.drawRRect(_rrect(-43, -43, 86, 86, 10), _fill(_ArtColors.paper));
     // Israeli learner plate. Draw the lamed as a path so it also works
     // without a Hebrew font installed.
     final glyph = Path()
@@ -573,7 +486,7 @@ class _LicenseCardPainter extends _ExamArtPainter {
 
   @override
   void paintArt(Canvas canvas) {
-    _drawPlate(canvas, _rrect(-51, -33, 102, 66, 10));
+    canvas.drawRRect(_rrect(-51, -33, 102, 66, 10), _fill(_ArtColors.paper));
     canvas.drawRRect(_rrect(-42, -24, 30, 36, 6), _fill(_ArtColors.mist));
     canvas.drawCircle(const Offset(-27, -12), 6.5, _fill(_ArtColors.ink));
     canvas.drawRRect(_rrect(-36, -3, 18, 15, 6), _fill(_ArtColors.ink));

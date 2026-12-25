@@ -131,7 +131,7 @@ class PremiumCheckoutHeader extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: foreground.withValues(alpha: .08),
+                color: foreground.withValues(alpha: .12),
                 borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
               ),
               child: Row(
@@ -179,7 +179,9 @@ class PremiumCheckoutHeader extends StatelessWidget {
                                 builder: (context, tabConstraints) {
                                   final color = i == stage
                                       ? AppColors.primaryText
-                                      : foreground;
+                                      : foreground.withValues(
+                                          alpha: i < stage ? 1 : .8,
+                                        );
                                   final marker = i < stage
                                       ? Icon(
                                           Icons.check_rounded,

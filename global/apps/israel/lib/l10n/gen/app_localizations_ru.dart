@@ -1389,7 +1389,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get interfaceSection => 'Интерфейс';
 
   @override
-  String get premiumAccessTitle => 'Премиум-доступ';
+  String get premiumAccessTitle => 'Премиум доступ';
 
   @override
   String premiumBannerValidUntil(String date) {
@@ -1684,10 +1684,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get premiumPlansTitle => 'Выберите свой Премиум';
 
   @override
-  String get examQuestionUnit => 'вопросов';
+  String get premiumRatingValue => '30';
 
   @override
-  String get examMinuteUnit => 'минут';
+  String get premiumRatingLabel => 'вопросов';
+
+  @override
+  String get premiumPassRateValue => '40';
+
+  @override
+  String get premiumPassRateLabel => 'минут';
 
   @override
   String get premiumBenefitAiTitle => 'ИИ-инструктор';
@@ -2550,30 +2556,30 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingHeroSubtitle =>
-      'Тренируйтесь на вопросах из базы Минтранса Израиля';
+      'Тренируйтесь на вопросах Минтранса Израиля';
 
   @override
-  String get onboardingSmartTitle => 'Что стоит подтянуть?';
+  String get onboardingSmartTitle => 'Сразу видно,\nчто подтянуть';
 
   @override
   String onboardingSmartSubtitle(int topics) {
-    return 'Следите за прогрессом по $topics темам и разбирайте ошибки';
+    return 'Темы для тренировки — $topics. Статистика и работа над ошибками';
   }
 
   @override
   String get onboardingProgressExample => 'Пример прогресса';
 
   @override
-  String get studyTopicTrafficLaws => 'Правила';
+  String get onboardingTopicCrossroads => 'Правила';
 
   @override
-  String get studyTopicSafety => 'Безопасность';
+  String get onboardingTopicRegulator => 'Безопасность';
 
   @override
-  String get studyTopicVehicle => 'Устройство автомобиля';
+  String get onboardingTopicParking => 'Устройство автомобиля';
 
   @override
-  String get studyTopicSigns => 'Знаки и разметка';
+  String get onboardingTopicSigns => 'Знаки и разметка';
 
   @override
   String onboardingTopicScore(int done, int total) {
@@ -2581,71 +2587,51 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get onboardingSetupTitle => 'Ваш план занятий';
+  String get onboardingSetupTitle => 'Категория и темп';
 
   @override
   String get onboardingSetupPaceOnlyTitle => 'Темп занятий';
 
   @override
-  String get onboardingCategorySection => 'Категория прав';
+  String get onboardingCategorySection => 'Категория';
 
   @override
-  String get licenseCar => 'Легковая';
+  String get onboardingCategoryAbTitle => 'B';
 
   @override
-  String get licenseMotorcycle => 'Мотоцикл';
+  String get onboardingCategoryAbSubtitle => 'Легковые автомобили';
 
   @override
-  String get licenseTruck => 'Грузовик';
+  String get onboardingCategoryCdTitle => 'C';
 
   @override
-  String get licenseHeavyTruck => 'Тяжёлый грузовик';
+  String get onboardingCategoryCdSubtitle => 'Грузовики';
 
   @override
-  String get licenseBus => 'Автобус';
-
-  @override
-  String get licenseTractor => 'Трактор';
-
-  @override
-  String onboardingMistakeLimit(int count) {
-    return 'до $count';
-  }
-
-  @override
-  String get onboardingMistakeUnit => 'ошибок';
-
-  @override
-  String get onboardingSeePlan => 'Показать план';
-
-  @override
-  String get onboardingConfirmPlan => 'Сохранить план';
-
-  @override
-  String get onboardingPaceSection => 'Сколько времени в день?';
+  String get onboardingPaceSection => 'Время в день';
 
   @override
   String onboardingPaceMinutes(int minutes) {
-    return '$minutes мин в день';
+    return '$minutes мин в день';
   }
 
   @override
-  String get onboardingPaceCalmSub => '≈ 4 недели';
+  String get onboardingPaceCalmSub => '~4 недели';
 
   @override
-  String get onboardingPaceOptimalSub => '≈ 18 дней';
+  String get onboardingPaceOptimalSub => '~18 дней';
 
   @override
-  String get onboardingPaceIntensiveSub => '≈ 10 дней';
+  String get onboardingPaceIntensiveSub => '~10 дней';
 
   @override
   String onboardingPlanReadyTitle(String date) {
-    return 'План занятий\nдо $date';
+    return 'План занятий\nдо $date';
   }
 
   @override
   String onboardingPlanReadySubtitle(String category, int minutes) {
-    return 'Категория $category · $minutes мин в день';
+    return 'Категория $category · $minutes мин в день';
   }
 
   @override
@@ -2659,13 +2645,12 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String onboardingPlanItemExam(int count, int minutes, int limit) {
-    return 'Экзамен · $count вопросов за $minutes минут, до $limit ошибок';
-  }
+  String get onboardingPlanItemExam =>
+      'Экзамен · 30 вопросов за 40 минут, до 4 ошибок';
 
   @override
   String get onboardingPlanItemOffline =>
-      'Билеты доступны офлайн и без рекламы';
+      'Билеты доступны офлайн и без рекламы';
 
   @override
   String get onboardingForecastToday => 'Сегодня';

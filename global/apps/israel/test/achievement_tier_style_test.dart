@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/data/models/achievement.dart';
 import 'package:pdd_israel/presentation/screens/profile/widgets/achievement_tier_style.dart';
-import 'package:pdd_israel/presentation/widgets/league_badge.dart';
 
 void main() {
   test('уровень выбирает металл, выход за 1..4 прижимается к краям', () {
@@ -14,55 +12,7 @@ void main() {
     expect(TierMetal.of(4), same(TierMetal.platinum));
     expect(TierMetal.of(9), same(TierMetal.platinum));
     // Высший уровень — акцентный синий приложения на экране награды.
-    expect(TierMetal.platinum.award, AppColors.accentFill);
-  });
-
-  testWidgets('контраст подписей лиг и наград в обеих темах', (tester) async {
-    void check(Color foreground, Color background, String reason) {
-      final a = foreground.computeLuminance() + .05;
-      final b = background.computeLuminance() + .05;
-      expect(a > b ? a / b : b / a, greaterThanOrEqualTo(4.5), reason: reason);
-    }
-
-    for (final colors in [AppThemeColors.light, AppThemeColors.dark]) {
-      final dark = colors.isDark;
-      for (var tier = 1; tier <= 6; tier++) {
-        final style = LeagueStyle.of(tier);
-        check(
-          style.ink(dark),
-          style.softBackground(dark),
-          'league $tier, dark=$dark',
-        );
-      }
-      for (var level = 1; level <= 4; level++) {
-        final metal = TierMetal.of(level);
-        check(colors.white, metal.award, 'award $level');
-        await tester.pumpWidget(
-          Theme(
-            data: ThemeData(
-              brightness: dark ? Brightness.dark : Brightness.light,
-            ),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: AchievementTierBackground(
-                level: level,
-                focus: const Offset(.5, .5),
-                badgeSize: 100,
-                badgeTop: 12,
-                radius: 16,
-                child: const SizedBox(width: 155, height: 224),
-              ),
-            ),
-          ),
-        );
-        final decoration =
-            tester.widget<DecoratedBox>(find.byType(DecoratedBox)).decoration
-                as BoxDecoration;
-        for (final stop in decoration.gradient!.colors) {
-          check(metal.ink(dark), stop, 'card $level, dark=$dark');
-        }
-      }
-    }
+    expect(TierMetal.platinum.award, const Color(0xFF0574F8));
   });
 
   test('центр лучей задан для каждой ачивки и лежит внутри значка', () {

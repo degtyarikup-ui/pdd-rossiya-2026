@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:pdd_israel/core/constants/app_colors.dart';
 import 'package:pdd_israel/core/constants/app_dimensions.dart';
 import 'package:pdd_israel/core/layout/app_content_frame.dart';
+import 'package:pdd_israel/core/utils/haptic_feedback.dart';
 import 'package:pdd_israel/data/models/rating_models.dart';
 import 'package:pdd_israel/l10n/l10n.dart';
 import 'package:pdd_israel/presentation/widgets/app_scroll_fade.dart';
-import 'package:pdd_israel/presentation/widgets/app_section_header.dart';
+import 'package:pdd_israel/presentation/widgets/app_chrome_icon_button.dart';
 import 'package:pdd_israel/presentation/widgets/league_badge.dart';
 
 /// The current weekly goal and the permanent rewards, in progression order.
@@ -32,73 +33,102 @@ class LeaguesScreen extends StatelessWidget {
     return AppContentFrame(
       child: Scaffold(
         backgroundColor: colors.background,
+        appBar: AppBar(
+          forceMaterialTransparency: true,
+          toolbarHeight: AppChromeIconButton.size + 2 * AppDimensions.spacingM,
+          leadingWidth: AppChromeIconButton.size + AppDimensions.screenPadding,
+          leading: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: AppDimensions.screenPadding,
+            ),
+            child: Center(
+              child: Tooltip(
+                message: appL10n.back,
+                child: AppChromeIconButton(
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  onTap: () {
+                    HapticFeedbackHelper.tap();
+                    Navigator.maybePop(context);
+                  },
+                ),
+              ),
+            ),
+          ),
+          centerTitle: true,
+          titleSpacing: AppDimensions.spacingS,
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              appL10n.ratingLeaguesAction,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: colors.primaryText,
+              ),
+            ),
+          ),
+        ),
         body: SafeArea(
-          child: AppHeaderColumn(
+          top: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screenPadding,
+              AppScrollFade.headerInset,
+              AppDimensions.screenPadding,
+              AppDimensions.spacingXL,
+            ),
             children: [
-              AppSectionHeader(title: appL10n.ratingLeaguesAction),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppDimensions.screenPadding,
-                    AppScrollFade.headerInset,
-                    AppDimensions.screenPadding,
-                    AppDimensions.spacingXL,
+              Material(
+                key: const ValueKey('leagues-hero-card'),
+                color: colors.cardBackground,
+                borderRadius: radius,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppDimensions.spacingL),
+                  child: _CurrentLeague(
+                    tier: tier,
+                    status: _weeklyStatus(overview),
+                    caption: caption,
                   ),
+                ),
+              ),
+              const SizedBox(height: AppDimensions.spacingM),
+              Material(
+                color: colors.cardBackground,
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: Column(
                   children: [
-                    Material(
-                      key: const ValueKey('leagues-hero-card'),
-                      color: colors.cardBackground,
-                      borderRadius: radius,
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppDimensions.spacingL),
-                        child: _CurrentLeague(
-                          tier: tier,
-                          status: _weeklyStatus(overview),
-                          caption: caption,
+                    for (final league in RatingLeague.all) ...[
+                      if (league.tier > 1 &&
+                          league.tier != tier &&
+                          league.tier != tier + 1)
+                        Divider(
+                          height: 1,
+                          indent:
+                              AppDimensions.spacingL +
+                              _LeagueRow.iconSize +
+                              AppDimensions.spacingM,
+                          endIndent: AppDimensions.spacingL,
+                          color: colors.divider,
                         ),
+                      _LeagueRow(
+                        key: ValueKey('league-card-${league.tier}'),
+                        tier: league.tier,
+                        current: league.tier == tier,
+                        caption: caption,
                       ),
-                    ),
-                    const SizedBox(height: AppDimensions.spacingM),
-                    Material(
-                      color: colors.cardBackground,
-                      borderRadius: radius,
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        children: [
-                          for (final league in RatingLeague.all) ...[
-                            if (league.tier > 1 &&
-                                league.tier != tier &&
-                                league.tier != tier + 1)
-                              Divider(
-                                height: 1,
-                                indent:
-                                    AppDimensions.spacingL +
-                                    _LeagueRow.iconSize +
-                                    AppDimensions.spacingM,
-                                endIndent: AppDimensions.spacingL,
-                                color: colors.divider,
-                              ),
-                            _LeagueRow(
-                              key: ValueKey('league-card-${league.tier}'),
-                              tier: league.tier,
-                              current: league.tier == tier,
-                              caption: caption,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppDimensions.spacingL),
-                    Text(
-                      appL10n.ratingLeaguesResetNote,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: caption),
-                    ),
+                    ],
                   ],
-                ).withScrollFade(underHeader: true),
+                ),
+              ),
+              const SizedBox(height: AppDimensions.spacingL),
+              Text(
+                appL10n.ratingLeaguesResetNote,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: caption),
               ),
             ],
-          ),
+          ).withScrollFade(underHeader: true),
         ),
       ),
     );
@@ -278,7 +308,11 @@ class _LeagueRow extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: colors.accent,
+                              color: Color.lerp(
+                                colors.accent,
+                                colors.primaryText,
+                                .16,
+                              ),
                             ),
                           ),
                       ],
