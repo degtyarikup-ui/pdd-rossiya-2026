@@ -9,6 +9,7 @@ keep_names = false
 [vars]
 COUNTRY = "il"
 IL_TELEGRAM_REGISTRATIONS = "true"
+IL_REVIEWS_ENABLED = "true"
 IL_BILLING_MODE = "off"
 IL_APPSTORE_MODE = "production"
 IL_PLAY_MODE = "production"
@@ -38,3 +39,11 @@ simple = { limit = 6, period = 60 }
 
 [ai]
 binding = "IL_AI"
+
+[[durable_objects.bindings]]
+name = "IL_REVIEWS"
+class_name = "IsraelStoreReviews"
+
+[[migrations]]
+tag = "il-v1-store-reviews"
+new_sqlite_classes = ["IsraelStoreReviews"]

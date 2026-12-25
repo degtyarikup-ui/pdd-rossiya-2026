@@ -8,7 +8,7 @@ import {classify, checkRepeatedSpikes, enqueueSpikes, errorCsv, errorDigest, exp
 const admin = 'https://pdd-install-notifier.sergei-pdd.workers.dev/admin?country=il#';
 const topics = ['errors','purchases','subscriptions','reports','content','expenses','reviews','registrations'];
 const integer = n => Number.isSafeInteger(n) && n > 1;
-function settings(env) {
+export function settings(env) {
   if (env.COUNTRY !== 'il' || !env.IL_TELEGRAM) return null;
   let c;
   try { c = JSON.parse(env.IL_TELEGRAM); } catch { return null; }
@@ -16,6 +16,24 @@ function settings(env) {
       !/^\d{6,}:[\w-]{30,}$/.test(c.token) || !/^[a-f0-9]{64}$/.test(c.secret) ||
       !topics.every(k=>integer(c.topics?.[k])) || new Set(topics.map(k=>c.topics[k])).size!==topics.length) return null;
   return c;
+}
+
+export const webhookUrl = 'https://pdd-israel-api.sergei-pdd.workers.dev/api/telegram';
+
+export function reviewForumKey(c) {
+  return ['il', c.token.split(':')[0], c.chat, c.topics.reviews].join('/');
+}
+
+export async function reviewRequest(env, action, update) {
+  const c = settings(env);
+  requireThat(c && env.IL_REVIEWS_ENABLED === 'true' && env.IL_REVIEWS, 503, 'reviews_disabled');
+  // A different bot, chat or topic must never inherit earlier message mappings.
+  const hub = env.IL_REVIEWS.get(env.IL_REVIEWS.idFromName(reviewForumKey(c)));
+  const response = await hub.fetch('https://reviews/' + action, {
+    method: action === 'status' ? 'GET' : 'POST', body: update ? JSON.stringify(update) : undefined,
+  });
+  requireThat(response.ok, 503, 'reviews_unavailable');
+  return json(await response.json());
 }
 
 export async function telegramStatus(env, checkWebhook = false) {
@@ -26,8 +44,11 @@ export async function telegramStatus(env, checkWebhook = false) {
   if (c && checkWebhook) {
     try {
       const info = await telegram(c,'getWebhookInfo',{});
-      result.webhook = info.url === 'https://pdd-israel-api.sergei-pdd.workers.dev/api/telegram' &&
+      result.webhook = info.url === webhookUrl &&
         (!info.allowed_updates?.length || info.allowed_updates.includes('message'));
+      if (env.IL_REVIEWS_ENABLED === 'true') {
+        result.reviewCallbacks = result.webhook && (!info.allowed_updates?.length || info.allowed_updates.includes('callback_query'));
+      }
       result.waiting = info.pending_update_count;
       result.lastErrorAt = info.last_error_date || null;
       const bot = await telegram(c,'getChatMember',{user_id:Number(c.token.split(':')[0])});
@@ -48,8 +69,9 @@ class DeliveryError extends Error {
   }
 }
 
-async function telegram(c, method, params, file) {
-  const payload = method==='getWebhookInfo' ? params : {...params,chat_id:c.chat};
+export async function telegram(c, method, params, file) {
+  const payload = ['getWebhookInfo','setWebhook','answerCallbackQuery'].includes(method)
+    ? params : {...params,chat_id:c.chat};
   let body, headers;
   if (file) {
     body = new FormData();
@@ -71,6 +93,7 @@ async function telegram(c, method, params, file) {
     data = await response.json();
   } catch { throw new DeliveryError(response?.status || 0); }
   if (!response.ok || !data?.ok) {
+    if (method==='editMessageText' && data?.error_code===400 && /message is not modified/i.test(data.description)) return true;
     if (['reopenForumTopic','closeForumTopic'].includes(method) &&
         data?.error_code===400 && /TOPIC_NOT_MODIFIED/.test(data.description)) return true;
     throw new DeliveryError(response.status,Number(data?.parameters?.retry_after));
@@ -95,7 +118,7 @@ function send(c, thread, text, section, html = false) {
   });
 }
 
-async function privateForum(c) {
+export async function privateForum(c) {
   const chat = await telegram(c,'getChat',{});
   return chat?.id===c.chat && chat.type==='supergroup' && chat.is_forum===true &&
     !chat.username && !chat.active_usernames?.length;
@@ -350,8 +373,18 @@ export function wake(env, ctx, failure) {
 export async function webhook(request, env) {
   const c = settings(env);
   requireThat(c && request.headers.get('x-telegram-bot-api-secret-token')===c.secret,403,'forbidden');
-  const {message:m} = await readBody(request,128000);
+  const update = await readBody(request,128000);
+  const {message:m, callback_query:callback} = update;
   const ok = () => json({ok:true});
+  const target = callback?.message || m;
+  if (target?.chat?.id===c.chat && target.chat.type==='supergroup' &&
+      target.message_thread_id===c.topics.reviews) {
+    if (env.IL_REVIEWS_ENABLED === 'true' && (callback?.data?.startsWith('rv:') ||
+        m?.reply_to_message || /^\/reviews(?:@\w+)?(?:\s|$)/.test(m?.text || ''))) {
+      await reviewRequest(env,'update',update);
+    }
+    return ok();
+  }
   if (m?.chat?.id!==c.chat || m.chat.type!=='supergroup' || m.from?.id!==c.owner || m.from.is_bot ||
       m.sender_chat || m.forward_origin || m.via_bot || m.is_automatic_forward ||
       !integer(m.message_id) || !integer(m.message_thread_id) ||

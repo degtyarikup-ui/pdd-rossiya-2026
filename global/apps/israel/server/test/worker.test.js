@@ -64,7 +64,10 @@ test('configuration pins the IL worker and a single IL database without domain r
   assert.match(config,/^name = "pdd-israel-api"/);
   assert.equal(config.match(/database_id = /g).length,1);
   assert.match(config,/database_name = "pdd-israel-db"/);
-  assert.doesNotMatch(config,/routes?\s*=|script_name|kv_namespaces|services|durable_objects/);
+  assert.doesNotMatch(config,/routes?\s*=|script_name|kv_namespaces|services/);
+  assert.equal(config.match(/durable_objects/g).length,1);
+  assert.match(config,/\[\[durable_objects\.bindings\]\]\s+name = "IL_REVIEWS"\s+class_name = "IsraelStoreReviews"/);
+  assert.match(config,/new_sqlite_classes = \["IsraelStoreReviews"\]/);
 });
 test('isolation, health, throttling and unavailable providers',async()=>{
   const {call,env} = fixture();
@@ -1142,4 +1145,32 @@ test('IL profile accepts only owner edits, syncs photos and removes stale avatar
   assert.equal((await call('/api/user/delete',{userId:id},headers)).status,200);
   assert.equal((await call(url2.pathname)).status,404);
   assert.equal(sql.prepare('SELECT count(*) n FROM il_profiles').get().n,0);
+});
+
+test('Israel reviews route only signed Telegram updates for the reserved forum topic and protect admin endpoints',async t=>{
+  const {call,env,c,hook,sql}=telegramFixture(t);
+  const calls=[];
+  env.IL_REVIEWS_ENABLED='true';
+  env.IL_REVIEWS={idFromName:x=>x,get:()=>({fetch:async(url,options)=>{
+    calls.push([new URL(url).pathname,options.method]);
+    return Response.json({ok:true});
+  }})};
+  const topic={message_thread_id:c.topics.reviews};
+  const cb={callback_query:{id:'callback',data:'rv:p:'+'b'.repeat(24),from:{id:78},
+    message:{...topic,chat:{type:'supergroup',id:c.chat},message_id:91}}};
+  assert.equal((await call('/api/telegram',cb)).status,403);
+  const headers=await operator(call,env);
+  assert.equal((await call('/api/admin/reviews/status')).status,401);
+  assert.equal((await call('/api/admin/reviews/poll',{}, {...headers,'x-admin-csrf':'wrong'})).status,403);
+  await hook({...topic,text:'plain text'});
+  await hook({message_thread_id:c.topics.content,text:'/reviews'});
+  assert.equal(calls.length,0);
+  await hook({...topic,text:'/reviews'});
+  await hook({...topic,text:'Спасибо',from:{id:78},reply_to_message:{message_id:50}});
+  await call('/api/telegram',cb,{'x-telegram-bot-api-secret-token':c.secret});
+  await call('/api/admin/reviews/status',undefined,headers);
+  await call('/api/admin/reviews/poll',{},headers);
+  await worker.scheduled({cron:'* * * * *',scheduledTime:Date.parse('2026-12-24T08:05:00Z')},env);
+  assert.deepEqual(calls,[['/update','POST'],['/update','POST'],['/update','POST'],['/status','GET'],['/poll','POST'],['/poll','POST']]);
+  assert.equal(sql.prepare('SELECT count(*) n FROM il_messages').get().n,0);
 });

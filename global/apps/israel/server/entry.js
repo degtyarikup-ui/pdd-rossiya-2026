@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { issueSwitch, revokeSwitch } from './admin_switch.js';
 import { admin } from './admin.js';
 import { adminVersion } from './admin_auth.js';
+export { IsraelStoreReviews } from './store_reviews.js';
 export { default } from './worker.js';
 
 // Named binding only. The public fetch handler cannot call either method.

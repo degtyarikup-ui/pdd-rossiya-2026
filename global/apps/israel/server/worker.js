@@ -9,7 +9,7 @@ import { ApiError, json, readBody, requireThat } from './http.js';
 import { login } from './auth.js';
 import { accountRequest } from './accounts.js';
 import { receive, events } from './events.js';
-import { drain, wake, webhook } from './telegram.js';
+import { drain, wake, webhook, reviewRequest } from './telegram.js';
 import { support } from './support.js';
 
 async function handle(request, env) {
@@ -106,7 +106,7 @@ export default {
       return json({ok:false,error:'unavailable'},503);
     }
   },
-  async scheduled(controller,env) {
+  async scheduled(controller,env,ctx) {
     requireThat(env.COUNTRY === 'il');
     const now = Date.now();
     const db = env.IL_DB;
@@ -114,7 +114,14 @@ export default {
       const tick = controller.scheduledTime || now;
       const date = new Date(tick);
       const reportTime = date.getUTCMinutes()===0 && [19,20].includes(date.getUTCHours());
-      if (date.getUTCMinutes()%5===0) await refreshReceipts(env,tick);
+      if (date.getUTCMinutes()%5===0) {
+        if (env.IL_REVIEWS_ENABLED === 'true') {
+          const polling = reviewRequest(env,'poll').catch(() => console.warn('IL review poll unavailable'));
+          if (ctx?.waitUntil) ctx.waitUntil(polling);
+          else await polling;
+        }
+        await refreshReceipts(env,tick);
+      }
       return drain(env,reportTime ? tick : null,date.getUTCMinutes()%5===0);
     }
     await db.batch([

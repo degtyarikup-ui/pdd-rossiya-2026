@@ -41,3 +41,11 @@ test('the registration notice and separate removal are disclosed in all IL langu
     assert.match(deletion,/mailto:/);
   }
 });
+
+test('public store review handling is described in all three privacy notices', async () => {
+  for (const [lang, phrase] of [['ru','публичный отзыв'],['en','public review'],['he','ביקורת פומבית']]) {
+    const html = await publicPage('/privacy',lang).text();
+    assert.ok(html.includes(phrase));
+    assert.match(html,/App Store[^<]*Google Play[^<]*Telegram/);
+  }
+});

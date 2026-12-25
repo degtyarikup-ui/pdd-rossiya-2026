@@ -4,7 +4,7 @@ import { requireThat, readBody, json, text, ApiError } from './http.js';
 import { configured } from './billing.js';
 import { sendPush } from './services.js';
 import { periods, analyticsRange } from './periods.js';
-import { telegramStatus } from './telegram.js';
+import { telegramStatus, reviewRequest } from './telegram.js';
 import { setTelegramAvatar } from './telegram_avatar.js';
 import { panel } from './panel.js';
 import { diagnosticStatus } from './diagnostics.js';
@@ -371,6 +371,11 @@ export async function admin(request, env, url) {
   const path = url.pathname.slice('/api/admin/'.length);
   const auth = await authenticate(request, env, path);
   if (auth) return auth;
+  if (path === 'reviews/status' || path === 'reviews/poll') {
+    const poll = path === 'reviews/poll';
+    requireThat(request.method === (poll ? 'POST' : 'GET'), 405);
+    return reviewRequest(env, poll ? 'poll' : 'status');
+  }
   if (path === 'telegram/avatar') {
     requireThat(request.method === 'GET', 405);
     try { return json(await setTelegramAvatar(env)); }
