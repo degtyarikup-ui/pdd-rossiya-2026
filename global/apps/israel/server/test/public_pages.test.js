@@ -26,3 +26,18 @@ test('each privacy notice explains Telegram delivery and the email alternative',
     assert.match(await publicPage('/delete-account',lang).text(),/Telegram/);
   }
 });
+
+test('the registration notice and separate removal are disclosed in all IL languages', async () => {
+  for (const [lang, fields, notice] of [
+    ['ru', 'имя и электронная почта', 'уведомление о регистрации'],
+    ['en', 'your name and email address', 'registration notice'],
+    ['he', 'את השם ואת כתובת הדוא״ל', 'הודעת ההרשמה'],
+  ]) {
+    const privacy = await publicPage('/privacy',lang).text();
+    assert.ok(privacy.includes(fields));
+    assert.ok(privacy.includes(notice));
+    const deletion = await publicPage('/delete-account',lang).text();
+    assert.ok(deletion.includes(notice));
+    assert.match(deletion,/mailto:/);
+  }
+});
