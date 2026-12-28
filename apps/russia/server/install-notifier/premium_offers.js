@@ -39,6 +39,7 @@ export const paywallLabels = { standard: 'Оформить подписку', la
 // Resolve it identically for the editor and every mobile client, without a write on GET.
 function withButtonLabels(saved) {
   const result = { revision: saved?.revision ?? 0 };
+  if (saved?.routeAndroidSbp === true) result.routeAndroidSbp = true;
   if (saved?.health) result.health = saved.health;
   for (const key of slots) {
     const item = saved?.[key] ?? { enabled: true };
@@ -106,31 +107,33 @@ const sbpReady = env => Boolean(env.PLATEGA_MERCHANT_ID && env.PLATEGA_SECRET);
 // Only the internal scheduled job can submit observations. AccountState
 // serializes these with edits. Keep the editor revision independent from
 // automatic switches so a recovery cannot invalidate a draft or be undone by it.
-async function observeCatalog(storage, { at, ok, platega, confirmed }) {
+async function observeCatalog(storage, { at, ok, platega, confirmed, androidPage }) {
   if (!Number.isSafeInteger(at) || at <= 0 || typeof ok !== 'boolean' || typeof platega !== 'boolean')
     return json({ error: 'invalid_sample' }, 400);
   const saved = await storage.get(buttonKey) ?? {};
   const previous = saved.health;
   if (previous && at - previous.at < 240000) return json({ ignored: true });
-  const interval = hasReserve(saved) ? 5 : 15;
+  const interval = hasReserve(saved) || saved.routeAndroidSbp ? 5 : 15;
   const consecutive = previous && previous.ok === ok && at - previous.at <= (interval + 1) * 60000;
   const down = consecutive ? !ok : previous?.down ?? (!ok && confirmed === true);
   const active = down && platega;
   const changes = (previous?.changes ?? 0) + Number(active !== (previous?.active ?? false));
   const health = { at, ok, down, active, changes, platega };
+  if (typeof androidPage === 'boolean') health.androidPage = androidPage;
   await storage.put(buttonKey, { ...saved, health });
   return json({ ok: true });
 }
 
-export async function paywallMonitorEnabled(env) {
+export async function paywallMonitorPolicy(env) {
   const response = await readButtonSettings(env);
   if (!response.ok) throw new Error('buttons_unavailable');
-  return hasReserve(await response.json());
+  const settings = await response.json();
+  return { reserve: hasReserve(settings), android: !!settings.routeAndroidSbp };
 }
 
-export async function recordPaywallProbe(env, at, ok, confirmed) {
+export async function recordPaywallProbe(env, at, ok, confirmed, androidPage) {
   const response = await accountRpc(env, buttonKey, '/_offers/catalog', {
-    operation: 'catalog_probe', at, ok, platega: sbpReady(env), confirmed,
+    operation: 'catalog_probe', at, ok, platega: sbpReady(env), confirmed, androidPage,
   });
   if (!response?.ok) throw new Error('catalog_probe_unavailable');
 }
@@ -141,6 +144,10 @@ async function buttonsState(storage, change, platega) {
   const next = { revision: current.revision + 1 };
   if (current.health) next.health = current.health;
   if (change?.revision !== current.revision) return json({ error: 'buttons_changed' }, 409);
+  // Older admin tabs do not know this option. Only an explicit false resets it.
+  const route = change.routeAndroidSbp === undefined ? current.routeAndroidSbp : change.routeAndroidSbp;
+  if (route !== undefined && typeof route !== 'boolean') return json({ error: 'invalid_buttons' }, 400);
+  if (route) next.routeAndroidSbp = true;
   for (const key of slots) {
     const input = change[key];
     const item = button(input);
@@ -207,6 +214,30 @@ function legacyButtons(settings) {
     standard: { enabled: false, action: 'plans', label: settings.standard.label },
     lava: { enabled: true, ...legacyPayment(settings, settings.health?.active) },
   };
+}
+
+// Some Android versions call pay-intent directly without loading the buttons.
+// Offer the subscription page only when the RUB catalog is known to work.
+// Otherwise retain the original one-off payment for this legacy client.
+export async function redirectAndroidSbp(env, body, now = Date.now()) {
+  if (!env.LAVA_API_KEY?.trim() || !env.ACCOUNTS) return false;
+  let settings;
+  try {
+    const response = await readButtonSettings(env);
+    if (!response.ok) return false;
+    settings = await response.json();
+  } catch { return false; }
+  if (!settings?.routeAndroidSbp) return false;
+  const health = settings.health;
+  if (!health?.ok || health.down || health.androidPage !== true || !Number.isSafeInteger(health.at) ||
+      now - health.at > 11 * 60000 || health.at > now + 60000) return false;
+  // Use only this checkout's metadata, never the last device in the profile.
+  const source = body.store || body.installStore || body.source;
+  const store = ['rustore', 'RuStore', 'ru.vk.store'].includes(source) ? 'rustore'
+    : ['googleplay', 'play', 'Google Play', 'com.android.vending'].includes(source) ? 'googleplay' : null;
+  const buttons = store ? buttonsForStore(settings, store) : legacyButtons(settings);
+  const visible = action => slots.some(key => buttons[key].enabled && buttons[key].action === action);
+  return visible('lava') && !visible('platega');
 }
 
 export async function readPaywallButtons(env, store) {

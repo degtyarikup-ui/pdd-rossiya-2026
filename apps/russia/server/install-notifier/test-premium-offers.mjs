@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.js';
 import { storeProducts } from './store_products.js';
-import { fixture, request, session } from './fixture-account.mjs';
+import { fixture, identity, request, session } from './fixture-account.mjs';
 import { accountRead } from './account_state.js';
+import { recordPaywallProbe } from './premium_offers.js';
+import { tokenHash } from './user_auth.js';
 
 const admin = (env, change, token = 'fixture-admin') =>
   worker.fetch(request('/api/admin/premium-offers', change, token), env);
@@ -377,7 +379,6 @@ test('backup is opt-in, validated, preserved by older editors and removable duri
     assert.equal((await save({...change, standard:{...item,fallback:bad}})).status,400);
   }
   assert.equal((await save({...change, standard:{...item,action:'platega',fallback}})).status,400);
-  const { recordPaywallProbe } = await import('./premium_offers.js');
   const now = Date.now();
   await recordPaywallProbe(env,now,false,false);
   await recordPaywallProbe(env,now+300000,false,false);
@@ -392,6 +393,125 @@ test('backup is opt-in, validated, preserved by older editors and removable duri
   assert.equal((await view()).standard.action,'platega');
   assert.equal((await save({revision:2,standard:{...item,fallback:null},lava:disabled})).status,200);
   assert.equal((await view()).standard.action,'lava');
+});
+
+function androidCheckout(t) {
+  const { env, restart } = fixture();
+  env.LAVA_API_KEY = crypto.randomUUID();
+  const orders = new Map();
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url === 'https://app.platega.io/transaction/process') {
+      const transactionId = crypto.randomUUID();
+      orders.set(transactionId, { ...JSON.parse(init.body), status:'PENDING' });
+      return Response.json({ transactionId, url:'https://pay.platega.io/' + transactionId });
+    }
+    const tx = orders.get(String(url).split('/').at(-1));
+    assert.ok(tx, 'only simulated Platega operations are expected');
+    return Response.json(tx);
+  });
+  const save = (revision, fields = {}) => worker.fetch(request('/api/admin/paywall-buttons', {
+    revision, standard:{ enabled:true, action:'plans', label:'В магазине', stores:['googleplay','appstore'] },
+    lava:{ enabled:true, action:'lava', label:'Картой', fallback:{ action:'platega', label:'СБП' } },
+    ...fields,
+  }, 'fixture-admin'), env);
+  async function pay(id, fields = {}) {
+    if (id !== 'google_missing' && !await env.INSTALLS.get('user:' + id)) {
+      await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+    }
+    const body = { email:'buyer@example.invalid', tier:'threeMonths', method:'sbp',
+      client:'android', ...fields };
+    const res = await worker.fetch(request('/api/user/pay-intent', body, await session(env, id)), env);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    if (!data.order) assert.equal(res.headers.get('cache-control'), 'no-store');
+    return data;
+  }
+  async function lava(id, fields) {
+    const count = orders.size;
+    const data = await pay(id, fields);
+    assert.deepEqual(data, { ok:true, available:true, url:data.url });
+    assert.match(data.url, /^https:\/\/pdd-drive\.app\/lava\/#from=android&match=[a-f0-9]{32}\.[a-f0-9]{64}$/);
+    const [salt, hash] = data.url.split('match=')[1].split('.');
+    assert.equal(hash, await tokenHash(salt + ':' + id));
+    assert.equal(orders.size, count);
+    assert.equal(await accountRead(env, id, 'pay_intent:' + id), null);
+    return data.url;
+  }
+  return { env, restart, orders, save, pay, lava };
+}
+
+test('old Android routing is opt-in, survives older editors, and respects the effective store buttons', async t => {
+  const { env, restart, orders, save, pay, lava } = androidCheckout(t);
+  await recordPaywallProbe(env, Date.now(), true, false, true);
+  assert.ok((await pay('google_default')).order);
+  for (const value of ['false', 1, null]) assert.equal((await save(0, { routeAndroidSbp:value })).status, 400);
+  assert.equal((await save(0, { routeAndroidSbp:true })).status, 200);
+  assert.equal((await save(0, { routeAndroidSbp:false })).status, 409);
+  const stores = { enabled:true, action:'platega', label:'СБП', stores:['googleplay'] };
+  const edit = await save(1, { standard:stores });
+  assert.equal((await edit.json()).routeAndroidSbp, true);
+  restart('paywall-buttons');
+  const mobile = await (await worker.fetch(request('/api/paywall-buttons?store=rustore'), env)).json();
+  assert.equal(mobile.routeAndroidSbp, undefined);
+  const id = 'google_rustore';
+  const url = await lava(id, { installStore:'RuStore', catalogVersion:1, expectedPriceRub:290 });
+  assert.notEqual(await lava(id, { source:'RuStore' }), url);
+  await lava('google_unscoped');
+  assert.equal(orders.size, 1);
+  assert.ok((await pay('google_play', { installStore:'Google Play' })).order);
+  assert.ok((await pay('google_web', { client:'web', checkout:'sbp' })).order);
+  assert.equal((await save(2, { routeAndroidSbp:false })).status, 200);
+  assert.ok((await pay('google_off', { installStore:'RuStore' })).order);
+  assert.equal(orders.size, 4);
+  const onlyRu = { enabled:true, action:'lava', label:'Картой', stores:['rustore'] };
+  assert.equal((await save(3, { routeAndroidSbp:true, lava:onlyRu })).status, 200);
+  assert.ok((await pay('google_hidden', { store:'googleplay' })).order);
+  await lava('google_visible', { store:'rustore' });
+  assert.ok((await pay('google_missing', { installStore:'RuStore' })).order);
+  const active = identity('google_prepaid');
+  active.entitlements = {web:{expiresAt:new Date(Date.now()+86400000).toISOString()}};
+  await env.INSTALLS.put('user:' + active.id, JSON.stringify(active));
+  assert.ok((await pay(active.id, { installStore:'RuStore' })).order);
+  const get = env.ACCOUNTS.get;
+  env.ACCOUNTS.get = id => id === 'paywall-buttons'
+    ? { fetch: async () => Response.json({ error:'unavailable' }, { status:503 }) } : get(id);
+  assert.ok((await pay('google_no_settings', { store:'rustore' })).order);
+});
+
+test('a working catalog alone cannot divert older Android away from SBP', async t => {
+  const { env, save, pay } = androidCheckout(t);
+  assert.equal((await save(0, { routeAndroidSbp:true })).status, 200);
+  const now = Date.now();
+  await recordPaywallProbe(env, now - 300000, true, false);
+  assert.ok((await pay('google_unchecked_page', { installStore:'RuStore' })).order);
+  await recordPaywallProbe(env, now, true, false, false);
+  assert.ok((await pay('google_failed_page', { installStore:'RuStore' })).order);
+});
+
+test('legacy Android retains SBP when Lava is unavailable and can settle its original order after recovery', async t => {
+  const { env, orders, save, pay, lava } = androidCheckout(t);
+  assert.equal((await save(0, { routeAndroidSbp:true })).status, 200);
+  const now = Date.now();
+  assert.ok((await pay('google_unknown')).order);
+  await recordPaywallProbe(env, now - 3600000, true, false, true);
+  assert.ok((await pay('google_stale')).order);
+  await recordPaywallProbe(env, now - 900000, false, false);
+  await recordPaywallProbe(env, now - 600000, false, false);
+  const id = 'google_pending', fields = { installStore:'RuStore' };
+  const pending = await pay(id, fields);
+  assert.ok(pending.order);
+  await recordPaywallProbe(env, now - 300000, true, false, true);
+  assert.ok((await pay('google_recovering')).order);
+  await recordPaywallProbe(env, now, true, false, true);
+  await lava('google_recovered', fields);
+  assert.deepEqual(await pay(id, fields), pending);
+  assert.equal(orders.size, 4);
+  orders.get(pending.url.split('/').at(-1)).status = 'CONFIRMED';
+  const check = await worker.fetch(request('/api/user/pay-check', { order:pending.order }, await session(env, id)), env);
+  assert.equal((await check.json()).status, 'confirmed');
+  assert.equal(JSON.parse(await accountRead(env, id, 'payment_ledger:' + pending.order)).days, 90);
+  delete env.LAVA_API_KEY;
+  assert.ok((await pay('google_no_key', fields)).order);
 });
 
 test('browser SBP validates identity and binds its short session to checkout, owner and price', async () => {

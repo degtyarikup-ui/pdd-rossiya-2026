@@ -183,6 +183,36 @@ test('checkout and notification failures keep only the server stage in diagnosti
   assert.ok(!JSON.stringify(logs).includes('PRIVATE'));
 });
 
+test('legacy Android probes the public page separately without leaking credentials or disabling native Lava', async t => {
+  const { env, tick } = setup(t);
+  const edit = async change => (await worker.fetch(request('/api/admin/paywall-buttons', change, 'fixture-admin'), env)).json();
+  await edit({ revision:0, routeAndroidSbp:true, standard:{enabled:true,label:'Магазин'},
+    lava:{enabled:true, label:'Картой', action:'lava'} });
+  let entry = () => new Response('gateway failed', {status:502});
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    if (url.startsWith('https://gate.lava.top/')) return catalog(['RUB', 'USD']);
+    assert.equal(url, 'https://pdd-drive.app/lava/');
+    assert.equal(opts.method, 'GET');
+    assert.equal(opts.redirect, 'manual');
+    assert.equal(opts.headers['X-Api-Key'], undefined);
+    return entry();
+  });
+  for (const [i, page, available] of [
+    [0, entry, false],
+    [1, () => new Response('Wrong page', {headers:{'content-type':'text/html'}}), false],
+    [2, () => new Response('<script src="checkout.js"></script><form id="checkout">',
+      {headers:{'content-type':'text/html; charset=utf-8'}}), true],
+    [3, () => { throw new TypeError('network'); }, false],
+  ]) {
+    entry = page;
+    await tick(i / 3);
+    const { health } = await edit();
+    assert.equal(health.androidPage, available);
+    assert.equal(health.ok, true);
+    assert.equal(health.down, false);
+  }
+});
+
 test('Lava reserve switches per store, ignores duplicate probes and recovers without changing the draft', async t => {
   const { env, restart } = fixture();
   env.LAVA_API_KEY = crypto.randomUUID();

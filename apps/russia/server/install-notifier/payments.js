@@ -1,5 +1,5 @@
 import { privatePushTopic } from './notification_identity.js';
-import { accountLookupCode } from './user_auth.js';
+import { accountLookupCode, tokenHash } from './user_auth.js';
 import { boundedJson, abuseBudget } from './request_security.js';
 import { reportIncident, errorCode, markIncidentReported } from './diagnostics.js';
 // Оплата премиума на сайте: СБП через агрегатора Platega (docs.platega.io).
@@ -24,7 +24,7 @@ import { metadataFields } from './attribution.js';
 import { putUserRecord } from './user_store.js';
 import { entitlementsOf, extendEntitlement, setEntitlement } from './entitlements.js';
 
-import { WEB_TARIFFS, quotedWebTariff } from './premium_offers.js';
+import { WEB_TARIFFS, quotedWebTariff, redirectAndroidSbp } from './premium_offers.js';
 export { WEB_TARIFFS };
 
 const PLATEGA_API = 'https://app.platega.io';
@@ -188,11 +188,19 @@ export function buildSbpPurchaseMessage(order, expiresAt, esc, renewal = false) 
   ].filter(line => line !== null).join('\n');
 }
 
-/**
- * POST /api/user/pay-intent — выбор оплаты на сайте (сессия обязательна).
- * Всегда записывает выбор; при подключённой платёжке ещё и создаёт платёж:
- * { ok, available: true, url, order } — иначе { ok, available: false }.
- */
+async function canOpenLava(env, user, body) {
+  if (!['google', 'apple', 'yandex', 'telegram'].includes(user.provider) ||
+      !await redirectAndroidSbp(env, body)) return false;
+  const profile = await readJson(env, 'user:' + user.id);
+  if (profile?.id !== user.id) return false;
+  // Lava cannot extend an existing prepaid term. Keep the original one-off
+  // extension, which adds time after the current expiry.
+  const prepaid = entitlementsOf(profile).web;
+  return !prepaid || Date.parse(prepaid.expiresAt) <= Date.now();
+}
+
+// The old Android dialog opens any returned HTTPS link. Only an issued
+// one-off payment has an order ID for that dialog to remember.
 export async function handlePayIntent(request, env, user, deps) {
   const { jsonResponse, sendTelegram, esc } = deps;
   let body;
@@ -255,6 +263,15 @@ export async function handlePayIntent(request, env, user, deps) {
         return jsonResponse({ ok: true, available: true, url: reserved.url, order: reserved.orderId });
       }
     }
+  }
+
+  // Resolve pending/ambiguous SBP attempts first. No synthetic order, login
+  // token or preselected subscription. Lava requires a fresh quote and consent.
+  if (client === 'android' && await canOpenLava(env, user, body)) {
+    const salt = crypto.randomUUID().replaceAll('-', '');
+    const match = salt + '.' + await tokenHash(salt + ':' + user.id);
+    return jsonResponse({ ok: true, available: true,
+      url: 'https://pdd-drive.app/lava/#from=android&match=' + match }, 200, { 'Cache-Control': 'no-store' });
   }
 
   const context = paymentContext(body, user);

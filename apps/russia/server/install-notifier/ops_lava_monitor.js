@@ -1,4 +1,4 @@
-import { paywallMonitorEnabled, recordPaywallProbe } from './premium_offers.js';
+import { paywallMonitorPolicy, recordPaywallProbe } from './premium_offers.js';
 
 // Only read the merchant catalog. A successful check is not evidence that
 // a payment, renewal or Premium grant succeeded.
@@ -27,12 +27,31 @@ async function catalogFailure(env) {
   }
 }
 
+// Probing the public page is separate from the provider API. A broken landing
+// page affects only the browser handoff on older Android, not native checkout.
+async function androidCheckoutPage() {
+  try {
+    const page = await fetch('https://pdd-drive.app/lava/', {
+      method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'text/html', 'Cache-Control': 'no-cache' },
+      cf: { cacheTtlByStatus: { '100-599': -1 } },
+    });
+    if (page.status !== 200 || !/^text\/html\b/i.test(page.headers.get('content-type') || '')) {
+      await page.body?.cancel();
+      return false;
+    }
+    const html = await page.text();
+    return html.includes('id="checkout"') && html.includes('checkout.js');
+  } catch { return false; }
+}
+
 export async function monitorLavaCatalog(env, notify, now) {
   // Reuse the existing cron and authenticated catalog GET. The five-minute
   // route decision must survive unavailable Telegram or failed alert delivery.
   if (!env.LAVA_API_KEY && !env.LAVA_MOBILE_DIGEST) return;
   const quarter = now % INTERVAL < 60000;
-  const monitored = env.ACCOUNTS && await paywallMonitorEnabled(env);
+  const policy = env.ACCOUNTS && await paywallMonitorPolicy(env);
+  const monitored = policy?.reserve || policy?.android;
   if (!monitored && !quarter) return;
   const alerts = quarter && env.INSTALLS && env.BOT_TOKEN && env.CHAT_ID && env.TELEGRAM;
   let previous, alertError;
@@ -42,8 +61,10 @@ export async function monitorLavaCatalog(env, notify, now) {
   }
   const duplicate = previous && now - previous.since < INTERVAL - 60000;
   if (!monitored && duplicate) return;
-  const failure = await catalogFailure(env);
-  if (env.ACCOUNTS) await recordPaywallProbe(env, now, !failure, previous?.alerted === true);
+  const [failure, androidPage] = await Promise.all([
+    catalogFailure(env), policy?.android ? androidCheckoutPage() : undefined,
+  ]);
+  if (env.ACCOUNTS) await recordPaywallProbe(env, now, !failure, previous?.alerted === true, androidPage);
   if (alertError) throw alertError; // Never overwrite an unread alert state.
   if (!alerts || duplicate) return;
   if (!failure && !previous) return;

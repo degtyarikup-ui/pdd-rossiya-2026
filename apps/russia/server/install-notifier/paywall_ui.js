@@ -206,6 +206,14 @@ export const PAYWALL_VIEW = `
       ${row('standard','Оплата в магазине',sheet,paywallLabels.standard)}
       ${row('lava','Lava.top',card,paywallLabels.lava)}
       <p class="pb-help" id="pb-help" hidden>Проверяем Lava.top каждые 5 минут. После двух сбоев включаем СБП, после двух успешных проверок возвращаем Lava.top. Если кнопка СБП уже есть, показываем её один раз.</p>
+      <div class="pb-reserve">
+        <div class="pb-head">
+          <label for="pb-android-sbp">Lava.top в старых версиях Android</label>
+          <input id="pb-android-sbp" type="checkbox" role="switch" aria-describedby="pb-android-info">
+        </div>
+        <p class="pb-help" id="pb-android-info">Для прямых запросов СБП откроем выбор подписки Lava.top. При сбое или включённой кнопке Platega оставим СБП. Открытые заказы сохранятся.</p>
+        <p class="pb-help" id="pb-android-check" hidden></p>
+      </div>
     </fieldset>
     <div class="pb-footer"><span id="pb-status" role="status"></span><button id="pb-retry" type="button" hidden>Обновить</button><button type="submit" id="pb-save" disabled>Сохранить</button></div>
   </form>
@@ -271,7 +279,7 @@ export const PAYWALL_JS = String.raw`
     status.toggleAttribute('data-error', error);
   }
   function draft() {
-    const next = { revision: saved?.revision };
+    const next = { revision: saved?.revision, routeAndroidSbp: el('android-sbp').checked };
     for (const key of keys) {
       const label = el(key).value.trim();
       const action = el(key+'-action').value;
@@ -290,6 +298,13 @@ export const PAYWALL_JS = String.raw`
     const value = draft();
     const configured = keys.some(k => value[k].enabled && value[k].fallback);
     const health = saved?.health;
+    const check = el('android-check');
+    check.hidden = !value.routeAndroidSbp;
+    check.textContent = !saved?.routeAndroidSbp || health?.androidPage === undefined
+      ? 'До первой проверки страницы доступна оплата через СБП.'
+      : !health.ok || health.down || !health.androidPage || Date.now() - health.at > 11 * 60000
+        ? 'Доступность Lava.top не подтверждена. Сохраняем СБП.'
+        : 'Страница и тарифы Lava.top доступны.';
     const outage = configured && (el('mode').value === 'down' || (el('mode').value === 'live' && health?.active));
     el('health').hidden = el('help').hidden = !configured;
     el('health').dataset.state = !health ? '' : health.down || !health.ok ? 'down' : 'up';
@@ -370,6 +385,7 @@ export const PAYWALL_JS = String.raw`
     option.onchange = () => { message(''); render(); };
   }
   el('mode').onchange = render;
+  el('android-sbp').onchange = () => { message(''); render(); };
   for (const tab of tabs) tab.onchange = showSelectedStore;
   showSelectedStore();
   async function sync(change) {
@@ -394,6 +410,7 @@ export const PAYWALL_JS = String.raw`
         el(key).value = saved[key].label;
         el(key+'-on').checked = saved[key].enabled;
       }
+      el('android-sbp').checked = saved.routeAndroidSbp === true;
       el('mode').value = 'live';
       baseline = JSON.stringify(draft());
       message(change ? 'Сохранено' : '');

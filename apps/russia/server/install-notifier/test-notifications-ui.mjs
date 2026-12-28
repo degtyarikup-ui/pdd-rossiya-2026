@@ -666,10 +666,12 @@ if (!process.argv.includes('--serve')) test('reserve preview keeps admin choices
     await page.fill('#pb-lava-caption','  ');
     assert.ok(await page.isDisabled('#pb-save'));
     await page.fill('#pb-lava-caption','Оплатить через СБП');
+    await page.check('#pb-android-sbp');
     await page.click('#pb-save');
     await page.waitForSelector('#pb-status:has-text("Сохранено")');
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForSelector('#pb-lava-caption:enabled');
+    assert.equal(await page.isChecked('#pb-android-sbp'),true);
     assert.equal(await page.inputValue('#pb-lava-fallback'),'platega');
     assert.equal(await page.inputValue('#pb-lava-caption'),'Оплатить через СБП');
     const captions = store => page.locator('.pb-device[data-store="'+store+'"] .pb-action:visible span').allTextContents();
@@ -690,12 +692,14 @@ if (!process.argv.includes('--serve')) test('reserve preview keeps admin choices
     assert.equal(await page.textContent('#pb-legacy-provider'),'Lava.top');
     assert.deepEqual(await captions('googleplay'),['Оформить через Platega','Оформить с картой РФ']);
     await page.selectOption('#pb-lava-fallback','');
+    await page.uncheck('#pb-android-sbp');
     assert.equal(await page.isVisible('#pb-mode'),false);
     await page.click('#pb-save');
     await page.waitForSelector('#pb-status:has-text("Сохранено")');
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForSelector('#pb-lava:enabled');
     assert.equal(await page.inputValue('#pb-lava-fallback'),'');
+    assert.equal(await page.isChecked('#pb-android-sbp'),false);
     await page.selectOption('#pb-lava-action','plans');
     assert.equal(await page.textContent('#pb-legacy-provider'),'Platega · СБП');
     assert.equal(await page.textContent('#pb-legacy-label'),' · «Оформить через Platega»');

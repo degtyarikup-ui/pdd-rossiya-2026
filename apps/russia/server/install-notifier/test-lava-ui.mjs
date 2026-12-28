@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
-import { fixture, identity } from './fixture-account.mjs';
+import { fixture, identity, request, session as appSession } from './fixture-account.mjs';
+import { recordPaywallProbe } from './premium_offers.js';
 import worker from './worker.js';
 
 test('mobile static checkout through actual Worker, OAuth, cookies, recurring consent, return and cancellation', { timeout: 60000 }, async t => {
@@ -88,8 +88,6 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
       : '../../web_landing/ru' + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : '');
     try { await readFile(path); return route.fulfill({ path }); } catch { return route.abort(); }
   });
-  const salt = 'a'.repeat(32);
-  const match = salt + '.' + createHash('sha256').update(salt + ':' + profile.id).digest('hex');
   await page.goto(origin + '/lava/');
   const shown = id => page.locator('#' + id).waitFor({ state: 'visible' });
   const click = id => page.locator('#' + id).click();
@@ -115,7 +113,20 @@ test('mobile static checkout through actual Worker, OAuth, cookies, recurring co
   await click('logout');
   await shown('login');
   const afterWeb = statusCount;
-  await page.goto(origin + '/lava/?status=success#from=android&match=' + match);
+  const save = await worker.fetch(request('/api/admin/paywall-buttons', {
+    revision:0, routeAndroidSbp:true, standard:{enabled:true,label:'Магазин'},
+    lava:{enabled:true,label:'Картой',action:'lava'},
+  }, 'fixture-admin'), env);
+  assert.equal(save.status, 200);
+  await recordPaywallProbe(env, Date.now(), true, false, true);
+  const handoff = await (await worker.fetch(request('/api/user/pay-intent', {
+    email, client:'android', method:'sbp', installStore:'RuStore', tier:'weekly',
+  }, await appSession(env, profile.id)), env)).json();
+  assert.equal(handoff.order, undefined);
+  const landing = new URL(handoff.url);
+  assert.equal(landing.origin + landing.pathname, origin + '/lava/');
+  landing.searchParams.set('status', 'success'); // Cannot grant access on return.
+  await page.goto(landing.href);
   assert.equal(statusCount, afterWeb, 'no subscription request on first Android launch');
   dropStatus = 1;
   await click('yandex');
