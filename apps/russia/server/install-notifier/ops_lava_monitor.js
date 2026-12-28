@@ -65,6 +65,9 @@ export async function monitorLavaCatalog(env, notify, now) {
     catalogFailure(env), policy?.android ? androidCheckoutPage() : undefined,
   ]);
   if (env.ACCOUNTS) await recordPaywallProbe(env, now, !failure, previous?.alerted === true, androidPage);
+  if (policy?.android) console.log(JSON.stringify({
+    event: 'lava_android_probe', page: androidPage, catalog: !failure,
+  }));
   if (alertError) throw alertError; // Never overwrite an unread alert state.
   if (!alerts || duplicate) return;
   if (!failure && !previous) return;

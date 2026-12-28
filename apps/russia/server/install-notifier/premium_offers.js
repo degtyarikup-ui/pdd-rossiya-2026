@@ -39,7 +39,7 @@ export const paywallLabels = { standard: 'Оформить подписку', la
 // Resolve it identically for the editor and every mobile client, without a write on GET.
 function withButtonLabels(saved) {
   const result = { revision: saved?.revision ?? 0 };
-  if (saved?.routeAndroidSbp === true) result.routeAndroidSbp = true;
+  if (typeof saved?.routeAndroidSbp === 'boolean') result.routeAndroidSbp = saved.routeAndroidSbp;
   if (saved?.health) result.health = saved.health;
   for (const key of slots) {
     const item = saved?.[key] ?? { enabled: true };
@@ -104,6 +104,15 @@ function buttonsForStore(settings, store) {
 const hasReserve = settings => slots.some(key => settings[key]?.enabled && settings[key].fallback?.action === 'platega');
 const sbpReady = env => Boolean(env.PLATEGA_MERCHANT_ID && env.PLATEGA_SECRET);
 
+// Upgrade pre-switch settings only when RuStore already uses Lava with an
+// explicit SBP backup. A saved false is permanent, including after old edits.
+function upgradeAndroid(settings) {
+  if (settings.routeAndroidSbp !== undefined || !settings.revision ||
+      settings.standard?.action !== 'plans' || settings.lava?.action !== 'lava' ||
+      !settings.lava.enabled || settings.lava.fallback?.action !== 'platega') return false;
+  return !settings.lava.stores || settings.lava.stores.includes('rustore');
+}
+
 // Only the internal scheduled job can submit observations. AccountState
 // serializes these with edits. Keep the editor revision independent from
 // automatic switches so a recovery cannot invalidate a draft or be undone by it.
@@ -120,6 +129,12 @@ async function observeCatalog(storage, { at, ok, platega, confirmed, androidPage
   const changes = (previous?.changes ?? 0) + Number(active !== (previous?.active ?? false));
   const health = { at, ok, down, active, changes, platega };
   if (typeof androidPage === 'boolean') health.androidPage = androidPage;
+  // Re-evaluate under the same lock as manual saves. Invalidate stale tabs
+  // once on upgrade, and leave the editor revision alone on ordinary probes.
+  if (androidPage === true && ok && !down && platega && upgradeAndroid(saved)) {
+    saved.routeAndroidSbp = true;
+    saved.revision++;
+  }
   await storage.put(buttonKey, { ...saved, health });
   return json({ ok: true });
 }
@@ -128,7 +143,7 @@ export async function paywallMonitorPolicy(env) {
   const response = await readButtonSettings(env);
   if (!response.ok) throw new Error('buttons_unavailable');
   const settings = await response.json();
-  return { reserve: hasReserve(settings), android: !!settings.routeAndroidSbp };
+  return { reserve: hasReserve(settings), android: !!settings.routeAndroidSbp || upgradeAndroid(settings) };
 }
 
 export async function recordPaywallProbe(env, at, ok, confirmed, androidPage) {
@@ -147,7 +162,7 @@ async function buttonsState(storage, change, platega) {
   // Older admin tabs do not know this option. Only an explicit false resets it.
   const route = change.routeAndroidSbp === undefined ? current.routeAndroidSbp : change.routeAndroidSbp;
   if (route !== undefined && typeof route !== 'boolean') return json({ error: 'invalid_buttons' }, 400);
-  if (route) next.routeAndroidSbp = true;
+  if (route !== undefined) next.routeAndroidSbp = route;
   for (const key of slots) {
     const input = change[key];
     const item = button(input);

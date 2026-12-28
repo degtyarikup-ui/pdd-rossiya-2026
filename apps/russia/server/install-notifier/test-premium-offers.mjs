@@ -4,7 +4,7 @@ import worker from './worker.js';
 import { storeProducts } from './store_products.js';
 import { fixture, identity, request, session } from './fixture-account.mjs';
 import { accountRead } from './account_state.js';
-import { recordPaywallProbe } from './premium_offers.js';
+import { paywallMonitorPolicy, recordPaywallProbe } from './premium_offers.js';
 import { tokenHash } from './user_auth.js';
 
 const admin = (env, change, token = 'fixture-admin') =>
@@ -476,6 +476,35 @@ test('old Android routing is opt-in, survives older editors, and respects the ef
   env.ACCOUNTS.get = id => id === 'paywall-buttons'
     ? { fetch: async () => Response.json({ error:'unavailable' }, { status:503 }) } : get(id);
   assert.ok((await pay('google_no_settings', { store:'rustore' })).order);
+});
+
+test('existing RuStore Lava with a backup upgrades once on a good probe and never overrides a manual opt-out', async t => {
+  const { env, restart, save, lava, pay } = androidCheckout(t);
+  const read = async () => (await worker.fetch(request('/api/admin/paywall-buttons', undefined, 'fixture-admin'), env)).json();
+  assert.equal((await paywallMonitorPolicy(env)).android, false);
+  assert.equal((await save(0)).status, 200);
+  const original = await read();
+  assert.equal(original.routeAndroidSbp, undefined);
+  assert.equal((await paywallMonitorPolicy(env)).android, true);
+  const now = Date.now();
+  await recordPaywallProbe(env, now - 900000, true, false, false);
+  assert.equal((await read()).revision, 1);
+  await recordPaywallProbe(env, now - 600000, true, false, true);
+  restart('paywall-buttons');
+  const upgraded = await read();
+  assert.equal(upgraded.routeAndroidSbp, true);
+  assert.equal(upgraded.revision, 2);
+  assert.deepEqual(upgraded.lava, original.lava);
+  await lava('google_migrated', { installStore:'RuStore' });
+  assert.equal((await save(1, { routeAndroidSbp:false })).status, 409);
+  await recordPaywallProbe(env, now - 300000, true, false, true);
+  assert.equal((await read()).revision, 2);
+  assert.equal((await save(2, { routeAndroidSbp:false })).status, 200);
+  assert.equal((await save(3)).status, 200);
+  await recordPaywallProbe(env, now, true, false, true);
+  assert.equal((await read()).routeAndroidSbp, false);
+  assert.equal((await paywallMonitorPolicy(env)).android, false);
+  assert.ok((await pay('google_opted_out', { installStore:'RuStore' })).order);
 });
 
 test('a working catalog alone cannot divert older Android away from SBP', async t => {
