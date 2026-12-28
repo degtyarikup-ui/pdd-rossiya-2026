@@ -1247,7 +1247,11 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 			if _is_tunnel_or_portal(ev_z, 45.0):
 				pool.erase("traffic_light")
 				pool.erase("fork")
+			if zone_resolver.is_valid() and String(zone_resolver.call(ev_z)) != "city":
+				pool.erase("bus_lane")
 			pool.erase(_last_event_kind)
+			if pool.is_empty():
+				pool.append("speed_camera")
 			var chosen_ev: String = pool[_rng.randi() % pool.size()]
 			_last_event_kind = chosen_ev
 			var ev_len := 35.0

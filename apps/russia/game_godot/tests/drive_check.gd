@@ -2058,14 +2058,17 @@ func _test_v15_polish_all_7() -> void:
 	var tracked_wt: Node3D = null
 	var tracked_z := 0.0
 	for wt: Node3D in rw._country_turbines:
-		if wt.visible and wt.position.z > 1840.0 and wt.position.z < 2000.0:
+		if wt.visible and wt.position.z > 1830.0 and wt.position.z < 2050.0:
 			tracked_wt = wt
 			tracked_z = wt.position.z
 			break
 	assert_true(tracked_wt != null, "Expected a visible wind turbine ahead in countryside")
 	if tracked_wt != null:
+		assert_true(absf(tracked_wt.position.x) >= 115.0, "Wind turbines must sit far in the distance (got |x|=%.1f)" % absf(tracked_wt.position.x))
 		rw.tick(0.016, 1816.0, 1816.0)
 		assert_true(absf(tracked_wt.position.z - tracked_z) < 0.01, "Wind turbine must remain anchored in world Z (was %.2f, now %.2f)" % [tracked_z, tracked_wt.position.z])
+	assert_true(rw._country_hill_y(90.0, 15.0, -1.0) <= 0.0, "Right countryside side (-X) must be a flat open plain without hills")
+	assert_true(rw._country_hill_y(90.0, 15.0, 1.0) > 4.0, "Left countryside side (+X) must retain rolling hills")
 	# Countryside wheat field & fenced homestead plots exist and hide beside tunnel portal
 	assert_true(rw.zone_country_field_nodes.size() == rw.TOTAL_CHUNKS and rw.zone_country_plot_nodes.size() == rw.TOTAL_CHUNKS, "Countryside field & homestead plot node arrays must match chunk count")
 	rw.set_forced_zone("")

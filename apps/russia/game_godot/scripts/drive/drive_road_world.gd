@@ -904,19 +904,22 @@ void vertex() {
 	v_nrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 void fragment() {
-	vec3 n = abs(v_nrm);
+	vec3 n = normalize(v_nrm);
 	float up = clamp(n.y, 0.0, 1.0);
-	float grass_w = smoothstep(0.42, 0.72, up);
-	float strata = sin(v_pos.y * 0.75 + sin(v_pos.x * 0.14 + v_pos.z * 0.12) * 1.9) * 0.5 + 0.5;
-	float grain = sin(v_pos.x * 0.32 + v_pos.z * 0.27) * sin(v_pos.z * 0.39 - v_pos.x * 0.18) * 0.5 + 0.5;
-	float moss = smoothstep(0.28, 0.76, grain) * 0.38;
-	vec3 rock = mix(rock_col, grass_col, moss) * mix(0.84, 1.12, strata * 0.55 + grain * 0.45);
-	vec3 grass = grass_col * mix(0.88, 1.14, grain);
+	float grass_w = smoothstep(0.55, 0.80, up);
+	float strata_hi = sin(v_pos.y * 1.45 + sin(v_pos.x * 0.22 + v_pos.z * 0.18) * 1.6) * 0.5 + 0.5;
+	float strata_lo = sin(v_pos.y * 0.58 - v_pos.x * 0.16 + v_pos.z * 0.14) * 0.5 + 0.5;
+	float f_detail = sin(v_pos.x * 0.62 + v_pos.z * 0.55) * sin(v_pos.z * 0.71 - v_pos.x * 0.41) * 0.5 + 0.5;
+	float g_macro = sin(v_pos.x * 0.18 - v_pos.z * 0.15) * 0.5 + 0.5;
+	float rock_tex = strata_hi * 0.42 + strata_lo * 0.34 + f_detail * 0.24;
+	float moss = smoothstep(0.45, 0.82, f_detail * 0.65 + g_macro * 0.35) * 0.22;
+	vec3 rock = mix(rock_col * mix(0.72, 1.18, rock_tex), grass_col * 0.90, moss);
+	vec3 grass = grass_col * mix(0.84, 1.15, g_macro * 0.58 + f_detail * 0.42);
 	vec3 col = mix(rock, grass, grass_w);
-	float snow_mask = snow_amount * smoothstep(0.42, 0.78, up) * smoothstep(1.5, 9.0, v_pos.y);
+	float snow_mask = snow_amount * smoothstep(0.44, 0.78, up) * smoothstep(1.5, 9.0, v_pos.y);
 	col = mix(col, vec3(0.88, 0.92, 0.96), snow_mask);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.94, 0.86, snow_mask);
+	ROUGHNESS = mix(0.95, 0.86, snow_mask);
 }
 """
 	_portal_hill_mat.shader = hill_shader
@@ -941,14 +944,16 @@ void vertex() {
 	v_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	float row = sin(v_pos.x * 3.85) * 0.5 + 0.5;
+	float cam_d = length(v_pos - CAMERA_POSITION_WORLD);
+	float row_fade = 1.0 - smoothstep(45.0, 145.0, cam_d);
+	float row = mix(0.5, sin(v_pos.x * 2.95) * 0.5 + 0.5, row_fade);
 	float patch_n = sin(v_pos.z * 0.08 + v_pos.x * 0.05) * 0.5 + 0.5;
 	float wind = sin(v_pos.z * 0.19 - v_pos.x * 0.11) * 0.5 + 0.5;
 	vec3 wheat_a = vec3(0.80, 0.66, 0.30);
 	vec3 wheat_b = vec3(0.68, 0.56, 0.25);
-	vec3 furrow = vec3(0.58, 0.47, 0.21);
+	vec3 furrow = vec3(0.60, 0.49, 0.22);
 	vec3 base_col = mix(wheat_b, wheat_a, patch_n * 0.60 + wind * 0.40);
-	vec3 summer_col = mix(furrow, base_col, smoothstep(0.15, 0.82, row));
+	vec3 summer_col = mix(furrow, base_col, smoothstep(0.16, 0.84, row));
 	vec3 autumn_col = mix(vec3(0.42, 0.31, 0.18), vec3(0.60, 0.45, 0.23), smoothstep(0.18, 0.82, row));
 	vec3 col = mix(summer_col, autumn_col, autumn_amount * 0.75);
 	col = mix(col, vec3(0.84, 0.89, 0.94), snow_amount * 0.92);
@@ -1490,8 +1495,21 @@ func _ridge_height_at(ax: float, crown_y: float) -> float:
 	return lerpf(ridge, -0.85, edge_drop)
 
 
+func _add_cw_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out_hint: Vector3) -> void:
+	# Godot 4 front faces use clockwise winding; orient each quad to match out_hint cleanly
+	var n := (c - a).cross(b - a)
+	if n.dot(out_hint) < 0.0:
+		st.add_vertex(a); st.add_vertex(d); st.add_vertex(c)
+		st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
+	else:
+		st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+		st.add_vertex(a); st.add_vertex(c); st.add_vertex(d)
+
+
 func _country_hill_y(ax: float, local_z: float, side: float) -> float:
-	# Exact shared terrain height curve for countryside rolling hills AND stationary wind turbines
+	# Flat wide agricultural plain on screen-RIGHT (-X); rolling green hills strictly on screen-LEFT (+X)
+	if side < 0.0:
+		return -0.05
 	var xs: Array[float] = [50.0, 72.0, 100.0, 136.0, 175.0]
 	var hs: Array[float] = [-0.3, 6.2, 13.8, 19.5, 9.0]
 	if ax <= xs[0]:
@@ -1537,72 +1555,119 @@ func _create_mountain_ridge_mesh(length: float, crown_y: float, peak_y: float) -
 	return st.commit()
 
 
-func _create_portal_hillside_mesh(z_face: float, outward_dir: float) -> ArrayMesh:
-	# Smooth 34x7 mountain apron sweeping 44m outward around the arched tunnel opening (zero stretched faces or V-notch!)
+func _create_portal_hillside_mesh(z_pos: float, outward_dir: float) -> ArrayMesh:
+	# Watertight non-overhanging mountain portal face + solid flanking embankments tucked behind concrete wing walls!
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n_x := 34
-	var n_r := 7
+	var face_z := z_pos + outward_dir * 0.6
 	var arch_hw := GameConfig.ROAD_HALF + 1.38
-	var open_w := arch_hw + 0.55
-	var grid: Array = []
-	for ix in n_x + 1:
-		var x := lerpf(-128.0, 128.0, float(ix) / float(n_x))
+	var col_hw := arch_hw + 1.35
+
+	# Part A: Center portal rock-cut headwall strictly from z_pos to face_z (ZERO road overhang!)
+	var c_xs: Array[float] = [-9.6, -8.8, -7.8, -6.5, -5.0, -3.4, -1.7, 0.0, 1.7, 3.4, 5.0, 6.5, 7.8, 8.8, 9.6]
+	var c_rings := 6
+	var c_grid: Array = []
+	for ix in c_xs.size():
+		var x := c_xs[ix]
 		var ax := absf(x)
-		var back_y := _ridge_height_at(ax, 24.5)
-		var over_arch := 1.0 - smoothstep(open_w - 0.6, open_w + 2.8, ax)
-		var arch_t := clampf(ax / arch_hw, 0.0, 1.0)
-		var arch_brow_y := 7.6 + sqrt(maxf(0.0, 1.0 - arch_t * arch_t)) * 5.4 + 1.15
-		var front_y := lerpf(-0.55, maxf(13.6, arch_brow_y), over_arch)
-		var front_z_off := outward_dir * lerpf(32.0 + minf(ax, 40.0) * 0.24, 1.15, over_arch)
-		var row: Array = []
-		for ir in n_r + 1:
-			var s := float(ir) / float(n_r)
-			var sy := lerpf(back_y, front_y, pow(s, 1.08))
-			var sz := z_face + front_z_off * s
-			row.append(Vector3(x, sy, sz))
-		grid.append(row)
-	for ix in n_x:
-		for ir in n_r:
-			var p00: Vector3 = grid[ix][ir]
-			var p10: Vector3 = grid[ix + 1][ir]
-			var p11: Vector3 = grid[ix + 1][ir + 1]
-			var p01: Vector3 = grid[ix][ir + 1]
-			st.add_vertex(p00); st.add_vertex(p10); st.add_vertex(p11)
-			st.add_vertex(p00); st.add_vertex(p11); st.add_vertex(p01)
+		var y_top := _ridge_height_at(ax, 24.5)
+		var at := clampf(ax / col_hw, 0.0, 1.0)
+		var arch_y := 7.6 + sqrt(maxf(0.0, 1.0 - at * at)) * 5.85
+		var y_bot := maxf(8.9, arch_y)
+		var col: Array = []
+		for ir in c_rings + 1:
+			var r := float(ir) / float(c_rings)
+			var sy := lerpf(y_top, y_bot, r)
+			var sz := lerpf(z_pos, face_z, pow(r, 0.85))
+			col.append(Vector3(x, sy, sz))
+		c_grid.append(col)
+	var head_hint := Vector3(0.0, 0.25, outward_dir)
+	for ix in c_xs.size() - 1:
+		for ir in c_rings:
+			_add_cw_quad(st, c_grid[ix][ir], c_grid[ix + 1][ir], c_grid[ix + 1][ir + 1], c_grid[ix][ir + 1], head_hint)
+
+	# Part B: Solid left & right flanking mountain embankments strictly outside the concrete wing walls
+	var n_u := 18
+	var n_s := 14
+	for side: float in [-1.0, 1.0]:
+		var f_grid: Array = []
+		var in_x_arr: Array[float] = []
+		var in_y_arr: Array[float] = []
+		var z_arr: Array[float] = []
+		for iz in n_s + 1:
+			var s := float(iz) / float(n_s)
+			var dist := s * 38.0
+			var zz := z_pos + outward_dir * dist
+			var x_in: float
+			var y_in: float
+			if dist <= 20.0:
+				var tw := dist / 20.0
+				x_in = lerpf(9.10, 13.85, tw) # tucked behind outer face of concrete wing wall (9.45..14.20)
+				y_in = lerpf(8.95, 0.35, tw)
+			else:
+				var t2 := (dist - 20.0) / 18.0
+				x_in = 13.85 + t2 * 6.5
+				y_in = lerpf(0.35, -0.45, smoothstep(0.0, 1.0, t2))
+			in_x_arr.append(x_in)
+			in_y_arr.append(y_in)
+			z_arr.append(zz)
+			var row: Array = []
+			for iu in n_u + 1:
+				var u := float(iu) / float(n_u)
+				var ax := lerpf(x_in, 128.0, pow(u, 1.45))
+				var y_back := _ridge_height_at(ax, 24.5)
+				var y_slope := lerpf(y_back, -0.55, pow(s, 1.12))
+				var sy := y_back if iz == 0 else lerpf(y_in, y_slope, smoothstep(0.0, 0.14, u))
+				row.append(Vector3(side * ax, sy, zz))
+			f_grid.append(row)
+		var f_hint := Vector3(side * 0.25, 1.0, outward_dir * 0.35)
+		for iz in n_s:
+			for iu in n_u:
+				_add_cw_quad(st, f_grid[iz][iu], f_grid[iz][iu + 1], f_grid[iz + 1][iu + 1], f_grid[iz + 1][iu], f_hint)
+			# Seal inner vertical skirt behind the concrete wing wall so ZERO gaps appear from any angle
+			var sk_hint := Vector3(-side, 0.0, 0.0)
+			_add_cw_quad(
+				st,
+				Vector3(side * in_x_arr[iz], in_y_arr[iz], z_arr[iz]),
+				Vector3(side * in_x_arr[iz + 1], in_y_arr[iz + 1], z_arr[iz + 1]),
+				Vector3(side * in_x_arr[iz + 1], -0.6, z_arr[iz + 1]),
+				Vector3(side * in_x_arr[iz], -0.6, z_arr[iz]),
+				sk_hint
+			)
+		# Join outer edge of Part A cleanly to Part B at z_pos..face_z
+		_add_cw_quad(
+			st,
+			Vector3(side * 9.10, 8.95, z_pos),
+			Vector3(side * 9.60, 8.95, z_pos),
+			Vector3(side * 9.60, 8.90, face_z),
+			Vector3(side * 9.10, 8.90, face_z),
+			Vector3(0.0, 1.0, outward_dir * 0.4)
+		)
 	st.generate_normals()
 	return st.commit()
 
 
 func _create_tapered_wing_mesh(side: float, z_face: float, outward_dir: float) -> ArrayMesh:
-	# Sloped concrete retaining wing wall flaring cleanly outward and tapering down into the verge over 22m
+	# Sloped concrete retaining wing wall flaring cleanly outward and tapering down into the verge over 20m
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var x_in0 := side * (GameConfig.ROAD_HALF + 1.85)
-	var x_in1 := side * (GameConfig.ROAD_HALF + 6.9)
-	var thick := 1.05 * side
-	var h0 := 10.6
-	var h1 := 0.45
+	var x_out0 := side * (GameConfig.ROAD_HALF + 3.05)
+	var x_in1 := side * (GameConfig.ROAD_HALF + 6.60)
+	var x_out1 := side * (GameConfig.ROAD_HALF + 7.80)
+	var h0 := 9.2
+	var h1 := 0.55
 	var z0 := z_face
-	var z1 := z_face + outward_dir * 22.0
-	var i0b := Vector3(x_in0, -0.3, z0); var i0t := Vector3(x_in0, h0, z0)
-	var i1b := Vector3(x_in1, -0.3, z1); var i1t := Vector3(x_in1, h1, z1)
-	var o0b := Vector3(x_in0 + thick, -0.3, z0); var o0t := Vector3(x_in0 + thick, h0, z0)
-	var o1b := Vector3(x_in1 + thick, -0.3, z1); var o1t := Vector3(x_in1 + thick, h1, z1)
-	# Road-facing side
-	st.add_vertex(i0b); st.add_vertex(i0t); st.add_vertex(i1t)
-	st.add_vertex(i0b); st.add_vertex(i1t); st.add_vertex(i1b)
-	# Back/hill side
-	st.add_vertex(o0b); st.add_vertex(o1t); st.add_vertex(o0t)
-	st.add_vertex(o0b); st.add_vertex(o1b); st.add_vertex(o1t)
-	# Sloped top cap
-	st.add_vertex(i0t); st.add_vertex(o0t); st.add_vertex(o1t)
-	st.add_vertex(i0t); st.add_vertex(o1t); st.add_vertex(i1t)
-	# End caps
-	st.add_vertex(i0b); st.add_vertex(o0b); st.add_vertex(o0t)
-	st.add_vertex(i0b); st.add_vertex(o0t); st.add_vertex(i0t)
-	st.add_vertex(i1b); st.add_vertex(o1t); st.add_vertex(o1b)
-	st.add_vertex(i1b); st.add_vertex(i1t); st.add_vertex(o1t)
+	var z1 := z_face + outward_dir * 20.0
+	var i0b := Vector3(x_in0, -0.35, z0); var i0t := Vector3(x_in0, h0, z0)
+	var i1b := Vector3(x_in1, -0.35, z1); var i1t := Vector3(x_in1, h1, z1)
+	var o0b := Vector3(x_out0, -0.35, z0); var o0t := Vector3(x_out0, h0, z0)
+	var o1b := Vector3(x_out1, -0.35, z1); var o1t := Vector3(x_out1, h1, z1)
+	_add_cw_quad(st, i0b, i0t, i1t, i1b, Vector3(-side, 0.0, 0.1 * outward_dir))
+	_add_cw_quad(st, o0b, o0t, o1t, o1b, Vector3(side, 0.0, 0.0))
+	_add_cw_quad(st, i0t, o0t, o1t, i1t, Vector3(0.0, 1.0, 0.35 * outward_dir))
+	_add_cw_quad(st, i0b, o0b, o0t, i0t, Vector3(0.0, 0.0, -outward_dir))
+	_add_cw_quad(st, i1b, o1b, o1t, i1t, Vector3(0.0, 0.0, outward_dir))
 	st.generate_normals()
 	return st.commit()
 
@@ -1656,37 +1721,35 @@ func _build_countryside_chunk(steel_mat: Material) -> Node3D:
 			root.add_child(rf)
 			dz += 20.0
 
-	# Rolling distant countryside hills framing BOTH sides of the open highway (using shared _country_hill_y!)
-	for side: float in [-1.0, 1.0]:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var xs := [50.0, 72.0, 100.0, 136.0, 175.0]
-		var nz := 6
-		for iz in nz:
-			var z0 := CHUNK_LEN * float(iz) / float(nz)
-			var z1 := CHUNK_LEN * float(iz + 1) / float(nz)
-			for ix in xs.size() - 1:
-				var p00 := Vector3(side * xs[ix], _country_hill_y(xs[ix], z0, side), z0)
-				var p10 := Vector3(side * xs[ix + 1], _country_hill_y(xs[ix + 1], z0, side), z0)
-				var p11 := Vector3(side * xs[ix + 1], _country_hill_y(xs[ix + 1], z1, side), z1)
-				var p01 := Vector3(side * xs[ix], _country_hill_y(xs[ix], z1, side), z1)
-				st.add_vertex(p00); st.add_vertex(p10); st.add_vertex(p11)
-				st.add_vertex(p00); st.add_vertex(p11); st.add_vertex(p01)
-		st.generate_normals()
-		var hill := MeshInstance3D.new()
-		hill.mesh = st.commit()
-		hill.material_override = _country_hill_mat
-		root.add_child(hill)
+	# Rolling distant countryside hills ONLY on screen-LEFT (+X); RIGHT (-X) stays a wide flat agricultural plain!
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var xs := [50.0, 72.0, 100.0, 136.0, 175.0]
+	var nz := 6
+	for iz in nz:
+		var z0 := CHUNK_LEN * float(iz) / float(nz)
+		var z1 := CHUNK_LEN * float(iz + 1) / float(nz)
+		for ix in xs.size() - 1:
+			var p00 := Vector3(xs[ix], _country_hill_y(xs[ix], z0, 1.0), z0)
+			var p10 := Vector3(xs[ix + 1], _country_hill_y(xs[ix + 1], z0, 1.0), z0)
+			var p11 := Vector3(xs[ix + 1], _country_hill_y(xs[ix + 1], z1, 1.0), z1)
+			var p01 := Vector3(xs[ix], _country_hill_y(xs[ix], z1, 1.0), z1)
+			_add_cw_quad(st, p00, p10, p11, p01, Vector3(-0.3, 1.0, 0.0))
+	st.generate_normals()
+	var hill := MeshInstance3D.new()
+	hill.mesh = st.commit()
+	hill.material_override = _country_hill_mat
+	root.add_child(hill)
 	_batch_structure(root)
 	return root
 
 
 func _build_country_field_chunk(slot_variant: int) -> Node3D:
-	# Right side (-X): Golden wheat field, wooden ranch fence, hay bales + rustic red barn & silo on variant 0!
+	# Right side (-X): Flat wide meadow verge -> wooden ranch fence at x=-24.5 -> expansive wheat field (-24.5..-115.0)!
 	var root := Node3D.new()
-	var field_m := BoxMesh.new(); field_m.size = Vector3(43.2, 0.06, CHUNK_LEN)
+	var field_m := BoxMesh.new(); field_m.size = Vector3(90.5, 0.06, CHUNK_LEN)
 	var field := MeshInstance3D.new(); field.mesh = field_m; field.material_override = _country_field_mat
-	field.position = Vector3(-32.4, -0.02, CHUNK_LEN * 0.5)
+	field.position = Vector3(-69.75, -0.02, CHUNK_LEN * 0.5)
 	root.add_child(field)
 
 	var wood_mat := StandardMaterial3D.new(); wood_mat.albedo_color = Color("#7A593C"); wood_mat.roughness = 0.88
@@ -1696,25 +1759,25 @@ func _build_country_field_chunk(slot_variant: int) -> Node3D:
 	var trim_mat := StandardMaterial3D.new(); trim_mat.albedo_color = Color("#F1ECE2"); trim_mat.roughness = 0.76
 	var silo_mat := StandardMaterial3D.new(); silo_mat.albedo_color = Color("#C4CDD6"); silo_mat.metallic = 0.42; silo_mat.roughness = 0.48
 
-	# Wooden ranch fence along the field edge (x = -11.0)
+	# Wooden ranch fence set back cleanly from the road (x = -24.5)
 	var post_m := BoxMesh.new(); post_m.size = Vector3(0.16, 1.15, 0.16)
 	var rail_m := BoxMesh.new(); rail_m.size = Vector3(0.10, 0.12, CHUNK_LEN)
 	for ry: float in [0.48, 0.92]:
 		var r := MeshInstance3D.new(); r.mesh = rail_m; r.material_override = wood_mat
-		r.position = Vector3(-11.0, ry, CHUNK_LEN * 0.5)
+		r.position = Vector3(-24.5, ry, CHUNK_LEN * 0.5)
 		root.add_child(r)
 	var fz := 2.0
 	while fz < CHUNK_LEN:
 		var p := MeshInstance3D.new(); p.mesh = post_m; p.material_override = wood_mat
-		p.position = Vector3(-11.0, 0.52, fz)
+		p.position = Vector3(-24.5, 0.52, fz)
 		root.add_child(p)
 		fz += 4.0
 
-	# Scattered golden round hay bales resting solidly on the wheat field
+	# Scattered golden round hay bales further back across the wide flat plain
 	var bale_m := CylinderMesh.new(); bale_m.top_radius = 0.92; bale_m.bottom_radius = 0.92; bale_m.height = 1.55; bale_m.radial_segments = 12
 	var bale_pts := [
-		Vector3(-18.5, 0.88, 12.0), Vector3(-21.2, 0.88, 14.5),
-		Vector3(-28.0, 0.88, 28.0), Vector3(-20.0, 0.88, 44.0), Vector3(-34.5, 0.88, 50.0),
+		Vector3(-33.5, 0.88, 12.0), Vector3(-36.4, 0.88, 14.8),
+		Vector3(-46.0, 0.88, 28.0), Vector3(-35.0, 0.88, 44.0), Vector3(-54.5, 0.88, 50.0),
 	]
 	for bi in bale_pts.size():
 		var bm := MeshInstance3D.new(); bm.mesh = bale_m; bm.material_override = bale_mat
@@ -1722,9 +1785,9 @@ func _build_country_field_chunk(slot_variant: int) -> Node3D:
 		bm.rotation_degrees = Vector3(0.0, float(bi) * 37.0 + 18.0, 90.0)
 		root.add_child(bm)
 
-	# Rustic red wooden farm barn + silver cylindrical grain silo on variant 0
+	# Rustic red wooden farm barn + silver cylindrical grain silo on variant 0 (set well back at x=-64.0)
 	if slot_variant == 0:
-		var bx := -43.5; var bz := 32.0
+		var bx := -64.0; var bz := 32.0
 		var b_body := MeshInstance3D.new(); var bbm := BoxMesh.new(); bbm.size = Vector3(8.5, 5.4, 12.2)
 		b_body.mesh = bbm; b_body.material_override = barn_mat; b_body.position = Vector3(bx, 2.65, bz); root.add_child(b_body)
 		var b_roof := MeshInstance3D.new(); var brm := PrismMesh.new(); brm.size = Vector3(9.6, 3.2, 13.0)
@@ -1821,17 +1884,17 @@ func _build_tunnel_portal(z_pos: float, outward_dir: float, conc_mat: Material, 
 	var arch_hw := GameConfig.ROAD_HALF + 1.38
 	# Curved 20-segment thick concrete portal collar wrapping the arched vault opening cleanly
 	var collar := MeshInstance3D.new()
-	collar.mesh = _create_tunnel_rib_mesh(arch_hw + 0.95, 7.6, 5.85, 2.6, 20)
+	collar.mesh = _create_tunnel_rib_mesh(arch_hw + 1.35, 7.6, 5.85, 2.6, 20)
 	collar.material_override = conc_mat
 	collar.position = Vector3(0.0, 0.0, face_z)
 	root.add_child(collar)
 
-	var pier_m := BoxMesh.new(); pier_m.size = Vector3(2.6, 8.8, 2.6)
+	var pier_m := BoxMesh.new(); pier_m.size = Vector3(2.6, 9.2, 2.6)
 	var beam_warn_m := BoxMesh.new(); beam_warn_m.size = Vector3(1.85, 0.56, 0.24)
 	var spot_m := BoxMesh.new(); spot_m.size = Vector3(1.8, 0.26, 0.42)
 	for side: float in [-1.0, 1.0]:
 		var pier := MeshInstance3D.new(); pier.mesh = pier_m; pier.material_override = conc_mat
-		pier.position = Vector3(side * (GameConfig.ROAD_HALF + 2.3), 4.4, face_z)
+		pier.position = Vector3(side * (GameConfig.ROAD_HALF + 2.3), 4.6, face_z)
 		root.add_child(pier)
 		# Tapered sloped concrete wing walls flaring cleanly into the verge (NO giant boxy blocks!)
 		var wing := MeshInstance3D.new()
@@ -2212,12 +2275,19 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 					_put_prop(pt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * pt_s), Vector3(pt_x, -0.05, z + rng.randf_range(-5.5, 5.5))), _pick_palette_color(pt_raw, rng), snow_a)
 					_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(0.9, 1.35)), Vector3(side * rng.randf_range(edge_x + 2.5, edge_x + 6.5), -0.05, z + rng.randf_range(-4.5, 4.5))), _pick_palette_color(canopy_raw, rng), snow_a)
 				elif side < 0.0:
-					# Right side has the golden wheat field (x = -10.8..-54.0); keep trees behind the field on the hills!
-					if rng.randf() < 0.55:
+					# Wide flat meadow verge (-12.5..-22.5) before the wheat field fence at -24.5; distant windbreak beyond field!
+					if rng.randf() < 0.28:
+						var vt_id: String = TREES[rng.randi() % TREES.size()]
+						var vt_raw = pine_raw if vt_id.contains("pine") else (birch_raw if vt_id.contains("birch") else canopy_raw)
+						var vt_s := rng.randf_range(0.95, 1.38)
+						_put_prop(vt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * vt_s), Vector3(-rng.randf_range(14.5, 20.5), -0.05, z + rng.randf_range(-6.0, 6.0))), _pick_palette_color(vt_raw, rng), snow_a)
+					if rng.randf() < 0.32:
+						_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(0.85, 1.25)), Vector3(-rng.randf_range(12.5, 21.5), -0.05, z + rng.randf_range(-5.0, 5.0))), _pick_palette_color(canopy_raw, rng), snow_a)
+					if rng.randf() < 0.50:
 						var wt_id: String = TREES[rng.randi() % TREES.size()]
 						var wt_raw = pine_raw if wt_id.contains("pine") else (birch_raw if wt_id.contains("birch") else canopy_raw)
-						var wt_s := rng.randf_range(1.15, 1.65)
-						_put_prop(wt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * wt_s), Vector3(-rng.randf_range(56.0, 68.0), 1.8, z + rng.randf_range(-6.0, 6.0))), _pick_palette_color(wt_raw, rng), snow_a)
+						var wt_s := rng.randf_range(1.2, 1.72)
+						_put_prop(wt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * wt_s), Vector3(-rng.randf_range(118.0, 132.0), -0.05, z + rng.randf_range(-6.0, 6.0))), _pick_palette_color(wt_raw, rng), snow_a)
 				elif not show_country_plot:
 					# Left side between homestead plots: natural sparse roadside groves & bushes
 					if rng.randf() < 0.72:
@@ -3502,21 +3572,21 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 			var side := -1.0 if bi % 2 == 0 else 1.0
 			bal.position = Vector3(side * (48.0 + float(bi) * 16.0), 28.0 + sin(_ambient_clock * 0.8 + float(bi) * 2.1) * 3.5, player_z + 150.0 + float(bi) * 48.0)
 
-	# Stationary world-anchored wind turbines seated strictly on rolling hills (ZERO swimming!)
-	const TURBINE_STEP := 72.0
+	# Distant stationary world-anchored wind turbines (far left hills & far right flat horizon plain!)
+	const TURBINE_STEP := 96.0
 	var turbine_bcn_on := (_night > 0.15 or _dusk > 0.2 or _cur_snow > 0.2) and (_still or fmod(_ambient_clock * 1.2, 1.0) < 0.55)
 	var base_idx := int(floor((player_z - 30.0) / TURBINE_STEP))
 	for ti in _country_turbines.size():
 		var wt := _country_turbines[ti]
 		var g_idx := base_idx + ti
-		var wz := float(g_idx) * TURBINE_STEP + 42.0
+		var wz := float(g_idx) * TURBINE_STEP + 52.0
 		var wt_zone := _zone_for(wz)
 		var safe_portal := _forced_zone != "" or (_zone_for(wz - 55.0) != "tunnel" and _zone_for(wz + 55.0) != "tunnel")
 		wt.visible = not is_vice and z == "park" and (_forced_zone != "" or wt_zone == "park") and safe_portal
 		if wt.visible:
 			var side := -1.0 if (posmod(g_idx, 2) == 0) else 1.0
-			var wx := side * (74.0 + float(posmod(absi(g_idx) * 5, 3)) * 14.0)
-			var wy := _country_hill_y(absf(wx), fposmod(wz, CHUNK_LEN), side) - 0.5
+			var wx := side * (124.0 + float(posmod(absi(g_idx) * 5, 3)) * 18.0)
+			var wy := _country_hill_y(absf(wx), fposmod(wz, CHUNK_LEN), side) - 0.55
 			wt.position = Vector3(wx, wy, wz)
 			wt.rotation.y = side * 0.42
 			if ti < _country_turbine_rotors.size():
