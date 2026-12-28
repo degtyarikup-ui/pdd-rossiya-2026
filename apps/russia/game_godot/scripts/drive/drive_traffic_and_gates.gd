@@ -116,10 +116,93 @@ var _next_ramp_id := 1
 # Active PDD Question Gate state
 var active_gate: Dictionary = {} # { z, count, lane_to_answer: Array[int], question, nodes, answer_time, total_dist, resolved, cleanup_z }
 var _last_tick_sec := 99
+var _shared_assets: Dictionary = {}
+var _livery_mats: Dictionary = {}
+
+
+func _cache_shared_assets() -> void:
+	if not _shared_assets.is_empty():
+		return
+	var mk_std := func(col: Color, rough: float = 0.55, metal: float = 0.0, unshaded: bool = false, emit_e: float = 0.0, alpha: bool = false) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col; m.roughness = rough; m.metallic = metal
+		if unshaded: m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		if emit_e > 0.0:
+			m.emission_enabled = true; m.emission = col; m.emission_energy_multiplier = emit_e
+		if alpha: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		return m
+	# Roadwork
+	var rw_rim_m := PlaneMesh.new(); rw_rim_m.size = Vector2(2.65, 5.1)
+	var rw_pat_m := PlaneMesh.new(); rw_pat_m.size = Vector2(2.25, 4.4)
+	var rw_mh_m := CylinderMesh.new(); rw_mh_m.top_radius = 0.52; rw_mh_m.bottom_radius = 0.52; rw_mh_m.height = 0.05; rw_mh_m.radial_segments = 14
+	var rw_bc_m := SphereMesh.new(); rw_bc_m.radius = 0.16; rw_bc_m.height = 0.32; rw_bc_m.radial_segments = 8; rw_bc_m.rings = 5
+	var rw_ps_m := CylinderMesh.new(); rw_ps_m.top_radius = 0.045; rw_ps_m.bottom_radius = 0.045; rw_ps_m.height = 2.05
+	_shared_assets["rw_rim_m"] = rw_rim_m; _shared_assets["rw_rim_mat"] = mk_std.call(Color("#4B4A43"), 0.96)
+	_shared_assets["rw_pat_m"] = rw_pat_m; _shared_assets["rw_pat_mat"] = mk_std.call(Color("#181B20"), 0.92)
+	_shared_assets["rw_mh_m"] = rw_mh_m; _shared_assets["rw_mh_mat"] = mk_std.call(Color("#5A6270"), 0.45, 0.65)
+	_shared_assets["rw_bc_m"] = rw_bc_m; _shared_assets["rw_bc_mat"] = mk_std.call(Color("#FFB800"), 0.5, 0.0, true, 4.6)
+	_shared_assets["rw_ps_m"] = rw_ps_m; _shared_assets["rw_ps_mat"] = mk_std.call(Color("#94A3B8"), 0.55, 0.25)
+	# Ramp wedge + rails + chevrons
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := 1.24; var hl := 2.75; var h := 1.18
+	var fl := Vector3(-hw, 0.0, -hl); var fr := Vector3(hw, 0.0, -hl)
+	var bl := Vector3(-hw, 0.0, hl); var br := Vector3(hw, 0.0, hl)
+	var tl := Vector3(-hw, h, hl); var tr := Vector3(hw, h, hl)
+	st.add_vertex(fl); st.add_vertex(fr); st.add_vertex(tr); st.add_vertex(fl); st.add_vertex(tr); st.add_vertex(tl)
+	st.add_vertex(bl); st.add_vertex(tl); st.add_vertex(tr); st.add_vertex(bl); st.add_vertex(tr); st.add_vertex(br)
+	st.add_vertex(fl); st.add_vertex(tl); st.add_vertex(bl); st.add_vertex(fr); st.add_vertex(br); st.add_vertex(tr)
+	st.generate_normals()
+	var slope_len := sqrt((hl * 2.0) * (hl * 2.0) + h * h)
+	var r_rail_m := BoxMesh.new(); r_rail_m.size = Vector3(0.14, 0.22, slope_len)
+	var r_tip_m := BoxMesh.new(); r_tip_m.size = Vector3(0.17, 0.26, 0.42)
+	var r_wing_m := BoxMesh.new(); r_wing_m.size = Vector3(0.95, 0.05, 0.22)
+	var rm_vc := mk_std.call(Color("#251B42"), 0.38, 0.25) as StandardMaterial3D; rm_vc.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rm_n := mk_std.call(Color("#3A424E"), 0.52, 0.35) as StandardMaterial3D; rm_n.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_shared_assets["ramp_m"] = st.commit(); _shared_assets["ramp_rail_m"] = r_rail_m; _shared_assets["ramp_tip_m"] = r_tip_m; _shared_assets["ramp_wing_m"] = r_wing_m
+	_shared_assets["ramp_mat_vc"] = rm_vc; _shared_assets["ramp_mat_n"] = rm_n
+	_shared_assets["ramp_rail_vc_a"] = mk_std.call(Color("#00F0E0"), 0.4, 0.0, true, 2.0)
+	_shared_assets["ramp_rail_vc_b"] = mk_std.call(Color("#FF4FA3"), 0.4, 0.0, true, 2.0)
+	_shared_assets["ramp_rail_n"] = mk_std.call(Color("#242A33"), 0.5, 0.45)
+	_shared_assets["ramp_tip_n"] = mk_std.call(Color("#FFD600"), 0.45)
+	_shared_assets["ramp_chev_vc"] = mk_std.call(Color("#00F0E0"), 0.4, 0.0, true, 1.6)
+	_shared_assets["ramp_chev_n"] = mk_std.call(Color("#FFD600"), 0.4, 0.0, true, 0.65)
+	# Speed camera gantry
+	var sc_post_m := BoxMesh.new(); sc_post_m.size = Vector3(0.32, 8.6, 0.32)
+	var sc_bar_m := BoxMesh.new(); sc_bar_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 1.2, 0.38, 0.38)
+	var sc_ring_m := CylinderMesh.new(); sc_ring_m.top_radius = 1.18; sc_ring_m.bottom_radius = 1.18; sc_ring_m.height = 0.14
+	var sc_face_m := CylinderMesh.new(); sc_face_m.top_radius = 0.94; sc_face_m.bottom_radius = 0.94; sc_face_m.height = 0.16
+	var sc_warn_m := PlaneMesh.new(); sc_warn_m.size = Vector2(GameConfig.ROAD_HALF * 1.9, 0.65)
+	var sc_zone_m := PlaneMesh.new(); sc_zone_m.size = Vector2(GameConfig.ROAD_HALF * 1.92, 1.4)
+	_shared_assets["sc_post_m"] = sc_post_m; _shared_assets["sc_bar_m"] = sc_bar_m; _shared_assets["sc_ring_m"] = sc_ring_m; _shared_assets["sc_face_m"] = sc_face_m
+	_shared_assets["sc_warn_m"] = sc_warn_m; _shared_assets["sc_zone_m"] = sc_zone_m
+	_shared_assets["sc_post_mat"] = mk_std.call(Color("#4B5563"), 0.58)
+	_shared_assets["sc_ring_mat"] = mk_std.call(GameConfig.RED, 0.4, 0.0, true, 0.8)
+	_shared_assets["sc_face_mat"] = mk_std.call(Color.WHITE, 0.4, 0.0, true)
+	_shared_assets["sc_warn_mat"] = mk_std.call(Color(1.0, 1.0, 1.0, 0.58), 0.5, 0.0, true, 0.0, true)
+	# Fork gate static assets
+	var fg_post_m := BoxMesh.new(); fg_post_m.size = Vector3(0.36, 7.6, 0.36)
+	var fg_beam_m := BoxMesh.new(); fg_beam_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 1.3, 0.42, 0.42)
+	var fg_frame_m := BoxMesh.new(); fg_frame_m.size = Vector3(5.35, 1.72, 0.20)
+	var fg_body_m := BoxMesh.new(); fg_body_m.size = Vector3(5.12, 1.50, 0.24)
+	var fg_wing_m := BoxMesh.new(); fg_wing_m.size = Vector3(1.85, 0.025, 0.32)
+	var fg_strip_m := BoxMesh.new(); fg_strip_m.size = Vector3(5.6, 0.028, 0.32)
+	_shared_assets["fg_post_m"] = fg_post_m; _shared_assets["fg_beam_m"] = fg_beam_m
+	_shared_assets["fg_frame_m"] = fg_frame_m; _shared_assets["fg_body_m"] = fg_body_m
+	_shared_assets["fg_wing_m"] = fg_wing_m; _shared_assets["fg_strip_m"] = fg_strip_m
+	_shared_assets["fg_steel_mat"] = mk_std.call(Color("#242C38"), 0.58, 0.32)
+	_shared_assets["fg_plate_mat"] = mk_std.call(Color("#182234"), 0.48, 0.20)
+	# Roof lightbar shared assets
+	var lb_hm := BoxMesh.new(); lb_hm.size = Vector3(1.16, 0.075, 0.28)
+	var lb_bm := BoxMesh.new(); lb_bm.size = Vector3(0.46, 0.105, 0.24)
+	_shared_assets["lb_hm"] = lb_hm; _shared_assets["lb_bm"] = lb_bm
+	_shared_assets["lb_base_mat"] = mk_std.call(Color("#1B222E"), 0.45, 0.35)
+	_shared_assets["lb_red_mat"] = mk_std.call(Color("#FF241A"), 0.4, 0.0, true, 4.6)
+	_shared_assets["lb_blue_mat"] = mk_std.call(Color("#0574F8"), 0.4, 0.0, true, 4.6)
 
 
 func _ready() -> void:
 	_rng.randomize()
+	_cache_shared_assets()
 	_font_bold = load(GameConfig.FONT_EXTRABOLD)
 	_holo_mat = ShaderMaterial.new()
 	_holo_mat.shader = load("res://shaders/drive/hologram_beam.gdshader")
@@ -1606,31 +1689,26 @@ func _spawn_roadwork(lane_idx: int, z: float) -> void:
 	root.name = "RoadworkSite"
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
 
-	# 1. Dark asphalt patch / excavation rim (no bulky props!)
+	# 1. Dark asphalt patch / excavation rim (cached meshes & materials!)
+	_cache_shared_assets()
 	var rim := MeshInstance3D.new()
-	var rm := PlaneMesh.new(); rm.size = Vector2(2.65, 5.1)
-	rim.mesh = rm
-	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color("#4B4A43"); rmat.roughness = 0.96
-	rim.material_override = rmat
+	rim.mesh = _shared_assets["rw_rim_m"]
+	rim.material_override = _shared_assets["rw_rim_mat"]
 	rim.position = Vector3(0.0, 0.032, 0.25)
 	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(rim)
 
 	var patch := MeshInstance3D.new()
-	var pm := PlaneMesh.new(); pm.size = Vector2(2.25, 4.4)
-	patch.mesh = pm
-	var pmat := StandardMaterial3D.new(); pmat.albedo_color = Color("#181B20"); pmat.roughness = 0.92
-	patch.material_override = pmat
+	patch.mesh = _shared_assets["rw_pat_m"]
+	patch.material_override = _shared_assets["rw_pat_mat"]
 	patch.position = Vector3(0.0, 0.038, 0.3)
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(patch)
 
 	# Metallic utility manhole plate inside the patch behind the barrier
 	var manhole := MeshInstance3D.new()
-	var mhm := CylinderMesh.new(); mhm.top_radius = 0.52; mhm.bottom_radius = 0.52; mhm.height = 0.05; mhm.radial_segments = 14
-	manhole.mesh = mhm
-	var mh_mat := StandardMaterial3D.new(); mh_mat.albedo_color = Color("#5A6270"); mh_mat.metallic = 0.65; mh_mat.roughness = 0.45
-	manhole.material_override = mh_mat
+	manhole.mesh = _shared_assets["rw_mh_m"]
+	manhole.material_override = _shared_assets["rw_mh_mat"]
 	manhole.position = Vector3(0.0, 0.05, 1.35)
 	manhole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(manhole)
@@ -1640,15 +1718,8 @@ func _spawn_roadwork(lane_idx: int, z: float) -> void:
 	root.add_child(barrier)
 
 	var beacon := MeshInstance3D.new()
-	var bcm := SphereMesh.new(); bcm.radius = 0.16; bcm.height = 0.32; bcm.radial_segments = 8; bcm.rings = 5
-	beacon.mesh = bcm
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#FFB800")
-	bmat.emission_enabled = true
-	bmat.emission = Color("#FFA000")
-	bmat.emission_energy_multiplier = 4.6
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beacon.material_override = bmat
+	beacon.mesh = _shared_assets["rw_bc_m"]
+	beacon.material_override = _shared_assets["rw_bc_mat"]
 	beacon.position = Vector3(0.0, 1.18, 0.0)
 	beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(beacon)
@@ -1661,10 +1732,8 @@ func _spawn_roadwork(lane_idx: int, z: float) -> void:
 
 	# The same roadworks sign and vector mask as Live City.
 	var post := MeshInstance3D.new()
-	var psm := CylinderMesh.new(); psm.top_radius = 0.045; psm.bottom_radius = 0.045; psm.height = 2.05
-	post.mesh = psm
-	var post_mat := StandardMaterial3D.new(); post_mat.albedo_color = Color("#94A3B8")
-	post.material_override = post_mat
+	post.mesh = _shared_assets["rw_ps_m"]
+	post.material_override = _shared_assets["rw_ps_mat"]
 	post.position = Vector3(-1.05, 1.02, -0.55)
 	root.add_child(post)
 
@@ -1687,58 +1756,21 @@ func _spawn_ramp(lane_idx: int, z: float) -> int:
 	var root := Node3D.new()
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
 
-	# Build a sleek sloped wedge ramp rising toward +Z (low edge at -Z, high lip at +Z)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hw := 1.24
+	# Cached wedge ramp mesh & static materials (zero per-spawn SurfaceTool rebuild!)
+	_cache_shared_assets()
 	var hl := 2.75
 	var h := 1.18
-	var fl := Vector3(-hw, 0.0, -hl)
-	var fr := Vector3(hw, 0.0, -hl)
-	var bl := Vector3(-hw, 0.0, hl)
-	var br := Vector3(hw, 0.0, hl)
-	var tl := Vector3(-hw, h, hl)
-	var tr := Vector3(hw, h, hl)
-	st.add_vertex(fl); st.add_vertex(fr); st.add_vertex(tr)
-	st.add_vertex(fl); st.add_vertex(tr); st.add_vertex(tl)
-	st.add_vertex(bl); st.add_vertex(tl); st.add_vertex(tr)
-	st.add_vertex(bl); st.add_vertex(tr); st.add_vertex(br)
-	st.add_vertex(fl); st.add_vertex(tl); st.add_vertex(bl)
-	st.add_vertex(fr); st.add_vertex(br); st.add_vertex(tr)
-	st.generate_normals()
-
 	var is_vc := vice_city_mode
 	var body := MeshInstance3D.new()
-	body.mesh = st.commit()
-	var rmat := StandardMaterial3D.new()
-	if is_vc:
-		rmat.albedo_color = Color("#251B42")
-		rmat.roughness = 0.38
-		rmat.metallic = 0.25
-	else:
-		rmat.albedo_color = Color("#3A424E")
-		rmat.roughness = 0.52
-		rmat.metallic = 0.35
-	rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	body.material_override = rmat
+	body.mesh = _shared_assets["ramp_m"]
+	body.material_override = _shared_assets["ramp_mat_vc"] if is_vc else _shared_assets["ramp_mat_n"]
 	root.add_child(body)
 
 	var slope_angle := -rad_to_deg(atan2(h, hl * 2.0))
-	var slope_len := sqrt((hl * 2.0) * (hl * 2.0) + h * h)
-
-	# Side steel guard rails (gunmetal w/ yellow-black hazard tips on road; cyan/pink neon in Vice City)
-	var rail_m := BoxMesh.new()
-	rail_m.size = Vector3(0.14, 0.22, slope_len)
-	var tip_m := BoxMesh.new()
-	tip_m.size = Vector3(0.17, 0.26, 0.42)
-	var rail_mat := StandardMaterial3D.new()
-	var rail_mat_alt := StandardMaterial3D.new()
-	if is_vc:
-		rail_mat.albedo_color = Color("#00F0E0"); rail_mat.emission_enabled = true; rail_mat.emission = Color("#00F0E0"); rail_mat.emission_energy_multiplier = 2.0; rail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		rail_mat_alt.albedo_color = Color("#FF4FA3"); rail_mat_alt.emission_enabled = true; rail_mat_alt.emission = Color("#FF4FA3"); rail_mat_alt.emission_energy_multiplier = 2.0; rail_mat_alt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	else:
-		rail_mat.albedo_color = Color("#242A33"); rail_mat.metallic = 0.45; rail_mat.roughness = 0.5
-		rail_mat_alt.albedo_color = Color("#FFD600"); rail_mat_alt.roughness = 0.45
+	var rail_m: Mesh = _shared_assets["ramp_rail_m"]
+	var tip_m: Mesh = _shared_assets["ramp_tip_m"]
+	var rail_mat: Material = _shared_assets["ramp_rail_vc_a"] if is_vc else _shared_assets["ramp_rail_n"]
+	var rail_mat_alt: Material = _shared_assets["ramp_rail_vc_b"] if is_vc else _shared_assets["ramp_tip_n"]
 	for side_x: float in [-1.0, 1.0]:
 		var rail := MeshInstance3D.new()
 		rail.mesh = rail_m
@@ -1753,16 +1785,8 @@ func _spawn_ramp(lane_idx: int, z: float) -> int:
 			tip.rotation_degrees = Vector3(slope_angle, 0.0, 0.0)
 			root.add_child(tip)
 
-	# Subtle angled V-chevron guide bars along deck slope
-	var smat := StandardMaterial3D.new()
-	if is_vc:
-		smat.albedo_color = Color("#00F0E0"); smat.emission = Color("#00F0E0"); smat.emission_energy_multiplier = 1.6
-	else:
-		smat.albedo_color = Color("#FFD600"); smat.emission = Color("#FFA53C"); smat.emission_energy_multiplier = 0.65
-	smat.emission_enabled = true
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var wing_m := BoxMesh.new()
-	wing_m.size = Vector3(0.95, 0.05, 0.22)
+	var smat: Material = _shared_assets["ramp_chev_vc"] if is_vc else _shared_assets["ramp_chev_n"]
+	var wing_m: Mesh = _shared_assets["ramp_wing_m"]
 	for frac: float in [0.28, 0.56, 0.84]:
 		for ws: float in [-1.0, 1.0]:
 			var strip := MeshInstance3D.new()
@@ -1770,6 +1794,7 @@ func _spawn_ramp(lane_idx: int, z: float) -> int:
 			strip.material_override = smat
 			strip.position = Vector3(ws * 0.34, h * frac + 0.04, lerpf(-hl, hl, frac))
 			strip.rotation_degrees = Vector3(slope_angle, ws * 28.0, 0.0)
+			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(strip)
 
 	add_child(root)
@@ -2227,54 +2252,36 @@ func _spawn_speed_camera(z: float, limit_kmh: int = 75) -> void:
 	root.name = "SpeedCamera"
 	root.position = Vector3(0.0, 0.0, z)
 
-	var post_mat := StandardMaterial3D.new()
-	post_mat.albedo_color = Color("#4B5563")
-	var post_m := BoxMesh.new()
-	post_m.size = Vector3(0.32, 8.6, 0.32)
+	_cache_shared_assets()
+	var post_mat: Material = _shared_assets["sc_post_mat"]
+	var post_m: Mesh = _shared_assets["sc_post_m"]
 	for sx: float in [-1.0, 1.0]:
 		var p := MeshInstance3D.new()
 		p.mesh = post_m
 		p.material_override = post_mat
 		p.position = Vector3(sx * (GameConfig.ROAD_HALF + 0.45), 4.3, 0.0)
 		root.add_child(p)
-	var bar_m := BoxMesh.new()
-	bar_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 1.2, 0.38, 0.38)
 	var bar := MeshInstance3D.new()
-	bar.mesh = bar_m
+	bar.mesh = _shared_assets["sc_bar_m"]
 	bar.material_override = post_mat
 	bar.position = Vector3(0.0, 8.25, 0.0)
 	root.add_child(bar)
 
-	# Overhead crisp circular speed limit sign (white + red ring + number!)
+	# Overhead crisp circular speed limit sign (cached meshes & materials!)
 	var sign_ring := MeshInstance3D.new()
-	var srm := CylinderMesh.new()
-	srm.top_radius = 1.18
-	srm.bottom_radius = 1.18
-	srm.height = 0.14
-	sign_ring.mesh = srm
-	var sr_mat := StandardMaterial3D.new()
-	sr_mat.albedo_color = GameConfig.RED
-	sr_mat.emission_enabled = true
-	sr_mat.emission = GameConfig.RED
-	sr_mat.emission_energy_multiplier = 0.8
-	sr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sign_ring.material_override = sr_mat
+	sign_ring.mesh = _shared_assets["sc_ring_m"]
+	sign_ring.material_override = _shared_assets["sc_ring_mat"]
 	sign_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	sign_ring.position = Vector3(0.0, 8.25, -0.25)
+	sign_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(sign_ring)
 
 	var sign_face := MeshInstance3D.new()
-	var sfm := CylinderMesh.new()
-	sfm.top_radius = 0.94
-	sfm.bottom_radius = 0.94
-	sfm.height = 0.16
-	sign_face.mesh = sfm
-	var sf_mat := StandardMaterial3D.new()
-	sf_mat.albedo_color = Color.WHITE
-	sf_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sign_face.material_override = sf_mat
+	sign_face.mesh = _shared_assets["sc_face_m"]
+	sign_face.material_override = _shared_assets["sc_face_mat"]
 	sign_face.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	sign_face.position = Vector3(0.0, 8.25, -0.26)
+	sign_face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(sign_face)
 
 	var lbl := Label3D.new()
@@ -2288,13 +2295,9 @@ func _spawn_speed_camera(z: float, limit_kmh: int = 75) -> void:
 	lbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	root.add_child(lbl)
 
-	# Asphalt radar zone strip + 2 pre-warning deceleration strips (-16m and -8m)
-	var warn_mat := StandardMaterial3D.new()
-	warn_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.58)
-	warn_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	warn_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var wm := PlaneMesh.new()
-	wm.size = Vector2(GameConfig.ROAD_HALF * 1.9, 0.65)
+	# Asphalt radar zone strip + 2 pre-warning deceleration strips (cached static meshes/materials)
+	var warn_mat: Material = _shared_assets["sc_warn_mat"]
+	var wm: Mesh = _shared_assets["sc_warn_m"]
 	for wz: float in [-16.0, -8.0]:
 		var wstrip := MeshInstance3D.new()
 		wstrip.mesh = wm
@@ -2304,9 +2307,7 @@ func _spawn_speed_camera(z: float, limit_kmh: int = 75) -> void:
 		root.add_child(wstrip)
 
 	var zone_mi := MeshInstance3D.new()
-	var zm := PlaneMesh.new()
-	zm.size = Vector2(GameConfig.ROAD_HALF * 1.92, 1.4)
-	zone_mi.mesh = zm
+	zone_mi.mesh = _shared_assets["sc_zone_m"]
 	var zmat := StandardMaterial3D.new()
 	zmat.albedo_color = Color(0.93, 0.27, 0.13, 0.55)
 	zmat.emission_enabled = true
@@ -2335,60 +2336,56 @@ func _add_flush_livery(root: Node3D, kind: String, stripe_col: Color, with_cross
 	var rear_w := 1.82 if is_van else 1.66
 	var roof_y := 2.065 if is_van else 1.935
 
-	# Matte painted livery stripe — ZERO emission so there is no glowing blue outline halo!
-	var stripe_mat := StandardMaterial3D.new()
-	stripe_mat.albedo_color = stripe_col
-	stripe_mat.roughness = 0.42
-	stripe_mat.metallic = 0.08
+	# Matte painted livery stripe cached by color — ZERO emission & zero shadow pass!
+	var col_key := stripe_col.to_html(false)
+	if not _livery_mats.has(col_key):
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = stripe_col
+		sm.roughness = 0.42
+		sm.metallic = 0.08
+		_livery_mats[col_key] = sm
+	var stripe_mat: StandardMaterial3D = _livery_mats[col_key]
 	var side_m := BoxMesh.new()
 	side_m.size = Vector3(0.024, stripe_h, stripe_len)
 	for sx: float in [-1.0, 1.0]:
 		var ss := MeshInstance3D.new()
 		ss.mesh = side_m; ss.material_override = stripe_mat
 		ss.position = Vector3(sx * body_hw, stripe_y, stripe_z)
+		ss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(ss)
 	var rear_m := BoxMesh.new()
 	rear_m.size = Vector3(rear_w, stripe_h, 0.024)
 	var rs := MeshInstance3D.new()
 	rs.mesh = rear_m; rs.material_override = stripe_mat
 	rs.position = Vector3(0.0, stripe_y, z_back)
+	rs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(rs)
 
 	if with_cross:
 		var chm := BoxMesh.new(); chm.size = Vector3(0.64, 0.18, 0.028)
 		var cvm := BoxMesh.new(); cvm.size = Vector3(0.18, 0.64, 0.028)
 		var ch := MeshInstance3D.new(); ch.mesh = chm; ch.material_override = stripe_mat
-		ch.position = Vector3(0.0, 1.48, z_back - 0.004); root.add_child(ch)
+		ch.position = Vector3(0.0, 1.48, z_back - 0.004); ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(ch)
 		var cv := MeshInstance3D.new(); cv.mesh = cvm; cv.material_override = stripe_mat
-		cv.position = Vector3(0.0, 1.48, z_back - 0.004); root.add_child(cv)
+		cv.position = Vector3(0.0, 1.48, z_back - 0.004); cv.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(cv)
 	return roof_y
 
 
 func _add_roof_lightbar(root: Node3D, roof_y: float, bar_z: float) -> Dictionary:
-	# Sleek low-profile aerodynamic roof lightbar seated flush on the actual vehicle roof!
-	var base_mat := StandardMaterial3D.new()
-	base_mat.albedo_color = Color("#1B222E")
-	base_mat.roughness = 0.45
-	base_mat.metallic = 0.35
+	# Sleek low-profile aerodynamic roof lightbar seated flush on the actual vehicle roof (cached!)
+	_cache_shared_assets()
 	var housing := MeshInstance3D.new()
-	var hm := BoxMesh.new(); hm.size = Vector3(1.16, 0.075, 0.28)
-	housing.mesh = hm; housing.material_override = base_mat
+	housing.mesh = _shared_assets["lb_hm"]; housing.material_override = _shared_assets["lb_base_mat"]
 	housing.position = Vector3(0.0, roof_y + 0.036, bar_z)
+	housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(housing)
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.46, 0.105, 0.24)
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color("#FF241A")
-	rmat.emission_enabled = true; rmat.emission = Color("#FF241A"); rmat.emission_energy_multiplier = 4.6
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#0574F8")
-	bmat.emission_enabled = true; bmat.emission = Color("#0574F8"); bmat.emission_energy_multiplier = 4.6
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var bm: Mesh = _shared_assets["lb_bm"]
 	var bar_r := MeshInstance3D.new()
 	var bar_b := MeshInstance3D.new()
-	bar_r.mesh = bm; bar_r.material_override = rmat; bar_r.position = Vector3(0.30, roof_y + 0.068, bar_z)
-	bar_b.mesh = bm; bar_b.material_override = bmat; bar_b.position = Vector3(-0.30, roof_y + 0.068, bar_z)
+	bar_r.mesh = bm; bar_r.material_override = _shared_assets["lb_red_mat"]; bar_r.position = Vector3(0.30, roof_y + 0.068, bar_z)
+	bar_b.mesh = bm; bar_b.material_override = _shared_assets["lb_blue_mat"]; bar_b.position = Vector3(-0.30, roof_y + 0.068, bar_z)
+	bar_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bar_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(bar_r)
 	root.add_child(bar_b)
 	return {"light_r": bar_r, "light_b": bar_b}
@@ -2547,12 +2544,10 @@ func _spawn_bus_lane(z: float) -> void:
 
 
 func _make_fork_plaque(cx: float, icon_kind: String, label_txt: String) -> Dictionary:
+	_cache_shared_assets()
 	var n := Node3D.new()
 	n.position = Vector3(cx, 0.0, 0.0)
-	var plate_mat := StandardMaterial3D.new()
-	plate_mat.albedo_color = Color("#182234")
-	plate_mat.roughness = 0.48
-	plate_mat.metallic = 0.20
+	var plate_mat: Material = _shared_assets["fg_plate_mat"]
 	var trim_mat := StandardMaterial3D.new()
 	trim_mat.albedo_color = Color("#34445E")
 	trim_mat.emission_enabled = true
@@ -2560,17 +2555,17 @@ func _make_fork_plaque(cx: float, icon_kind: String, label_txt: String) -> Dicti
 	trim_mat.emission_energy_multiplier = 0.85
 	trim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	# Sleek unified dark sign plaque suspended cleanly under the portal beam (y = 5.4..7.2)
+	# Sleek unified dark sign plaque suspended cleanly under the portal beam (cached meshes!)
 	var frame := MeshInstance3D.new()
-	var fm := BoxMesh.new(); fm.size = Vector3(5.35, 1.72, 0.20)
-	frame.mesh = fm; frame.material_override = trim_mat
+	frame.mesh = _shared_assets["fg_frame_m"]; frame.material_override = trim_mat
 	frame.position = Vector3(0.0, 6.25, -0.18)
+	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(frame)
 
 	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new(); bm.size = Vector3(5.12, 1.50, 0.24)
-	body.mesh = bm; body.material_override = plate_mat
+	body.mesh = _shared_assets["fg_body_m"]; body.material_override = plate_mat
 	body.position = Vector3(0.0, 6.25, -0.18)
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(body)
 
 	# Real sculpted 3D pickup emblem matching the road pickups!
@@ -2603,7 +2598,7 @@ func _make_fork_plaque(cx: float, icon_kind: String, label_txt: String) -> Dicti
 	chev_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	chev_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	chev_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	var wing_m := BoxMesh.new(); wing_m.size = Vector3(1.85, 0.025, 0.32)
+	var wing_m: Mesh = _shared_assets["fg_wing_m"]
 	for cz_off: float in [-3.2, -1.0]:
 		for ws: float in [-1.0, 1.0]:
 			var seg := MeshInstance3D.new()
@@ -2613,8 +2608,7 @@ func _make_fork_plaque(cx: float, icon_kind: String, label_txt: String) -> Dicti
 			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(seg)
 	var strip := MeshInstance3D.new()
-	var sm := BoxMesh.new(); sm.size = Vector3(5.6, 0.028, 0.32)
-	strip.mesh = sm; strip.material_override = chev_mat
+	strip.mesh = _shared_assets["fg_strip_m"]; strip.material_override = chev_mat
 	strip.position = Vector3(0.0, 0.052, 0.25)
 	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(strip)
@@ -2635,20 +2629,17 @@ func _spawn_fork_gate(z: float) -> void:
 	var r_opt: Dictionary = right_options[_rng.randi() % right_options.size()]
 	var right_kind := "heal" if String(r_opt.kind) == "heart" else String(r_opt.kind)
 
-	# Unified architectural gunmetal steel overhead portal gantry (strictly matching traffic lights/cameras!)
-	var steel_mat := StandardMaterial3D.new()
-	steel_mat.albedo_color = Color("#242C38")
-	steel_mat.roughness = 0.58
-	steel_mat.metallic = 0.32
-	var post_m := BoxMesh.new(); post_m.size = Vector3(0.36, 7.6, 0.36)
+	# Unified architectural gunmetal steel overhead portal gantry (cached!)
+	_cache_shared_assets()
+	var steel_mat: Material = _shared_assets["fg_steel_mat"]
+	var post_m: Mesh = _shared_assets["fg_post_m"]
 	for sx: float in [-1.0, 1.0]:
 		var p := MeshInstance3D.new()
 		p.mesh = post_m; p.material_override = steel_mat
 		p.position = Vector3(sx * (GameConfig.ROAD_HALF + 0.45), 3.8, 0.0)
 		root.add_child(p)
 	var beam := MeshInstance3D.new()
-	var bm := BoxMesh.new(); bm.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 1.3, 0.42, 0.42)
-	beam.mesh = bm; beam.material_override = steel_mat
+	beam.mesh = _shared_assets["fg_beam_m"]; beam.material_override = steel_mat
 	beam.position = Vector3(0.0, 7.42, 0.0)
 	root.add_child(beam)
 

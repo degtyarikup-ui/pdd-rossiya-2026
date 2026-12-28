@@ -112,6 +112,7 @@ var _season_birds: Node3D
 var _season_bird_wings: Array[Node3D] = []
 var _winter_aurora: MeshInstance3D
 var _ambient_clock := 0.0
+var _atmo_last_sig := ""
 
 var current_zone := "city"
 var _forced_zone := ""
@@ -1529,14 +1530,14 @@ func _country_hill_y(ax: float, local_z: float, side: float) -> float:
 func _create_mountain_ridge_mesh(length: float, crown_y: float, peak_y: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n_x := 32
+	var n_x := 24
 	var xs: Array[float] = []
 	var ys_base: Array[float] = []
 	for ix in n_x + 1:
 		var x := lerpf(-128.0, 128.0, float(ix) / float(n_x))
 		xs.append(x)
 		ys_base.append(_ridge_height_at(absf(x), crown_y))
-	var nz := 8
+	var nz := 5
 	for iz in nz:
 		var z0 := length * float(iz) / float(nz)
 		var z1 := length * float(iz + 1) / float(nz)
@@ -1555,94 +1556,90 @@ func _create_mountain_ridge_mesh(length: float, crown_y: float, peak_y: float) -
 	return st.commit()
 
 
-func _create_portal_hillside_mesh(z_pos: float, outward_dir: float) -> ArrayMesh:
-	# Watertight non-overhanging mountain portal face + solid flanking embankments tucked behind concrete wing walls!
+func _portal_surface_point(x: float, s: float, z_pos: float, outward_dir: float) -> Vector3:
+	# Unified continuous surface mapping mountain crest (s=0) smoothly down to portal collar & wing toes (s=1)!
+	var ax := absf(x)
+	var face_z := z_pos + outward_dir * 0.6
+	var z_crest := z_pos - outward_dir * 14.0
+	var y_back := _ridge_height_at(ax, 24.5) + 0.12
+	var z_front: float
+	var y_front: float
+	if ax <= 9.15:
+		z_front = face_z
+		y_front = 7.6 + sqrt(maxf(0.0, 1.0 - pow(ax / 9.25, 2.0))) * 5.85
+	elif ax <= 14.0:
+		var tw := (ax - 9.15) / (14.0 - 9.15)
+		z_front = face_z + outward_dir * (tw * 20.0)
+		y_front = lerpf(8.5, 0.35, tw)
+	else:
+		var tf := clampf((ax - 14.0) / 36.0, 0.0, 1.0)
+		z_front = face_z + outward_dir * lerpf(20.0, 36.0, smoothstep(0.0, 1.0, tf))
+		y_front = lerpf(0.35, -0.55, smoothstep(0.0, 0.35, tf))
+	var sz := lerpf(z_crest, z_front, s)
+	var sy := lerpf(y_back, y_front, pow(s, 1.15))
+	return Vector3(x, sy, sz)
+
+
+func _create_portal_spandrel_mesh(arch_hw: float, wall_h: float, arch_h: float, outer_hw: float, top_y: float, depth: float, z_center: float) -> ArrayMesh:
+	# Solid concrete seal filling the spandrel corners between curved inner tunnel arch and outer rectangular brow!
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var face_z := z_pos + outward_dir * 0.6
-	var arch_hw := GameConfig.ROAD_HALF + 1.38
-	var col_hw := arch_hw + 1.35
+	var hz := depth * 0.5
+	var zf := z_center - hz
+	var zb := z_center + hz
+	var segs := 20
+	for i in segs:
+		var a0 := PI * float(i) / float(segs)
+		var a1 := PI * float(i + 1) / float(segs)
+		var ix0 := cos(a0) * arch_hw; var iy0 := wall_h + sin(a0) * arch_h
+		var ix1 := cos(a1) * arch_hw; var iy1 := wall_h + sin(a1) * arch_h
+		var ox0 := clampf(ix0 * (outer_hw / arch_hw), -outer_hw, outer_hw)
+		var ox1 := clampf(ix1 * (outer_hw / arch_hw), -outer_hw, outer_hw)
+		var oy0 := top_y
+		var oy1 := top_y
+		if absf(cos(a0)) > 0.90:
+			oy0 = maxf(iy0, lerpf(wall_h, top_y, sin(a0) / 0.44))
+		if absf(cos(a1)) > 0.90:
+			oy1 = maxf(iy1, lerpf(wall_h, top_y, sin(a1) / 0.44))
+		# Front & back faces
+		_add_cw_quad(st, Vector3(ix0, iy0, zf), Vector3(ox0, oy0, zf), Vector3(ox1, oy1, zf), Vector3(ix1, iy1, zf), Vector3(0.0, 0.0, -1.0))
+		_add_cw_quad(st, Vector3(ix0, iy0, zb), Vector3(ox0, oy0, zb), Vector3(ox1, oy1, zb), Vector3(ix1, iy1, zb), Vector3(0.0, 0.0, 1.0))
+		# Inner curved soffit
+		_add_cw_quad(st, Vector3(ix0, iy0, zf), Vector3(ix1, iy1, zf), Vector3(ix1, iy1, zb), Vector3(ix0, iy0, zb), Vector3(-cos(a0), -sin(a0), 0.0))
+	st.generate_normals()
+	return st.commit()
 
-	# Part A: Center portal rock-cut headwall strictly from z_pos to face_z (ZERO road overhang!)
-	var c_xs: Array[float] = [-9.6, -8.8, -7.8, -6.5, -5.0, -3.4, -1.7, 0.0, 1.7, 3.4, 5.0, 6.5, 7.8, 8.8, 9.6]
-	var c_rings := 6
-	var c_grid: Array = []
-	for ix in c_xs.size():
-		var x := c_xs[ix]
-		var ax := absf(x)
-		var y_top := _ridge_height_at(ax, 24.5)
-		var at := clampf(ax / col_hw, 0.0, 1.0)
-		var arch_y := 7.6 + sqrt(maxf(0.0, 1.0 - at * at)) * 5.85
-		var y_bot := maxf(8.9, arch_y)
+
+func _create_portal_hillside_mesh(z_pos: float, outward_dir: float) -> ArrayMesh:
+	# ONE unified watertight 39x12 grid eliminating ALL vertical sky slits, corner holes & seams!
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var xs: Array[float] = [-128.0, -104.0, -82.0, -66.0, -52.0, -40.0, -31.0, -24.0, -19.0, -15.8, -13.4, -11.6, -10.2, -9.15, -8.3, -7.0, -5.4, -3.6, -1.8, 0.0, 1.8, 3.6, 5.4, 7.0, 8.3, 9.15, 10.2, 11.6, 13.4, 15.8, 19.0, 24.0, 31.0, 40.0, 52.0, 66.0, 82.0, 104.0, 128.0]
+	var n_s := 12
+	var grid: Array = []
+	for ix in xs.size():
 		var col: Array = []
-		for ir in c_rings + 1:
-			var r := float(ir) / float(c_rings)
-			var sy := lerpf(y_top, y_bot, r)
-			var sz := lerpf(z_pos, face_z, pow(r, 0.85))
-			col.append(Vector3(x, sy, sz))
-		c_grid.append(col)
-	var head_hint := Vector3(0.0, 0.25, outward_dir)
-	for ix in c_xs.size() - 1:
-		for ir in c_rings:
-			_add_cw_quad(st, c_grid[ix][ir], c_grid[ix + 1][ir], c_grid[ix + 1][ir + 1], c_grid[ix][ir + 1], head_hint)
-
-	# Part B: Solid left & right flanking mountain embankments strictly outside the concrete wing walls
-	var n_u := 18
-	var n_s := 14
-	for side: float in [-1.0, 1.0]:
-		var f_grid: Array = []
-		var in_x_arr: Array[float] = []
-		var in_y_arr: Array[float] = []
-		var z_arr: Array[float] = []
-		for iz in n_s + 1:
-			var s := float(iz) / float(n_s)
-			var dist := s * 38.0
-			var zz := z_pos + outward_dir * dist
-			var x_in: float
-			var y_in: float
-			if dist <= 20.0:
-				var tw := dist / 20.0
-				x_in = lerpf(9.10, 13.85, tw) # tucked behind outer face of concrete wing wall (9.45..14.20)
-				y_in = lerpf(8.95, 0.35, tw)
-			else:
-				var t2 := (dist - 20.0) / 18.0
-				x_in = 13.85 + t2 * 6.5
-				y_in = lerpf(0.35, -0.45, smoothstep(0.0, 1.0, t2))
-			in_x_arr.append(x_in)
-			in_y_arr.append(y_in)
-			z_arr.append(zz)
-			var row: Array = []
-			for iu in n_u + 1:
-				var u := float(iu) / float(n_u)
-				var ax := lerpf(x_in, 128.0, pow(u, 1.45))
-				var y_back := _ridge_height_at(ax, 24.5)
-				var y_slope := lerpf(y_back, -0.55, pow(s, 1.12))
-				var sy := y_back if iz == 0 else lerpf(y_in, y_slope, smoothstep(0.0, 0.14, u))
-				row.append(Vector3(side * ax, sy, zz))
-			f_grid.append(row)
-		var f_hint := Vector3(side * 0.25, 1.0, outward_dir * 0.35)
-		for iz in n_s:
-			for iu in n_u:
-				_add_cw_quad(st, f_grid[iz][iu], f_grid[iz][iu + 1], f_grid[iz + 1][iu + 1], f_grid[iz + 1][iu], f_hint)
-			# Seal inner vertical skirt behind the concrete wing wall so ZERO gaps appear from any angle
-			var sk_hint := Vector3(-side, 0.0, 0.0)
-			_add_cw_quad(
-				st,
-				Vector3(side * in_x_arr[iz], in_y_arr[iz], z_arr[iz]),
-				Vector3(side * in_x_arr[iz + 1], in_y_arr[iz + 1], z_arr[iz + 1]),
-				Vector3(side * in_x_arr[iz + 1], -0.6, z_arr[iz + 1]),
-				Vector3(side * in_x_arr[iz], -0.6, z_arr[iz]),
-				sk_hint
-			)
-		# Join outer edge of Part A cleanly to Part B at z_pos..face_z
-		_add_cw_quad(
-			st,
-			Vector3(side * 9.10, 8.95, z_pos),
-			Vector3(side * 9.60, 8.95, z_pos),
-			Vector3(side * 9.60, 8.90, face_z),
-			Vector3(side * 9.10, 8.90, face_z),
-			Vector3(0.0, 1.0, outward_dir * 0.4)
-		)
+		for ir in n_s + 1:
+			var s := float(ir) / float(n_s)
+			col.append(_portal_surface_point(xs[ix], s, z_pos, outward_dir))
+		grid.append(col)
+	var surf_hint := Vector3(0.0, 0.85, outward_dir * 0.55)
+	for ix in xs.size() - 1:
+		for ir in n_s:
+			_add_cw_quad(st, grid[ix][ir], grid[ix + 1][ir], grid[ix + 1][ir + 1], grid[ix][ir + 1], surf_hint)
+		# Back-blend lip descending slightly into _create_mountain_ridge_mesh so crest never shows a seam
+		var b0: Vector3 = grid[ix][0]
+		var b1: Vector3 = grid[ix + 1][0]
+		var t0 := b0 + Vector3(0.0, -0.35, -outward_dir * 4.0)
+		var t1 := b1 + Vector3(0.0, -0.35, -outward_dir * 4.0)
+		_add_cw_quad(st, t0, t1, b1, b0, Vector3(0.0, 1.0, -outward_dir * 0.3))
+		# Vertical earth skirt behind the sloped concrete wing walls (ax in 9.15..14.0)
+		var m_ax := absf((xs[ix] + xs[ix + 1]) * 0.5)
+		if m_ax >= 9.0 and m_ax <= 14.3:
+			var f0: Vector3 = grid[ix][n_s]
+			var f1: Vector3 = grid[ix + 1][n_s]
+			var side_s := -1.0 if xs[ix] < 0.0 else 1.0
+			_add_cw_quad(st, f0, f1, Vector3(f1.x, -0.6, f1.z), Vector3(f0.x, -0.6, f0.z), Vector3(-side_s, 0.0, outward_dir * 0.2))
 	st.generate_normals()
 	return st.commit()
 
@@ -1918,11 +1915,42 @@ func _build_tunnel_portal(z_pos: float, outward_dir: float, conc_mat: Material, 
 		cx += 1.85
 		ci += 1
 
-	# Organic wide alpine mountain hillside apron sweeping 44m outward around the arched collar!
+	# Solid concrete arch-to-headwall spandrel sealing both upper corner holes under the concrete brow!
+	var spandrel := MeshInstance3D.new()
+	spandrel.mesh = _create_portal_spandrel_mesh(arch_hw, 7.6, 5.4, 9.6, 13.85, 2.4, face_z)
+	spandrel.material_override = conc_mat
+	root.add_child(spandrel)
+
+	# Unified watertight alpine mountain hillside mesh (ZERO vertical sky slits or seams!)
 	var hillside := MeshInstance3D.new()
 	hillside.mesh = _create_portal_hillside_mesh(z_pos, outward_dir)
 	hillside.material_override = _portal_hill_mat
 	root.add_child(hillside)
+
+	# 12 rooted multi-tier alpine pine trees standing naturally on the mountain slope (zero buried roadside trees!)
+	var bark_mat := StandardMaterial3D.new(); bark_mat.albedo_color = Color("#5A3E2A"); bark_mat.roughness = 0.92
+	var pine_mat := StandardMaterial3D.new(); pine_mat.albedo_color = Color("#2E5D3A"); pine_mat.roughness = 0.88
+	var trunk_m := CylinderMesh.new(); trunk_m.top_radius = 0.24; trunk_m.bottom_radius = 0.34; trunk_m.height = 2.4; trunk_m.radial_segments = 6
+	var tier1_m := CylinderMesh.new(); tier1_m.top_radius = 0.12; tier1_m.bottom_radius = 2.35; tier1_m.height = 3.6; tier1_m.radial_segments = 7
+	var tier2_m := CylinderMesh.new(); tier2_m.top_radius = 0.08; tier2_m.bottom_radius = 1.85; tier2_m.height = 3.2; tier2_m.radial_segments = 7
+	var tier3_m := CylinderMesh.new(); tier3_m.top_radius = 0.05; tier3_m.bottom_radius = 1.32; tier3_m.height = 2.8; tier3_m.radial_segments = 7
+	var pine_spots := [
+		[17.5, 0.72, 1.05], [23.0, 0.52, 1.28], [29.5, 0.78, 0.95],
+		[34.0, 0.34, 1.38], [43.0, 0.60, 1.18], [54.0, 0.42, 1.42],
+	]
+	for sp_i: Array in pine_spots:
+		for sx: float in [-1.0, 1.0]:
+			var tx := sx * float(sp_i[0])
+			var ts := float(sp_i[1])
+			var sc := float(sp_i[2]) * (0.94 if sx < 0.0 else 1.06)
+			var base_p := _portal_surface_point(tx, ts, z_pos, outward_dir) - Vector3(0.0, 0.55, 0.0)
+			var tr := MeshInstance3D.new(); tr.mesh = trunk_m; tr.material_override = bark_mat
+			tr.position = base_p + Vector3(0.0, 1.2 * sc, 0.0); tr.scale = Vector3.ONE * sc
+			root.add_child(tr)
+			for t_cfg: Array in [[tier1_m, 3.2], [tier2_m, 5.1], [tier3_m, 6.8]]:
+				var cone := MeshInstance3D.new(); cone.mesh = t_cfg[0]; cone.material_override = pine_mat
+				cone.position = base_p + Vector3(0.0, float(t_cfg[1]) * sc, 0.0); cone.scale = Vector3.ONE * sc
+				root.add_child(cone)
 
 	# Recessed lane-status header & threshold floodlights
 	var sign_bar := MeshInstance3D.new(); var sbm := BoxMesh.new(); sbm.size = Vector3(GameConfig.ROAD_HALF * 2.0, 0.85, 0.30)
@@ -2267,13 +2295,15 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 			# Countryside Highway ("park" zone): wheat field + ranch fence on RIGHT (-X), fenced homestead plots on LEFT (+X)!
 			if zone == "park" and not is_vice:
 				if near_tunnel_portal:
-					# Dense mountain foothills forest flanking tunnel portal
-					var pt_id: String = "trees/pine_0" if rng.randf() < 0.72 else TREES[rng.randi() % TREES.size()]
-					var pt_raw = pine_raw if pt_id.contains("pine") else (birch_raw if pt_id.contains("birch") else canopy_raw)
-					var pt_x := side * rng.randf_range(edge_x + 4.0, edge_x + 16.0)
-					var pt_s := rng.randf_range(1.1, 1.78)
-					_put_prop(pt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * pt_s), Vector3(pt_x, -0.05, z + rng.randf_range(-5.5, 5.5))), _pick_palette_color(pt_raw, rng), snow_a)
-					_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(0.9, 1.35)), Vector3(side * rng.randf_range(edge_x + 2.5, edge_x + 6.5), -0.05, z + rng.randf_range(-4.5, 4.5))), _pick_palette_color(canopy_raw, rng), snow_a)
+					# Keep flat ground trees strictly outside the 36m mountain foothills (alpine pines stand on the slope!)
+					var inside_foothills := (next_zone == "tunnel" and z > z0 + 22.0) or (prev_zone == "tunnel" and z < z0 + 38.0)
+					if not inside_foothills:
+						var pt_id: String = "trees/pine_0" if rng.randf() < 0.72 else TREES[rng.randi() % TREES.size()]
+						var pt_raw = pine_raw if pt_id.contains("pine") else (birch_raw if pt_id.contains("birch") else canopy_raw)
+						var pt_x := side * rng.randf_range(edge_x + 4.0, edge_x + 16.0)
+						var pt_s := rng.randf_range(1.1, 1.78)
+						_put_prop(pt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * pt_s), Vector3(pt_x, -0.05, z + rng.randf_range(-5.5, 5.5))), _pick_palette_color(pt_raw, rng), snow_a)
+						_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(0.9, 1.35)), Vector3(side * rng.randf_range(edge_x + 2.5, edge_x + 6.5), -0.05, z + rng.randf_range(-4.5, 4.5))), _pick_palette_color(canopy_raw, rng), snow_a)
 				elif side < 0.0:
 					# Wide flat meadow verge (-12.5..-22.5) before the wheat field fence at -24.5; distant windbreak beyond field!
 					if rng.randf() < 0.28:
@@ -2742,8 +2772,21 @@ func _set_precipitation(mat: ShaderMaterial, fall: float, amount: float) -> void
 func _apply_atmosphere(instant: bool = false) -> void:
 	if _showroom_mode:
 		return
-	var mat_k := 1.0 if instant else 0.14
+	var clk := 0.0 if _still else _ambient_clock
+	if sky_mat != null:
+		sky_mat.set_shader_parameter("clock", clk)
+	if scenery_mat != null:
+		scenery_mat.set_shader_parameter("clock", clk)
+	if _bridge_water_mat != null and current_zone == "bridge":
+		_bridge_water_mat.set_shader_parameter("clock", clk)
 	var flash := 0.0 if _still else _lightning_flash
+	var sig := "%s|%s|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.2f|%.2f" % [
+		current_biome, current_weather, _night, _dusk, _cur_snow, _cur_rain, _cur_vice, _under_cover, flash, _cur_fog_begin, _cur_fog_end
+	]
+	if not instant and sig == _atmo_last_sig:
+		return
+	_atmo_last_sig = sig
+	var mat_k := 1.0 if instant else 0.14
 	var lamps := maxf(_night, maxf(_dusk * 0.68, _cur_vice * 0.55))
 	var sky_warmth := maxf(_dusk, _cur_vice * 0.6)
 	var haze := _cur_fog_col.lerp(Color("#FFC48E"), _dusk * 0.70).lerp(Color("#45546E"), _under_cover)
@@ -2988,6 +3031,7 @@ func _build_ambient_life() -> void:
 		var tr := MeshInstance3D.new(); tr.mesh = trail_m; tr.material_override = trail_mat; tr.position = Vector3(-23.0, -0.55, tz)
 		_sky_plane.add_child(tr)
 	_sky_plane.scale = Vector3(1.18, 1.18, 1.18)
+	_batch_structure(_sky_plane)
 	ambient_root.add_child(_sky_plane)
 
 	# Shared CW-outward quad helper guaranteeing zero backface-culled/inside-out faces!
@@ -3225,6 +3269,7 @@ func _build_ambient_life() -> void:
 		hi.position = Vector3(side_p, 5.05, pant_z + 0.08); hi.rotation_degrees.x = 34.0; _bridge_train.add_child(hi)
 	var pant_head := MeshInstance3D.new(); var phm := BoxMesh.new(); phm.size = Vector3(1.85, 0.10, 0.28)
 	pant_head.mesh = phm; pant_head.material_override = dark_m; pant_head.position = Vector3(0.0, 5.44, pant_z); _bridge_train.add_child(pant_head)
+	_batch_structure(_bridge_train)
 	ambient_root.add_child(_bridge_train)
 
 	# 3. River Vessels (sculpted for 3/4 player view from the bridge: 2 sleek motor cruisers + 1 curved-sail sailboat!)
@@ -3303,6 +3348,9 @@ func _build_ambient_life() -> void:
 			var rdome := MeshInstance3D.new(); var rdm := CylinderMesh.new(); rdm.top_radius = 0.34; rdm.bottom_radius = 0.38; rdm.height = 0.24; rdm.radial_segments = 12
 			rdome.mesh = rdm; rdome.material_override = white_m; rdome.position = Vector3(0.0, 3.38, -2.85); boat.add_child(rdome)
 			add_v_wake.call(boat, -6.8, 20.0, 2.2)
+			boat.set_meta("flybridge_pillars", 4)
+		boat.set_meta("prism_sails", 0)
+		_batch_structure(boat)
 		ambient_root.add_child(boat)
 		_bridge_boats.append(boat)
 
@@ -3328,6 +3376,7 @@ func _build_ambient_life() -> void:
 				var cb := MeshInstance3D.new(); cb.mesh = cab_m; cb.material_override = dark_m; cb.position = Vector3(cx, 1.25, cz); bal.add_child(cb)
 		var basket := MeshInstance3D.new(); var bkm := BoxMesh.new(); bkm.size = Vector3(1.65, 1.35, 1.65)
 		basket.mesh = bkm; basket.material_override = brown_m; basket.position = Vector3(0.0, 0.0, 0.0); bal.add_child(basket)
+		_batch_structure(bal)
 		ambient_root.add_child(bal)
 		_park_balloons.append(bal)
 
@@ -3356,6 +3405,8 @@ func _build_ambient_life() -> void:
 			var bl := MeshInstance3D.new(); bl.mesh = t_blade_m; bl.material_override = white_m; bl.position = Vector3(0.0, 7.8, 0.0); arm.add_child(bl)
 			rotor.add_child(arm)
 		wt.add_child(rotor)
+		for m_ch in wt.find_children("*", "MeshInstance3D", true, false):
+			(m_ch as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ambient_root.add_child(wt)
 		_country_turbines.append(wt)
 		_country_turbine_rotors.append(rotor)
@@ -3381,9 +3432,11 @@ func _build_ambient_life() -> void:
 	apex.mesh = apm; apex.material_override = gold_m; apex.position = Vector3(0.0, 49.4, 0.0); _city_crane.add_child(apex)
 	var hoist := MeshInstance3D.new(); var hcm := BoxMesh.new(); hcm.size = Vector3(0.18, 12.0, 0.18)
 	hoist.mesh = hcm; hoist.material_override = dark_m; hoist.position = Vector3(-21.0, 39.8, 0.0); _city_crane.add_child(hoist)
+	_batch_structure(_city_crane)
 	_city_crane_beacon = MeshInstance3D.new(); var bcm := SphereMesh.new(); bcm.radius = 0.72; bcm.height = 1.44
 	var bcmat := StandardMaterial3D.new(); bcmat.albedo_color = GameConfig.RED; bcmat.emission_enabled = true; bcmat.emission = GameConfig.RED; bcmat.emission_energy_multiplier = 4.2; bcmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_city_crane_beacon.mesh = bcm; _city_crane_beacon.material_override = bcmat; _city_crane_beacon.position = Vector3(0.0, 52.5, 0.0)
+	_city_crane_beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_city_crane.add_child(_city_crane_beacon)
 	ambient_root.add_child(_city_crane)
 
@@ -3437,6 +3490,8 @@ func _build_ambient_life() -> void:
 	_vice_heli_strobe_r = MeshInstance3D.new(); _vice_heli_strobe_r.mesh = stm; _vice_heli_strobe_r.material_override = sr_mat; _vice_heli_strobe_r.position = Vector3(1.15, -0.85, -0.2)
 	_vice_heli_strobe_b = MeshInstance3D.new(); _vice_heli_strobe_b.mesh = stm; _vice_heli_strobe_b.material_override = sb_mat; _vice_heli_strobe_b.position = Vector3(-1.15, -0.85, -0.2)
 	_vice_heli.add_child(_vice_heli_strobe_r); _vice_heli.add_child(_vice_heli_strobe_b)
+	for m_ch in _vice_heli.find_children("*", "MeshInstance3D", true, false):
+		(m_ch as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ambient_root.add_child(_vice_heli)
 
 	# 7. UNIQUE VICE CITY: Neon Retro Blimp (prolate ellipsoid + 4 cruciform tail fins + gondola + glowing neon strips!)
@@ -3460,6 +3515,7 @@ func _build_ambient_life() -> void:
 	for sy: float in [-1.0, 1.0]:
 		var vf := MeshInstance3D.new(); vf.mesh = vfin_b; vf.material_override = bn_mat; vf.position = Vector3(-7.9, sy * 2.4, 0.0); _vice_blimp.add_child(vf)
 		var hf := MeshInstance3D.new(); hf.mesh = hfin_b; hf.material_override = bn_mat2; hf.position = Vector3(-7.9, 0.0, sy * 2.4); _vice_blimp.add_child(hf)
+	_batch_structure(_vice_blimp)
 	ambient_root.add_child(_vice_blimp)
 
 	# 8. UNIQUE VICE CITY: Sculpted Miami Luxury Sport-Yachts (solid watertight V-hull w/ wrapped stripe, flybridge & dome!)
@@ -3493,6 +3549,8 @@ func _build_ambient_life() -> void:
 		var y_dome := MeshInstance3D.new(); var ydm := CylinderMesh.new(); ydm.top_radius = 0.36; ydm.bottom_radius = 0.40; ydm.height = 0.24; ydm.radial_segments = 12
 		y_dome.mesh = ydm; y_dome.material_override = white_m; y_dome.position = Vector3(0.0, 3.54, -2.85); yacht.add_child(y_dome)
 		add_v_wake.call(yacht, -7.8, 22.0, 2.4)
+		yacht.set_meta("flybridge_pillars", 4)
+		_batch_structure(yacht)
 		ambient_root.add_child(yacht)
 		_vice_yachts.append(yacht)
 
@@ -3508,6 +3566,8 @@ func _build_ambient_life() -> void:
 		b_node.add_child(lw); b_node.add_child(rw)
 		_season_birds.add_child(b_node)
 		_season_bird_wings.append(b_node)
+	for m_ch in _season_birds.find_children("*", "MeshInstance3D", true, false):
+		(m_ch as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ambient_root.add_child(_season_birds)
 
 	# 10. Winter Aurora Borealis shimmering feathered shader ribbon high on distant northern horizon

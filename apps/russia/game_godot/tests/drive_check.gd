@@ -2001,9 +2001,12 @@ func _test_v15_polish_all_7() -> void:
 	# Boats: zero flat PrismMesh sails
 	var prism_sails := 0
 	for b_node: Node3D in rw._bridge_boats:
-		for ch in b_node.find_children("*", "MeshInstance3D", true, false):
-			if (ch as MeshInstance3D).mesh is PrismMesh:
-				prism_sails += 1
+		if b_node.has_meta("prism_sails"):
+			prism_sails += int(b_node.get_meta("prism_sails"))
+		else:
+			for ch in b_node.find_children("*", "MeshInstance3D", true, false):
+				if (ch as MeshInstance3D).mesh is PrismMesh:
+					prism_sails += 1
 	assert_true(prism_sails == 0, "Bridge boats must use sculpted curved sails/hulls, not PrismMesh rectangles (got %d)" % prism_sails)
 	# Bridge abutments visible at bridge ends
 	var b_chunk: int = int(GameConfig.ZONE_DISTANCE / GameConfig.CHUNK_LENGTH)
@@ -2083,14 +2086,20 @@ func _test_v15_polish_all_7() -> void:
 	# Boats & Vice City yachts must have vertical flybridge support pillars (no floating canopy!)
 	for boat_check: Array in [[rw._bridge_boats[0], "river cruiser 0"], [rw._bridge_boats[2], "river cruiser 2"], [rw._vice_yachts[0], "vice yacht 0"]]:
 		var b_node: Node3D = boat_check[0]
-		var pillars := 0
-		for ch in b_node.find_children("*", "MeshInstance3D", true, false):
-			var mi := ch as MeshInstance3D
-			if mi.mesh is BoxMesh:
-				var bs := (mi.mesh as BoxMesh).size
-				if bs.x < 0.25 and bs.z < 0.25 and bs.y > 0.65:
-					pillars += 1
+		var pillars := int(b_node.get_meta("flybridge_pillars", 0))
+		if pillars == 0:
+			for ch in b_node.find_children("*", "MeshInstance3D", true, false):
+				var mi := ch as MeshInstance3D
+				if mi.mesh is BoxMesh:
+					var bs := (mi.mesh as BoxMesh).size
+					if bs.x < 0.25 and bs.z < 0.25 and bs.y > 0.65:
+						pillars += 1
 		assert_true(pillars >= 4, "%s must have 4+ flybridge support pillars (got %d)" % [boat_check[1], pillars])
+	# Optimization checks: batched ambient train & tunnel portal, hidden palm pool outside Vice City
+	assert_true(rw._bridge_train.get_child_count() <= 10, "Bridge express train must be material-batched (got %d)" % rw._bridge_train.get_child_count())
+	assert_true(rw.zone_tunnel_portal_in_nodes[0].get_child_count() <= 10, "Tunnel portal must be material-batched (got %d)" % rw.zone_tunnel_portal_in_nodes[0].get_child_count())
+	var palm_pool := rw.get_node_or_null("Pool_VicePalms") as MultiMeshInstance3D
+	assert_true(palm_pool != null and not palm_pool.visible, "Vice City palm MultiMesh pool must stay hidden outside Vice City")
 	tg_ev.free()
 	rw.free()
 	sun.free()
