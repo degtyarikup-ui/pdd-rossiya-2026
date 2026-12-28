@@ -143,11 +143,11 @@ const MISSION_POOL: Array[Dictionary] = [
 ]
 
 ## Architectural road zones (independent from weather/seasons)
-const ROAD_ZONES: Array[String] = ["city", "park", "bridge", "tunnel"]
+const ROAD_ZONES: Array[String] = ["city", "bridge", "park", "tunnel"]
 const ZONE_TITLES: Dictionary = {
 	"city": "Городской проспект",
-	"park": "Парковая аллея",
 	"bridge": "Набережная и мост",
+	"park": "Загородная трасса",
 	"tunnel": "Городской тоннель",
 }
 

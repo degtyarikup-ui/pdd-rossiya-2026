@@ -1286,7 +1286,7 @@ func _test_v8_flow_pickups_puddles_chase_branches() -> void:
 	assert_true(p.speed < 36.0 and p.skid_time > 0.5, "Puddle hydroplaning must apply speed drag and skid")
 	var rw = _RoadWorld.new()
 	rw._build_ambient_life()
-	assert_true(rw._sky_plane != null and rw._bridge_train != null and rw._park_ferris != null, "Regular world ambient objects missing")
+	assert_true(rw._sky_plane != null and rw._bridge_train != null and rw._country_turbines.size() == 6, "Regular world ambient objects missing")
 	assert_true(rw._vice_heli != null and rw._vice_blimp != null and rw._vice_yachts.size() == 3, "Unique Vice City ambient objects missing")
 	rw.free()
 
@@ -1328,7 +1328,7 @@ func _test_v9_tunnel_and_vice_heli() -> void:
 	var entrance := GameConfig.ZONE_DISTANCE * 3.0
 	rw.tick(0.1, entrance - 10.0, entrance - 10.0)
 	var portal: int = floori(entrance / rw.CHUNK_LEN) % rw.TOTAL_CHUNKS
-	assert_true(rw.zone_tunnel_nodes[portal].visible and rw.zone_bridge_nodes[portal - 1].visible, "Bridge leads directly into the tunnel")
+	assert_true(rw.zone_tunnel_nodes[portal].visible and rw.zone_country_nodes[portal - 1].visible and not rw.zone_bridge_nodes[portal - 1].visible, "Countryside highway leads directly into the mountain tunnel (no bridge->tunnel jump)")
 	assert_true(rw.rain_mesh.visible and not rw.is_in_tunnel(), "A portal ahead must not switch off rain")
 	rw.tick(0.1, entrance + 1.0, entrance + 1.0)
 	assert_true(rw.is_in_tunnel() and not rw.rain_mesh.visible, "Rain stops when the car enters the tunnel")
@@ -1977,12 +1977,12 @@ func _test_v15_polish_all_7() -> void:
 	assert_true(float(rw._bridge_water_mat.get_shader_parameter("ice_amount")) > 0.9, "Bridge water must freeze into ice in winter")
 	rw.set_forced_zone("park")
 	rw.tick(0.016, 0.0, 0.0)
-	assert_true(not rw._park_balloons[0].visible, "Park hot-air balloons must be hidden in winter")
-	assert_true(rw._ferris_lights_node != null and rw._ferris_lights_node.visible, "Ferris wheel festive lights must turn on in winter")
+	assert_true(not rw._park_balloons[0].visible, "Countryside hot-air balloons must be hidden in winter")
+	assert_true(rw._country_turbines[0].visible and rw._country_turbine_beacons[0].visible, "Distant wind turbines and beacons must turn on in winter")
 	rw.set_forced_biome("neon_rain")
 	rw.tick(0.016, 0.0, 0.0)
-	assert_true(not rw._park_balloons[0].visible, "Park hot-air balloons must be hidden at night")
-	assert_true(rw._ferris_lights_node.visible, "Ferris wheel lights must shine at night")
+	assert_true(not rw._park_balloons[0].visible, "Countryside hot-air balloons must be hidden at night")
+	assert_true(rw._country_turbine_beacons[0].visible, "Wind turbine aviation beacons must shine at night")
 	# Tunnel portals appear on entry/exit chunk boundaries
 	rw.set_forced_biome("summer")
 	rw.set_forced_zone("")
@@ -1994,5 +1994,62 @@ func _test_v15_polish_all_7() -> void:
 	rw.rebuild_around(float(last_t_chunk) * GameConfig.CHUNK_LENGTH)
 	var last_slot := posmod(last_t_chunk, rw.TOTAL_CHUNKS)
 	assert_true(rw.zone_tunnel_portal_out_nodes[last_slot].visible, "Tunnel exit portal must be visible at tunnel end chunk")
+
+	# 7. Comprehensive fixes verification (zone order, boats, train, Vice City neon, fork gantry, emergency livery, tunnel clearance)
+	assert_true(GameConfig.ROAD_ZONES == ["city", "bridge", "park", "tunnel"], "Natural zone order must be city -> bridge -> park -> tunnel")
+	assert_true(GameConfig.ZONE_TITLES["park"] == "Загородная трасса", "Countryside highway title must be updated")
+	# Boats: zero flat PrismMesh sails
+	var prism_sails := 0
+	for b_node: Node3D in rw._bridge_boats:
+		for ch in b_node.find_children("*", "MeshInstance3D", true, false):
+			if (ch as MeshInstance3D).mesh is PrismMesh:
+				prism_sails += 1
+	assert_true(prism_sails == 0, "Bridge boats must use sculpted curved sails/hulls, not PrismMesh rectangles (got %d)" % prism_sails)
+	# Bridge abutments visible at bridge ends
+	var b_chunk: int = int(GameConfig.ZONE_DISTANCE / GameConfig.CHUNK_LENGTH)
+	rw.rebuild_around(float(b_chunk) * GameConfig.CHUNK_LENGTH)
+	assert_true(rw.zone_bridge_abutment_in_nodes[posmod(b_chunk, rw.TOTAL_CHUNKS)].visible, "Bridge entry abutment must seal river bank")
+	# Tunnel portal event clearance
+	var tg_ev = _TrafficAndGates.new()
+	tg_ev._font_bold = load(GameConfig.FONT_BOLD)
+	add_child(tg_ev)
+	tg_ev.zone_resolver = Callable(rw, "zone_at_z")
+	assert_true(tg_ev._is_tunnel_or_portal(2700.0, 45.0) and tg_ev._is_tunnel_or_portal(2670.0, 45.0), "Tunnel portal zone must block conflicting traffic lights")
+	assert_true(not tg_ev._is_tunnel_or_portal(240.0, 45.0), "Open city road must not trigger tunnel clearance")
+	# Emergency livery: zero emissive blue hull contour & single-direction valid tip
+	tg_ev._spawn_emergency_vehicle(0, 100.0)
+	var ev_node: Node3D = tg_ev.emergency_vehicles[0].node
+	var emissive_stripes := 0
+	var tip_txt := ""
+	for ch in ev_node.find_children("*", "MeshInstance3D", true, false):
+		var m := (ch as MeshInstance3D).material_override
+		if m is StandardMaterial3D and m.emission_enabled and (ch as MeshInstance3D).mesh is BoxMesh:
+			var bm := (ch as MeshInstance3D).mesh as BoxMesh
+			if bm.size.z > 1.0:
+				emissive_stripes += 1
+	for ch in ev_node.find_children("*", "Label3D", true, false):
+		tip_txt = (ch as Label3D).text
+	assert_true(emissive_stripes == 0, "Emergency livery stripes must be non-emissive (no glowing contour halo)")
+	assert_true(tip_txt.ends_with("→") and tip_txt.contains("УСТУПИ") and not tip_txt.contains("←"), "Lane 0 emergency prompt must point strictly right with yield instruction (got '%s')" % tip_txt)
+	# Vice City PD SUV: zero emissive side contour
+	var pd_d: Dictionary = tg_ev._build_vice_pd_suv("suv")
+	var pd_emissive := 0
+	for ch in (pd_d.node as Node3D).find_children("*", "MeshInstance3D", true, false):
+		var m := (ch as MeshInstance3D).material_override
+		if m is StandardMaterial3D and m.emission_enabled and (ch as MeshInstance3D).mesh is BoxMesh:
+			if ((ch as MeshInstance3D).mesh as BoxMesh).size.z > 1.0:
+				pd_emissive += 1
+	assert_true(pd_emissive == 0, "Vice City police SUV livery must have zero emissive side contour")
+	(pd_d.node as Node3D).free()
+	# Unified fork gate: zero tall translucent wall sheets
+	tg_ev._spawn_fork_gate(200.0)
+	var fg_node: Node3D = tg_ev.fork_gates[0].node
+	var wall_sheets := 0
+	for ch in fg_node.find_children("*", "MeshInstance3D", true, false):
+		var m := (ch as MeshInstance3D).mesh
+		if m is PlaneMesh and (m as PlaneMesh).size.y > 4.0:
+			wall_sheets += 1
+	assert_true(wall_sheets == 0, "Unified fork gate must have no tall orange/green translucent walls (got %d)" % wall_sheets)
+	tg_ev.free()
 	rw.free()
 	sun.free()

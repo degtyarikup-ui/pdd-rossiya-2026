@@ -3872,6 +3872,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get driveYield => 'Yield to emergency vehicles';
 
   @override
+  String get driveYieldOk => 'Yielded to emergency';
+
+  @override
   String get driveGreen => 'Pass green lights';
 
   @override

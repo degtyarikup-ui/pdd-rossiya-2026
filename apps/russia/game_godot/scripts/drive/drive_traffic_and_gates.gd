@@ -81,6 +81,7 @@ var vice_rings: Array[Dictionary] = []
 var police_roadblocks: Array[Dictionary] = []
 var police_pursuers: Array[Dictionary] = []
 var branch_markers: Array[Dictionary] = []
+var zone_resolver: Callable = Callable()
 
 const SEARCH_RADIUS := 2.25
 var _heli_light: SpotLight3D
@@ -1108,10 +1109,10 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 			gap = 22.0
 		_next_traffic_z += gap + _rng.randf_range(-3.0, 6.0)
 
-	# Roadwork obstacles (sparser during active questions, disabled in Vice City!)
+	# Roadwork obstacles (sparser during active questions, disabled in Vice City & tunnel portals!)
 	while _next_obstacle_z < horizon:
 		var near_gate := not active_gate.is_empty() and _next_obstacle_z > float(active_gate.z) - 90.0 and _next_obstacle_z < float(active_gate.z) + 36.0
-		if not near_gate and not _is_near_road_event(_next_obstacle_z, 26.0, 18.0) and not vice_city_mode:
+		if not near_gate and not _is_near_road_event(_next_obstacle_z, 26.0, 18.0) and not _is_near_tunnel_portal(_next_obstacle_z, 28.0) and not vice_city_mode:
 			var obs_lane := _rng.randi_range(0, GameConfig.LANE_COUNT - 1)
 			if not _is_inside_bus_lane(obs_lane, _next_obstacle_z) and _is_lane_clear_for_spawn(obs_lane, _next_obstacle_z, 32.0, 20.0):
 				_spawn_roadwork(obs_lane, _next_obstacle_z)
@@ -1226,10 +1227,10 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 				_spawn_detour_barriers(_next_branch_prop_z)
 				_next_branch_prop_z += _rng.randf_range(38.0, 48.0)
 
-	# Weather-Gated Puddles (rain/drizzle/mist/storm) & Winter Ice (frost_sun/blizzard) — sparser during questions
+	# Weather-Gated Puddles (rain/drizzle/mist/storm) & Winter Ice — never inside tunnel or near portal!
 	while _next_puddle_z < horizon:
 		var near_gate_pd := not active_gate.is_empty() and absf(_next_puddle_z - float(active_gate.z)) < 68.0
-		if not near_gate_pd and not _is_near_road_event(_next_puddle_z, 22.0, 14.0) and not vice_city_mode and not surface_hazard_mode.is_empty():
+		if not near_gate_pd and not _is_near_road_event(_next_puddle_z, 22.0, 14.0) and not _is_tunnel_or_portal(_next_puddle_z, 24.0) and not vice_city_mode and not surface_hazard_mode.is_empty():
 			var pd_lane := _rng.randi_range(0, GameConfig.LANE_COUNT - 1)
 			if not _is_inside_bus_lane(pd_lane, _next_puddle_z) and _is_lane_clear_for_spawn(pd_lane, _next_puddle_z, 14.0, 14.0):
 				_spawn_puddle(pd_lane, _next_puddle_z, surface_hazard_mode == "ice")
@@ -1238,11 +1239,14 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 		else:
 			_next_puddle_z += _rng.randf_range(120.0, 195.0) if not surface_hazard_mode.is_empty() else _rng.randf_range(155.0, 220.0)
 
-	# Rotating PDD road events (strictly coordinated by Road Director — zero overlaps!)
+	# Rotating PDD road events (strictly coordinated by Road Director — zero overlaps & no tunnel portal clipping!)
 	if not has_active_question() and active_branch.is_empty() and _next_event_z < horizon and not vice_city_mode:
 		var ev_z := maxf(maxf(_next_event_z, pz + 78.0), _director_reserved_until_z)
 		if ev_z < horizon:
 			var pool := ["speed_camera", "emergency", "bus_lane", "fork", "traffic_light"]
+			if _is_tunnel_or_portal(ev_z, 45.0):
+				pool.erase("traffic_light")
+				pool.erase("fork")
 			pool.erase(_last_event_kind)
 			var chosen_ev: String = pool[_rng.randi() % pool.size()]
 			_last_event_kind = chosen_ev
@@ -1269,6 +1273,21 @@ func _spawn_ahead(player: PlayerController, pz: float) -> void:
 		if _rng.randf() < 0.35 and _is_lane_clear_for_spawn(p_lane, p_z, 28.0, 28.0):
 			_spawn_portal(p_lane, p_z)
 		_next_portal_z = p_z + _rng.randf_range(1800.0, 2400.0)
+
+
+func _is_tunnel_or_portal(z: float, margin: float = 35.0) -> bool:
+	if not zone_resolver.is_valid():
+		return false
+	return String(zone_resolver.call(z)) == "tunnel" \
+		or String(zone_resolver.call(z - margin)) == "tunnel" \
+		or String(zone_resolver.call(z + margin)) == "tunnel"
+
+
+func _is_near_tunnel_portal(z: float, margin: float = 28.0) -> bool:
+	if not zone_resolver.is_valid():
+		return false
+	var cur := String(zone_resolver.call(z))
+	return String(zone_resolver.call(z - margin)) != cur or String(zone_resolver.call(z + margin)) != cur
 
 
 func _is_near_road_event(z: float, before: float = 26.0, after: float = 18.0) -> bool:
@@ -2300,6 +2319,77 @@ func _spawn_speed_camera(z: float, limit_kmh: int = 75) -> void:
 	speed_cameras.append({"node": root, "z": z, "limit_kmh": limit_kmh, "resolved": false, "zone_mat": zmat})
 
 
+func _add_flush_livery(root: Node3D, kind: String, stripe_col: Color, with_cross: bool) -> float:
+	# Exact body widths excluding side mirrors (measured from GLBs: van=1.027, suv=0.971)
+	var is_van := kind == "van"
+	var body_hw := 1.032 if is_van else 0.977
+	var stripe_y := 0.88 if is_van else 0.82
+	var stripe_h := 0.22 if is_van else 0.20
+	var stripe_len := 2.55 if is_van else 2.15
+	var stripe_z := -0.25 if is_van else -0.15
+	var z_back := -2.458 if is_van else -2.253
+	var rear_w := 1.82 if is_van else 1.66
+	var roof_y := 2.065 if is_van else 1.935
+
+	# Matte painted livery stripe — ZERO emission so there is no glowing blue outline halo!
+	var stripe_mat := StandardMaterial3D.new()
+	stripe_mat.albedo_color = stripe_col
+	stripe_mat.roughness = 0.42
+	stripe_mat.metallic = 0.08
+	var side_m := BoxMesh.new()
+	side_m.size = Vector3(0.024, stripe_h, stripe_len)
+	for sx: float in [-1.0, 1.0]:
+		var ss := MeshInstance3D.new()
+		ss.mesh = side_m; ss.material_override = stripe_mat
+		ss.position = Vector3(sx * body_hw, stripe_y, stripe_z)
+		root.add_child(ss)
+	var rear_m := BoxMesh.new()
+	rear_m.size = Vector3(rear_w, stripe_h, 0.024)
+	var rs := MeshInstance3D.new()
+	rs.mesh = rear_m; rs.material_override = stripe_mat
+	rs.position = Vector3(0.0, stripe_y, z_back)
+	root.add_child(rs)
+
+	if with_cross:
+		var chm := BoxMesh.new(); chm.size = Vector3(0.64, 0.18, 0.028)
+		var cvm := BoxMesh.new(); cvm.size = Vector3(0.18, 0.64, 0.028)
+		var ch := MeshInstance3D.new(); ch.mesh = chm; ch.material_override = stripe_mat
+		ch.position = Vector3(0.0, 1.48, z_back - 0.004); root.add_child(ch)
+		var cv := MeshInstance3D.new(); cv.mesh = cvm; cv.material_override = stripe_mat
+		cv.position = Vector3(0.0, 1.48, z_back - 0.004); root.add_child(cv)
+	return roof_y
+
+
+func _add_roof_lightbar(root: Node3D, roof_y: float, bar_z: float) -> Dictionary:
+	# Sleek low-profile aerodynamic roof lightbar seated flush on the actual vehicle roof!
+	var base_mat := StandardMaterial3D.new()
+	base_mat.albedo_color = Color("#1B222E")
+	base_mat.roughness = 0.45
+	base_mat.metallic = 0.35
+	var housing := MeshInstance3D.new()
+	var hm := BoxMesh.new(); hm.size = Vector3(1.16, 0.075, 0.28)
+	housing.mesh = hm; housing.material_override = base_mat
+	housing.position = Vector3(0.0, roof_y + 0.036, bar_z)
+	root.add_child(housing)
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.46, 0.105, 0.24)
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color("#FF241A")
+	rmat.emission_enabled = true; rmat.emission = Color("#FF241A"); rmat.emission_energy_multiplier = 4.6
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color("#0574F8")
+	bmat.emission_enabled = true; bmat.emission = Color("#0574F8"); bmat.emission_energy_multiplier = 4.6
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var bar_r := MeshInstance3D.new()
+	var bar_b := MeshInstance3D.new()
+	bar_r.mesh = bm; bar_r.material_override = rmat; bar_r.position = Vector3(0.30, roof_y + 0.068, bar_z)
+	bar_b.mesh = bm; bar_b.material_override = bmat; bar_b.position = Vector3(-0.30, roof_y + 0.068, bar_z)
+	root.add_child(bar_r)
+	root.add_child(bar_b)
+	return {"light_r": bar_r, "light_b": bar_b}
+
+
 func _spawn_emergency_vehicle(lane_idx: int, z: float) -> void:
 	var is_ambulance := _rng.randf() < 0.55
 	var kind := "van" if is_ambulance else "suv"
@@ -2307,79 +2397,55 @@ func _spawn_emergency_vehicle(lane_idx: int, z: float) -> void:
 	root.name = "EmergencyVehicle"
 	root.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
 
-	var stripe_col := Color("#E53935") if is_ambulance else Color("#0574F8")
-	var stripe_mat := StandardMaterial3D.new()
-	stripe_mat.albedo_color = stripe_col
-	stripe_mat.emission_enabled = true
-	stripe_mat.emission = stripe_col
-	stripe_mat.emission_energy_multiplier = 0.55
-	var dims: Vector2 = GameConfig.TRAFFIC_DIMS.get(kind, Vector2(1.07, 2.4))
-	var zb: Vector2 = GameConfig.TRAFFIC_Z_BOUNDS.get(kind, Vector2(-dims.y, dims.y))
-	var z_back := zb.x
+	var stripe_col := Color("#D93025") if is_ambulance else Color("#1D4ED8")
+	var roof_y := _add_flush_livery(root, kind, stripe_col, is_ambulance)
+	var bars := _add_roof_lightbar(root, roof_y, 0.35 if is_ambulance else 0.05)
 
-	# Bright unmistakable side & rear livery stripe (Ambulance red / DPS blue)
-	var side_m := BoxMesh.new()
-	side_m.size = Vector3(0.08, 0.30, dims.y * 1.85)
-	for sx: float in [-1.0, 1.0]:
-		var ss := MeshInstance3D.new()
-		ss.mesh = side_m; ss.material_override = stripe_mat
-		ss.position = Vector3(sx * (dims.x + 0.02), 1.08, 0.0)
-		root.add_child(ss)
-	var rear_m := BoxMesh.new()
-	rear_m.size = Vector3(dims.x * 1.92, 0.28, 0.08)
-	var rs := MeshInstance3D.new()
-	rs.mesh = rear_m; rs.material_override = stripe_mat
-	rs.position = Vector3(0.0, 1.08, z_back - 0.03)
-	root.add_child(rs)
+	# Choose ONE valid in-bounds adjacent lane direction for the player to clear into!
+	# Screen-LEFT is +X (lower lane index), screen-RIGHT is -X (higher lane index).
+	var shift_to_right := lane_idx == 0 or (lane_idx < 3 and lane_idx == 1)
+	var shift_sign := -1.0 if shift_to_right else 1.0 # world X direction of escape arrow
+	var role_txt := "СКОРАЯ" if is_ambulance else "ДПС"
+	var tip_txt := (role_txt + "\nУСТУПИ →") if shift_to_right else (role_txt + "\n← УСТУПИ")
 
-	if is_ambulance:
-		var cross_h := MeshInstance3D.new()
-		var chm := BoxMesh.new(); chm.size = Vector3(0.72, 0.20, 0.10)
-		cross_h.mesh = chm; cross_h.material_override = stripe_mat
-		cross_h.position = Vector3(0.0, 1.65, z_back - 0.04)
-		root.add_child(cross_h)
-		var cross_v := MeshInstance3D.new()
-		var cvm := BoxMesh.new(); cvm.size = Vector3(0.20, 0.72, 0.10)
-		cross_v.mesh = cvm; cross_v.material_override = stripe_mat
-		cross_v.position = Vector3(0.0, 1.65, z_back - 0.04)
-		root.add_child(cross_v)
+	# Subtle pulsing asphalt yield lane strip behind the emergency vehicle guiding the driver out of its lane
+	var yield_mat := StandardMaterial3D.new()
+	yield_mat.albedo_color = Color(stripe_col.r, stripe_col.g, stripe_col.b, 0.58)
+	yield_mat.emission_enabled = true
+	yield_mat.emission = stripe_col
+	yield_mat.emission_energy_multiplier = 0.85
+	yield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	yield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	yield_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var wing_m := BoxMesh.new(); wing_m.size = Vector3(0.95, 0.025, 0.24)
+	for k in 3:
+		var cz := -4.8 - float(k) * 3.8
+		for wy: float in [-1.0, 1.0]:
+			var seg := MeshInstance3D.new()
+			seg.mesh = wing_m; seg.material_override = yield_mat
+			seg.position = Vector3(shift_sign * 0.18, 0.055, cz + wy * 0.34)
+			seg.rotation_degrees.y = shift_sign * wy * 36.0
+			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(seg)
 
-	# Roof flashing red/blue light bar
-	var bar_r := MeshInstance3D.new()
-	var bar_b := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.68, 0.26, 0.36)
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color("#FF241A")
-	rmat.emission_enabled = true; rmat.emission = Color("#FF241A"); rmat.emission_energy_multiplier = 5.5
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#0574F8")
-	bmat.emission_enabled = true; bmat.emission = Color("#0574F8"); bmat.emission_energy_multiplier = 5.5
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var roof_y := 2.48 if is_ambulance else 2.04
-	bar_r.mesh = bm; bar_r.material_override = rmat; bar_r.position = Vector3(0.38, roof_y, 0.15)
-	bar_b.mesh = bm; bar_b.material_override = bmat; bar_b.position = Vector3(-0.38, roof_y, 0.15)
-	root.add_child(bar_r)
-	root.add_child(bar_b)
-
-	# Compact arrow prompt floating right above the roof (NO confusing blue carpet on asphalt!)
+	# Clean readable badge directly above the roof naming the service & exact lane shift direction
 	var tip := Label3D.new()
-	tip.text = "← УСТУПИ →"
+	tip.text = tip_txt
 	tip.font = _font_bold
-	tip.font_size = 56
-	tip.pixel_size = 0.010
+	tip.font_size = 44
+	tip.line_spacing = -4.0
+	tip.pixel_size = 0.0105
 	tip.modulate = Color.WHITE
-	tip.outline_modulate = stripe_col.darkened(0.45)
-	tip.outline_size = 10
-	tip.position = Vector3(0.0, roof_y + 0.95, 0.0)
+	tip.outline_modulate = Color("#0F172A")
+	tip.outline_size = 11
+	tip.position = Vector3(0.0, roof_y + 1.04, 0.0)
 	tip.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	root.add_child(tip)
 
 	add_child(root)
 	emergency_vehicles.append({
-		"node": root, "lane": lane_idx, "speed": 18.0, "light_r": bar_r, "light_b": bar_b,
-		"resolved": false, "clock": 0.0, "siren_played": false,
+		"node": root, "lane": lane_idx, "speed": 18.0, "light_r": bars.light_r, "light_b": bars.light_b,
+		"yield_mat": yield_mat, "is_ambulance": is_ambulance, "resolved": false, "clock": 0.0, "siren_played": false,
 	})
 
 
@@ -2476,25 +2542,126 @@ func _spawn_bus_lane(z: float) -> void:
 	bus_lanes.append({"node": root, "z_start": z, "z_end": z + length, "violated": false, "resolved": false})
 
 
+func _make_fork_plaque(cx: float, icon_kind: String, label_txt: String) -> Dictionary:
+	var n := Node3D.new()
+	n.position = Vector3(cx, 0.0, 0.0)
+	var plate_mat := StandardMaterial3D.new()
+	plate_mat.albedo_color = Color("#182234")
+	plate_mat.roughness = 0.48
+	plate_mat.metallic = 0.20
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color("#34445E")
+	trim_mat.emission_enabled = true
+	trim_mat.emission = Color("#34445E")
+	trim_mat.emission_energy_multiplier = 0.85
+	trim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	# Sleek unified dark sign plaque suspended cleanly under the portal beam (y = 5.4..7.2)
+	var frame := MeshInstance3D.new()
+	var fm := BoxMesh.new(); fm.size = Vector3(5.35, 1.72, 0.20)
+	frame.mesh = fm; frame.material_override = trim_mat
+	frame.position = Vector3(0.0, 6.25, -0.18)
+	n.add_child(frame)
+
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(5.12, 1.50, 0.24)
+	body.mesh = bm; body.material_override = plate_mat
+	body.position = Vector3(0.0, 6.25, -0.18)
+	n.add_child(body)
+
+	# Real sculpted 3D pickup emblem matching the road pickups!
+	var icon_node: Node3D = null
+	var is_wide := label_txt.length() > 4
+	if _pickups != null:
+		icon_node = _pickups.piece(icon_kind)
+		icon_node.position = Vector3(1.96 if is_wide else 1.62, 6.25, -0.58)
+		icon_node.scale = Vector3.ONE * (0.60 if is_wide else 0.72)
+		n.add_child(icon_node)
+
+	var lbl := Label3D.new()
+	lbl.text = label_txt
+	lbl.font = _font_bold
+	lbl.font_size = 56 if is_wide else 78
+	lbl.pixel_size = 0.0105
+	lbl.modulate = Color.WHITE
+	lbl.outline_modulate = Color("#0B1020")
+	lbl.outline_size = 8
+	lbl.position = Vector3(-0.56 if is_wide else -0.44, 6.25, -0.34)
+	lbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	n.add_child(lbl)
+
+	# Subtle unified flat road guide chevron on asphalt (no loud orange/green translucent walls!)
+	var chev_mat := StandardMaterial3D.new()
+	chev_mat.albedo_color = Color(0.18, 0.52, 0.98, 0.45)
+	chev_mat.emission_enabled = true
+	chev_mat.emission = Color("#0574F8")
+	chev_mat.emission_energy_multiplier = 0.95
+	chev_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	chev_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	chev_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var wing_m := BoxMesh.new(); wing_m.size = Vector3(1.85, 0.025, 0.32)
+	for cz_off: float in [-3.2, -1.0]:
+		for ws: float in [-1.0, 1.0]:
+			var seg := MeshInstance3D.new()
+			seg.mesh = wing_m; seg.material_override = chev_mat
+			seg.position = Vector3(ws * 0.62, 0.055, cz_off)
+			seg.rotation_degrees.y = ws * 34.0
+			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(seg)
+	var strip := MeshInstance3D.new()
+	var sm := BoxMesh.new(); sm.size = Vector3(5.6, 0.028, 0.32)
+	strip.mesh = sm; strip.material_override = chev_mat
+	strip.position = Vector3(0.0, 0.052, 0.25)
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(strip)
+
+	return {"node": n, "trim_mat": trim_mat, "chev_mat": chev_mat, "icon": icon_node}
+
+
 func _spawn_fork_gate(z: float) -> void:
 	z = _resolve_gantry_z(z)
 	var root := Node3D.new()
 	root.name = "ForkGate"
 	root.position = Vector3(0.0, 0.0, z)
 	var right_options := [
-		{"kind": "shield", "title": "ЩИТ", "col": GameConfig.ACCENT},
-		{"kind": "magnet", "title": "МАГНИТ", "col": GameConfig.GOLD},
-		{"kind": "heal", "title": "+1 ♥", "col": GameConfig.GREEN},
+		{"kind": "shield", "title": "ЩИТ"},
+		{"kind": "magnet", "title": "МАГНИТ"},
+		{"kind": "heart", "title": "+1 ЖИЗНЬ"},
 	]
 	var r_opt: Dictionary = right_options[_rng.randi() % right_options.size()]
+	var right_kind := "heal" if String(r_opt.kind) == "heart" else String(r_opt.kind)
+
+	# Unified architectural gunmetal steel overhead portal gantry (strictly matching traffic lights/cameras!)
+	var steel_mat := StandardMaterial3D.new()
+	steel_mat.albedo_color = Color("#242C38")
+	steel_mat.roughness = 0.58
+	steel_mat.metallic = 0.32
+	var post_m := BoxMesh.new(); post_m.size = Vector3(0.36, 7.6, 0.36)
+	for sx: float in [-1.0, 1.0]:
+		var p := MeshInstance3D.new()
+		p.mesh = post_m; p.material_override = steel_mat
+		p.position = Vector3(sx * (GameConfig.ROAD_HALF + 0.45), 3.8, 0.0)
+		root.add_child(p)
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 1.3, 0.42, 0.42)
+	beam.mesh = bm; beam.material_override = steel_mat
+	beam.position = Vector3(0.0, 7.42, 0.0)
+	root.add_child(beam)
+
 	var left_cx := (GameConfig.lane_x(0) + GameConfig.lane_x(1)) * 0.5
 	var right_cx := (GameConfig.lane_x(2) + GameConfig.lane_x(3)) * 0.5
-	var l_panel := _make_gate_panel(left_cx, GameConfig.LANE_WIDTH * 1.92, 0, GameConfig.GOLD, "★ ×2", 84, 0.011)
-	var r_panel := _make_gate_panel(right_cx, GameConfig.LANE_WIDTH * 1.92, 1, r_opt.col, String(r_opt.title), 74, 0.010)
-	root.add_child(l_panel.node)
-	root.add_child(r_panel.node)
+	var l_plaque := _make_fork_plaque(left_cx, "star", "×2")
+	var r_plaque := _make_fork_plaque(right_cx, String(r_opt.kind), String(r_opt.title))
+	root.add_child(l_plaque.node)
+	root.add_child(r_plaque.node)
 	add_child(root)
-	fork_gates.append({"node": root, "z": z, "right_kind": String(r_opt.kind), "right_title": String(r_opt.title), "resolved": false})
+	fork_gates.append({
+		"node": root, "z": z, "right_kind": right_kind, "right_title": String(r_opt.title),
+		"left_trim": l_plaque.trim_mat, "right_trim": r_plaque.trim_mat,
+		"left_chev": l_plaque.chev_mat, "right_chev": r_plaque.chev_mat,
+		"left_icon": l_plaque.icon, "right_icon": r_plaque.icon,
+		"resolved": false, "clock": 0.0,
+	})
 
 
 func _spawn_traffic_light(z: float) -> void:
@@ -2735,6 +2902,9 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 		var lb: MeshInstance3D = ev.light_b
 		if is_instance_valid(lr): lr.visible = flip
 		if is_instance_valid(lb): lb.visible = not flip
+		var ym: StandardMaterial3D = ev.get("yield_mat")
+		if ym != null:
+			ym.albedo_color.a = 0.44 + 0.24 * (0.5 + 0.5 * sin(float(ev.clock) * 6.5))
 		n.position.z += float(ev.speed) * delta
 		var dist := n.position.z - pz
 		if not bool(ev.resolved):
@@ -2786,7 +2956,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 		_last_bus_warn = in_any_bus
 		bus_lane_warning.emit(in_any_bus)
 
-	# Fork Gates (Risk vs Safety)
+	# Fork Gates (Unified steel gantry + 3D pickup emblems + dynamic brand-blue hover focus)
 	i = 0
 	while i < fork_gates.size():
 		var fg: Dictionary = fork_gates[i]
@@ -2795,6 +2965,30 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 			fork_gates.remove_at(i)
 			continue
 		var fz := float(fg.z)
+		fg.clock = float(fg.get("clock", 0.0)) + delta
+		var clk := float(fg.clock)
+		var l_ico: Node3D = fg.get("left_icon")
+		var r_ico: Node3D = fg.get("right_icon")
+		if is_instance_valid(l_ico): l_ico.rotation.y = PI + sin(clk * 2.2) * 0.28
+		if is_instance_valid(r_ico): r_ico.rotation.y = PI + sin(clk * 2.2 + 1.2) * 0.28
+		if not bool(fg.resolved):
+			var on_left := player.lane <= 1
+			var lt: StandardMaterial3D = fg.get("left_trim")
+			var rt: StandardMaterial3D = fg.get("right_trim")
+			var lc: StandardMaterial3D = fg.get("left_chev")
+			var rc: StandardMaterial3D = fg.get("right_chev")
+			if lt != null and rt != null:
+				lt.albedo_color = GameConfig.ACCENT if on_left else Color("#34445E")
+				lt.emission = lt.albedo_color
+				lt.emission_energy_multiplier = 2.0 if on_left else 0.45
+				rt.albedo_color = GameConfig.ACCENT if not on_left else Color("#34445E")
+				rt.emission = rt.albedo_color
+				rt.emission_energy_multiplier = 2.0 if not on_left else 0.45
+			if lc != null and rc != null:
+				lc.albedo_color.a = 0.72 if on_left else 0.20
+				rc.albedo_color.a = 0.72 if not on_left else 0.20
+				lc.emission_energy_multiplier = 1.35 if on_left else 0.35
+				rc.emission_energy_multiplier = 1.35 if not on_left else 0.35
 		if not bool(fg.resolved) and pz >= fz:
 			fg.resolved = true
 			if player.lane <= 1:
@@ -2932,53 +3126,9 @@ func _build_vice_pd_suv(kind: String = "suv") -> Dictionary:
 	var body_col := Color("#16233E") if is_swat else Color("#F8FAFC")
 	var stripe_col := Color("#E8EEF8") if is_swat else Color("#1B2D52")
 	var root := ModelFactory.build_traffic_vehicle(kind, body_col)
-	var dims: Vector2 = GameConfig.TRAFFIC_DIMS.get(kind, Vector2(1.07, 2.25))
-	var stripe_mat := StandardMaterial3D.new()
-	stripe_mat.albedo_color = stripe_col
-	stripe_mat.emission_enabled = true
-	stripe_mat.emission = Color("#0574F8")
-	stripe_mat.emission_energy_multiplier = 0.35
-
-	var side_m := BoxMesh.new()
-	side_m.size = Vector3(0.08, 0.30, dims.y * 1.48)
-	for sx: float in [-1.0, 1.0]:
-		var ss := MeshInstance3D.new()
-		ss.mesh = side_m
-		ss.material_override = stripe_mat
-		ss.position = Vector3(sx * (dims.x + 0.01), 1.15 if is_swat else 1.05, 0.0)
-		root.add_child(ss)
-
-	var rear_m := BoxMesh.new()
-	rear_m.size = Vector3(dims.x * 1.72, 0.26, 0.08)
-	var rs := MeshInstance3D.new()
-	rs.mesh = rear_m
-	rs.material_override = stripe_mat
-	rs.position = Vector3(0.0, 1.15 if is_swat else 1.05, -dims.y + 0.02)
-	root.add_child(rs)
-
-	var bar_r := MeshInstance3D.new()
-	var bar_b := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.68, 0.26, 0.36)
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color("#FF241A")
-	rmat.emission_enabled = true
-	rmat.emission = Color("#FF241A")
-	rmat.emission_energy_multiplier = 5.8
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#0574F8")
-	bmat.emission_enabled = true
-	bmat.emission = Color("#0574F8")
-	bmat.emission_energy_multiplier = 5.8
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var roof_y := 2.48 if is_swat else 2.04
-	bar_r.mesh = bm; bar_r.material_override = rmat; bar_r.position = Vector3(0.38, roof_y, 0.15)
-	bar_b.mesh = bm; bar_b.material_override = bmat; bar_b.position = Vector3(-0.38, roof_y, 0.15)
-	root.add_child(bar_r)
-	root.add_child(bar_b)
-
-	return {"node": root, "light_r": bar_r, "light_b": bar_b}
+	var roof_y := _add_flush_livery(root, kind, stripe_col, false)
+	var bars := _add_roof_lightbar(root, roof_y, 0.35 if is_swat else 0.05)
+	return {"node": root, "light_r": bars.light_r, "light_b": bars.light_b}
 
 
 func _spawn_police_roadblock(z: float, forced_variant: int = -1) -> void:

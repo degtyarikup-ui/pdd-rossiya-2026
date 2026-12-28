@@ -6442,6 +6442,12 @@ abstract class AppLocalizations {
   /// **'Уступите спецтранспорту'**
   String get driveYield;
 
+  /// No description provided for @driveYieldOk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спецтранспорт пропущен'**
+  String get driveYieldOk;
+
   /// No description provided for @driveGreen.
   ///
   /// In ru, this message translates to:

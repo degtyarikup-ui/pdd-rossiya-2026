@@ -441,7 +441,7 @@ func _build_ui() -> void:
 	z_grid.columns = 3
 	z_grid.add_theme_constant_override("h_separation", 6)
 	z_grid.add_theme_constant_override("v_separation", 6)
-	for zpair: Array in [["", "Авто"], ["city", "Город"], ["park", "Парк"], ["bridge", "Мост"], ["tunnel", "Тоннель"]]:
+	for zpair: Array in [["", "Авто"], ["city", "Город"], ["bridge", "Мост"], ["park", "Загород"], ["tunnel", "Тоннель"]]:
 		var zid := String(zpair[0])
 		var zb := _btn(String(zpair[1]), GameConfig.FIELD, GameConfig.TEXT, 32, 11)
 		zb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

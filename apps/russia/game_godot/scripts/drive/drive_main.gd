@@ -449,6 +449,7 @@ func _setup_scene_nodes() -> void:
 
 	traffic = TrafficAndGates.new()
 	traffic.name = "TrafficAndGates"
+	traffic.zone_resolver = Callable(road_world, "zone_at_z")
 	add_child(traffic)
 
 	hud = HudUI.new()
@@ -652,6 +653,7 @@ func _connect_signals() -> void:
 		coins_run += 8
 		score += 300.0 * _score_multiplier()
 		SoundFX.play_event("camera_ok")
+		hud.spawn_popup("+8 ★ · " + Ui.t("driveYieldOk"), GameConfig.GREEN, 13)
 		_advance_mission("yield_emergency", 1)
 	)
 	traffic.bus_lane_approaching.connect(func(in_bus_lane: bool):

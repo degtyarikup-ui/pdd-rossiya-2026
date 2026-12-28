@@ -3873,6 +3873,9 @@ class AppLocalizationsKk extends AppLocalizations {
   String get driveYield => 'Арнайы көлікке жол беріңіз';
 
   @override
+  String get driveYieldOk => 'Арнайы көлікке жол берілді';
+
+  @override
   String get driveGreen => 'Жасыл жарықта өтіңіз';
 
   @override

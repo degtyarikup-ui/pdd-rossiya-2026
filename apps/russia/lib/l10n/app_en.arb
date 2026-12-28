@@ -1199,6 +1199,7 @@
   "driveOvertake": "Close passes",
   "driveCameras": "Stay within the speed limit at cameras",
   "driveYield": "Yield to emergency vehicles",
+  "driveYieldOk": "Yielded to emergency",
   "driveGreen": "Pass green lights",
   "driveUseTurbo": "Use turbo",
   "driveTravel": "Total distance, m",

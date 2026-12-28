@@ -3900,6 +3900,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get driveYield => 'Уступите спецтранспорту';
 
   @override
+  String get driveYieldOk => 'Спецтранспорт пропущен';
+
+  @override
   String get driveGreen => 'Проедьте на зелёный';
 
   @override
