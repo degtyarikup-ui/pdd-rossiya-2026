@@ -59,7 +59,8 @@ const WINTER_FESTIVE_PER_CHUNK := 2
 const LAMPS_PER_CHUNK := 4
 var _lamp_halos: MultiMesh
 var _lamp_counts: Array[int] = []
-var _decorations: Array[Array] = []
+var _scenery_batches: Dictionary[MultiMesh, Dictionary] = {}
+var _lightweight_scenery := false
 var _blocks: MultiMesh
 var _block_counts: Array[int] = []
 const BLOCKS_PER_CHUNK := 12
@@ -186,6 +187,10 @@ var _lightning_timer := 0.0
 
 var _season_palettes: Dictionary = {}
 var _last_center_chunk := -999999
+var _placed_biome_override := ""
+var _placed_zone_override := ""
+var _player_z := 0.0
+var _next_chunk_prepared := false
 
 
 func setup(env: Environment, dir_light: DirectionalLight3D, initial_biome: String = "summer") -> void:
@@ -198,10 +203,47 @@ func setup(env: Environment, dir_light: DirectionalLight3D, initial_biome: Strin
 	_build_chunks()
 	_build_weather()
 	_build_ambient_life()
-	if initial_biome != "summer":
-		_forced_biome = initial_biome
-	set_biome(initial_biome, true)
-	rebuild_around(0.0)
+	reset_for_run(initial_biome if initial_biome != "summer" else "")
+
+
+## The driver compiles the tunnel and water shaders on first draw, even when
+## the incoming section is already beyond the fog. Reuse a single section of
+## each type behind the loader, without modifying the live streaming slots.
+func warm_sections() -> Node3D:
+	var preview := Node3D.new()
+	add_child(preview)
+	for item: Node3D in [zone_bridge_nodes[0], zone_country_nodes[0], zone_country_field_nodes[0],
+			zone_country_plot_nodes[0], zone_tunnel_nodes[0], zone_tunnel_portal_in_nodes[0]]:
+		var section := item.duplicate(0) as Node3D
+		section.position.z += CHUNK_LEN
+		section.show()
+		preview.add_child(section)
+	# A narrow title camera can cull the distant field and ocean.
+	var mesh := BoxMesh.new()
+	for mat: Material in [_country_field_mat, _vice_ocean_node.material_override, curb_glow_mat, _bridge_embankment_mat]:
+		var patch := MeshInstance3D.new()
+		patch.mesh = mesh
+		patch.material_override = mat
+		patch.position = Vector3(0.0, 1.0, 9.0)
+		preview.add_child(patch)
+	# The seasonal pools have zero visible instances on a summer start.
+	# Use the same mesh and material but never write into the live buffer.
+	for pool: MultiMesh in [_palm_multi, _lifeguard_multi, _neon_sign_multi, _lamp_glows.multimesh]:
+		var sample := MultiMesh.new()
+		sample.transform_format = MultiMesh.TRANSFORM_3D
+		sample.use_colors = pool.use_colors
+		sample.use_custom_data = pool.use_custom_data
+		sample.mesh = pool.mesh
+		sample.instance_count = 1
+		sample.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.4, 18.0)))
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = sample
+		instance.material_override = _scenery_batches[pool].node.material_override
+		preview.add_child(instance)
+	var rain := rain_mesh.duplicate(0) as Node3D
+	rain.show()
+	preview.add_child(rain)
+	return preview
 
 
 func _build_materials() -> void:
@@ -282,6 +324,27 @@ func _build_ground() -> void:
 	add_child(_vice_ocean_node)
 
 
+# Keep a CPU copy per road slot. Only the occupied prefix of each GPU batch
+# is drawn, including seasonal props (formerly parked below the ground).
+func _register_batch(node: MultiMeshInstance3D, counts: Array[int]) -> Dictionary:
+	var multi := node.multimesh
+	node.visible = false
+	multi.visible_instance_count = 0
+	var placements: Array[Array] = []
+	var offsets: Array[int] = []
+	for slot in TOTAL_CHUNKS:
+		placements.append([])
+		offsets.append(-1)
+	counts.resize(TOTAL_CHUNKS)
+	counts.fill(0)
+	var batch := {
+		"multi": multi, "node": node, "bounds": multi.mesh.get_aabb(),
+		"placements": placements, "counts": counts, "offsets": offsets,
+	}
+	_scenery_batches[multi] = batch
+	return batch
+
+
 func _build_pools() -> void:
 	var all_props: Array[String] = []
 	all_props.append_array(HOMES)
@@ -314,11 +377,6 @@ func _build_pools() -> void:
 		multi.use_custom_data = true
 		multi.mesh = mesh
 		multi.instance_count = TOTAL_CHUNKS * cap
-		var placements: Array[Array] = []
-		for slot in TOTAL_CHUNKS:
-			placements.append([])
-		multi.visible_instance_count = 0
-
 		var node := MultiMeshInstance3D.new()
 		node.name = "Pool_%s" % prop.replace("/", "_")
 		node.multimesh = multi
@@ -327,10 +385,8 @@ func _build_pools() -> void:
 		if prop.begins_with("buildings/"):
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
-		prop_pools[prop] = {"multi": multi, "placements": placements, "node": node}
 		var counts: Array[int] = []
-		counts.resize(TOTAL_CHUNKS)
-		counts.fill(0)
+		prop_pools[prop] = _register_batch(node, counts)
 		prop_counts[prop] = counts
 
 	# Procedural tropical palm tree MultiMesh pool for Vice City bonus level
@@ -339,10 +395,6 @@ func _build_pools() -> void:
 	_palm_multi.use_colors = true
 	_palm_multi.mesh = _create_palm_mesh()
 	_palm_multi.instance_count = TOTAL_CHUNKS * PALM_PER_CHUNK
-	var p_hidden := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
-	for i in _palm_multi.instance_count:
-		_palm_multi.set_instance_color(i, Color.WHITE)
-		_palm_multi.set_instance_transform(i, p_hidden)
 	var palm_node := MultiMeshInstance3D.new()
 	palm_node.name = "Pool_VicePalms"
 	palm_node.multimesh = _palm_multi
@@ -353,8 +405,7 @@ func _build_pools() -> void:
 	palm_node.material_override = pmat
 	palm_node.extra_cull_margin = 350.0
 	add_child(palm_node)
-	_palm_counts.resize(TOTAL_CHUNKS)
-	_palm_counts.fill(0)
+	_register_batch(palm_node, _palm_counts)
 
 	# Procedural Miami Beach lifeguard towers (right sandy waterfront in Vice City)
 	_lifeguard_multi = MultiMesh.new()
@@ -362,9 +413,6 @@ func _build_pools() -> void:
 	_lifeguard_multi.use_colors = true
 	_lifeguard_multi.mesh = _create_lifeguard_mesh()
 	_lifeguard_multi.instance_count = TOTAL_CHUNKS * LIFEGUARD_PER_CHUNK
-	for i in _lifeguard_multi.instance_count:
-		_lifeguard_multi.set_instance_color(i, Color.WHITE)
-		_lifeguard_multi.set_instance_transform(i, p_hidden)
 	var lg_node := MultiMeshInstance3D.new()
 	lg_node.name = "Pool_ViceLifeguards"
 	lg_node.multimesh = _lifeguard_multi
@@ -375,8 +423,7 @@ func _build_pools() -> void:
 	lg_node.material_override = lgmat
 	lg_node.extra_cull_margin = 350.0
 	add_child(lg_node)
-	_lifeguard_counts.resize(TOTAL_CHUNKS)
-	_lifeguard_counts.fill(0)
+	_register_batch(lg_node, _lifeguard_counts)
 
 	# Glowing Art Deco neon hotel architectural trim bars (left Ocean Drive promenade in Vice City)
 	_neon_sign_multi = MultiMesh.new()
@@ -386,9 +433,6 @@ func _build_pools() -> void:
 	nbm.size = Vector3(0.14, 0.22, 1.0)
 	_neon_sign_multi.mesh = nbm
 	_neon_sign_multi.instance_count = TOTAL_CHUNKS * NEON_PER_CHUNK
-	for i in _neon_sign_multi.instance_count:
-		_neon_sign_multi.set_instance_color(i, Color.WHITE)
-		_neon_sign_multi.set_instance_transform(i, p_hidden)
 	var ns_node := MultiMeshInstance3D.new()
 	ns_node.name = "Pool_ViceNeon"
 	ns_node.multimesh = _neon_sign_multi
@@ -399,11 +443,7 @@ func _build_pools() -> void:
 	ns_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ns_node.extra_cull_margin = 350.0
 	add_child(ns_node)
-	_neon_sign_counts.resize(TOTAL_CHUNKS)
-	_neon_sign_counts.fill(0)
-	_decorations.append([palm_node, _palm_counts])
-	_decorations.append([lg_node, _lifeguard_counts])
-	_decorations.append([ns_node, _neon_sign_counts])
+	_register_batch(ns_node, _neon_sign_counts)
 
 	# Seasonal roadside pools (Summer flowers/umbrellas, Autumn leaf piles/benches, Winter snowmen/drifts/spruces, night streetlights)
 	var vcol_mat := StandardMaterial3D.new()
@@ -417,11 +457,6 @@ func _build_pools() -> void:
 		mm.use_colors = use_colors
 		mm.mesh = mesh
 		mm.instance_count = TOTAL_CHUNKS * per_chunk
-		var hxf := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
-		for i in mm.instance_count:
-			mm.set_instance_transform(i, hxf)
-			if use_colors:
-				mm.set_instance_color(i, Color.WHITE)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = pname
 		mmi.multimesh = mm
@@ -430,10 +465,7 @@ func _build_pools() -> void:
 		mmi.extra_cull_margin = 350.0
 		add_child(mmi)
 		var cnt: Array[int] = []
-		cnt.resize(TOTAL_CHUNKS)
-		cnt.fill(0)
-		if pname != "StreetLights":
-			_decorations.append([mmi, cnt])
+		_register_batch(mmi, cnt)
 		return {"multi": mm, "counts": cnt, "node": mmi}
 
 	var sf: Dictionary = make_pool.call("Pool_SummerFlowers", _create_summer_flower_mesh(), SUMMER_FLOWER_PER_CHUNK, vcol_mat)
@@ -640,30 +672,6 @@ func _create_lifeguard_mesh() -> ArrayMesh:
 	return st.commit()
 
 
-func _put_palm(slot: int, xf: Transform3D) -> void:
-	if _palm_multi == null or slot < 0 or slot >= _palm_counts.size():
-		return
-	var used: int = _palm_counts[slot]
-	if used >= PALM_PER_CHUNK:
-		return
-	var idx := slot * PALM_PER_CHUNK + used
-	_palm_multi.set_instance_transform(idx, xf)
-	_palm_multi.set_instance_color(idx, Color.WHITE)
-	_palm_counts[slot] = used + 1
-
-
-func _put_lifeguard(slot: int, xf: Transform3D, tint: Color) -> void:
-	if _lifeguard_multi == null or slot < 0 or slot >= _lifeguard_counts.size():
-		return
-	var used: int = _lifeguard_counts[slot]
-	if used >= LIFEGUARD_PER_CHUNK:
-		return
-	var idx := slot * LIFEGUARD_PER_CHUNK + used
-	_lifeguard_multi.set_instance_transform(idx, xf)
-	_lifeguard_multi.set_instance_color(idx, tint)
-	_lifeguard_counts[slot] = used + 1
-
-
 func _add_st_box(st: SurfaceTool, cx: float, cy: float, cz: float, sx: float, sy: float, sz: float, col: Color) -> void:
 	var hx := sx * 0.5; var hy := sy * 0.5; var hz := sz * 0.5
 	var p := [
@@ -792,23 +800,19 @@ func _put_season_prop(mm: MultiMesh, counts: Array[int], per_chunk: int, slot: i
 	var used: int = counts[slot]
 	if used >= per_chunk:
 		return
-	var idx := slot * per_chunk + used
-	mm.set_instance_transform(idx, xf)
-	if mm.use_colors:
-		mm.set_instance_color(idx, col)
+	_scenery_batches[mm].placements[slot].append([xf, col])
 	counts[slot] = used + 1
 
 
-func _put_neon(slot: int, xf: Transform3D, col: Color) -> void:
-	if _neon_sign_multi == null or slot < 0 or slot >= _neon_sign_counts.size():
-		return
-	var used: int = _neon_sign_counts[slot]
-	if used >= NEON_PER_CHUNK:
-		return
-	var idx := slot * NEON_PER_CHUNK + used
-	_neon_sign_multi.set_instance_transform(idx, xf)
-	_neon_sign_multi.set_instance_color(idx, col)
-	_neon_sign_counts[slot] = used + 1
+# These are small lights or distant fittings. The default 64 × 32 grid
+# would spend more triangles on the bridge beacons than on the bridge.
+static func _small_sphere(radius: float) -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 16
+	mesh.rings = 8
+	return mesh
 
 
 # Bake static local pieces once per material into a single clean triangle mesh.
@@ -1009,6 +1013,9 @@ void fragment() {
 }
 """
 	_tunnel_tile_mat.shader = tt_shader
+	var conc_mat := StandardMaterial3D.new()
+	conc_mat.albedo_color = Color("#B8C2CF")
+	conc_mat.roughness = 0.85
 
 	for slot in TOTAL_CHUNKS:
 		var mi := MeshInstance3D.new()
@@ -1034,34 +1041,23 @@ void fragment() {
 		mi.add_child(strip_root)
 		curb_glow_nodes.append(strip_root)
 
-		if slot >= 2:
+		# The bridge, abutments, village and hills have one shared mesh set.
+		if slot > 0:
 			var bridge := zone_bridge_nodes[0].duplicate(0) as Node3D
 			var ab_in := zone_bridge_abutment_in_nodes[0].duplicate(0) as Node3D
 			var ab_out := zone_bridge_abutment_out_nodes[0].duplicate(0) as Node3D
 			var country := zone_country_nodes[0].duplicate(0) as Node3D
-			var c_field := zone_country_field_nodes[slot % 2].duplicate(0) as Node3D
 			var c_plot := zone_country_plot_nodes[0].duplicate(0) as Node3D
-			var tunnel := zone_tunnel_nodes[slot % 2].duplicate(0) as Node3D
-			var p_in := zone_tunnel_portal_in_nodes[0].duplicate(0) as Node3D
-			var p_out := zone_tunnel_portal_out_nodes[0].duplicate(0) as Node3D
 			mi.add_child(bridge)
 			mi.add_child(ab_in)
 			mi.add_child(ab_out)
 			mi.add_child(country)
-			mi.add_child(c_field)
 			mi.add_child(c_plot)
-			mi.add_child(tunnel)
-			mi.add_child(p_in)
-			mi.add_child(p_out)
 			zone_bridge_nodes.append(bridge)
 			zone_bridge_abutment_in_nodes.append(ab_in)
 			zone_bridge_abutment_out_nodes.append(ab_out)
 			zone_country_nodes.append(country)
-			zone_country_field_nodes.append(c_field)
 			zone_country_plot_nodes.append(c_plot)
-			zone_tunnel_nodes.append(tunnel)
-			zone_tunnel_portal_in_nodes.append(p_in)
-			zone_tunnel_portal_out_nodes.append(p_out)
 			continue
 
 		# Zone: Cable-Stayed Waterfront Bridge (twin 17m portal pylons, 5-cable fans, deck lamps, beacons, animated river/ice shader!)
@@ -1078,9 +1074,6 @@ void fragment() {
 		beacon_mat.emission = Color("#FF3B30")
 		beacon_mat.emission_energy_multiplier = 3.2
 		beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		var conc_mat := StandardMaterial3D.new()
-		conc_mat.albedo_color = Color("#B8C2CF")
-		conc_mat.roughness = 0.85
 
 		var rail_m := BoxMesh.new(); rail_m.size = Vector3(0.38, 0.72, CHUNK_LEN)
 		var deck_side_m := BoxMesh.new(); deck_side_m.size = Vector3(0.75, 0.85, CHUNK_LEN)
@@ -1089,7 +1082,7 @@ void fragment() {
 		var pylon_m := BoxMesh.new(); pylon_m.size = Vector3(0.92, 17.5, 1.55)
 		var pylon_bar_m := BoxMesh.new(); pylon_bar_m.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 3.8, 1.05, 1.25)
 		var pier_br_m := CylinderMesh.new(); pier_br_m.top_radius = 1.15; pier_br_m.bottom_radius = 1.45; pier_br_m.height = 4.6; pier_br_m.radial_segments = 10
-		var beacon_m := SphereMesh.new(); beacon_m.radius = 0.24; beacon_m.height = 0.48
+		var beacon_m := _small_sphere(0.24)
 		var post_m := BoxMesh.new(); post_m.size = Vector3(0.14, 0.52, 0.14)
 		var lamp_pole_m := BoxMesh.new(); lamp_pole_m.size = Vector3(0.16, 5.4, 0.16)
 		var lamp_arm_m := BoxMesh.new(); lamp_arm_m.size = Vector3(1.55, 0.12, 0.18)
@@ -1264,17 +1257,36 @@ void fragment() {
 		mi.add_child(country_root)
 		zone_country_nodes.append(country_root)
 
-		var c_field_root := _build_country_field_chunk(slot)
-		c_field_root.name = "CountryField_%d" % slot
-		c_field_root.visible = false
-		mi.add_child(c_field_root)
-		zone_country_field_nodes.append(c_field_root)
-
 		var c_plot_root := _build_country_homestead_chunk()
 		c_plot_root.name = "CountryPlot_%d" % slot
 		c_plot_root.visible = false
 		mi.add_child(c_plot_root)
 		zone_country_plot_nodes.append(c_plot_root)
+
+	# Alternating field details and emergency doors need two templates.
+	for slot in TOTAL_CHUNKS:
+		var mi := chunk_nodes[slot]
+		if slot > 0:
+			var portal_in := zone_tunnel_portal_in_nodes[0].duplicate(0) as Node3D
+			var portal_out := zone_tunnel_portal_out_nodes[0].duplicate(0) as Node3D
+			mi.add_child(portal_in)
+			mi.add_child(portal_out)
+			zone_tunnel_portal_in_nodes.append(portal_in)
+			zone_tunnel_portal_out_nodes.append(portal_out)
+		if slot >= 2:
+			var c_field := zone_country_field_nodes[slot % 2].duplicate(0) as Node3D
+			var tunnel := zone_tunnel_nodes[slot % 2].duplicate(0) as Node3D
+			mi.add_child(c_field)
+			mi.add_child(tunnel)
+			zone_country_field_nodes.append(c_field)
+			zone_tunnel_nodes.append(tunnel)
+			continue
+
+		var c_field_root := _build_country_field_chunk(slot)
+		c_field_root.name = "CountryField_%d" % slot
+		c_field_root.visible = false
+		mi.add_child(c_field_root)
+		zone_country_field_nodes.append(c_field_root)
 
 		# Zone: Modern Mountain Highway Tunnel (smooth 20-seg precast vault shader, ceramic tile shader,
 		# recessed ceiling LED luminaires, continuous cornice rail, rib-mounted lane signs, ZERO ceiling pipe stubs!)
@@ -1426,6 +1438,8 @@ void fragment() {
 		_batch_structure(tunnel_root)
 		mi.add_child(tunnel_root)
 		zone_tunnel_nodes.append(tunnel_root)
+		if slot > 0:
+			continue
 
 		# Separate entry/exit curved arched concrete portals tucked cleanly under the mountain face
 		var p_in := _build_tunnel_portal(0.0, -1.0, conc_mat, rib_mat, dark_steel_mat, yel_mat, light_mat, exit_mat)
@@ -2105,64 +2119,64 @@ func _weather_layer(rng: RandomNumberGenerator, mat: ShaderMaterial, kind: int, 
 
 
 func _reset_slot_props(slot: int) -> void:
-	var hidden := Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), Vector3(0.0, -80.0, 0.0))
-	if _palm_multi != null and slot < _palm_counts.size():
-		var p_start := slot * PALM_PER_CHUNK
-		for pi in PALM_PER_CHUNK:
-			_palm_multi.set_instance_transform(p_start + pi, hidden)
-		_palm_counts[slot] = 0
-	if _lifeguard_multi != null and slot < _lifeguard_counts.size():
-		var l_start := slot * LIFEGUARD_PER_CHUNK
-		for li in LIFEGUARD_PER_CHUNK:
-			_lifeguard_multi.set_instance_transform(l_start + li, hidden)
-		_lifeguard_counts[slot] = 0
-	if _neon_sign_multi != null and slot < _neon_sign_counts.size():
-		var n_start := slot * NEON_PER_CHUNK
-		for ni in NEON_PER_CHUNK:
-			_neon_sign_multi.set_instance_transform(n_start + ni, hidden)
-		_neon_sign_counts[slot] = 0
-	for pair: Array in [
-		[_summer_flower_multi, _summer_flower_counts, SUMMER_FLOWER_PER_CHUNK],
-		[_summer_umbrella_multi, _summer_umbrella_counts, SUMMER_UMBRELLA_PER_CHUNK],
-		[_autumn_pile_multi, _autumn_pile_counts, AUTUMN_PILE_PER_CHUNK],
-		[_autumn_bench_multi, _autumn_bench_counts, AUTUMN_BENCH_PER_CHUNK],
-		[_winter_snowman_multi, _winter_snowman_counts, WINTER_SNOWMAN_PER_CHUNK],
-		[_winter_drift_multi, _winter_drift_counts, WINTER_DRIFT_PER_CHUNK],
-		[_winter_festive_multi, _winter_festive_counts, WINTER_FESTIVE_PER_CHUNK],
-		[_lamp_halos, _lamp_counts, LAMPS_PER_CHUNK],
-		[_blocks, _block_counts, BLOCKS_PER_CHUNK],
-		[_contacts, _contact_counts, CONTACTS_PER_CHUNK],
-	]:
-		var mm: MultiMesh = pair[0]
-		var cnts: Array[int] = pair[1]
-		var per: int = int(pair[2])
-		if mm != null and slot < cnts.size():
-			var st_i := slot * per
-			for k in per:
-				mm.set_instance_transform(st_i + k, hidden)
-			cnts[slot] = 0
-	for prop: String in prop_pools:
-		prop_pools[prop].placements[slot].clear()
-		prop_counts[prop][slot] = 0
+	for batch: Dictionary in _scenery_batches.values():
+		if batch.counts[slot] == 0:
+			continue
+		batch.placements[slot].clear()
+		batch.counts[slot] = 0
+		batch.offsets[slot] = -1
 
 
-# Repack only on a chunk boundary. Off-screen reserve slots must not submit
-# hundreds of hidden trees and buildings to both directional shadow cascades.
+func set_lightweight_scenery(enabled: bool) -> void:
+	if _lightweight_scenery == enabled:
+		return
+	_lightweight_scenery = enabled
+	if not chunk_slots.is_empty():
+		_upload_props()
+
+
+# Only on road boundaries, profile changes and explicit rebuilds. Keep the
+# whole skyline. The forward-facing camera retreats up to 25 m behind the
+# car for questions and boost. Test the full mesh bounds against a 32 m
+# guard behind the START of this chunk, including any overhanging roofs.
 func _upload_props() -> void:
-	for entry: Array in _decorations:
-		var counts: Array = entry[1]
-		entry[0].visible = counts.any(func(count: int): return count > 0)
-	for info: Dictionary in prop_pools.values():
-		var multi: MultiMesh = info.multi
+	var trim := _lightweight_scenery and (sun == null or not sun.shadow_enabled)
+	var behind := _last_center_chunk * CHUNK_LEN - 32.0
+	for batch: Dictionary in _scenery_batches.values():
+		var multi: MultiMesh = batch.multi
+		if multi.visible_instance_count == 0 and batch.counts.max() == 0:
+			continue
+		var placements: Array = batch.placements
+		var bounds: AABB = batch.bounds
+		var offsets: Array = batch.offsets
 		var index := 0
-		for placements: Array in info.placements:
-			for item: Array in placements:
-				multi.set_instance_transform(index, item[0])
-				multi.set_instance_color(index, Color.WHITE)
-				multi.set_instance_custom_data(index, item[1])
+		var tinted := multi.use_custom_data
+		var colored := multi.use_colors
+		for slot in TOTAL_CHUNKS:
+			var items: Array = placements[slot]
+			if items.is_empty():
+				continue
+			var check_rear := trim and chunk_slots[slot] < _last_center_chunk
+			# The same unchanged slot still occupies this exact GPU range.
+			if not check_rear and offsets[slot] == index:
+				index += items.size()
+				continue
+			offsets[slot] = -1 if check_rear else index
+			for item: Array in items:
+				var xf: Transform3D = item[0]
+				if check_rear and (xf * bounds).end.z < behind:
+					continue
+				multi.set_instance_transform(index, xf)
+				if tinted:
+					multi.set_instance_color(index, Color.WHITE)
+					multi.set_instance_custom_data(index, item[1])
+				elif colored:
+					multi.set_instance_color(index, item[1])
 				index += 1
 		multi.visible_instance_count = index
-		info.node.visible = index > 0
+		# Street light halos also depend on time and weather.
+		if batch.node != _lamp_glows:
+			batch.node.visible = index > 0
 
 
 func _put_prop(prop: String, slot: int, xf: Transform3D, tint: Color, snow_amt: float = 0.0) -> void:
@@ -2349,12 +2363,12 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 				var p_scale := rng.randf_range(0.95, 1.30)
 				var p_yaw := (PI if side > 0.0 else 0.0) + rng.randf_range(-0.35, 0.35)
 				var pb := Basis(Vector3.UP, p_yaw).scaled(Vector3(p_scale, p_scale, p_scale))
-				_put_palm(slot, Transform3D(pb, Vector3(side * (edge_x + rng.randf_range(1.4, 3.0)), -0.02, z + rng.randf_range(-2.2, 2.2))))
+				_put_season_prop(_palm_multi, _palm_counts, PALM_PER_CHUNK, slot, Transform3D(pb, Vector3(side * (edge_x + rng.randf_range(1.4, 3.0)), -0.02, z + rng.randf_range(-2.2, 2.2))))
 				if side < 0.0:
 					# RIGHT (-X): Open Miami Beach sand + colorful lifeguard huts + close turquoise ocean!
 					if rng.randf() < 0.42:
 						var lg_cols := [Color("#2CE5D8"), Color("#FF6B9D"), Color("#FFD166")]
-						_put_lifeguard(slot, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.18, 0.18)), Vector3(-16.2 + rng.randf_range(-0.8, 0.6), 0.0, z)), lg_cols[rng.randi() % lg_cols.size()])
+						_put_season_prop(_lifeguard_multi, _lifeguard_counts, LIFEGUARD_PER_CHUNK, slot, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.18, 0.18)), Vector3(-16.2 + rng.randf_range(-0.8, 0.6), 0.0, z)), lg_cols[rng.randi() % lg_cols.size()])
 				else:
 					# LEFT (+X): Ocean Drive Art Deco pastel hotels + clean architectural roofline & corner neon trim!
 					var vh_id: String = BLOCKS[rng.randi() % BLOCKS.size()]
@@ -2374,12 +2388,12 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 					var roof_nx := vh_x - sz.z * 0.5 - 0.06
 					var wall_nx := vh_x - fp_d * 0.5 - 0.06
 					# Roofline cornice trim spanning cleanly across the top parapet edge
-					_put_neon(slot, Transform3D(Basis.from_scale(Vector3(1.0, 1.0, fp_w * 0.94)), Vector3(roof_nx, fp_h + 0.08, z)), nc)
+					_put_season_prop(_neon_sign_multi, _neon_sign_counts, NEON_PER_CHUNK, slot, Transform3D(Basis.from_scale(Vector3(1.0, 1.0, fp_w * 0.94)), Vector3(roof_nx, fp_h + 0.08, z)), nc)
 					# Twin slim vertical Art Deco corner edge trims on blank masonry edges (zero window overlap!)
 					var strip_h := maxf(2.0, fp_h - 0.8)
 					var sy := strip_h / 0.22
 					for cz_s: float in [-1.0, 1.0]:
-						_put_neon(slot, Transform3D(Basis.from_scale(Vector3(1.0, sy, 0.18)), Vector3(wall_nx, strip_h * 0.5 + 0.35, z + cz_s * (fp_w * 0.5 - 0.12))), nc_alt)
+						_put_season_prop(_neon_sign_multi, _neon_sign_counts, NEON_PER_CHUNK, slot, Transform3D(Basis.from_scale(Vector3(1.0, sy, 0.18)), Vector3(wall_nx, strip_h * 0.5 + 0.35, z + cz_s * (fp_w * 0.5 - 0.12))), nc_alt)
 					# 2nd-row pastel Art Deco skyline
 					var vt_id: String = TOWERS[rng.randi() % TOWERS.size()]
 					_put_prop(vt_id, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(edge_x + rng.randf_range(26.0, 36.0), -0.05, z + rng.randf_range(-4.0, 4.0))), Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()]), snow_a)
@@ -2496,26 +2510,58 @@ func zone_at_z(distance_m: float) -> String:
 	return _zone_for(distance_m)
 
 
+# Choose the new position and climate together, so a restart never dresses
+# the previous 600 m of road before immediately replacing those same slots.
+func reset_for_run(forced_biome: String) -> void:
+	_forced_biome = forced_biome
+	current_zone = _zone_for(0.0)
+	_place_ground(0.0)
+	set_biome(forced_biome if not forced_biome.is_empty() else "summer", true)
+
+
 func rebuild_around(player_z: float) -> void:
-	_last_center_chunk = -999999
-	update_for_player(player_z)
+	_place_ground(player_z)
+	_stream_chunks()
 
 
-func update_for_player(player_z: float) -> void:
+func _place_ground(player_z: float) -> void:
+	_player_z = player_z
 	ground_node.position.z = player_z + 210.0
 	if _vice_ocean_node != null:
 		_vice_ocean_node.position.z = player_z + 210.0
 	weather_root.position.z = player_z
 
-	var center := int(floor(player_z / CHUNK_LEN))
-	if center == _last_center_chunk:
+
+func update_for_player(player_z: float) -> void:
+	_place_ground(player_z)
+	var center := floori(player_z / CHUNK_LEN)
+	if center != _last_center_chunk:
+		_stream_chunks()
+	elif not _next_chunk_prepared and player_z >= (center + 1) * CHUNK_LEN - 12.0:
+		# Replace only the rearmost section, already over 100 m behind the car.
+		# Dress the new section beyond the fog now, pack its MultiMeshes at the
+		# boundary. The two expensive steps no longer share a driving frame.
+		var incoming := center + GameConfig.CHUNKS_AHEAD + 1
+		_populate_chunk(posmod(incoming, TOTAL_CHUNKS), incoming)
+		_next_chunk_prepared = true
+
+
+func _stream_chunks() -> void:
+	var center := floori(_player_z / CHUNK_LEN)
+	# With automatic seasons the biome belongs to the chunk, not the player.
+	var biome_override := current_biome if not _forced_biome.is_empty() else ""
+	var refresh := _placed_biome_override != biome_override or _placed_zone_override != _forced_zone
+	if not refresh and center == _last_center_chunk and not _next_chunk_prepared:
 		return
+	_next_chunk_prepared = false
+	_placed_biome_override = biome_override
+	_placed_zone_override = _forced_zone
 	_last_center_chunk = center
 	var min_c := center - GameConfig.CHUNKS_BEHIND
 	var max_c := center + GameConfig.CHUNKS_AHEAD
 	for c in range(min_c, max_c + 1):
 		var slot := posmod(c, TOTAL_CHUNKS)
-		if chunk_slots[slot] != c:
+		if refresh or chunk_slots[slot] != c:
 			_populate_chunk(slot, c)
 	_upload_props()
 
@@ -2543,10 +2589,7 @@ func get_rain_intensity() -> float:
 func _refresh_scenery() -> void:
 	_update_atmosphere(0.0, true)
 	_update_weather(0.0)
-	for slot in chunk_slots.size():
-		if chunk_slots[slot] != -999999:
-			_populate_chunk(slot, chunk_slots[slot])
-	_upload_props()
+	_stream_chunks()
 
 
 func set_weather(weather_id: String, instant: bool = false) -> void:
@@ -3013,7 +3056,7 @@ func _build_ambient_life() -> void:
 		var eng := MeshInstance3D.new(); eng.mesh = eng_m; eng.material_override = silver_m
 		eng.rotation_degrees.z = 90.0; eng.position = Vector3(0.35, -0.58, side_z * 2.95)
 		_sky_plane.add_child(eng)
-		var nav := MeshInstance3D.new(); var navm := SphereMesh.new(); navm.radius = 0.24; navm.height = 0.48
+		var nav := MeshInstance3D.new(); var navm := _small_sphere(0.24)
 		var nmat := StandardMaterial3D.new(); var nc := Color("#2BC280") if side_z > 0.0 else Color("#ED4621")
 		nmat.albedo_color = nc; nmat.emission_enabled = true; nmat.emission = nc; nmat.emission_energy_multiplier = 4.0; nmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		nav.mesh = navm; nav.material_override = nmat; nav.position = Vector3(-1.95, 0.1, side_z * 7.65)
@@ -3367,7 +3410,7 @@ func _build_ambient_life() -> void:
 		band.mesh = bdm; band.material_override = smat; band.position = Vector3(0.0, 6.6, 0.0); bal.add_child(band)
 		var throat := MeshInstance3D.new(); var thm := CylinderMesh.new(); thm.top_radius = 3.4; thm.bottom_radius = 1.25; thm.height = 3.4; thm.radial_segments = 14
 		throat.mesh = thm; throat.material_override = bmat; throat.position = Vector3(0.0, 3.6, 0.0); bal.add_child(throat)
-		var flame := MeshInstance3D.new(); var flm := SphereMesh.new(); flm.radius = 0.45; flm.height = 0.9
+		var flame := MeshInstance3D.new(); var flm := _small_sphere(0.45)
 		var fl_mat := StandardMaterial3D.new(); fl_mat.albedo_color = Color("#FFD166"); fl_mat.emission_enabled = true; fl_mat.emission = Color("#FF8800"); fl_mat.emission_energy_multiplier = 3.8; fl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		flame.mesh = flm; flame.material_override = fl_mat; flame.position = Vector3(0.0, 1.85, 0.0); bal.add_child(flame)
 		var cab_m := BoxMesh.new(); cab_m.size = Vector3(0.08, 1.5, 0.08)
@@ -3389,9 +3432,9 @@ func _build_ambient_life() -> void:
 	var t_plinth_m := CylinderMesh.new(); t_plinth_m.top_radius = 1.8; t_plinth_m.bottom_radius = 2.35; t_plinth_m.height = 5.5; t_plinth_m.radial_segments = 10
 	var t_tower_m := CylinderMesh.new(); t_tower_m.top_radius = 0.45; t_tower_m.bottom_radius = 1.15; t_tower_m.height = 38.0; t_tower_m.radial_segments = 10
 	var t_nac_m := BoxMesh.new(); t_nac_m.size = Vector3(1.8, 1.8, 4.4)
-	var t_hub_m := SphereMesh.new(); t_hub_m.radius = 0.95; t_hub_m.height = 1.9
+	var t_hub_m := _small_sphere(0.95)
 	var t_blade_m := BoxMesh.new(); t_blade_m.size = Vector3(0.75, 15.5, 0.28)
-	var t_bcn_m := SphereMesh.new(); t_bcn_m.radius = 0.48; t_bcn_m.height = 0.96
+	var t_bcn_m := _small_sphere(0.48)
 	for ti in 6:
 		var wt := Node3D.new(); wt.name = "CountryWindTurbine_%d" % ti
 		var plinth := MeshInstance3D.new(); plinth.mesh = t_plinth_m; plinth.material_override = silver_m; plinth.position = Vector3(0.0, -1.2, 0.0); wt.add_child(plinth)
@@ -3433,7 +3476,7 @@ func _build_ambient_life() -> void:
 	var hoist := MeshInstance3D.new(); var hcm := BoxMesh.new(); hcm.size = Vector3(0.18, 12.0, 0.18)
 	hoist.mesh = hcm; hoist.material_override = dark_m; hoist.position = Vector3(-21.0, 39.8, 0.0); _city_crane.add_child(hoist)
 	_batch_structure(_city_crane)
-	_city_crane_beacon = MeshInstance3D.new(); var bcm := SphereMesh.new(); bcm.radius = 0.72; bcm.height = 1.44
+	_city_crane_beacon = MeshInstance3D.new(); var bcm := _small_sphere(0.72)
 	var bcmat := StandardMaterial3D.new(); bcmat.albedo_color = GameConfig.RED; bcmat.emission_enabled = true; bcmat.emission = GameConfig.RED; bcmat.emission_energy_multiplier = 4.2; bcmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_city_crane_beacon.mesh = bcm; _city_crane_beacon.material_override = bcmat; _city_crane_beacon.position = Vector3(0.0, 52.5, 0.0)
 	_city_crane_beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -3464,7 +3507,7 @@ func _build_ambient_life() -> void:
 			var st_leg := MeshInstance3D.new(); st_leg.mesh = strut_m; st_leg.material_override = silver_m; st_leg.position = Vector3(sx * 0.85, -1.3, sz_s); _vice_heli.add_child(st_leg)
 	# Nose-mounted glowing searchlight lamp (EXACT origin of searchlight beam!)
 	_vice_heli_lamp = MeshInstance3D.new()
-	var lamp_m := SphereMesh.new(); lamp_m.radius = 0.42; lamp_m.height = 0.84
+	var lamp_m := _small_sphere(0.42)
 	var lamp_mat := StandardMaterial3D.new(); lamp_mat.albedo_color = Color("#FFFFFF"); lamp_mat.emission_enabled = true; lamp_mat.emission = Color("#FFF4C2"); lamp_mat.emission_energy_multiplier = 6.5; lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	(_vice_heli_lamp as MeshInstance3D).mesh = lamp_m; (_vice_heli_lamp as MeshInstance3D).material_override = lamp_mat
 	_vice_heli_lamp.position = Vector3(0.0, -1.05, -2.35)
@@ -3486,7 +3529,7 @@ func _build_ambient_life() -> void:
 	_vice_heli.add_child(_vice_heli_tail_rotor)
 	var sr_mat := StandardMaterial3D.new(); sr_mat.albedo_color = Color("#FF241A"); sr_mat.emission_enabled = true; sr_mat.emission = Color("#FF241A"); sr_mat.emission_energy_multiplier = 6.0; sr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var sb_mat := StandardMaterial3D.new(); sb_mat.albedo_color = Color("#00D4FF"); sb_mat.emission_enabled = true; sb_mat.emission = Color("#00D4FF"); sb_mat.emission_energy_multiplier = 6.0; sb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var stm := SphereMesh.new(); stm.radius = 0.36; stm.height = 0.72
+	var stm := _small_sphere(0.36)
 	_vice_heli_strobe_r = MeshInstance3D.new(); _vice_heli_strobe_r.mesh = stm; _vice_heli_strobe_r.material_override = sr_mat; _vice_heli_strobe_r.position = Vector3(1.15, -0.85, -0.2)
 	_vice_heli_strobe_b = MeshInstance3D.new(); _vice_heli_strobe_b.mesh = stm; _vice_heli_strobe_b.material_override = sb_mat; _vice_heli_strobe_b.position = Vector3(-1.15, -0.85, -0.2)
 	_vice_heli.add_child(_vice_heli_strobe_r); _vice_heli.add_child(_vice_heli_strobe_b)

@@ -50,6 +50,9 @@ var _burst_pool: Array[Dictionary] = []
 var _burst_root: Node3D
 var _holo_mat: ShaderMaterial
 var _traffic_optics := {}
+const SPARES_PER_KIND := 2
+var _spare_cars := {}
+var _gate_visuals := {}
 var _stop_glow := ShaderMaterial.new()
 var _tail_marker := ShaderMaterial.new()
 var _head_pool_mat: ShaderMaterial
@@ -216,6 +219,42 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://shaders/drive/puddle.gdshader"):
 		_puddle_shader = load("res://shaders/drive/puddle.gdshader")
 	_build_burst_pool()
+	# Bake the models and extract their lamp tags under the loader. No gameplay
+	# RNG draws here: prewarming must not change traffic or question order.
+	for kind: String in TRAFFIC_POOL_KINDS:
+		_spare_cars[kind] = [_build_car_visual(kind)]
+	for count in [2, 3, 4]:
+		for offset in (2 if count == 3 else 1):
+			var lanes := build_gate_layout(count, offset)
+			_gate_visuals[lanes] = _build_gate_visual(count, lanes)
+
+
+## The title camera looks down the same road. Never run the director, score a
+## pickup or advance the actual random stream while warming the graphics driver.
+func begin_render_warmup() -> void:
+	var saved_state := _rng.state
+	_spawn_traffic_car(1, 8.0, "sedan")
+	_set_traffic_lights(vehicles[0], true, true)
+	_spawn_capsule(2, 9.0)
+	_spawn_roadwork(1, 15.0)
+	_spawn_heart(2, 13.0)
+	_spawn_portal(2, 36.0)
+	_spawn_emergency_vehicle(2, 19.0)
+	_spawn_speed_camera(72.0)
+	_burst_pool[0].node.show()
+	var star := Vector3(0, 1.2, 5.0)
+	_pickups.begin_frame(0.0, 0.0, 1)
+	_pickups.star(star, 0.0, false, Vector3.ZERO)
+	_pickups.collect(star, "star")
+	_pickups.end_frame()
+	_spawn_gate_3d(24.0, 3, build_gate_layout(3), {}, 0.0, 24.0)
+	active_gate.resolved = true # No cancellation or question callbacks during cleanup.
+	_rng.state = saved_state
+
+
+func end_render_warmup() -> void:
+	_burst_pool[0].node.hide()
+	_clear_all()
 
 
 func _build_burst_pool() -> void:
@@ -360,7 +399,10 @@ func reset_run(force_quick_question: bool = false) -> void:
 
 func _clear_all() -> void:
 	_pickups.clear()
-	for arr in [vehicles, obstacles, ramps, coins, hearts, capsules, portals, powerups, speed_cameras, emergency_vehicles, bus_lanes, fork_gates, puddles, traffic_lights, vice_rings, police_roadblocks, police_pursuers, branch_markers]:
+	for vehicle: Dictionary in vehicles:
+		_recycle_car(vehicle)
+	vehicles.clear()
+	for arr in [obstacles, ramps, coins, hearts, capsules, portals, powerups, speed_cameras, emergency_vehicles, bus_lanes, fork_gates, puddles, traffic_lights, vice_rings, police_roadblocks, police_pursuers, branch_markers]:
 		for item: Dictionary in arr:
 			var n: Node3D = item.get("node")
 			if is_instance_valid(n):
@@ -430,7 +472,7 @@ func clear_for_vice_city(player_z: float) -> void:
 		var vd: Dictionary = vehicles[vi]
 		if not bool(vd.smashed) and is_instance_valid(vd.get("node")):
 			if (vd.node as Node3D).position.z > player_z - 15.0:
-				(vd.node as Node3D).queue_free()
+				_recycle_car(vd)
 				vehicles.remove_at(vi)
 	_last_bus_warn = false
 	_next_coin_z = player_z + 24.0
@@ -465,7 +507,7 @@ func set_vice_scenario(scenario: String, player_z: float) -> void:
 func _clear_active_gate() -> void:
 	var was_unresolved := not active_gate.is_empty() and not bool(active_gate.get("resolved", false))
 	if active_gate.has("root") and is_instance_valid(active_gate.root):
-		active_gate.root.queue_free()
+		active_gate.root.hide()
 	active_gate = {}
 	if was_unresolved:
 		question_cancelled.emit()
@@ -492,7 +534,7 @@ func spawn_demo_nitro_ramp(player_z: float, lane_idx: int = 1) -> void:
 	for vi in range(vehicles.size() - 1, -1, -1):
 		var vd: Dictionary = vehicles[vi]
 		if is_instance_valid(vd.get("node")) and absf((vd.node as Node3D).position.z - (player_z + 48.0)) < 28.0:
-			(vd.node as Node3D).queue_free()
+			_recycle_car(vd)
 			vehicles.remove_at(vi)
 	_spawn_ramp(lane_idx, player_z + 46.0)
 
@@ -574,7 +616,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			n.position += v.vel * delta
 			n.rotation += v.spin * delta
 			if n.position.z < pz - 25.0 or n.position.y < -10.0:
-				n.queue_free()
+				_recycle_car(v)
 				vehicles.remove_at(i)
 				continue
 			i += 1
@@ -616,7 +658,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 				SoundFX.pass_vehicle(px - n.position.x, player.speed - float(v.speed), false)
 
 		if n.position.z < pz - 32.0:
-			n.queue_free()
+			_recycle_car(v)
 			vehicles.remove_at(i)
 			continue
 		i += 1
@@ -1595,29 +1637,17 @@ func _road_pool(parent: Node3D, id: String, mat: Material, extent: Vector2, z: f
 	return pool
 
 
-func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> void:
-	var kind := forced_kind
-	var paint: Color
-	if vice_city_mode and kind.is_empty():
-		kind = GameConfig.VICE_TRAFFIC_KINDS[_rng.randi() % GameConfig.VICE_TRAFFIC_KINDS.size()]
-		paint = Color(GameConfig.VICE_CAR_COLORS[_rng.randi() % GameConfig.VICE_CAR_COLORS.size()])
-	else:
-		if kind.is_empty():
-			kind = _pick_weighted_traffic_kind()
-		paint = Color(TRAFFIC_COLORS[_rng.randi() % TRAFFIC_COLORS.size()])
-	var node := ModelFactory.build_traffic_vehicle(kind, paint)
-	node.position = Vector3(GameConfig.lane_x(lane_idx), 0.0, z)
+func _build_car_visual(kind: String) -> Dictionary:
+	var node := ModelFactory.build_traffic_vehicle(kind, Color.WHITE)
+	node.hide()
 	add_child(node)
 
 	var dims: Vector2 = GameConfig.TRAFFIC_DIMS.get(kind, Vector2(0.95, 2.2))
 	var zb: Vector2 = GameConfig.TRAFFIC_Z_BOUNDS.get(kind, Vector2(-dims.y, dims.y))
 	var z_back := zb.x
 	var z_front := zb.y
-	var spd_rng: Vector2 = GameConfig.TRAFFIC_SPEEDS.get(kind, Vector2(10.0, 15.0))
-	var spd := _rng.randf_range(spd_rng.x, spd_rng.y)
 	var body := node.get_node("body") as MeshInstance3D
 	var body_mat := body.material_override as ShaderMaterial
-	body_mat.set_shader_parameter("wheel_distance", z)
 	var lamps := _traffic_lamp_layout(kind, body.mesh)
 	var tails := Node3D.new()
 	tails.name = "TailLights"
@@ -1653,11 +1683,54 @@ func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> vo
 	var tail_glow := _road_pool(node, "TailGlow", _tail_pool_mat, Vector2(dims.x * 3.5, 3.6), z_back - 1.55)
 	var head_pool := _road_pool(node, "HeadPool", _head_pool_mat, Vector2(dims.x * 5.5, 10.0), z_front + 4.85)
 
-	# Traffic holds its lane unless dodging an actual obstacle/ramp (zero random weaving!)
-	vehicles.append({
-		"node": node,
-		"kind": kind,
-		"dims": dims,
+	return {
+		"node": node, "kind": kind, "dims": dims, "body_mat": body_mat,
+		"indicators": indicators, "stop_lamps": tails, "head_lights": heads,
+		"tail_glow": tail_glow, "head_pool": head_pool,
+	}
+
+
+func _recycle_car(car: Dictionary) -> void:
+	var node: Node3D = car.node
+	if not is_instance_valid(node) or node.is_queued_for_deletion():
+		return
+	var spares: Array = _spare_cars.get(car.kind, [])
+	if spares.size() >= SPARES_PER_KIND or not _spare_cars.has(car.kind):
+		node.queue_free()
+		return
+	node.hide()
+	# Keep only the visual references. Never retain AI, damage or scoring flags.
+	spares.append(car.visual)
+
+
+func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> void:
+	var kind := forced_kind
+	var paint: Color
+	if vice_city_mode and kind.is_empty():
+		kind = GameConfig.VICE_TRAFFIC_KINDS[_rng.randi() % GameConfig.VICE_TRAFFIC_KINDS.size()]
+		paint = Color(GameConfig.VICE_CAR_COLORS[_rng.randi() % GameConfig.VICE_CAR_COLORS.size()])
+	else:
+		if kind.is_empty():
+			kind = _pick_weighted_traffic_kind()
+		paint = Color(TRAFFIC_COLORS[_rng.randi() % TRAFFIC_COLORS.size()])
+	var spares: Array = _spare_cars.get(kind, [])
+	var visual: Dictionary = _build_car_visual(kind) if spares.is_empty() else spares.pop_back()
+	var node: Node3D = visual.node
+	node.transform = Transform3D(Basis.IDENTITY, Vector3(GameConfig.lane_x(lane_idx), 0.0, z))
+	var body_mat: ShaderMaterial = visual.body_mat
+	var rgb := Vector3(paint.r, paint.g, paint.b)
+	body_mat.set_shader_parameter("paint_colour", rgb)
+	body_mat.set_shader_parameter("cab_colour", rgb)
+	body_mat.set_shader_parameter("wheel_distance", z)
+	body_mat.set_shader_parameter("left_on", false)
+	body_mat.set_shader_parameter("right_on", false)
+	for indicator: MeshInstance3D in visual.indicators:
+		indicator.hide()
+	var spd_rng: Vector2 = GameConfig.TRAFFIC_SPEEDS.get(kind, Vector2(10.0, 15.0))
+	var spd := _rng.randf_range(spd_rng.x, spd_rng.y)
+	var car := visual.duplicate()
+	car.merge({
+		"visual": visual,
 		"lane": lane_idx,
 		"speed": spd,
 		"cruise_speed": spd,
@@ -1672,15 +1745,12 @@ func _spawn_traffic_car(lane_idx: int, z: float, forced_kind: String = "") -> vo
 		"shift_cooldown": 0.0,
 		"urgent_dodge": false,
 		"blinker_t": 0.0,
-		"body_mat": body_mat,
 		"signal_side": 0,
-		"indicators": indicators,
-		"stop_lamps": tails,
-		"braking": false,
-		"head_lights": heads,
-		"tail_glow": tail_glow,
-		"head_pool": head_pool,
+		"braking": true, # Force a full light reset even after a night-time crash.
 	})
+	_set_traffic_lights(car, false, false)
+	node.show()
+	vehicles.append(car)
 
 
 func _spawn_roadwork(lane_idx: int, z: float) -> void:
@@ -1901,7 +1971,10 @@ func trigger_question_now(player: PlayerController, question_bank: QuestionBank,
 				if is_instance_valid(ed.get("node")):
 					var ez := (ed.node as Node3D).position.z
 					if ez >= gate_clear_from and ez <= gate_clear_to:
-						(ed.node as Node3D).queue_free()
+						if is_same(arr, vehicles):
+							_recycle_car(ed)
+						else:
+							(ed.node as Node3D).queue_free()
 						arr.remove_at(ei)
 		for ri in range(ramps.size() - 1, -1, -1):
 			var rd: Dictionary = ramps[ri]
@@ -1959,11 +2032,10 @@ static func build_gate_layout(ans_count: int, offset_choice: int = 0) -> Array[i
 	return [0, 1, 2, 3]
 
 
-func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q: Dictionary, answer_time: float, gate_dist: float, is_branch_question: bool = false) -> void:
-	_clear_active_gate()
+func _build_gate_visual(ans_count: int, lane_to_answer: Array[int]) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "AnswerGateArray"
-	root.position = Vector3(0.0, 0.0, gate_z)
+	root.hide()
 	add_child(root)
 
 	var gate_panels: Array[Dictionary] = []
@@ -1982,31 +2054,32 @@ func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q
 	bar.position = Vector3(0.0, 6.2, 0.0)
 	root.add_child(bar)
 
-	if is_branch_question:
-		var badge := MeshInstance3D.new()
-		var bgm := BoxMesh.new()
-		bgm.size = Vector3(5.6, 0.82, 0.25)
-		badge.mesh = bgm
-		var bg_mat := StandardMaterial3D.new()
-		bg_mat.albedo_color = GameConfig.GOLD
-		bg_mat.emission_enabled = true
-		bg_mat.emission = GameConfig.GOLD
-		bg_mat.emission_energy_multiplier = 1.2
-		bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		badge.material_override = bg_mat
-		badge.position = Vector3(0.0, 6.95, -0.25)
-		root.add_child(badge)
-		var blbl := Label3D.new()
-		blbl.text = "СПЕЦ-МАРШРУТ"
-		blbl.font = _font_bold
-		blbl.font_size = 56
-		blbl.pixel_size = 0.011
-		blbl.modulate = Color.WHITE
-		blbl.outline_modulate = Color("#B06000")
-		blbl.outline_size = 8
-		blbl.position = Vector3(0.0, 6.95, -0.40)
-		blbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-		root.add_child(blbl)
+	var badge_root := Node3D.new()
+	root.add_child(badge_root)
+	var badge := MeshInstance3D.new()
+	var bgm := BoxMesh.new()
+	bgm.size = Vector3(5.6, 0.82, 0.25)
+	badge.mesh = bgm
+	var bg_mat := StandardMaterial3D.new()
+	bg_mat.albedo_color = GameConfig.GOLD
+	bg_mat.emission_enabled = true
+	bg_mat.emission = GameConfig.GOLD
+	bg_mat.emission_energy_multiplier = 1.2
+	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	badge.material_override = bg_mat
+	badge.position = Vector3(0.0, 6.95, -0.25)
+	badge_root.add_child(badge)
+	var blbl := Label3D.new()
+	blbl.text = "СПЕЦ-МАРШРУТ"
+	blbl.font = _font_bold
+	blbl.font_size = 56
+	blbl.pixel_size = 0.011
+	blbl.modulate = Color.WHITE
+	blbl.outline_modulate = Color("#B06000")
+	blbl.outline_size = 8
+	blbl.position = Vector3(0.0, 6.95, -0.40)
+	blbl.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	badge_root.add_child(blbl)
 
 	if ans_count == 2:
 		# 2 double-width gates (lanes 0-1 and lanes 2-3)
@@ -2058,6 +2131,25 @@ func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q
 				root.add_child(panel.node)
 				gate_panels.append(panel)
 
+	return {"root": root, "panels": gate_panels, "badge": badge_root}
+
+
+func _spawn_gate_3d(gate_z: float, ans_count: int, lane_to_answer: Array[int], q: Dictionary, answer_time: float, gate_dist: float, is_branch_question: bool = false) -> void:
+	_clear_active_gate()
+	var visual: Dictionary = _gate_visuals[lane_to_answer]
+	var root: Node3D = visual.root
+	var gate_panels: Array[Dictionary] = visual.panels
+	root.position.z = gate_z
+	visual.badge.visible = is_branch_question
+	for panel: Dictionary in gate_panels:
+		panel.focus = -1.0
+		var sheet: StandardMaterial3D = panel.mat
+		sheet.albedo_color = Color(GameConfig.ACCENT, 0.24)
+		sheet.emission = GameConfig.ACCENT
+		sheet.emission_energy_multiplier = 1.35
+		panel.pillar_mat.albedo_color = GameConfig.ACCENT
+		panel.pillar_mat.emission = GameConfig.ACCENT
+	root.show()
 	active_gate = {
 		"root": root,
 		"z": gate_z,
@@ -2534,7 +2626,7 @@ func _spawn_bus_lane(z: float) -> void:
 		if not bool(vd.smashed) and is_instance_valid(vd.get("node")):
 			var vn: Node3D = vd.node
 			if absf(vn.position.x - GameConfig.lane_x(3)) < 1.8 and vn.position.z >= z - 14.0 and vn.position.z <= z + length + 14.0:
-				vn.queue_free()
+				_recycle_car(vd)
 				vehicles.remove_at(vi)
 	_spawn_traffic_car(3, z + 20.0, "bus")
 	_spawn_traffic_car(3, z + 64.0, "bus")

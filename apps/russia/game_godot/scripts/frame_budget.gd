@@ -21,19 +21,24 @@ func reset(render_scale: float, has_shadows: bool, has_antialias: bool) -> void:
 	changes = 0
 	capped = false
 
-func sample(delta: float, eligible: bool, target_fps: int) -> Dictionary:
+## Games that only change pacing can share the timing filter without changing graphics.
+func is_slow_window(delta: float, eligible: bool, target_fps: int) -> bool:
 	if not eligible or delta <= 0.0 or delta > 0.25:
 		elapsed = 0.0
 		frames = 0
-		return {}
+		return false
 	elapsed += delta
 	frames += 1
-	if elapsed < WINDOW: return {}
+	if elapsed < WINDOW: return false
 	var average := elapsed / frames
 	elapsed = 0.0
 	frames = 0
 	# 60 FPS: act below about 48 sustained FPS; low-tier 30 FPS: below about 24.
-	if average <= 1.25 / maxi(target_fps, 1): return {}
+	return average > 1.25 / maxi(target_fps, 1)
+
+
+func sample(delta: float, eligible: bool, target_fps: int) -> Dictionary:
+	if not is_slow_window(delta, eligible, target_fps): return {}
 	if antialias:
 		antialias = false
 	elif scale > MIN_SCALE + 0.001:

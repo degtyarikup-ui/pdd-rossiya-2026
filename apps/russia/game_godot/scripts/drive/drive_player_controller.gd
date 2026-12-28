@@ -373,6 +373,22 @@ func _build_exhaust() -> void:
 	_stop_exhaust()
 
 
+## Draw the shared materials on temporary instances. The driver's timers,
+## upgrades and the visibility of the real effects remain untouched.
+func warm_effects(preview: Node3D) -> void:
+	# Sample one mesh per particle material. Drawing the whole pool would
+	# waste memory and fill rate before the first jump or skid.
+	for effect: Node3D in [
+		nitro_flames, _nitro_ground_glow, shield_dome, magnet_rig,
+		_wave_ring, _lane_guide_node, _tail_spill, fever_glow, evolve_ring,
+		_spark_pool[0].node, _smoke_pool[0].node, _splash_pool[0].node,
+	]:
+		var sample := effect.duplicate(0) as Node3D
+		preview.add_child(sample)
+		sample.global_transform = effect.global_transform
+		sample.show()
+
+
 func _stop_exhaust() -> void:
 	_nitro_power = 0.0
 	nitro_flames.hide()

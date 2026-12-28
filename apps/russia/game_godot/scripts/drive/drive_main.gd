@@ -5,6 +5,11 @@ enum GameState { TITLE, PLAYING, PAUSED, GAMEOVER }
 const BUFF_POOL := ["nitro_ram", "shield", "magnet"]
 const DEBUFF_POOL := ["glitch_invert", "flat_tire", "traffic_surge", "heavy_fog"]
 
+const FrameBudget := preload("res://scripts/frame_budget.gd")
+var _frame_budget := FrameBudget.new()
+var _adaptive_pacing := false
+var _warm_headlights := false
+
 var state := GameState.TITLE
 
 var env: Environment
@@ -214,9 +219,33 @@ func _finish_boot(loader: Loader) -> void:
 	if not is_inside_tree() or _exiting:
 		return
 	if DisplayServer.get_name() != "headless":
-		await get_tree().process_frame
-		if not is_inside_tree() or _exiting:
-			return
+		# Instancing alone does not compile Compatibility's first-use shaders.
+		# Draw the common variants under the opaque cover, before accepting input.
+		var preview := state == GameState.TITLE and not in_garage
+		var sections: Node3D
+		if preview:
+			sections = road_world.warm_sections()
+			player.warm_effects(sections)
+			traffic.begin_render_warmup()
+			hud.set_render_warmup(true)
+		for frame in (3 if preview else 1):
+			await get_tree().process_frame
+			if not is_inside_tree() or _exiting:
+				return
+			# The first sunset otherwise compiles the lit road, player and
+			# traffic variants in the same frame as the weather transition.
+			if preview and frame == 1 and state == GameState.TITLE:
+				_warm_headlights = true
+				_sync_headlights()
+		if _warm_headlights:
+			_warm_headlights = false
+			_sync_headlights()
+		if sections != null:
+			sections.hide()
+			sections.queue_free()
+		if preview and state == GameState.TITLE:
+			traffic.end_render_warmup()
+			hud.set_render_warmup(false)
 	loader.dismiss()
 
 
@@ -391,6 +420,17 @@ func _parse_cli_args(args: Array = []) -> void:
 			_cli_biome = arg.substr(8)
 
 
+## A single sustained slowdown can select a stable 30 Hz cadence for this session.
+## Never lower the resolution, remove shadows or switch MSAA during the run.
+func _sample_frame_time(delta: float) -> void:
+	if not _adaptive_pacing:
+		return
+	var driving := state == GameState.PLAYING and _hitstop <= 0.0 and not _exiting
+	if _frame_budget.is_slow_window(delta, driving, Engine.max_fps):
+		Engine.max_fps = 30
+		_adaptive_pacing = false
+
+
 func _setup_scene_nodes() -> void:
 	env = Environment.new()
 	world_env = WorldEnvironment.new()
@@ -400,17 +440,28 @@ func _setup_scene_nodes() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-41, 58, 0)
 	var mobile := OS.has_feature("android") or OS.has_feature("ios")
+	var pinned := false
 	var tier := Quality.initial(RenderingServer.get_video_adapter_name(), mobile)
 	for arg in Host.user_args():
 		if arg.begins_with("--quality=") and arg.trim_prefix("--quality=") in Quality.PROFILES:
 			tier = arg.trim_prefix("--quality=")
+			pinned = true
 	var profile: Dictionary = Quality.PROFILES[tier]
 	var viewport := get_viewport()
+	var prev_fps := Engine.max_fps
+	var target := int(profile.max_fps)
+	if mobile and target == 0:
+		target = 60
+	if prev_fps > 0 and (target == 0 or target > prev_fps):
+		target = prev_fps
+	Engine.max_fps = target
+	_adaptive_pacing = mobile and not pinned and target == 60
 	var prev_scale := viewport.scaling_3d_scale
 	var prev_msaa := viewport.msaa_3d
 	viewport.scaling_3d_scale = profile.scale
 	viewport.msaa_3d = profile.msaa
 	tree_exiting.connect(func():
+		Engine.max_fps = prev_fps
 		viewport.scaling_3d_scale = prev_scale
 		viewport.msaa_3d = prev_msaa
 	)
@@ -437,6 +488,7 @@ func _setup_scene_nodes() -> void:
 	road_world = RoadWorld.new()
 	road_world.name = "RoadWorld"
 	add_child(road_world)
+	road_world.set_lightweight_scenery(not sun.shadow_enabled)
 	road_world.setup(env, sun, _cli_biome if not _cli_biome.is_empty() else "summer")
 
 	showroom = GarageShowroom.new()
@@ -769,7 +821,12 @@ func _connect_signals() -> void:
 	)
 	traffic.capsule_collected.connect(_on_capsule_collected)
 	traffic.question_resolved.connect(_on_question_resolved)
-	traffic.question_cancelled.connect(hud.hide_question)
+	traffic.question_cancelled.connect(func():
+		hud.hide_question()
+		# A portal can interrupt a question before the normal answer callback.
+		if state == GameState.PLAYING:
+			question_bank.prefetch_next_images(SaveData.mistake_ids)
+	)
 
 
 func _sync_debug_panel() -> void:
@@ -991,12 +1048,10 @@ func start_run() -> void:
 	SoundFX.stop_voice()
 	question_bank.reset_deck()
 	question_bank.reset_run_history()
+	question_bank.prefetch_next_images(SaveData.mistake_ids)
 	player.reset_run()
 	road_world.set_fog_debuff(false)
-	road_world.set_forced_biome(_debug_biome_override)
-	if _debug_biome_override.is_empty():
-		road_world.set_biome("summer", true)
-	road_world.rebuild_around(0.0)
+	road_world.reset_for_run(_debug_biome_override)
 	SoundFX.set_bgm_biome(road_world.current_biome, true)
 	traffic.exam_mode = exam_mode
 	traffic.suppress_auto_capsules = false
@@ -1025,10 +1080,7 @@ func go_to_title() -> void:
 	player.position = Vector3(GameConfig.lane_x(player.lane), 0.0, 0.0)
 	traffic.reset_run(false)
 	road_world.set_fog_debuff(false)
-	road_world.set_forced_biome(_debug_biome_override)
-	if _debug_biome_override.is_empty():
-		road_world.set_biome("summer", true)
-	road_world.rebuild_around(0.0)
+	road_world.reset_for_run(_debug_biome_override)
 	hud.show_title()
 
 
@@ -1130,6 +1182,8 @@ func _on_question_resolved(is_correct: bool, chosen_idx: int, q: Dictionary) -> 
 
 	if exam_mode and answered_count >= GameConfig.EXAM_QUESTIONS_TARGET and state == GameState.PLAYING:
 		_finish_exam_run()
+	if state == GameState.PLAYING:
+		question_bank.prefetch_next_images(SaveData.mistake_ids)
 
 
 func _finish_exam_run() -> void:
@@ -1216,6 +1270,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_sample_frame_time(delta)
 	var dt := minf(delta, 0.05)
 
 	if _hitstop > 0.0:
@@ -1409,7 +1464,7 @@ func _process(delta: float) -> void:
 
 
 func _sync_headlights() -> float:
-	var strength := road_world.get_headlight_strength()
+	var strength := 0.65 if _warm_headlights else road_world.get_headlight_strength()
 	player.set_headlights(strength)
 	road_world.project_headlights(player.headlight_beams, strength)
 	return strength

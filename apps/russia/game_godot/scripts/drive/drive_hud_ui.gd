@@ -137,7 +137,7 @@ var q_answer_chips: Array[PanelContainer] = []
 var q_answer_labels: Array[Label] = []
 var q_feedback_banner: PanelContainer
 var q_feedback_label: Label
-var _current_q_data: Dictionary = {}
+var _picture_request := 0
 var _q_hide_timer := 0.0
 var _q_shown_result := false
 
@@ -237,7 +237,14 @@ func apply_insets(top_px: float, bottom_px: float) -> void:
 
 
 func set_question_bank(qb: QuestionBank) -> void:
+	if _question_bank_ref != null and _question_bank_ref != qb:
+		_question_bank_ref.shutdown_images()
 	_question_bank_ref = qb
+
+
+func _exit_tree() -> void:
+	if _question_bank_ref != null:
+		_question_bank_ref.shutdown_images()
 
 
 func _box(color: Color, radius: int = 12, border_col: Color = Color.TRANSPARENT, border_w: int = 0) -> StyleBoxFlat:
@@ -907,6 +914,18 @@ func _build_question_panel() -> void:
 	_question_rewards = _ride_row(feedback, 6)
 	_ride_top.move_child(event_banner, -1)
 	_pass_steering(play_hud)
+
+
+## Draw the picture mask with an existing texture, without consuming a question.
+func set_render_warmup(active: bool) -> void:
+	play_hud.visible = active
+	question_panel.visible = active
+	_attach_picture(_ride_sprites[0] if active else null)
+
+
+func _on_picture_loaded(texture: Texture2D, request: int) -> void:
+	if request == _picture_request and question_panel.visible and texture != null:
+		_attach_picture(texture)
 
 
 func _attach_picture(texture: Texture2D) -> void:
@@ -1870,7 +1889,7 @@ func open_mistakes() -> void:
 			image.hide()
 			column.add_child(image)
 			_question_bank_ref.request_image(q.image, func(texture: Texture2D):
-				if texture != null and is_instance_valid(image):
+				if texture != null and is_instance_valid(image) and image.is_inside_tree():
 					image.texture = texture
 					image.show()
 			)
@@ -1886,6 +1905,12 @@ func open_mistakes() -> void:
 
 # --- Public screen transitions & updates ---
 func clear_transient_overlays() -> void:
+	hide_question()
+	# A closed review must not keep additional textures pinned during the next ride.
+	for child in mistakes_list.get_children():
+		mistakes_list.remove_child(child)
+		child.queue_free()
+	_last_mistakes.clear()
 	btn_brake.set_active(false)
 	btn_turbo.set_charge(0.0, false)
 	_bonus.hide()
@@ -1913,7 +1938,6 @@ func show_title() -> void:
 	clear_transient_overlays()
 	title_root.visible = true
 	play_hud.visible = false
-	question_panel.visible = false
 	garage_overlay.visible = false
 	_close_sheet()
 	_results.hide_results()
@@ -1931,7 +1955,6 @@ func show_playing() -> void:
 	mistakes_overlay.visible = false
 	if debug_panel != null:
 		debug_panel.visible = false
-	question_panel.visible = false
 	if buff_bar != null:
 		buff_bar.visible = false
 	if vice_pill != null:
@@ -1963,11 +1986,7 @@ func show_gameover(score: int, is_new_record: bool, dist_m: int, stars_earned: i
 	title_root.hide()
 	play_hud.hide()
 	_close_sheet()
-	question_panel.hide()
 	mistakes_overlay.hide()
-	for child in mistakes_list.get_children():
-		mistakes_list.remove_child(child)
-		child.queue_free()
 	_last_mistakes = mistakes.duplicate()
 	_results.set_car()
 	_results.title_label.text = header_title if not header_title.is_empty() else Ui.t("gameOver")
@@ -2114,7 +2133,7 @@ func show_bonus(icon: RideIcon, points: int, caption: String) -> void:
 
 
 func show_question(q: Dictionary) -> void:
-	_current_q_data = q
+	_picture_request += 1
 	_q_shown_result = false
 	_q_hide_timer = 0.0
 	_mission_stars = 0
@@ -2132,11 +2151,7 @@ func show_question(q: Dictionary) -> void:
 	q_text_label.text = String(q.get("question", ""))
 	_attach_picture(null)
 	if _question_bank_ref != null and q.get("image") != null:
-		var expected_qid := String(q.get("id", ""))
-		_question_bank_ref.request_image(q.image, func(loaded: Texture2D):
-			if loaded != null and question_panel.visible and String(_current_q_data.get("id", "")) == expected_qid:
-				_attach_picture(loaded)
-		)
+		_question_bank_ref.request_image(q.image, _on_picture_loaded.bind(_picture_request))
 
 	var answers: Array = q.get("answers", [])
 	var total := 0
@@ -2158,6 +2173,8 @@ func show_question(q: Dictionary) -> void:
 
 
 func hide_question() -> void:
+	_picture_request += 1
+	_attach_picture(null)
 	question_panel.visible = false
 	_q_shown_result = false
 	_q_hide_timer = 0.0
@@ -2316,6 +2333,8 @@ func set_fx_levels(speed_lines: float, glitch: float, fever: float, flat_tire: f
 
 
 func _process(delta: float) -> void:
+	if _question_bank_ref != null:
+		_question_bank_ref.poll_images()
 	if pause_overlay.visible:
 		return
 	_fx_clock += delta

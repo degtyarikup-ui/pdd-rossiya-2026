@@ -12,6 +12,7 @@ from tools.multi_app.test_pck import pack
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts/godot_android_assets.sh'
 IOS_SCRIPT = SCRIPT.with_name('godot_ios_assets.sh')
+SNAPSHOT = SCRIPT.parents[1] / 'tools/godot_export/store_snapshot.py'
 
 
 class GodotExportTests(unittest.TestCase):
@@ -29,6 +30,7 @@ class GodotExportTests(unittest.TestCase):
                 preset.write_text(original)
                 ui = root / 'tools/godot_export/export_ui.py'
                 ui.parent.mkdir(parents=True)
+                shutil.copyfile(SNAPSHOT, ui.parent / SNAPSHOT.name)
                 ui.write_text('pass\n')
                 (ui.parent / 'export_question_images.py').write_text('pass\n')
                 (ui.parent / 'export_question_audio.py').write_text('pass\n')
@@ -49,7 +51,7 @@ fi
 exit 0
 ''')
                 binary.chmod(0o755)
-                env = dict(os.environ, HOME=str(home), FAIL_STAGE=stage,
+                env = dict(os.environ, HOME=str(home), FAIL_STAGE=stage, PDD_STORE_BUILD='0',
                            PATH=str(binary.parent) + ':' + os.environ['PATH'])
                 result = subprocess.run(['bash', 'scripts/godot_android_assets.sh'], cwd=root,
                                         env=env, capture_output=True, text=True)
@@ -72,6 +74,7 @@ class GodotIosExportTests(unittest.TestCase):
         (scenery / 'test.import').write_text('author uncommitted scenery')
         tools = root / 'tools/godot_export'
         tools.mkdir(parents=True)
+        shutil.copyfile(SNAPSHOT, tools / SNAPSHOT.name)
         for name in ('ui', 'question_images', 'question_audio'):
             (tools / f'export_{name}.py').write_text('pass\n')
         (tools / 'export_question_audio.py').write_text(
@@ -108,7 +111,7 @@ fi
 exit 0
 ''')
         binary.chmod(0o755)
-        env = dict(os.environ, HOME=str(home), FAIL_STAGE=stage,
+        env = dict(os.environ, HOME=str(home), FAIL_STAGE=stage, PDD_STORE_BUILD='0',
                    PATH=str(binary.parent) + ':' + os.environ['PATH'])
         result = subprocess.run(['bash', 'scripts/godot_ios_assets.sh'], cwd=root,
                                 env=env, capture_output=True, text=True)

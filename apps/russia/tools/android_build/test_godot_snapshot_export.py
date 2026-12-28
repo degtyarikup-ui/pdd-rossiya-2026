@@ -26,7 +26,7 @@ class SnapshotExportTests(unittest.TestCase):
         (root / 'game_godot/export_presets.cfg').write_text('[preset.0.options]\npackage/signed=true\n[preset.1]\n')
         situation = root / 'game_godot/situations/ticket_1_1'
         situation.mkdir(parents=True)
-        (situation / 'scene.json').write_text('{}')
+        (situation / 'scene.json').write_text('{ }')
         (situation / 'scene.glb').write_text('shared geometry')
         (situation / 'notes.md').write_text('not an export input')
         (root / 'fixture.pck').write_bytes(pack())
@@ -34,6 +34,7 @@ class SnapshotExportTests(unittest.TestCase):
         (root / 'lib').mkdir()
         tools = root / 'tools/godot_export'
         tools.mkdir(parents=True)
+        shutil.copyfile(ROOT / 'tools/godot_export/store_snapshot.py', tools / 'store_snapshot.py')
         for name in ('ui', 'question_images'):
             (tools / f'export_{name}.py').write_text('pass\n')
         (tools / 'export_question_audio.py').write_text("import sys\nassert '--check' in sys.argv\n")
@@ -64,17 +65,19 @@ if os.environ['FAIL_STAGE'] == stage:
 if stage == 'export' and os.environ['FAIL_STAGE'] != 'missing':
     destination = pathlib.Path(sys.argv[-1])
     if destination.suffix == '.apk':
+        assert (project / 'situations/ticket_1_1/scene.json').read_text() == '{}'
         with zipfile.ZipFile(destination,'w') as z: z.writestr('assets/project.binary','fresh validated game')
     else:
         for suffix in ('html','js','wasm','pck'):
             destination.with_suffix('.'+suffix).write_bytes(pathlib.Path('fixture.pck').read_bytes() if suffix == 'pck' else b'fresh validated game')
 ''')
         binary.chmod(0o755)
-        env = dict(os.environ, HOME=str(home), FAIL_STAGE=failure,
+        env = dict(os.environ, HOME=str(home), FAIL_STAGE=failure, PDD_STORE_BUILD='0',
                    PATH=str(binary.parent) + ':' + os.environ['PATH'])
         result = subprocess.run(['bash', 'scripts/' + script], cwd=root, env=env,
                                 capture_output=True, text=True)
         self.assertEqual(scenery.read_text(), 'author edits')
+        self.assertEqual((situation / 'scene.json').read_text(), '{ }')
         self.assertEqual(list((root / 'scratch').iterdir()), [])
         return result, previous, output
 
