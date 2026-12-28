@@ -83,6 +83,34 @@ export async function handleErrorExportUpdate(env, update) {
   return Boolean((await response.json()).handled);
 }
 
+// One delivered workers.dev alert per queue. A recovery can annotate that
+// message without delaying any alert or putting a hold on the shared FIFO.
+const primaryAlertKey = 'ops:ru_api:primary';
+async function editPrimaryRecovery(env, alert, chatId, threadId, recovery) {
+  const age = Date.now() - alert.at;
+  if (alert.chatId !== chatId || !threadId || alert.threadId !== threadId ||
+      !(age >= 0 && age <= 86400000) || !Number.isSafeInteger(alert.messageId) ||
+      alert.messageId <= 0 || !alert.text) return null;
+  const text = recovery + '\n\n' + alert.text;
+  if (text.length > 4096) return null;
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/editMessageText`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: alert.messageId, text,
+        parse_mode: 'HTML', disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (response.status === 429) return response;
+    const result = await response.json();
+    // A previous delivery may have reached Telegram before the queue restarted.
+    if ((response.ok && result.ok) ||
+        (response.status === 400 && /message is not modified/i.test(result.description))) {
+      return Response.json({ ok: true, result: { message_id: alert.messageId, message_thread_id: threadId } });
+    }
+  } catch { /* Fall back to the ordinary protected recovery below. */ }
+  return null;
+}
+
 // Persist before acknowledging a notification. One chat is drained at a
 // conservative group-safe rate; Telegram retry_after survives worker restarts.
 export class TelegramQueue {
@@ -463,7 +491,11 @@ export class TelegramQueue {
           if (threadId) payload.message_thread_id = Number(threadId);
           body = JSON.stringify(payload);
         }
-        const response = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/${method}`, {
+        const primary = method === 'sendMessage' && /^pdd-vps-ru:primary:([1-9]\d*):(alert|recovered)$/.exec(item.dedupKey);
+        const active = primary?.[2] === 'recovered' && await this.state.storage.get(primaryAlertKey);
+        const matching = active && active.since === primary[1];
+        const edited = matching ? await editPrimaryRecovery(this.env, active, chatId, threadId, item.text) : null;
+        const response = edited ?? await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/${method}`, {
           method: 'POST', headers, body,
           signal: AbortSignal.timeout(10000),
         });
@@ -477,6 +509,10 @@ export class TelegramQueue {
             const delivery = { messageId: result.result.message_id, threadId: result.result.message_thread_id };
             await this.state.storage.transaction(async txn => {
               await txn.put('seen:' + item.dedupKey, { delivery });
+              if (primary?.[2] === 'alert' && delivery.messageId > 0 && threadId &&
+                  delivery.threadId === threadId && String(result.result.chat?.id) === chatId) {
+                await txn.put(primaryAlertKey, { ...delivery, chatId, since: primary[1], at: Date.now(), text: item.text });
+              } else if (matching) await txn.delete(primaryAlertKey);
               await txn.delete(key);
             });
           } else await this.state.storage.delete(key);

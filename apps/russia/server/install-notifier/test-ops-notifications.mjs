@@ -159,3 +159,113 @@ test('a deleted financial topic does not send expenses to General', async t => {
   assert.equal(requests, 1);
   assert.equal((await storage.list({ prefix: 'failed:' })).size, 1);
 });
+
+function routeQueue(t, respond = () => null) {
+  const storage = memory(), calls = [];
+  const env = { BOT_TOKEN: 'fixture', CHAT_ID: '-100123', TELEGRAM_TOPIC_ERRORS: '7' };
+  let now = initial;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const method = url.split('/').at(-1), body = JSON.parse(options.body);
+    calls.push({ method, ...body });
+    return respond(method, body) ?? Response.json({ ok: true, result: {
+      chat: { id: Number(body.chat_id) }, message_thread_id: body.message_thread_id,
+      message_id: body.message_id ?? calls.length,
+    } });
+  });
+  // Fresh queue instances model a restart between accepting and sending.
+  const queue = () => new TelegramQueue({ storage }, env);
+  const enqueue = async (kind, since = initial, host = 'primary') => {
+    const dedupKey = 'pdd-vps-ru:' + host + ':' + since + ':' + kind;
+    const text = (kind === 'alert' ? '🔴 Сбой ' : '🟢 Восстановлено ') + host + ' ' + since;
+    const response = await queue().enqueue({ text, topic: 'errors', dedupKey });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  return { storage, calls, env, enqueue, drain: () => queue().alarm(), advance: ms => { now += ms; } };
+}
+
+test('workers.dev alerts are immediate and recovery edits only the matching delivered message, once', async t => {
+  const { calls, storage, enqueue, drain } = routeQueue(t);
+  await enqueue('alert');
+  await enqueue('recovered');
+  await drain();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'sendMessage');
+  assert.equal(calls[0].message_thread_id, 7);
+  assert.match(calls[0].text, /^🔴/);
+  await drain();
+  assert.equal(calls[1].method, 'editMessageText');
+  assert.equal(calls[1].chat_id, '-100123');
+  assert.equal(calls[1].message_id, 1);
+  assert.equal(calls[1].message_thread_id, undefined);
+  assert.equal(calls[1].text, '🟢 Восстановлено primary ' + initial + '\n\n' + calls[0].text);
+  assert.equal((await enqueue('alert')).duplicate, true);
+  assert.deepEqual((await enqueue('recovered')).delivery, { messageId: 1, threadId: 7 });
+  await drain();
+  assert.equal(calls.length, 2);
+  assert.equal(await storage.get('ops:ru_api:primary'), null);
+});
+
+test('an old, unknown or mismatched recovery never edits a different route, chat, thread or incident', async t => {
+  const { calls, storage, enqueue, drain, advance, env } = routeQueue(t);
+  async function send(...args) { await enqueue(...args); await drain(); }
+  await send('recovered', initial - 1);
+  await send('alert');
+  for (const host of ['gateway', 'probes']) {
+    await send('alert', initial, host);
+    await send('recovered', initial, host);
+  }
+  await send('alert', initial + 1);
+  assert.equal((await storage.list({ prefix: 'ops:ru_api:' })).size, 1);
+  await send('recovered');
+  env.TELEGRAM_TOPIC_ERRORS = '8';
+  await send('recovered', initial + 1);
+  await send('alert', initial + 2);
+  env.CHAT_ID = '-100222';
+  await send('recovered', initial + 2);
+  await send('alert', initial + 3);
+  advance(86400001);
+  await send('recovered', initial + 3);
+  assert.equal(calls.length, 13);
+  assert.ok(calls.every(call => call.method === 'sendMessage' && call.message_thread_id));
+  assert.equal(calls[8].message_thread_id, 8);
+  assert.equal(calls[10].chat_id, '-100222');
+});
+
+test('deleted workers.dev alert falls back to a separate protected recovery without delaying the queue', async t => {
+  const { calls, enqueue, drain } = routeQueue(t, method => method === 'editMessageText'
+    ? Response.json({ ok: false, description: 'message to edit not found' }, { status: 400 }) : null);
+  await enqueue('alert');
+  await enqueue('recovered');
+  await enqueue('alert', initial, 'gateway');
+  await drain();
+  await drain();
+  await drain();
+  assert.deepEqual(calls.map(c => c.method), ['sendMessage', 'editMessageText', 'sendMessage', 'sendMessage']);
+  assert.match(calls[2].text, /^🟢/);
+  assert.equal(calls[2].message_thread_id, 7);
+  assert.match(calls[3].text, /gateway/);
+});
+
+test('edit rate limits survive restart and an already edited recovery is not sent twice', async t => {
+  let edits = 0;
+  const { calls, storage, enqueue, drain, advance } = routeQueue(t, method => {
+    if (method !== 'editMessageText') return null;
+    return ++edits === 1 ? Response.json({ parameters: { retry_after: 20 } }, { status: 429 })
+      : Response.json({ description: 'Bad Request: message is not modified' }, { status: 400 });
+  });
+  await enqueue('alert');
+  await enqueue('recovered');
+  await drain();
+  await drain();
+  assert.equal(await storage.get('telegram:retry_at'), initial + 21000);
+  advance(20000);
+  await drain();
+  assert.equal(calls.length, 2);
+  advance(1000);
+  await drain();
+  assert.deepEqual(calls.map(c => c.method), ['sendMessage', 'editMessageText', 'editMessageText']);
+  assert.deepEqual((await enqueue('recovered')).delivery, { messageId: 1, threadId: 7 });
+  assert.equal((await storage.list({ prefix: 'q:' })).size, 0);
+});
