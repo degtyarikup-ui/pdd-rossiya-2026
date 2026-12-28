@@ -2050,6 +2050,44 @@ func _test_v15_polish_all_7() -> void:
 		if m is PlaneMesh and (m as PlaneMesh).size.y > 4.0:
 			wall_sheets += 1
 	assert_true(wall_sheets == 0, "Unified fork gate must have no tall orange/green translucent walls (got %d)" % wall_sheets)
+	# Round-2 checks: stationary world-anchored wind turbines, countryside field/plots, boat flybridge pillars
+	rw.set_forced_zone("park")
+	rw.set_forced_biome("summer")
+	rw.rebuild_around(1800.0)
+	rw.tick(0.016, 1800.0, 1800.0)
+	var tracked_wt: Node3D = null
+	var tracked_z := 0.0
+	for wt: Node3D in rw._country_turbines:
+		if wt.visible and wt.position.z > 1840.0 and wt.position.z < 2000.0:
+			tracked_wt = wt
+			tracked_z = wt.position.z
+			break
+	assert_true(tracked_wt != null, "Expected a visible wind turbine ahead in countryside")
+	if tracked_wt != null:
+		rw.tick(0.016, 1816.0, 1816.0)
+		assert_true(absf(tracked_wt.position.z - tracked_z) < 0.01, "Wind turbine must remain anchored in world Z (was %.2f, now %.2f)" % [tracked_z, tracked_wt.position.z])
+	# Countryside wheat field & fenced homestead plots exist and hide beside tunnel portal
+	assert_true(rw.zone_country_field_nodes.size() == rw.TOTAL_CHUNKS and rw.zone_country_plot_nodes.size() == rw.TOTAL_CHUNKS, "Countryside field & homestead plot node arrays must match chunk count")
+	rw.set_forced_zone("")
+	var mid_c_chunk := int(2160.0 / GameConfig.CHUNK_LENGTH) # even chunk inside countryside
+	rw.rebuild_around(float(mid_c_chunk) * GameConfig.CHUNK_LENGTH)
+	var mid_c_slot := posmod(mid_c_chunk, rw.TOTAL_CHUNKS)
+	assert_true(rw.zone_country_field_nodes[mid_c_slot].visible, "Countryside wheat field must be visible inside park zone")
+	var pre_t_chunk := int((GameConfig.ZONE_DISTANCE * 3.0 - GameConfig.CHUNK_LENGTH) / GameConfig.CHUNK_LENGTH)
+	rw.rebuild_around(float(pre_t_chunk) * GameConfig.CHUNK_LENGTH)
+	var pre_t_slot := posmod(pre_t_chunk, rw.TOTAL_CHUNKS)
+	assert_true(not rw.zone_country_field_nodes[pre_t_slot].visible and not rw.zone_country_plot_nodes[pre_t_slot].visible, "Countryside field & plots must hide adjacent to tunnel portal")
+	# Boats & Vice City yachts must have vertical flybridge support pillars (no floating canopy!)
+	for boat_check: Array in [[rw._bridge_boats[0], "river cruiser 0"], [rw._bridge_boats[2], "river cruiser 2"], [rw._vice_yachts[0], "vice yacht 0"]]:
+		var b_node: Node3D = boat_check[0]
+		var pillars := 0
+		for ch in b_node.find_children("*", "MeshInstance3D", true, false):
+			var mi := ch as MeshInstance3D
+			if mi.mesh is BoxMesh:
+				var bs := (mi.mesh as BoxMesh).size
+				if bs.x < 0.25 and bs.z < 0.25 and bs.y > 0.65:
+					pillars += 1
+		assert_true(pillars >= 4, "%s must have 4+ flybridge support pillars (got %d)" % [boat_check[1], pillars])
 	tg_ev.free()
 	rw.free()
 	sun.free()
