@@ -25,6 +25,7 @@ var mistake_ids: Array[String] = []
 
 var _is_headless := false
 var _loaded := false
+var _dirty := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -163,7 +164,14 @@ func save_data(path: String = SAVE_PATH) -> bool:
 		return false
 	file.store_string(JSON.stringify(payload, "\t"))
 	file.close()
+	_dirty = false
 	return true
+
+
+func flush_if_dirty() -> void:
+	if _dirty:
+		_dirty = false
+		save_data()
 
 
 func is_skin_unlocked(skin_id: String) -> bool:
@@ -402,8 +410,10 @@ func advance_missions(event_type: String, amount: int = 1) -> Array[Dictionary]:
 				total_coins += reward
 				completed_missions_count += 1
 				just_completed.append(m.duplicate())
-	if changed:
+	if not just_completed.is_empty():
 		save_data()
+	elif changed:
+		_dirty = true
 	return just_completed
 
 

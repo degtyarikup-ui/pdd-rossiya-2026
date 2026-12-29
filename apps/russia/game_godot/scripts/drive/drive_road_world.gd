@@ -122,6 +122,9 @@ var zone_bridge_nodes: Array[Node3D] = []
 var zone_bridge_abutment_in_nodes: Array[Node3D] = []
 var zone_bridge_abutment_out_nodes: Array[Node3D] = []
 var zone_country_nodes: Array[Node3D] = []
+var zone_country_hill_mid_nodes: Array[MeshInstance3D] = []
+var zone_country_hill_in_nodes: Array[MeshInstance3D] = []
+var zone_country_hill_out_nodes: Array[MeshInstance3D] = []
 var zone_country_field_nodes: Array[Node3D] = []
 var zone_country_plot_nodes: Array[Node3D] = []
 var zone_tunnel_nodes: Array[Node3D] = []
@@ -212,7 +215,7 @@ func setup(env: Environment, dir_light: DirectionalLight3D, initial_biome: Strin
 func warm_sections() -> Node3D:
 	var preview := Node3D.new()
 	add_child(preview)
-	for item: Node3D in [zone_bridge_nodes[0], zone_country_nodes[0], zone_country_field_nodes[0],
+	for item: Node3D in [zone_bridge_nodes[0], zone_country_nodes[0], zone_country_hill_mid_nodes[0], zone_country_field_nodes[0],
 			zone_country_plot_nodes[0], zone_tunnel_nodes[0], zone_tunnel_portal_in_nodes[0]]:
 		var section := item.duplicate(0) as Node3D
 		section.position.z += CHUNK_LEN
@@ -900,7 +903,7 @@ func _build_chunks() -> void:
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 grass_col : source_color = vec3(0.29, 0.45, 0.23);
-uniform vec3 rock_col : source_color = vec3(0.40, 0.44, 0.49);
+uniform vec3 rock_col : source_color = vec3(0.46, 0.47, 0.46);
 uniform float snow_amount = 0.0;
 varying vec3 v_pos;
 varying vec3 v_nrm;
@@ -911,15 +914,19 @@ void vertex() {
 void fragment() {
 	vec3 n = normalize(v_nrm);
 	float up = clamp(n.y, 0.0, 1.0);
-	float grass_w = smoothstep(0.55, 0.80, up);
-	float strata_hi = sin(v_pos.y * 1.45 + sin(v_pos.x * 0.22 + v_pos.z * 0.18) * 1.6) * 0.5 + 0.5;
-	float strata_lo = sin(v_pos.y * 0.58 - v_pos.x * 0.16 + v_pos.z * 0.14) * 0.5 + 0.5;
-	float f_detail = sin(v_pos.x * 0.62 + v_pos.z * 0.55) * sin(v_pos.z * 0.71 - v_pos.x * 0.41) * 0.5 + 0.5;
-	float g_macro = sin(v_pos.x * 0.18 - v_pos.z * 0.15) * 0.5 + 0.5;
-	float rock_tex = strata_hi * 0.42 + strata_lo * 0.34 + f_detail * 0.24;
-	float moss = smoothstep(0.45, 0.82, f_detail * 0.65 + g_macro * 0.35) * 0.22;
-	vec3 rock = mix(rock_col * mix(0.72, 1.18, rock_tex), grass_col * 0.90, moss);
-	vec3 grass = grass_col * mix(0.84, 1.15, g_macro * 0.58 + f_detail * 0.42);
+	float strata_hi = sin(v_pos.y * 1.18 + sin(v_pos.x * 0.16 + v_pos.z * 0.14) * 2.2) * 0.5 + 0.5;
+	float strata_lo = sin(v_pos.y * 0.44 - v_pos.x * 0.11 + v_pos.z * 0.13) * 0.5 + 0.5;
+	float f_detail = sin(v_pos.x * 0.48 + v_pos.z * 0.42) * sin(v_pos.z * 0.53 - v_pos.x * 0.31) * 0.5 + 0.5;
+	float g_macro = sin(v_pos.x * 0.13 - v_pos.z * 0.11) * 0.5 + 0.5;
+	float edge_noise = (g_macro - 0.5) * 0.22 + (f_detail - 0.5) * 0.14;
+	// Organic rock-to-grass transition biased toward alpine meadow on upper dome & flanks (no rectangular grey stripe!)
+	float rock_bias = smoothstep(0.68, 0.42, up + edge_noise) * (1.0 - smoothstep(18.5, 25.5, v_pos.y) * 0.55);
+	float grass_w = clamp(1.0 - rock_bias, 0.0, 1.0);
+	float rock_tex = strata_hi * 0.38 + strata_lo * 0.36 + f_detail * 0.26;
+	float moss = smoothstep(0.42, 0.80, f_detail * 0.60 + g_macro * 0.40) * 0.32;
+	vec3 warm_rock = mix(rock_col * vec3(1.04, 1.02, 0.96), rock_col * vec3(0.86, 0.89, 0.93), strata_lo);
+	vec3 rock = mix(warm_rock * mix(0.76, 1.16, rock_tex), grass_col * 0.92, moss);
+	vec3 grass = grass_col * mix(0.84, 1.14, g_macro * 0.58 + f_detail * 0.42);
 	vec3 col = mix(rock, grass, grass_w);
 	float snow_mask = snow_amount * smoothstep(0.44, 0.78, up) * smoothstep(1.5, 9.0, v_pos.y);
 	col = mix(col, vec3(0.88, 0.92, 0.96), snow_mask);
@@ -1047,16 +1054,25 @@ void fragment() {
 			var ab_in := zone_bridge_abutment_in_nodes[0].duplicate(0) as Node3D
 			var ab_out := zone_bridge_abutment_out_nodes[0].duplicate(0) as Node3D
 			var country := zone_country_nodes[0].duplicate(0) as Node3D
+			var ch_mid := zone_country_hill_mid_nodes[0].duplicate(0) as MeshInstance3D
+			var ch_in := zone_country_hill_in_nodes[0].duplicate(0) as MeshInstance3D
+			var ch_out := zone_country_hill_out_nodes[0].duplicate(0) as MeshInstance3D
 			var c_plot := zone_country_plot_nodes[0].duplicate(0) as Node3D
 			mi.add_child(bridge)
 			mi.add_child(ab_in)
 			mi.add_child(ab_out)
 			mi.add_child(country)
+			mi.add_child(ch_mid)
+			mi.add_child(ch_in)
+			mi.add_child(ch_out)
 			mi.add_child(c_plot)
 			zone_bridge_nodes.append(bridge)
 			zone_bridge_abutment_in_nodes.append(ab_in)
 			zone_bridge_abutment_out_nodes.append(ab_out)
 			zone_country_nodes.append(country)
+			zone_country_hill_mid_nodes.append(ch_mid)
+			zone_country_hill_in_nodes.append(ch_in)
+			zone_country_hill_out_nodes.append(ch_out)
 			zone_country_plot_nodes.append(c_plot)
 			continue
 
@@ -1250,13 +1266,22 @@ void fragment() {
 		mi.add_child(ab_out)
 		zone_bridge_abutment_out_nodes.append(ab_out)
 
-		# Zone: Countryside Highway (clean metal guardrails, roadside delineators & rolling distant hills)
+		# Zone: Countryside Highway (clean metal guardrails, roadside delineators & 3 smooth left-hill variants)
 		var country_root := _build_countryside_chunk(steel_mat)
 		country_root.name = "CountryZone_%d" % slot
 		country_root.visible = false
 		mi.add_child(country_root)
 		zone_country_nodes.append(country_root)
 
+		var ch_mid := _build_country_hill_mesh("mid")
+		ch_mid.name = "CountryHillMid_%d" % slot; ch_mid.visible = false
+		mi.add_child(ch_mid); zone_country_hill_mid_nodes.append(ch_mid)
+		var ch_in := _build_country_hill_mesh("in")
+		ch_in.name = "CountryHillIn_%d" % slot; ch_in.visible = false
+		mi.add_child(ch_in); zone_country_hill_in_nodes.append(ch_in)
+		var ch_out := _build_country_hill_mesh("out")
+		ch_out.name = "CountryHillOut_%d" % slot; ch_out.visible = false
+		mi.add_child(ch_out); zone_country_hill_out_nodes.append(ch_out)
 		var c_plot_root := _build_country_homestead_chunk()
 		c_plot_root.name = "CountryPlot_%d" % slot
 		c_plot_root.visible = false
@@ -1571,26 +1596,27 @@ func _create_mountain_ridge_mesh(length: float, crown_y: float, peak_y: float) -
 
 
 func _portal_surface_point(x: float, s: float, z_pos: float, outward_dir: float) -> Vector3:
-	# Unified continuous surface mapping mountain crest (s=0) smoothly down to portal collar & wing toes (s=1)!
+	# Unified continuous alpine slope mapping crest (s=0, deep back 22m) smoothly to collar & wing toes (s=1)!
 	var ax := absf(x)
 	var face_z := z_pos + outward_dir * 0.6
-	var z_crest := z_pos - outward_dir * 14.0
-	var y_back := _ridge_height_at(ax, 24.5) + 0.12
+	var z_crest := z_pos - outward_dir * 22.0
+	var y_back := _ridge_height_at(ax, 25.0) + 0.15
 	var z_front: float
 	var y_front: float
 	if ax <= 9.15:
 		z_front = face_z
-		y_front = 7.6 + sqrt(maxf(0.0, 1.0 - pow(ax / 9.25, 2.0))) * 5.85
+		y_front = 7.6 + sqrt(maxf(0.0, 1.0 - pow(ax / 9.25, 2.0))) * 5.95
 	elif ax <= 14.0:
 		var tw := (ax - 9.15) / (14.0 - 9.15)
-		z_front = face_z + outward_dir * (tw * 20.0)
-		y_front = lerpf(8.5, 0.35, tw)
+		var sm := smoothstep(0.0, 1.0, tw)
+		z_front = face_z + outward_dir * (sm * 20.0)
+		y_front = lerpf(8.8, 0.45, sm)
 	else:
-		var tf := clampf((ax - 14.0) / 36.0, 0.0, 1.0)
+		var tf := clampf((ax - 14.0) / 38.0, 0.0, 1.0)
 		z_front = face_z + outward_dir * lerpf(20.0, 36.0, smoothstep(0.0, 1.0, tf))
-		y_front = lerpf(0.35, -0.55, smoothstep(0.0, 0.35, tf))
-	var sz := lerpf(z_crest, z_front, s)
-	var sy := lerpf(y_back, y_front, pow(s, 1.15))
+		y_front = lerpf(0.45, -0.55, smoothstep(0.0, 0.42, tf))
+	var sz := lerpf(z_crest, z_front, smoothstep(0.0, 1.0, s))
+	var sy := lerpf(y_back, y_front, pow(s, 1.08))
 	return Vector3(x, sy, sz)
 
 
@@ -1692,14 +1718,61 @@ func _build_bridge_abutment(z_pos: float, outward_dir: float, conc_mat: Material
 		var w := MeshInstance3D.new(); w.mesh = wall_m; w.material_override = conc_mat
 		w.position = Vector3(side_x, -0.1, face_z)
 		root.add_child(w)
-	# Grass shore ramps bridging the river abutment smoothly onto regular land
-	var shore_m := BoxMesh.new(); shore_m.size = Vector3(120.0, 1.0, 14.0)
+	# Grass shore ramps flush under city/countryside ground (-0.06) bridging the river bank cleanly (zero step!)
+	var shore_m := BoxMesh.new(); shore_m.size = Vector3(120.0, 1.0, 16.0)
 	for side_x: float in [-67.0, 67.0]:
 		var s := MeshInstance3D.new(); s.mesh = shore_m; s.material_override = emb_mat
-		s.position = Vector3(side_x, -0.52, face_z + outward_dir * 7.2)
+		s.position = Vector3(side_x, -0.56, face_z + outward_dir * 8.0)
 		root.add_child(s)
+	# Sloped concrete approach curbs linking bridge railing cleanly onto city sidewalk / highway shoulder
+	var curb_m := BoxMesh.new(); curb_m.size = Vector3(0.55, 0.85, 8.0)
+	for side_s: float in [-1.0, 1.0]:
+		var c := MeshInstance3D.new(); c.mesh = curb_m; c.material_override = conc_mat
+		c.position = Vector3(side_s * (GameConfig.ROAD_HALF + 0.52), 0.35, face_z + outward_dir * 4.0)
+		c.rotation.x = outward_dir * 0.08
+		root.add_child(c)
+	# Railway viaduct concrete abutment & earth ramp at x=-23.5 so tracks enter land solidly (no floating end!)
+	var r_abut := MeshInstance3D.new(); var ram := BoxMesh.new(); ram.size = Vector3(5.6, 3.0, 3.8)
+	r_abut.mesh = ram; r_abut.material_override = conc_mat
+	r_abut.position = Vector3(-23.5, 0.05, face_z + outward_dir * 1.4)
+	root.add_child(r_abut)
+	var r_berm := MeshInstance3D.new(); var rbm := BoxMesh.new(); rbm.size = Vector3(8.5, 1.65, 14.0)
+	r_berm.mesh = rbm; r_berm.material_override = emb_mat
+	r_berm.position = Vector3(-23.5, 0.15, face_z + outward_dir * 9.5)
+	r_berm.rotation.x = outward_dir * 0.10
+	root.add_child(r_berm)
 	_batch_structure(root)
 	return root
+
+
+func _build_country_hill_mesh(mode: String) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var xs := [50.0, 72.0, 100.0, 136.0, 175.0]
+	var nz := 6
+	for iz in nz:
+		var z0 := CHUNK_LEN * float(iz) / float(nz)
+		var z1 := CHUNK_LEN * float(iz + 1) / float(nz)
+		var k0 := 1.0
+		var k1 := 1.0
+		if mode == "in":
+			k0 = smoothstep(0.0, CHUNK_LEN, z0)
+			k1 = smoothstep(0.0, CHUNK_LEN, z1)
+		elif mode == "out":
+			k0 = 1.0 - smoothstep(0.0, CHUNK_LEN, z0)
+			k1 = 1.0 - smoothstep(0.0, CHUNK_LEN, z1)
+		for ix in xs.size() - 1:
+			var p00 := Vector3(xs[ix], lerpf(-0.3, _country_hill_y(xs[ix], z0, 1.0), k0), z0)
+			var p10 := Vector3(xs[ix + 1], lerpf(-0.3, _country_hill_y(xs[ix + 1], z0, 1.0), k0), z0)
+			var p11 := Vector3(xs[ix + 1], lerpf(-0.3, _country_hill_y(xs[ix + 1], z1, 1.0), k1), z1)
+			var p01 := Vector3(xs[ix], lerpf(-0.3, _country_hill_y(xs[ix], z1, 1.0), k1), z1)
+			_add_cw_quad(st, p00, p10, p11, p01, Vector3(-0.3, 1.0, 0.0))
+	st.generate_normals()
+	var hill := MeshInstance3D.new()
+	hill.mesh = st.commit()
+	hill.material_override = _country_hill_mat
+	hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return hill
 
 
 func _build_countryside_chunk(steel_mat: Material) -> Node3D:
@@ -1731,26 +1804,6 @@ func _build_countryside_chunk(steel_mat: Material) -> Node3D:
 			rf.position = Vector3(side * (guard_x + 0.48), 0.88, dz - 0.06)
 			root.add_child(rf)
 			dz += 20.0
-
-	# Rolling distant countryside hills ONLY on screen-LEFT (+X); RIGHT (-X) stays a wide flat agricultural plain!
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var xs := [50.0, 72.0, 100.0, 136.0, 175.0]
-	var nz := 6
-	for iz in nz:
-		var z0 := CHUNK_LEN * float(iz) / float(nz)
-		var z1 := CHUNK_LEN * float(iz + 1) / float(nz)
-		for ix in xs.size() - 1:
-			var p00 := Vector3(xs[ix], _country_hill_y(xs[ix], z0, 1.0), z0)
-			var p10 := Vector3(xs[ix + 1], _country_hill_y(xs[ix + 1], z0, 1.0), z0)
-			var p11 := Vector3(xs[ix + 1], _country_hill_y(xs[ix + 1], z1, 1.0), z1)
-			var p01 := Vector3(xs[ix], _country_hill_y(xs[ix], z1, 1.0), z1)
-			_add_cw_quad(st, p00, p10, p11, p01, Vector3(-0.3, 1.0, 0.0))
-	st.generate_normals()
-	var hill := MeshInstance3D.new()
-	hill.mesh = st.commit()
-	hill.material_override = _country_hill_mat
-	root.add_child(hill)
 	_batch_structure(root)
 	return root
 
@@ -1913,25 +1966,29 @@ func _build_tunnel_portal(z_pos: float, outward_dir: float, conc_mat: Material, 
 		wing.material_override = rib_mat
 		root.add_child(wing)
 
-	# Compact curved concrete portal brow tucked cleanly UNDER the overhanging mountain face
-	var brow := MeshInstance3D.new(); var brm := BoxMesh.new(); brm.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 4.4, 1.65, 2.7)
+	# Compact curved concrete portal brow + dark architectural coping cap tucked seamlessly into slope
+	var brow := MeshInstance3D.new(); var brm := BoxMesh.new(); brm.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 4.8, 1.65, 2.75)
 	brow.mesh = brm; brow.material_override = conc_mat
 	brow.position = Vector3(0.0, 13.05, face_z)
 	root.add_child(brow)
+	var coping := MeshInstance3D.new(); var cpm := BoxMesh.new(); cpm.size = Vector3(GameConfig.ROAD_HALF * 2.0 + 5.6, 0.42, 3.05)
+	coping.mesh = cpm; coping.material_override = rib_mat
+	coping.position = Vector3(0.0, 13.98, face_z + outward_dir * 0.12)
+	root.add_child(coping)
 
 	var ci := 0
 	var cx := -GameConfig.ROAD_HALF + 0.9
 	while cx < GameConfig.ROAD_HALF:
 		var bw := MeshInstance3D.new(); bw.mesh = beam_warn_m
 		bw.material_override = yel_mat if ci % 2 == 0 else dark_mat
-		bw.position = Vector3(cx, 12.18, face_z + outward_dir * 1.42)
+		bw.position = Vector3(cx, 12.22, face_z + outward_dir * 1.42)
 		root.add_child(bw)
 		cx += 1.85
 		ci += 1
 
-	# Solid concrete arch-to-headwall spandrel sealing both upper corner holes under the concrete brow!
+	# Solid concrete arch-to-headwall spandrel sealing both upper corner holes flush with collar & brow (zero z-fight!)
 	var spandrel := MeshInstance3D.new()
-	spandrel.mesh = _create_portal_spandrel_mesh(arch_hw, 7.6, 5.4, 9.6, 13.85, 2.4, face_z)
+	spandrel.mesh = _create_portal_spandrel_mesh(arch_hw + 0.14, 7.6, 5.45, GameConfig.ROAD_HALF + 2.4, 13.85, 2.25, face_z)
 	spandrel.material_override = conc_mat
 	root.add_child(spandrel)
 
@@ -1941,7 +1998,21 @@ func _build_tunnel_portal(z_pos: float, outward_dir: float, conc_mat: Material, 
 	hillside.material_override = _portal_hill_mat
 	root.add_child(hillside)
 
-	# 12 rooted multi-tier alpine pine trees standing naturally on the mountain slope (zero buried roadside trees!)
+	# Chunky angular boulders seated deeply outside the concrete wing toes (zero clipping through wing walls!)
+	var rock_m := SphereMesh.new(); rock_m.radius = 1.0; rock_m.height = 1.85; rock_m.radial_segments = 6; rock_m.rings = 3
+	var rock_spots := [
+		[15.4, 0.97, 1.35, 0.88], [18.0, 0.98, 1.15, 0.74], [20.8, 0.96, 1.28, 0.70],
+	]
+	for rs: Array in rock_spots:
+		for sx: float in [-1.0, 1.0]:
+			var rp := _portal_surface_point(sx * float(rs[0]), float(rs[1]), z_pos, outward_dir) - Vector3(0.0, 0.62, 0.0)
+			var rk := MeshInstance3D.new(); rk.mesh = rock_m; rk.material_override = _portal_rock_mat
+			rk.position = rp
+			rk.scale = Vector3(float(rs[2]) * (1.12 if sx > 0.0 else 0.94), float(rs[3]), float(rs[2]) * 0.90)
+			rk.rotation = Vector3(0.14 * sx, 0.72 * float(rs[0]), -0.10 * sx)
+			root.add_child(rk)
+
+	# 16 rooted full-height alpine pine trees placed cleanly on visible slope face (never clipped behind crest!)
 	var bark_mat := StandardMaterial3D.new(); bark_mat.albedo_color = Color("#5A3E2A"); bark_mat.roughness = 0.92
 	var pine_mat := StandardMaterial3D.new(); pine_mat.albedo_color = Color("#2E5D3A"); pine_mat.roughness = 0.88
 	var trunk_m := CylinderMesh.new(); trunk_m.top_radius = 0.24; trunk_m.bottom_radius = 0.34; trunk_m.height = 2.4; trunk_m.radial_segments = 6
@@ -1949,15 +2020,16 @@ func _build_tunnel_portal(z_pos: float, outward_dir: float, conc_mat: Material, 
 	var tier2_m := CylinderMesh.new(); tier2_m.top_radius = 0.08; tier2_m.bottom_radius = 1.85; tier2_m.height = 3.2; tier2_m.radial_segments = 7
 	var tier3_m := CylinderMesh.new(); tier3_m.top_radius = 0.05; tier3_m.bottom_radius = 1.32; tier3_m.height = 2.8; tier3_m.radial_segments = 7
 	var pine_spots := [
-		[17.5, 0.72, 1.05], [23.0, 0.52, 1.28], [29.5, 0.78, 0.95],
-		[34.0, 0.34, 1.38], [43.0, 0.60, 1.18], [54.0, 0.42, 1.42],
+		[4.8, 0.56, 1.06], [10.8, 0.62, 1.22],
+		[17.8, 0.74, 1.12], [23.2, 0.58, 1.30], [29.8, 0.78, 1.00],
+		[34.5, 0.44, 1.36], [43.2, 0.62, 1.20], [54.0, 0.46, 1.42],
 	]
 	for sp_i: Array in pine_spots:
 		for sx: float in [-1.0, 1.0]:
-			var tx := sx * float(sp_i[0])
-			var ts := float(sp_i[1])
+			var tx := sx * (float(sp_i[0]) + (0.9 if sx > 0.0 else -0.7))
+			var ts := clampf(float(sp_i[1]) + (0.03 if sx > 0.0 else -0.02), 0.40, 0.88)
 			var sc := float(sp_i[2]) * (0.94 if sx < 0.0 else 1.06)
-			var base_p := _portal_surface_point(tx, ts, z_pos, outward_dir) - Vector3(0.0, 0.55, 0.0)
+			var base_p := _portal_surface_point(tx, ts, z_pos, outward_dir) - Vector3(0.0, 0.35, 0.0)
 			var tr := MeshInstance3D.new(); tr.mesh = trunk_m; tr.material_override = bark_mat
 			tr.position = base_p + Vector3(0.0, 1.2 * sc, 0.0); tr.scale = Vector3.ONE * sc
 			root.add_child(tr)
@@ -1966,20 +2038,20 @@ func _build_tunnel_portal(z_pos: float, outward_dir: float, conc_mat: Material, 
 				cone.position = base_p + Vector3(0.0, float(t_cfg[1]) * sc, 0.0); cone.scale = Vector3.ONE * sc
 				root.add_child(cone)
 
-	# Recessed lane-status header & threshold floodlights
+	# Recessed lane-status header & flush threshold LED light strip tucked neatly inside the brow recess
 	var sign_bar := MeshInstance3D.new(); var sbm := BoxMesh.new(); sbm.size = Vector3(GameConfig.ROAD_HALF * 2.0, 0.85, 0.30)
 	sign_bar.mesh = sbm; sign_bar.material_override = dark_mat
-	sign_bar.position = Vector3(0.0, 13.2, face_z + outward_dir * 1.42)
+	sign_bar.position = Vector3(0.0, 13.18, face_z + outward_dir * 1.42)
 	root.add_child(sign_bar)
 	var arrow_m := BoxMesh.new(); arrow_m.size = Vector3(0.62, 0.44, 0.36)
 	for li in GameConfig.LANE_COUNT:
 		var ar := MeshInstance3D.new(); ar.mesh = arrow_m; ar.material_override = exit_mat if outward_dir < 0.0 else light_mat
-		ar.position = Vector3(GameConfig.lane_x(li), 13.2, face_z + outward_dir * 1.42)
+		ar.position = Vector3(GameConfig.lane_x(li), 13.18, face_z + outward_dir * 1.42)
 		root.add_child(ar)
-	for lx: float in [-4.5, 0.0, 4.5]:
-		var sp := MeshInstance3D.new(); sp.mesh = spot_m; sp.material_override = light_mat
-		sp.position = Vector3(lx, 11.75, face_z + outward_dir * 1.38)
-		root.add_child(sp)
+	var strip_m := BoxMesh.new(); strip_m.size = Vector3(GameConfig.ROAD_HALF * 1.68, 0.14, 0.24)
+	var sp := MeshInstance3D.new(); sp.mesh = strip_m; sp.material_override = light_mat
+	sp.position = Vector3(0.0, 11.98, face_z + outward_dir * 1.24)
+	root.add_child(sp)
 	_batch_structure(root)
 	return root
 
@@ -2237,8 +2309,15 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 		zone_bridge_abutment_in_nodes[slot].visible = zone == "bridge" and prev_zone != "bridge"
 	if slot < zone_bridge_abutment_out_nodes.size():
 		zone_bridge_abutment_out_nodes[slot].visible = zone == "bridge" and next_zone != "bridge"
+	var is_country := zone == "park" and not is_vice
 	if slot < zone_country_nodes.size():
-		zone_country_nodes[slot].visible = zone == "park" and not is_vice
+		zone_country_nodes[slot].visible = is_country
+	if slot < zone_country_hill_mid_nodes.size():
+		var hill_in := is_country and prev_zone != "park"
+		var hill_out := is_country and next_zone != "park"
+		zone_country_hill_in_nodes[slot].visible = hill_in
+		zone_country_hill_out_nodes[slot].visible = hill_out and not hill_in
+		zone_country_hill_mid_nodes[slot].visible = is_country and not hill_in and not hill_out
 	if slot < zone_tunnel_nodes.size():
 		zone_tunnel_nodes[slot].visible = zone == "tunnel"
 	if slot < zone_tunnel_portal_in_nodes.size():
@@ -2246,7 +2325,8 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 	if slot < zone_tunnel_portal_out_nodes.size():
 		zone_tunnel_portal_out_nodes[slot].visible = zone == "tunnel" and next_zone != "tunnel"
 	var near_tunnel_portal := (prev_zone == "tunnel" or next_zone == "tunnel") and not is_vice
-	var show_country_field := zone == "park" and not is_vice and not near_tunnel_portal
+	var country_entry := is_country and prev_zone != "park"
+	var show_country_field := is_country and not near_tunnel_portal and not country_entry
 	var show_country_plot := show_country_field and posmod(chunk_idx, 2) == 0
 	if slot < zone_country_field_nodes.size():
 		zone_country_field_nodes[slot].visible = show_country_field
@@ -2287,6 +2367,9 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 		for side: float in [-1.0, 1.0]:
 			# In bridge zone, keep right (-X) side open over the river!
 			if zone == "bridge" and side < 0.0:
+				continue
+			# Keep tunnel exit foothills (first 38m of city after tunnel) completely free of clipping props/buildings!
+			if not is_vice and zone == "city" and prev_zone == "tunnel" and z < z0 + 38.0:
 				continue
 			# Stagger every 20 m, repeating after 40 m on each side.
 			var has_lamp := (side < 0.0) == (posmod(chunk_idx * 3 + row_i, 2) == 0)
@@ -2344,16 +2427,22 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 				continue
 
 			# Bridge left embankment: trees & skyline strictly ON solid granite embankment shore (x >= 30.8)!
+			# On the final bridge chunk entering countryside, taper towers down into low homes & trees.
 			if zone == "bridge" and not is_vice:
 				var bt_id: String = TREES[rng.randi() % TREES.size()]
 				var bt_s := rng.randf_range(0.9, 1.25)
 				var bt_x := rng.randf_range(30.8, 34.2)
 				_debug_bridge_min_x = minf(_debug_bridge_min_x, bt_x)
 				_put_prop(bt_id, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(bt_s, bt_s, bt_s)), Vector3(bt_x, -0.05, z)), _pick_palette_color(canopy_raw, rng), snow_a)
-				var b_tower: String = TOWERS[rng.randi() % TOWERS.size()]
-				var tw_x := rng.randf_range(39.0, 48.5)
-				_debug_bridge_min_x = minf(_debug_bridge_min_x, tw_x)
-				_put_prop(b_tower, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(tw_x, -0.05, z + rng.randf_range(-3.0, 3.0))), Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()]), snow_a)
+				if next_zone == "park" and row_i >= 1:
+					var lh_id: String = HOMES[rng.randi() % HOMES.size()]
+					var lh_x := rng.randf_range(39.0, 46.0)
+					_put_prop(lh_id, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(lh_x, -0.05, z + rng.randf_range(-2.5, 2.5))), Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()]), snow_a)
+				else:
+					var b_tower: String = TOWERS[rng.randi() % TOWERS.size()]
+					var tw_x := rng.randf_range(39.0, 48.5)
+					_debug_bridge_min_x = minf(_debug_bridge_min_x, tw_x)
+					_put_prop(b_tower, slot, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(tw_x, -0.05, z + rng.randf_range(-3.0, 3.0))), Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()]), snow_a)
 				_place_seasonal_props(slot, biome, 1.0, edge_x, z, rng, true, row_i, district)
 				continue
 
@@ -2417,34 +2506,48 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 				var bs := rng.randf_range(0.8, 1.25)
 				_put_prop("street/bush", slot, Transform3D(Basis.from_scale(Vector3(bs, bs, bs)), Vector3(bx, -0.05, z + rng.randf_range(-6.0, 6.0))), b_col, snow_a)
 
+			# Smooth transitions on city edges approaching bridge or leaving tunnel!
+			if not is_vice and zone == "city" and next_zone == "bridge" and side < 0.0 and row_i >= 1:
+				# Right river approach: open shoreline with trees/bushes only, no wall of towers!
+				_place_seasonal_props(slot, biome, side, edge_x, z, rng, false, row_i, district)
+				continue
 			# Buildings by district
 			var b_id := ""
 			var b_col := Color.WHITE
 			var b_dist := 14.0
-			match district:
-				0: # Park + occasional kiosk
-					if rng.randf() < 0.45:
-						b_id = KIOSKS[rng.randi() % KIOSKS.size()]
+			var city_edge_low := not is_vice and zone == "city" and ((prev_zone == "tunnel") or (next_zone == "bridge" and side < 0.0))
+			if city_edge_low:
+				b_id = HOMES[rng.randi() % HOMES.size()]
+				b_col = Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()])
+				b_dist = 14.5
+			else:
+				match district:
+					0: # Park + occasional kiosk
+						if rng.randf() < 0.45:
+							b_id = KIOSKS[rng.randi() % KIOSKS.size()]
+							b_col = Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()])
+							b_dist = 7.5
+						else:
+							# Extra background trees
+							var tid: String = TREES[rng.randi() % TREES.size()]
+							var tcol := _pick_palette_color(canopy_raw, rng)
+							var sc := rng.randf_range(1.0, 1.5)
+							_put_prop(tid, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(side * (edge_x + rng.randf_range(8.5, 16.0)), -0.05, z)), tcol, snow_a)
+					1: # Residential homes
+						b_id = HOMES[rng.randi() % HOMES.size()]
 						b_col = Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()])
-						b_dist = 7.5
-					else:
-						# Extra background trees
-						var tid: String = TREES[rng.randi() % TREES.size()]
-						var tcol := _pick_palette_color(canopy_raw, rng)
-						var sc := rng.randf_range(1.0, 1.5)
-						_put_prop(tid, slot, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(side * (edge_x + rng.randf_range(8.5, 16.0)), -0.05, z)), tcol, snow_a)
-				1: # Residential homes
-					b_id = HOMES[rng.randi() % HOMES.size()]
-					b_col = Color(HOME_COLORS[rng.randi() % HOME_COLORS.size()])
-					b_dist = 12.5
-				2: # City blocks
-					b_id = BLOCKS[rng.randi() % BLOCKS.size()]
-					b_col = Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
-					b_dist = 15.0
-				3: # Towers skyline
-					b_id = TOWERS[rng.randi() % TOWERS.size()]
-					b_col = Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
-					b_dist = 17.5
+						b_dist = 12.5
+					2: # City blocks
+						b_id = BLOCKS[rng.randi() % BLOCKS.size()]
+						b_col = Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
+						b_dist = 15.0
+					3: # Towers skyline
+						b_id = TOWERS[rng.randi() % TOWERS.size()]
+						b_col = Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
+						b_dist = 17.5
+
+			if not is_vice and zone == "city" and next_zone == "bridge" and side > 0.0 and row_i >= 1:
+				b_dist += 12.0 # Step left buildings smoothly back toward the bridge quay!
 
 			if not b_id.is_empty():
 				var bx := side * (edge_x + b_dist)
@@ -2452,12 +2555,15 @@ func _populate_chunk(slot: int, chunk_idx: int) -> void:
 				var final_col := Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()]) if is_vice else b_col
 				_put_prop(b_id, slot, Transform3D(Basis(Vector3.UP, rot), Vector3(bx, -0.05, z)), final_col, snow_a)
 
-			# 2nd-row background city skyline so sides never look empty!
-			var bg_id: String = TOWERS[rng.randi() % TOWERS.size()] if rng.randf() < 0.45 else BLOCKS[rng.randi() % BLOCKS.size()]
-			var bg_col := Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()]) if is_vice else Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
-			var bg_dist := rng.randf_range(29.0, 42.0)
-			var bg_rot := PI * 0.5 if side < 0.0 else -PI * 0.5
-			_put_prop(bg_id, slot, Transform3D(Basis(Vector3.UP, bg_rot), Vector3(side * (edge_x + bg_dist), -0.05, z + rng.randf_range(-5.0, 5.0))), bg_col, snow_a)
+			# 2nd-row background city skyline so sides never look empty (skip right near tunnel exit/river bank!)
+			if not city_edge_low:
+				var bg_id: String = TOWERS[rng.randi() % TOWERS.size()] if rng.randf() < 0.45 else BLOCKS[rng.randi() % BLOCKS.size()]
+				var bg_col := Color(VICE_COLORS[rng.randi() % VICE_COLORS.size()]) if is_vice else Color(BLOCK_COLORS[rng.randi() % BLOCK_COLORS.size()])
+				var bg_dist := rng.randf_range(29.0, 42.0)
+				if not is_vice and zone == "city" and next_zone == "bridge" and side > 0.0:
+					bg_dist += 8.0
+				var bg_rot := PI * 0.5 if side < 0.0 else -PI * 0.5
+				_put_prop(bg_id, slot, Transform3D(Basis(Vector3.UP, bg_rot), Vector3(side * (edge_x + bg_dist), -0.05, z + rng.randf_range(-5.0, 5.0))), bg_col, snow_a)
 			_place_seasonal_props(slot, biome, side, edge_x, z, rng, false, row_i, district)
 		z += ROW_SPACING
 		row_i += 1
@@ -3645,8 +3751,12 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 		_ambient_clock += delta
 	var is_vice := current_biome == "vice_city"
 	var z := current_zone
+	var z_mid := _zone_for(player_z + 90.0)
+	var z_ahead := _zone_for(player_z + 200.0)
+	var show_bridge_life := not is_vice and (z == "bridge" or z_mid == "bridge" or z_ahead == "bridge")
+	var show_park_life := not is_vice and (z == "park" or z_mid == "park" or z_ahead == "park")
 
-	# Regular World Ambient Objects
+	# Regular World Ambient Objects (look-ahead visibility prevents pop-in at 900m boundaries!)
 	if _sky_plane != null:
 		_sky_plane.visible = not is_vice and z != "tunnel"
 		if _sky_plane.visible:
@@ -3654,28 +3764,29 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 			_sky_plane.position = Vector3(px, 52.0, player_z + 185.0)
 
 	if _bridge_train != null:
-		_bridge_train.visible = not is_vice and z == "bridge"
+		var tz := player_z + 240.0 - fmod(_ambient_clock * 58.0, 360.0)
+		_bridge_train.visible = show_bridge_life and (_forced_zone == "bridge" or (_forced_zone == "" and _zone_for(tz) == "bridge"))
 		if _bridge_train.visible:
-			var tz := player_z + 240.0 - fmod(_ambient_clock * 58.0, 360.0)
 			_bridge_train.position = Vector3(-23.5, 1.5, tz)
 
 	for bi in _bridge_boats.size():
 		var boat := _bridge_boats[bi]
-		boat.visible = not is_vice and z == "bridge" and current_biome != "winter"
+		var bz := player_z + 75.0 + float(bi) * 68.0 - fmod(_ambient_clock * (5.5 + float(bi) * 1.4), 150.0)
+		boat.visible = show_bridge_life and current_biome != "winter" and (_forced_zone == "bridge" or (_forced_zone == "" and _zone_for(bz) == "bridge"))
 		if boat.visible:
-			var bz := player_z + 75.0 + float(bi) * 68.0 - fmod(_ambient_clock * (5.5 + float(bi) * 1.4), 150.0)
 			boat.position = Vector3(-40.0 - float(bi) * 15.0, -0.48 + sin(_ambient_clock * 2.0 + float(bi)) * 0.12, bz)
 			boat.rotation.y = (0.16 if bi % 2 == 0 else -0.14) + sin(_ambient_clock * 0.45 + float(bi)) * 0.04
 			boat.rotation.z = sin(_ambient_clock * 1.6 + float(bi) * 1.3) * 0.035
 
 	for bi in _park_balloons.size():
 		var bal := _park_balloons[bi]
-		bal.visible = not is_vice and z == "park" and current_biome != "winter" and current_biome != "neon_rain"
+		var bal_z := player_z + 150.0 + float(bi) * 48.0
+		bal.visible = show_park_life and current_biome != "winter" and current_biome != "neon_rain" and (_forced_zone == "park" or (_forced_zone == "" and _zone_for(bal_z) == "park"))
 		if bal.visible:
 			var side := -1.0 if bi % 2 == 0 else 1.0
-			bal.position = Vector3(side * (48.0 + float(bi) * 16.0), 28.0 + sin(_ambient_clock * 0.8 + float(bi) * 2.1) * 3.5, player_z + 150.0 + float(bi) * 48.0)
+			bal.position = Vector3(side * (48.0 + float(bi) * 16.0), 28.0 + sin(_ambient_clock * 0.8 + float(bi) * 2.1) * 3.5, bal_z)
 
-	# Distant stationary world-anchored wind turbines (far left hills & far right flat horizon plain!)
+	# Distant stationary world-anchored wind turbines (visible on horizon approaching countryside too!)
 	const TURBINE_STEP := 96.0
 	var turbine_bcn_on := (_night > 0.15 or _dusk > 0.2 or _cur_snow > 0.2) and (_still or fmod(_ambient_clock * 1.2, 1.0) < 0.55)
 	var base_idx := int(floor((player_z - 30.0) / TURBINE_STEP))
@@ -3684,8 +3795,8 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 		var g_idx := base_idx + ti
 		var wz := float(g_idx) * TURBINE_STEP + 52.0
 		var wt_zone := _zone_for(wz)
-		var safe_portal := _forced_zone != "" or (_zone_for(wz - 55.0) != "tunnel" and _zone_for(wz + 55.0) != "tunnel")
-		wt.visible = not is_vice and z == "park" and (_forced_zone != "" or wt_zone == "park") and safe_portal
+		var safe_portal := _forced_zone == "park" or (_forced_zone == "" and _zone_for(wz - 55.0) != "tunnel" and _zone_for(wz + 55.0) != "tunnel")
+		wt.visible = not is_vice and z != "tunnel" and (_forced_zone == "park" or (_forced_zone == "" and wt_zone == "park")) and safe_portal
 		if wt.visible:
 			var side := -1.0 if (posmod(g_idx, 2) == 0) else 1.0
 			var wx := side * (124.0 + float(posmod(absi(g_idx) * 5, 3)) * 18.0)
@@ -3700,7 +3811,7 @@ func _tick_ambient_life(delta: float, player_z: float) -> void:
 	if _city_crane != null:
 		const CRANE_STEP := 180.0
 		var cz := float(int(floor((player_z + 60.0) / CRANE_STEP)) + 1) * CRANE_STEP
-		_city_crane.visible = not is_vice and z == "city" and (_forced_zone != "" or _zone_for(cz) == "city")
+		_city_crane.visible = not is_vice and z != "tunnel" and (_forced_zone == "city" or (_forced_zone == "" and _zone_for(cz) == "city" and _zone_for(cz - 60.0) != "tunnel"))
 		if _city_crane.visible:
 			_city_crane.position = Vector3(46.0, 0.0, cz)
 			if _city_crane_beacon != null:

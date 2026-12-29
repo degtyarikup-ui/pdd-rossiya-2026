@@ -306,6 +306,7 @@ func _on_exit() -> void:
 				"mileage_mm": dist_i * 1000,
 			})
 	_stop_question_voice()
+	SaveData.flush_if_dirty()
 	SoundFX.deactivate()
 	Host.exit(_build_summary(), get_tree())
 
@@ -480,7 +481,7 @@ func _setup_scene_nodes() -> void:
 	camera = Camera3D.new()
 	camera.fov = 64.0
 	camera.near = 0.4
-	camera.far = 760.0
+	camera.far = 480.0
 	add_child(camera)
 
 	question_bank = QuestionBank.new()
@@ -945,7 +946,6 @@ func _enter_vice_city(endless: bool, custom_dur: float = -1.0, forced_scenario: 
 	SoundFX.road.flat_tire = false
 	road_world.set_forced_zone("")
 	road_world.set_forced_biome("vice_city")
-	road_world.rebuild_around(player.position.z)
 
 	# Ensure zero leftover PDD capsules, gates, events, or roadworks carry into Vice City!
 	hud.hide_question()
@@ -1006,7 +1006,8 @@ func _exit_vice_city() -> void:
 	road_world.set_forced_biome(_debug_biome_override)
 	if _debug_biome_override.is_empty():
 		road_world.set_biome(_saved_pre_vice_biome if _saved_pre_vice_biome != "vice_city" else "summer", true)
-	road_world.rebuild_around(player.position.z)
+	else:
+		road_world.rebuild_around(player.position.z)
 
 
 # Repeat and keyboard shortcuts must use the same rules as the lobby.
@@ -1066,6 +1067,7 @@ func start_run() -> void:
 
 
 func go_to_title() -> void:
+	SaveData.flush_if_dirty()
 	state = GameState.TITLE
 	SoundFX.driving_active = false
 	_stop_question_voice()
@@ -1086,6 +1088,7 @@ func go_to_title() -> void:
 
 func toggle_pause() -> void:
 	if state == GameState.PLAYING:
+		SaveData.flush_if_dirty()
 		state = GameState.PAUSED
 		player.brake_held = false
 		SoundFX.driving_active = false
@@ -1217,6 +1220,7 @@ func _on_player_died() -> void:
 
 func _complete_run_gameover(extra_bonus_stars: int, header_title: String) -> void:
 	_stop_question_voice()
+	SaveData.flush_if_dirty()
 	var final_score := int(score)
 	var dist_i := int(player.distance_m)
 	_run_seq += 1

@@ -201,6 +201,10 @@ func _cache_shared_assets() -> void:
 	_shared_assets["lb_base_mat"] = mk_std.call(Color("#1B222E"), 0.45, 0.35)
 	_shared_assets["lb_red_mat"] = mk_std.call(Color("#FF241A"), 0.4, 0.0, true, 4.6)
 	_shared_assets["lb_blue_mat"] = mk_std.call(Color("#0574F8"), 0.4, 0.0, true, 4.6)
+	# Answer gate shared disc
+	var gate_disc := CylinderMesh.new()
+	gate_disc.top_radius = 1.23; gate_disc.bottom_radius = 1.23; gate_disc.height = 0.08; gate_disc.radial_segments = 36
+	_shared_assets["gate_disc_m"] = gate_disc
 
 
 func _ready() -> void:
@@ -657,7 +661,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 				v.pass_played = true
 				SoundFX.pass_vehicle(px - n.position.x, player.speed - float(v.speed), false)
 
-		if n.position.z < pz - 32.0:
+		if n.position.z < pz - 18.0:
 			_recycle_car(v)
 			vehicles.remove_at(i)
 			continue
@@ -693,7 +697,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 					o.hit = true
 					o.vel = Vector3(_rng.randf_range(-5.0, 5.0), 7.5, player.speed * 0.3)
 					o.spin = Vector3(4.0, 3.0, 3.0)
-		if n.position.z < pz - 30.0:
+		if n.position.z < pz - 18.0:
 			n.queue_free()
 			obstacles.remove_at(i)
 			continue
@@ -711,7 +715,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			r.used = true
 			player.trigger_jump()
 			ramp_hit.emit()
-		if n.position.z < pz - 28.0:
+		if n.position.z < pz - 14.0:
 			n.queue_free()
 			ramps.remove_at(i)
 			continue
@@ -740,7 +744,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			coins.remove_at(i)
 			coin_collected.emit(1)
 			continue
-		if n.position.z < pz - 20.0:
+		if n.position.z < pz - 14.0:
 			n.queue_free()
 			coins.remove_at(i)
 			continue
@@ -762,7 +766,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			hearts.remove_at(i)
 			heart_collected.emit()
 			continue
-		if n.position.z < pz - 20.0:
+		if n.position.z < pz - 14.0:
 			n.queue_free()
 			hearts.remove_at(i)
 			continue
@@ -796,7 +800,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			capsules.remove_at(i)
 			_trigger_question(player, question_bank)
 			continue
-		if n.position.z < pz - 20.0:
+		if n.position.z < pz - 14.0:
 			n.queue_free()
 			capsules.remove_at(i)
 			continue
@@ -817,7 +821,7 @@ func tick(delta: float, player: PlayerController, question_bank: QuestionBank, n
 			portals.remove_at(i)
 			vice_portal_collected.emit()
 			continue
-		if n.position.z < pz - 24.0:
+		if n.position.z < pz - 18.0:
 			n.queue_free()
 			portals.remove_at(i)
 			continue
@@ -1625,10 +1629,13 @@ func _pool_material(strength: float, front := false) -> ShaderMaterial:
 func _road_pool(parent: Node3D, id: String, mat: Material, extent: Vector2, z: float) -> MeshInstance3D:
 	var pool := MeshInstance3D.new()
 	pool.name = id
-	var plane := PlaneMesh.new()
-	plane.size = extent
-	plane.material = mat
-	pool.mesh = plane
+	var key := "rp_%d_%d" % [int(roundf(extent.x * 100.0)), int(roundf(extent.y * 100.0))]
+	if not _shared_assets.has(key):
+		var plane := PlaneMesh.new()
+		plane.size = extent
+		_shared_assets[key] = plane
+	pool.mesh = _shared_assets[key]
+	pool.material_override = mat
 	pool.position = Vector3(0.0, 0.06, z)
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.visibility_range_end = 66.0
@@ -2193,8 +2200,12 @@ func _make_gate_panel(cx: float, width: float, ans_idx: int, col: Color, label_t
 	pillar_mat.emission = col
 	pillar_mat.emission_energy_multiplier = 3.0
 	pillar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var pill_m := BoxMesh.new()
-	pill_m.size = Vector3(0.13, 6.2, 0.34)
+	var pill_key := "gp_pill_%d" % int(roundf(width * 100.0))
+	if not _shared_assets.has(pill_key):
+		var pm_new := BoxMesh.new()
+		pm_new.size = Vector3(0.13, 6.2, 0.34)
+		_shared_assets[pill_key] = pm_new
+	var pill_m: Mesh = _shared_assets[pill_key]
 	for side: float in [-1.0, 1.0]:
 		var pill := MeshInstance3D.new()
 		pill.mesh = pill_m
@@ -2206,12 +2217,8 @@ func _make_gate_panel(cx: float, width: float, ans_idx: int, col: Color, label_t
 	var numbered := label_txt.is_valid_int()
 	if numbered:
 		var plate := MeshInstance3D.new()
-		var disc := CylinderMesh.new()
-		disc.top_radius = 1.23
-		disc.bottom_radius = 1.23
-		disc.height = 0.08
-		disc.radial_segments = 36
-		plate.mesh = disc
+		_cache_shared_assets()
+		plate.mesh = _shared_assets["gate_disc_m"]
 		plate.material_override = pillar_mat
 		plate.rotation.x = PI * 0.5
 		plate.position = Vector3(0.0, 3.65, -0.24)
@@ -2909,7 +2916,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 			powerups.remove_at(i)
 			powerup_collected.emit(k)
 			continue
-		if n.position.z < pz - 20.0:
+		if n.position.z < pz - 18.0:
 			n.queue_free()
 			powerups.remove_at(i)
 			continue
@@ -2928,7 +2935,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 			var is_ice := bool(pd.get("is_ice", false))
 			player.apply_skid(1.5 if is_ice else 1.15, is_ice)
 			puddle_hit.emit(is_ice)
-		if n.position.z < pz - 24.0:
+		if n.position.z < pz - 18.0:
 			n.queue_free()
 			puddles.remove_at(i)
 			continue
@@ -2939,7 +2946,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 	while i < branch_markers.size():
 		var bm: Dictionary = branch_markers[i]
 		var bn: Node3D = bm.node
-		if not is_instance_valid(bn) or bn.position.z < pz - 28.0:
+		if not is_instance_valid(bn) or bn.position.z < pz - 18.0:
 			if is_instance_valid(bn):
 				bn.queue_free()
 			branch_markers.remove_at(i)
@@ -2969,7 +2976,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 					zmat.albedo_color = Color(col.r, col.g, col.b, 0.72)
 					zmat.emission = col
 				speed_camera_resolved.emit(ok, limit)
-		if cz < pz - 30.0:
+		if cz < pz - 18.0:
 			n.queue_free()
 			speed_cameras.remove_at(i)
 			continue
@@ -3009,7 +3016,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 			if outcome == "smash":
 				traffic_smashed.emit(150)
 			ev.resolved = true
-		if n.position.z < pz - 30.0:
+		if n.position.z < pz - 18.0:
 			n.queue_free()
 			emergency_vehicles.remove_at(i)
 			continue
@@ -3034,7 +3041,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 		if not bool(bl.resolved) and pz > ze:
 			bl.resolved = true
 			bus_lane_passed.emit(not bool(bl.violated))
-		if ze < pz - 30.0:
+		if ze < pz - 18.0:
 			n.queue_free()
 			bus_lanes.remove_at(i)
 			continue
@@ -3090,7 +3097,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 			else:
 				var rk := String(fg.right_kind)
 				fork_chosen.emit(rk, "Выбор: %s" % String(fg.right_title))
-		if fz < pz - 30.0:
+		if fz < pz - 18.0:
 			n.queue_free()
 			fork_gates.remove_at(i)
 			continue
@@ -3141,7 +3148,7 @@ func _tick_new_events(delta: float, player: PlayerController) -> void:
 				var is_green := phase == "green"
 				spawn_burst_vfx(Vector3(px, 2.0, tz), GameConfig.GREEN if is_green else GameConfig.RED, 14, 9.0)
 				traffic_light_resolved.emit(is_green)
-		if tz < pz - 30.0:
+		if tz < pz - 18.0:
 			n.queue_free()
 			traffic_lights.remove_at(i)
 			continue
@@ -3459,7 +3466,7 @@ func _tick_vice_scenarios(delta: float, player: PlayerController) -> void:
 				vr.resolved = true
 				_slalom_streak = 0
 				vice_ring_missed.emit()
-		if rz < pz - 26.0:
+		if rz < pz - 18.0:
 			n.queue_free()
 			vice_rings.remove_at(i)
 			continue
@@ -3511,7 +3518,7 @@ func _tick_vice_scenarios(delta: float, player: PlayerController) -> void:
 		if not bool(rb.resolved) and pz > rz + 4.0:
 			rb.resolved = true
 			chase_roadblock_cleared.emit(bool(rb.smashed))
-		if rz < pz - 30.0:
+		if rz < pz - 18.0:
 			n.queue_free()
 			police_roadblocks.remove_at(i)
 			continue
@@ -3552,7 +3559,7 @@ func _tick_vice_scenarios(delta: float, player: PlayerController) -> void:
 						pp.spin = Vector3(2.5, 3.5 * dir_x, -3.5 * dir_x)
 						player.speed = maxf(16.0, player.speed * 0.66)
 						chase_roadblock_bumped.emit()
-		if n.position.z < pz - 30.0:
+		if n.position.z < pz - 18.0:
 			n.queue_free()
 			police_pursuers.remove_at(i)
 			continue

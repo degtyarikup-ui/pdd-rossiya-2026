@@ -2100,6 +2100,50 @@ func _test_v15_polish_all_7() -> void:
 	assert_true(rw.zone_tunnel_portal_in_nodes[0].get_child_count() <= 10, "Tunnel portal must be material-batched (got %d)" % rw.zone_tunnel_portal_in_nodes[0].get_child_count())
 	var palm_pool := rw.get_node_or_null("Pool_VicePalms") as MultiMeshInstance3D
 	assert_true(palm_pool != null and not palm_pool.visible, "Vice City palm MultiMesh pool must stay hidden outside Vice City")
+	# Round-5 checks: deferred SaveData flush, pre-staging streaming budget, smooth zone transitions
+	assert_true(GameConfig.CHUNKS_BEHIND == 2 and rw.TOTAL_CHUNKS >= 10, "Behind-camera chunk buffer must keep 2 chunks for safe pre-staging (got %d)" % GameConfig.CHUNKS_BEHIND)
+	# SaveData dirty flush on non-completion mission advance
+	var prev_dirty: bool = _save_data._dirty
+	var prev_missions: Array = _save_data.active_missions.duplicate(true)
+	var prev_coins_r5: int = _save_data.total_coins
+	var prev_done_cnt: int = _save_data.completed_missions_count
+	_save_data._dirty = false
+	_save_data.active_missions = [{"id": "tmp_r5", "type": "collect_stars", "title": "tmp", "target": 999, "progress": 0, "reward": 10, "completed": false}]
+	var done_r5: Array = _save_data.advance_missions("collect_stars", 1)
+	assert_true(done_r5.is_empty() and _save_data._dirty, "Incremental mission progress must defer disk write via _dirty flag")
+	_save_data.active_missions = prev_missions
+	_save_data.total_coins = prev_coins_r5
+	_save_data.completed_missions_count = prev_done_cnt
+	_save_data.flush_if_dirty()
+	assert_true(not _save_data._dirty, "flush_if_dirty() must clear _dirty flag after persisting")
+	_save_data._dirty = prev_dirty
+	# Transition bridge -> park (z = 1800): field/plot hidden on entry chunk, hill ramps in smoothly
+	rw.set_forced_zone("")
+	var entry_p_chunk := int(GameConfig.ZONE_DISTANCE * 2.0 / GameConfig.CHUNK_LENGTH)
+	rw.rebuild_around(float(entry_p_chunk) * GameConfig.CHUNK_LENGTH)
+	var entry_p_slot := posmod(entry_p_chunk, rw.TOTAL_CHUNKS)
+	assert_true(not rw.zone_country_field_nodes[entry_p_slot].visible and not rw.zone_country_plot_nodes[entry_p_slot].visible, "Countryside entry chunk after bridge must keep meadow open (no sharp field cut)")
+	assert_true(rw.zone_country_hill_in_nodes[entry_p_slot].visible and not rw.zone_country_hill_mid_nodes[entry_p_slot].visible, "Countryside entry chunk must ramp left hill up smoothly")
+	# Transition tunnel -> city (z = 3600): first 38m of city chunk must have ZERO props inside tunnel exit mountain
+	var exit_c_chunk := int(GameConfig.ZONE_DISTANCE * 4.0 / GameConfig.CHUNK_LENGTH)
+	rw.rebuild_around(float(exit_c_chunk) * GameConfig.CHUNK_LENGTH)
+	var exit_c_slot := posmod(exit_c_chunk, rw.TOTAL_CHUNKS)
+	var exit_z0 := float(exit_c_chunk) * GameConfig.CHUNK_LENGTH
+	var clipped_exit_props := 0
+	for p_info: Dictionary in rw.prop_pools.values():
+		for item: Array in p_info.placements[exit_c_slot]:
+			var xf_item: Transform3D = item[0]
+			if xf_item.origin.z < exit_z0 + 38.0:
+				clipped_exit_props += 1
+	assert_true(clipped_exit_props == 0, "City chunk immediately after tunnel must have 0 props inside 38m exit foothills (got %d)" % clipped_exit_props)
+	# Forced-zone ambient isolation: crane must hide in park, wind turbines must hide in bridge
+	rw.set_forced_zone("park")
+	rw.tick(0.016, 1800.0, 1800.0)
+	assert_true(not rw._city_crane.visible, "City crane must stay hidden when forced zone is park")
+	rw.set_forced_zone("bridge")
+	rw.tick(0.016, 900.0, 900.0)
+	assert_true(not rw._country_turbines[0].visible, "Countryside wind turbines must stay hidden when forced zone is bridge")
+	rw.set_forced_zone("")
 	tg_ev.free()
 	rw.free()
 	sun.free()
