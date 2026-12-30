@@ -78,6 +78,7 @@ class NotifierApi {
     Map<String, String>? headers,
     String? body,
     bool Function()? stillWanted,
+    Duration? readDeadline,
     List<Duration> attempts = const [
       Duration(seconds: 15),
       Duration(seconds: 15),
@@ -96,8 +97,8 @@ class NotifierApi {
       stillWanted: stillWanted,
       // Both hosts verify the exact same receipt. A late confirmation can
       // finish the check while the fallback is still waiting for a response.
-      acceptLateSuccess: receipt,
-      totalTimeout: receipt ? storeVerificationTimeout : null,
+      acceptLateSuccess: receipt || readDeadline != null,
+      totalTimeout: receipt ? storeVerificationTimeout : readDeadline,
       pause: Duration.zero,
     );
   }

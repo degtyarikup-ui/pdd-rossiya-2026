@@ -58,6 +58,7 @@ void main() {
     VideoFetch fetch, {
     String owner = 'a',
     int limit = 200000000,
+    Duration chunkTimeout = const Duration(seconds: 12),
   }) {
     final cache = QuestionVideoCache(
       directory: temp,
@@ -65,6 +66,7 @@ void main() {
       owner: owner,
       fetch: fetch,
       limit: limit,
+      chunkTimeout: chunkTimeout,
     );
     caches.add(cache);
     return cache;
@@ -216,6 +218,39 @@ void main() {
       allowed = false;
       expect((await get('bytes=0-1')).statusCode, 404);
       await expectLater(cache.source(one), throwsStateError);
+    },
+  );
+  test(
+    'A stalled fetch releases playback and a late HTTP error cannot spoil retry',
+    () async {
+      final release = Completer<void>();
+      final finished = Completer<void>();
+      final item = clip(4);
+      var attempts = 0;
+      final cache = open((c, offset, client) async* {
+        if (++attempts == 1) {
+          await release.future;
+          finished.complete();
+          throw const HttpException('Lesson unavailable');
+        }
+        yield body(4);
+      }, chunkTimeout: const Duration(milliseconds: 50));
+      cache.select([item]);
+      try {
+        await expectLater(
+          cache.source(item).timeout(const Duration(seconds: 3)),
+          throwsStateError,
+        );
+        expect(files(), isEmpty);
+        await cache.source(item);
+        await until(() => files().length == 1);
+      } finally {
+        release.complete();
+      }
+      await finished.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(attempts, 2);
+      expect(files().single.readAsBytesSync(), body(4));
     },
   );
   test(

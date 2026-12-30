@@ -82,6 +82,54 @@ void main() {
       expect(store.queries, 3);
     },
   );
+
+  for (final result in ['first', 'second', 'timeout']) {
+    testWidgets(
+      'Play readiness probes share a single startup deadline ($result)',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final first = Completer<bool>();
+        final second = Completer<bool>();
+        store.availability = first;
+        final iap = IapService.forTesting();
+        try {
+          var finished = false;
+          final init = iap.init().then((_) => finished = true);
+          await tester.pump();
+          expect(store.availabilityChecks, 1);
+          store.availability = second;
+          await tester.pump(const Duration(seconds: 5));
+          expect(store.availabilityChecks, 2);
+          expect(finished, isFalse);
+          if (result == 'first') first.complete(true);
+          if (result == 'second') second.complete(true);
+          await tester.pump();
+          expect(finished, result != 'timeout');
+          await tester.pump(const Duration(seconds: 5));
+          expect(finished, isTrue);
+          await init;
+          expect(iap.isAvailable, result != 'timeout');
+          expect(store.queries, 0);
+          // Late failures and successes cannot clobber a new attempt.
+          if (result == 'timeout') {
+            store.availability = null;
+            await iap.init();
+          }
+          if (!first.isCompleted) first.complete(false);
+          if (!second.isCompleted) {
+            second.completeError(TimeoutException('late'));
+          }
+          await tester.pump();
+          expect(iap.isAvailable, isTrue);
+          expect(tester.takeException(), isNull);
+        } finally {
+          iap.dispose();
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+  }
+
   test(
     'foreground failure reports final attempt, counts and only known missing IDs',
     () async {

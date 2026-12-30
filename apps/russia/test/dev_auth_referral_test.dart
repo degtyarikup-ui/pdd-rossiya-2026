@@ -46,7 +46,7 @@ void main() {
             .toIso8601String(),
       };
       expect(
-        await premium.applyCodeGrant(
+        await premium.applyVerifiedGrant(
           state,
           accountId: 'dev_tester_1',
           accountRevision: accountRevision,
@@ -56,7 +56,7 @@ void main() {
       );
       expect(premium.isPremium, true);
       expect(
-        await premium.applyCodeGrant(
+        await premium.applyVerifiedGrant(
           {...state, 'isPremium': false},
           accountId: 'dev_tester_1',
           accountRevision: accountRevision,
@@ -67,7 +67,7 @@ void main() {
       expect(premium.isPremium, true);
       await auth.signOut();
       expect(
-        await premium.applyCodeGrant(
+        await premium.applyVerifiedGrant(
           state,
           accountId: 'dev_tester_1',
           accountRevision: accountRevision,

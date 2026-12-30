@@ -264,7 +264,7 @@ class ReferralService extends ChangeNotifier {
         }
         final state = result.premiumState;
         if (state != null) {
-          await PremiumService.instance.applyCodeGrant(
+          await PremiumService.instance.applyVerifiedGrant(
             state,
             accountId: scope.id,
             accountRevision: scope.revision,

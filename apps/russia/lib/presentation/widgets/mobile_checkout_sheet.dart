@@ -136,7 +136,14 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
     if (next.phase == CheckoutPhase.paid ||
         next.phase == CheckoutPhase.existing) {
       final premium = PremiumService.instance;
-      final synced = await premium.checkForGrant(afterPayment: true);
+      final confirmed =
+          next.grantApplied &&
+          next.phase == CheckoutPhase.paid &&
+          premium.isPremium &&
+          premium.purchaseStore == 'lava' &&
+          premium.expiresAt?.isAtSameMomentAs(next.expires!) == true;
+      final synced =
+          confirmed || await premium.checkForGrant(afterPayment: true);
       if (!_here) return;
       final expiry = next.expires;
       if (synced &&
@@ -232,8 +239,15 @@ class _MobileCheckoutSheetState extends State<MobileCheckoutSheet>
         return;
       }
       _safari = defaultTargetPlatform == TargetPlatform.iOS;
-      final opened = await launchUrl(url, mode: LaunchMode.inAppBrowserView);
+      // iOS resolves this only after Safari's initial page load. A stalled
+      // callback must not keep the checkout locked or suspend reconciliation.
+      final opened = await launchUrl(
+        url,
+        mode: LaunchMode.inAppBrowserView,
+      ).timeout(const Duration(seconds: 10));
       if (!opened) throw StateError('not opened');
+    } on TimeoutException {
+      if (_here) setState(() => _error = appL10n.mobileStatusDelayed);
     } catch (_) {
       if (_here) setState(() => _error = appL10n.mobileOpenError);
     } finally {

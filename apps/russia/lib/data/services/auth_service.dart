@@ -290,7 +290,31 @@ class AuthService extends ChangeNotifier {
     Future<T> Function() request, {
     Duration? timeout = const Duration(minutes: 2),
     bool interactive = false,
+    bool requireForeground = false,
   }) async {
+    // A services check or another system sheet can leave the app inactive
+    // just before presenting the picker. Wait only for the current tap.
+    if (requireForeground &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      final resumed = Completer<void>();
+      final listener = AppLifecycleListener(
+        onResume: () {
+          if (!resumed.isCompleted) resumed.complete();
+        },
+      );
+      try {
+        await Future.any([
+          resumed.future,
+          attempt.cancelled.future,
+        ]).timeout(const Duration(seconds: 3), onTimeout: () {});
+      } finally {
+        listener.dispose();
+      }
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        throw const _SignInAbandoned();
+      }
+    }
+    if (!_wanted(attempt)) throw const _SignInAbandoned();
     attempt.providerPending = true;
     try {
       // The request still starts synchronously from the browser button gesture.
@@ -632,21 +656,21 @@ class AuthService extends ChangeNotifier {
     }
   };
 
+  Future<bool> _checkGoogleServices(_SignInAttempt attempt) async {
+    final status = await googleServicesStatus();
+    if (!_wanted(attempt)) return false;
+    if (status == null || status == 0) return true;
+    lastFailure = AuthFailure.googleServices;
+    _reportAuth(attempt, 'auth.provider', code: 'gms_unavailable:$status');
+    return false;
+  }
+
   Future<bool> signInWithGoogle() => _runSignIn('google', (attempt) async {
     if (kIsWeb) {
       throw StateError('Web sign-in must use the Google Identity button');
     }
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      // Without the services the Google screen returns no result at all
-      // (sign_in_failed on Huawei and phones without Google).
-      final status = await googleServicesStatus();
-      if (!_wanted(attempt)) return false;
-      if (status != null && status != 0) {
-        lastFailure = AuthFailure.googleServices;
-        _reportAuth(attempt, 'auth.provider', code: 'gms_unavailable:$status');
-        return false;
-      }
-    }
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    if (android && !await _checkGoogleServices(attempt)) return false;
     final googleSignIn = GoogleSignIn(
       scopes: ['email', 'profile'],
       clientId: defaultTargetPlatform == TargetPlatform.iOS
@@ -656,12 +680,27 @@ class AuthService extends ChangeNotifier {
       // in other Cloud projects than the Web client, and Google rejects
       // the pair (DEVELOPER_ERROR). Android sends an access token instead.
     );
-    final account = await _providerRequest(
-      attempt,
-      googleSignIn.signIn,
-      timeout: interactiveWindowLimit,
-      interactive: true,
-    );
+    final GoogleSignInAccount? account;
+    try {
+      account = await _providerRequest(
+        attempt,
+        googleSignIn.signIn,
+        timeout: interactiveWindowLimit,
+        interactive: true,
+        requireForeground: android,
+      );
+    } on PlatformException catch (error) {
+      // A missing Android activity result gives a bare sign_in_failed.
+      // Confirm a services problem before showing that advice. Never reopen
+      // the picker automatically or silently select a cached account.
+      if (android &&
+          _wanted(attempt) &&
+          ErrorReporter.codeFor(error) == 'sign_in_failed' &&
+          !await _checkGoogleServices(attempt)) {
+        return false;
+      }
+      rethrow;
+    }
     return account == null || !_wanted(attempt)
         ? false
         : await _completeGoogleAccount(attempt, account);
@@ -771,30 +810,6 @@ class AuthService extends ChangeNotifier {
     }
     final AuthorizationCredentialAppleID credential;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-      // A sheet may start while iOS is returning from another system window.
-      // Only present Apple authorization from an active app, once per tap.
-      // At startup the first lifecycle notification may not have arrived yet.
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-        final resumed = Completer<void>();
-        final listener = AppLifecycleListener(
-          onResume: () {
-            if (!resumed.isCompleted) resumed.complete();
-          },
-        );
-        try {
-          await Future.any([
-            resumed.future,
-            attempt.cancelled.future,
-          ]).timeout(const Duration(seconds: 3), onTimeout: () {});
-        } finally {
-          listener.dispose();
-        }
-        if (!_wanted(attempt)) return false;
-        if (WidgetsBinding.instance.lifecycleState !=
-            AppLifecycleState.resumed) {
-          throw const _SignInAbandoned();
-        }
-      }
       credential = await _providerRequest(
         attempt,
         () => SignInWithApple.getAppleIDCredential(
@@ -805,6 +820,7 @@ class AuthService extends ChangeNotifier {
         ),
         timeout: interactiveWindowLimit,
         interactive: true,
+        requireForeground: true,
       );
     } else {
       credential = await _providerRequest(

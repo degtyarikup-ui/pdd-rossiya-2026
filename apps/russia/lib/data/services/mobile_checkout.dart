@@ -6,6 +6,7 @@ import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
 import 'package:pdd_app/data/services/payment_mode.dart';
+import 'package:pdd_app/data/services/premium_service.dart';
 
 enum CheckoutPhase { ready, creating, pending, paid, existing }
 
@@ -22,6 +23,7 @@ class CheckoutSnapshot {
     this.discounted = false,
     this.retry,
     this.failed = false,
+    this.grantApplied = false,
     this.expires,
     this.switchFrom,
   });
@@ -33,6 +35,7 @@ class CheckoutSnapshot {
   final bool discounted;
   final Duration? retry;
   final bool failed;
+  final bool grantApplied;
   final DateTime? expires;
   final String? switchFrom;
 
@@ -138,6 +141,8 @@ class MobileCheckout {
     String? switchFrom,
   }) async {
     if (!enabled || !current) throw CheckoutIssue.account;
+    final premium = PremiumService.instance;
+    final entitlementRevision = premium.entitlementRevision;
     final headers = AuthService.instance.serverHeaders;
     const path = '/api/user/lava';
     final body = jsonEncode({
@@ -149,6 +154,7 @@ class MobileCheckout {
           : 'android',
       'attempt': ?attempt,
       'cardCurrencies': true,
+      'includeAccess': true,
       'switchFrom': ?switchFrom,
       if (offer != null) ...{
         'period': offer.period,
@@ -165,6 +171,9 @@ class MobileCheckout {
             headers: headers,
             body: body,
             idempotent: true,
+            stillWanted: () => current,
+            attempts: const [Duration(seconds: 12), Duration(seconds: 12)],
+            readDeadline: const Duration(seconds: 15),
           )
         : await NotifierApi.postOnce(
             path,
@@ -186,7 +195,38 @@ class MobileCheckout {
         _ => CheckoutIssue.network,
       };
     }
-    return CheckoutSnapshot.parse(data, requested: offer ?? recovering);
+    final snapshot = CheckoutSnapshot.parse(
+      data,
+      requested: offer ?? recovering,
+    );
+    final access = data['access'];
+    // Only accept the authenticated account's exact, positive Lava grant.
+    // A missing or conflicting snapshot still goes through /api/user/status.
+    if (snapshot.phase == CheckoutPhase.paid &&
+        snapshot.expires?.isAfter(DateTime.now()) == true &&
+        access is Map<String, dynamic> &&
+        access['userId'] == owner.id &&
+        access['premiumSource'] == 'lava' &&
+        access['isPremium'] == true &&
+        access['premiumExpiresAt'] == data['expiresAt'] &&
+        (!premium.isPremium ||
+            premium.expiresAt?.isAfter(snapshot.expires!) == false)) {
+      final applied = await premium.applyVerifiedGrant(
+        access,
+        accountId: owner.id,
+        accountRevision: _revision,
+        entitlementRevision: entitlementRevision,
+      );
+      if (!current) throw CheckoutIssue.account;
+      if (applied) {
+        return CheckoutSnapshot(
+          CheckoutPhase.paid,
+          expires: snapshot.expires,
+          grantApplied: true,
+        );
+      }
+    }
+    return snapshot;
   }
 
   Future<CheckoutSnapshot> read({String? switchFrom}) =>

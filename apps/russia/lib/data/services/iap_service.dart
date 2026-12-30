@@ -3,7 +3,7 @@ import 'package:pdd_app/data/services/iap_offer.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart'
     show AppStorePurchaseDetails, SK2PurchaseDetails;
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart'
-    show SK2Product;
+    show SK2Product, SK2Transaction;
 
 export 'package:pdd_app/data/services/iap_offer.dart';
 
@@ -83,6 +83,7 @@ class IapService extends ChangeNotifier {
       _reconnectPlayStore = null,
       _checkPlayProductFailure = null,
       _readPolicy = _publishedPolicy,
+      _unfinishedApplePurchases = SK2Transaction.unfinishedTransactions,
       _appleEligible = SK2Product.isIntroductoryOfferEligible;
   @visibleForTesting
   IapService.forTesting({
@@ -93,15 +94,19 @@ class IapService extends ChangeNotifier {
     Future<String?> Function()? checkPlayProductFailure,
     Future<NativeOfferPolicy> Function(String store)? readPolicy,
     Future<bool> Function(String productId)? appleEligible,
+    Future<List<SK2Transaction>> Function()? unfinishedApplePurchases,
   }) : _onProductDiagnostic = onProductDiagnostic,
        _queryPlayPurchases = queryPlayPurchases,
        _queryPlayProducts = queryPlayProducts,
        _reconnectPlayStore = reconnectPlayStore,
        _checkPlayProductFailure = checkPlayProductFailure,
        _readPolicy = readPolicy,
+       _unfinishedApplePurchases =
+           unfinishedApplePurchases ?? SK2Transaction.unfinishedTransactions,
        _appleEligible = appleEligible ?? SK2Product.isIntroductoryOfferEligible;
 
   final Future<NativeOfferPolicy> Function(String)? _readPolicy;
+  final Future<List<SK2Transaction>> Function() _unfinishedApplePurchases;
   final Future<bool> Function(String) _appleEligible;
   static const _legacyPolicy = (standard: false, trial: false);
   NativeOfferPolicy _policy = _legacyPolicy;
@@ -357,6 +362,8 @@ class IapService extends ChangeNotifier {
   Completer<PurchaseResult>? _currentPurchaseCompleter;
   String? _currentPurchaseOwner;
   String? _currentPurchaseProductId;
+  String? _currentAppleTransactionId;
+  bool _recoveringAppleLaunch = false;
   Completer<bool>? _restoreCompleter;
   String? _restoreOwner;
 
@@ -413,11 +420,24 @@ class IapService extends ChangeNotifier {
           .whenComplete(() => _checkingAvailability = null);
 
   Future<bool> _probeStoreAvailability() async {
-    if (await Future<bool>.sync(
-      _iap.isAvailable,
-    ).timeout(productQueryTimeout)) {
-      return true;
-    }
+    final first = Future<bool>.sync(_iap.isAvailable);
+    final play = PaymentStore.current == PaymentStore.googlePlay;
+    final ready = await first.timeout(
+      play ? productQueryTimeout ~/ 2 : productQueryTimeout,
+      onTimeout: play
+          ? () {
+              if (_disposed) return false;
+              // A readiness callback can get lost. Check again on the same
+              // BillingClient, without disconnecting a slow setup or extending
+              // the caller's budget. A late success from either probe counts.
+              return Future.any([
+                first,
+                Future<bool>.sync(_iap.isAvailable),
+              ]).timeout(productQueryTimeout ~/ 2);
+            }
+          : null,
+    );
+    if (ready || _disposed) return ready;
     if (!await _reconnectAndroidBilling()) return false;
     return Future<bool>.sync(_iap.isAvailable).timeout(productQueryTimeout);
   }
@@ -511,6 +531,30 @@ class IapService extends ChangeNotifier {
   }
 
   void _enqueuePurchases(List<PurchaseDetails> purchases) {
+    // StoreKit's stream and the unfinished-transaction lookup may deliver
+    // the same receipt before the server has finished verifying it.
+    if (purchases.isNotEmpty && _currentPurchaseProductId != null) {
+      purchases = purchases.where((purchase) {
+        if (purchase is! SK2PurchaseDetails ||
+            purchase.productID != _currentPurchaseProductId) {
+          return true;
+        }
+        final owner = _applePurchaseOwner(purchase);
+        if (owner != null && !_ownerMatches(owner, _currentPurchaseOwner)) {
+          // A separate Ask to Buy must not reserve the active checkout.
+          return purchase.status != PurchaseStatus.pending;
+        }
+        if (owner == null ||
+            purchase.status != PurchaseStatus.purchased ||
+            purchase.purchaseID?.isNotEmpty != true) {
+          return true;
+        }
+        if (purchase.purchaseID == _currentAppleTransactionId) return false;
+        _currentAppleTransactionId = purchase.purchaseID;
+        return true;
+      }).toList();
+      if (purchases.isEmpty) return;
+    }
     // Capture ownership when StoreKit delivers the event. Queue processing
     // may wait for another verification while the signed-in account changes.
     final ownedPurchases = purchases.map((purchase) {
@@ -1350,15 +1394,88 @@ class IapService extends ChangeNotifier {
         return PurchaseResult.error;
       }
     } catch (e) {
-      debugPrint('IapService: buyNonConsumable exception: $e');
+      final appleUnknown =
+          appleToken != null && e is PlatformException && e.code == 'unknown';
+      _report(
+        'iap.buy',
+        code: appleUnknown ? 'storekit2_unknown' : null,
+        error: e,
+        context: {
+          'phase': 'purchase',
+          if (appleToken != null) 'sdkSource': 'app_store',
+        },
+      );
+      if (appleToken != null &&
+          e is PlatformException &&
+          (appleUnknown || e.code == 'storekit_duplicate_product_object')) {
+        _recoveringAppleLaunch = !completer.isCompleted;
+        bool delivered() =>
+            completer.isCompleted ||
+            _currentAppleTransactionId != null ||
+            _pendingProducts.contains(product.id);
+        if (!delivered()) {
+          final receipt = await _unfinishedAppleReceipt(
+            product.id,
+            appleToken,
+            completer.future,
+          );
+          if (receipt != null && !delivered()) _enqueuePurchases([receipt]);
+        }
+        if (delivered()) return completer.future;
+      }
       await _clearOwner(product.id);
-      _report('iap.buy', error: e);
       _lastErrorMessage = e.toString();
       _safeCompletePurchase(PurchaseResult.error);
       return PurchaseResult.error;
     }
 
     return completer.future;
+  }
+
+  // StoreKit can throw without reporting whether a payment was created.
+  // Only read verified, unfinished purchases for the original app account.
+  // The regular delivery path still requires server verification before finish.
+  Future<SK2PurchaseDetails?> _unfinishedAppleReceipt(
+    String productId,
+    String token,
+    Future<PurchaseResult> streamResult,
+  ) async {
+    try {
+      // A verified stream delivery must not wait for a stalled lookup.
+      final transactions = await Future.any([
+        _unfinishedApplePurchases(),
+        streamResult.then((_) => const <SK2Transaction>[]),
+      ]).timeout(const Duration(seconds: 3));
+      SK2Transaction? transaction;
+      for (final candidate in transactions) {
+        if (candidate.productId != productId ||
+            candidate.appAccountToken?.toLowerCase() != token ||
+            (int.tryParse(candidate.id) ?? 0) <= 0) {
+          continue;
+        }
+        if (transaction == null ||
+            (int.tryParse(candidate.purchaseDate) ?? 0) >
+                (int.tryParse(transaction.purchaseDate) ?? 0)) {
+          transaction = candidate;
+        }
+      }
+      if (transaction == null) return null;
+      return SK2PurchaseDetails(
+        productID: productId,
+        purchaseID: transaction.id,
+        appAccountToken: token,
+        transactionDate: transaction.purchaseDate,
+        status: PurchaseStatus.purchased,
+        verificationData: PurchaseVerificationData(
+          source: 'app_store',
+          localVerificationData: transaction.jsonRepresentation ?? '',
+          serverVerificationData: transaction.receiptData ?? '',
+        ),
+      );
+    } catch (error) {
+      _report('iap.restore', error: error, context: {'sdkSource': 'app_store'});
+      return null;
+    }
   }
 
   Future<bool> restorePurchases() async {
@@ -1550,6 +1667,16 @@ class IapService extends ChangeNotifier {
             }
           }
           if (foreignOwner) {
+            if (_recoveringAppleLaunch &&
+                pending.$2?.startsWith('appstore:') == true &&
+                !_ownerMatches(pending.$2, _currentPurchaseOwner)) {
+              // A different account's stream replay must not consume this
+              // attempt. Keep its unfinished receipt queued for that owner.
+              if (!toFinish.pendingCompletePurchase) {
+                _pendingVerification.remove(key);
+              }
+              continue;
+            }
             if (purchaseDetails.productID.isNotEmpty &&
                 _ownerMatches(
                   _pendingStoreOwners[purchaseDetails.productID],
@@ -1715,6 +1842,8 @@ class IapService extends ChangeNotifier {
     _currentPurchaseCompleter = null;
     _currentPurchaseOwner = null;
     _currentPurchaseProductId = null;
+    _currentAppleTransactionId = null;
+    _recoveringAppleLaunch = false;
   }
 
   void _safeCompleteRestore(bool result) {

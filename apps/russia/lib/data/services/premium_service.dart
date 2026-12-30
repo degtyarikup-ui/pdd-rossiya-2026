@@ -541,7 +541,7 @@ class PremiumService extends ChangeNotifier {
   /// subsequently confirmed purchase or another account's access.
   int get entitlementRevision => _entitlementRevision;
 
-  Future<bool> applyCodeGrant(
+  Future<bool> applyVerifiedGrant(
     Map<String, dynamic> data, {
     required String accountId,
     required int accountRevision,

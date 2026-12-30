@@ -63,12 +63,14 @@ class QuestionVideoCache {
     required this.authorized,
     this.directory,
     this.limit = 200000000,
+    this.chunkTimeout = const Duration(seconds: 12),
   });
   final String owner;
   final VideoFetch fetch;
   final bool Function() authorized;
   final Directory? directory;
   final int limit;
+  final Duration chunkTimeout;
   static const lifetime = Duration(days: 7);
   static const _folder = 'pdd-lesson-cache-v1';
   final _tasks = <String, _Download>{};
@@ -251,13 +253,12 @@ class QuestionVideoCache {
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 6);
       t.client = client;
+      StreamIterator<List<int>>? chunks;
       try {
-        await for (final part in fetch(
-          clip,
-          t.received,
-          client,
-        ).timeout(const Duration(seconds: 12))) {
+        chunks = StreamIterator(fetch(clip, t.received, client));
+        while (await chunks.moveNext().timeout(chunkTimeout)) {
           if (!_valid(t) || t.client != client) return;
+          final part = chunks.current;
           if (part.length > clip.bytes - t.received) {
             throw const FormatException('Invalid media length');
           }
@@ -282,6 +283,9 @@ class QuestionVideoCache {
       } finally {
         client.close(force: true);
         t.client = null;
+        // A stalled async* fetch can throw into cancel() after the timeout.
+        // Release the slot now and consume only that late cancellation error.
+        chunks?.cancel().ignore();
       }
       if (file != null && _valid(t)) {
         final temp = File('${file.path}.$_secret.tmp');

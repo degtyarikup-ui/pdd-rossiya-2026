@@ -23,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 class _Tabs extends UrlLauncherPlatform {
+  Completer<bool>? initialLoad;
   @override
   Null get linkDelegate => null;
   final urls = <String>[];
@@ -34,7 +35,7 @@ class _Tabs extends UrlLauncherPlatform {
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     expectSync(options.mode, PreferredLaunchMode.inAppBrowserView);
     urls.add(url);
-    return true;
+    return initialLoad?.future ?? Future.value(true);
   }
 
   @override
@@ -79,7 +80,11 @@ void _login([String owner = _owner]) {
   );
 }
 
-Future<void> _openCheckout(WidgetTester tester, VoidCallback onPaid) async {
+Future<void> _openCheckout(
+  WidgetTester tester,
+  VoidCallback onPaid, {
+  bool settle = true,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('ru'),
@@ -90,7 +95,12 @@ Future<void> _openCheckout(WidgetTester tester, VoidCallback onPaid) async {
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    // This fixture leaves the sheet mounted after onPaid instead of popping it.
+    await tester.pump();
+  }
 }
 
 Future<void> _shot(WidgetTester tester, String name) async {
@@ -571,6 +581,195 @@ void main() {
       }),
     );
   });
+
+  testWidgets(
+    'verified mobile grant activates without another status round trip',
+    (tester) async {
+      final until = DateTime.now().toUtc().add(const Duration(days: 30));
+      final requests = <String>[];
+      var completed = 0;
+      await http.runWithClient(
+        () async {
+          await _openCheckout(tester, () => completed++, settle: false);
+          expect(requests, ['/api/user/lava']);
+          expect(completed, 1);
+          expect(PremiumService.instance.expiresAt, until);
+          expect(PremiumService.instance.purchaseStore, 'lava');
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient((req) async {
+          requests.add(req.url.path);
+          expectSync(jsonDecode(req.body)['includeAccess'], true);
+          return http.Response(
+            jsonEncode({
+              'state': 'paid',
+              'expiresAt': until.toIso8601String(),
+              'access': {
+                'ok': true,
+                'userId': _owner,
+                'isPremium': true,
+                'premiumSource': 'lava',
+                'premiumExpiresAt': until.toIso8601String(),
+              },
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'checkout reads share 15 seconds and a late response cannot grant access',
+    (tester) async {
+      final replies = <Completer<http.Response>>[];
+      await http.runWithClient(
+        () async {
+          final read = expectLater(
+            MobileCheckout().read(),
+            throwsA(isA<TimeoutException>()),
+          );
+          await tester.pump();
+          expect(replies, hasLength(1));
+          await tester.pump(const Duration(seconds: 12));
+          await tester.pump();
+          expect(replies, hasLength(2));
+          await tester.pump(const Duration(seconds: 3));
+          await read;
+          final expiry = DateTime.now()
+              .toUtc()
+              .add(const Duration(days: 30))
+              .toIso8601String();
+          for (final reply in replies) {
+            reply.complete(
+              http.Response(
+                jsonEncode({
+                  'state': 'paid',
+                  'expiresAt': expiry,
+                  'access': {
+                    'ok': true,
+                    'userId': _owner,
+                    'isPremium': true,
+                    'premiumSource': 'lava',
+                    'premiumExpiresAt': expiry,
+                  },
+                }),
+                200,
+              ),
+            );
+          }
+          await tester.pump();
+          expect(PremiumService.instance.isPremium, false);
+        },
+        () => MockClient((request) {
+          expectSync(jsonDecode(request.body)['action'], 'checkout');
+          final reply = Completer<http.Response>();
+          replies.add(reply);
+          return reply.future;
+        }),
+      );
+    },
+  );
+
+  test('wrong account, source or term cannot activate a Lava grant', () async {
+    final expiry = DateTime.now()
+        .toUtc()
+        .add(const Duration(days: 30))
+        .toIso8601String();
+    for (final change in [
+      {'userId': 'google_other'},
+      {'premiumSource': 'admin_grant'},
+      {'premiumExpiresAt': null},
+      {'premiumExpiresAt': '2099-12-31T23:59:59Z'},
+      {'ok': false},
+      {'isPremium': false},
+    ]) {
+      final result = await http.runWithClient(
+        () => MobileCheckout().read(),
+        () => MockClient(
+          (req) async => http.Response(
+            jsonEncode({
+              'state': 'paid',
+              'expiresAt': expiry,
+              'access': {
+                'ok': true,
+                'userId': _owner,
+                'isPremium': true,
+                'premiumSource': 'lava',
+                'premiumExpiresAt': expiry,
+                ...change,
+              },
+            }),
+            200,
+          ),
+        ),
+      );
+      expect(result.grantApplied, false);
+      expect(PremiumService.instance.isPremium, false);
+    }
+  });
+
+  testWidgets(
+    'stalled Safari initial load cannot block a paid invoice or launch it twice',
+    (tester) async {
+      final tabs = _Tabs()..initialLoad = Completer<bool>();
+      final old = UrlLauncherPlatform.instance;
+      UrlLauncherPlatform.instance = tabs;
+      addTearDown(() => UrlLauncherPlatform.instance = old);
+      final actions = <String>[];
+      final expiry = DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 30))
+          .toIso8601String();
+      var completed = 0;
+      await http.runWithClient(
+        () async {
+          await _openCheckout(tester, () => completed++);
+          await tester.ensureVisible(find.byKey(_action));
+          await tester.tap(find.byKey(_action));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 11));
+          await tester.pump(const Duration(seconds: 4));
+          await tester.pumpAndSettle();
+          expect(completed, 1);
+          expect(tabs.dismissed, 1);
+          expect(tabs.urls, [_url]);
+          tabs.initialLoad!.complete(true);
+          await tester.pump(const Duration(seconds: 15));
+          expect(actions, ['checkout', 'create', 'checkout']);
+          expect(completed, 1);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient((req) async {
+          if (req.url.path == '/api/user/status') {
+            return http.Response(
+              jsonEncode({
+                'isPremium': true,
+                'premiumExpiresAt': expiry,
+                'premiumSource': 'lava',
+              }),
+              200,
+            );
+          }
+          actions.add(jsonDecode(req.body)['action']);
+          return http.Response(
+            jsonEncode(switch (actions.length) {
+              1 => _ready,
+              2 => {
+                ..._pending,
+                'created': true,
+                'amount': 145,
+                'period': 'MONTHLY',
+              },
+              _ => {'state': 'paid', 'expiresAt': expiry},
+            }),
+            200,
+          );
+        }),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   testWidgets('a prolonged checkout outage stops after three read retries', (
     tester,
