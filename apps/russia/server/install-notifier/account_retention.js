@@ -119,6 +119,8 @@ async function storesInactive(env, user) {
     if ((user.entitlements?.[store] || user.premiumSource === store) && !refs[store]) return false;
   }
   for (const [store, ref] of Object.entries(refs)) {
+    // Wait for reconciliation of any other outstanding Play contracts.
+    if (ref?.parallel?.length) return false;
     if (!['appstore','googleplay'].includes(store) || ref?.store !== store || ref.country !== 'ru') return false;
     const result = await withStoreDeadline(verifyStorePurchase(ref, env, user.id, { refresh: true }), 6000);
     if (result.active !== false || result.autoRenewEnabled !== false || !(timestamp(result.expiresAt) <= Date.now())) return false;

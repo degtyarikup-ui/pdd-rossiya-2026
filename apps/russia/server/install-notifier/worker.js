@@ -82,8 +82,8 @@ import {
 export { PurchaseClaims } from './purchase_claims.js';
 export { SupportThread } from './support_thread.js';
 import { reconcileAppleResubscription } from './apple_resubscription.js';
-import { verifyStorePurchase, claimPurchase, refreshStoreEntitlement, storeEntitlementExpiry, googleOrderMoney, googleOrderDetails, StoreError, withStoreDeadline, PURCHASE_VERIFY_DEADLINE_MS } from './store_verification.js';
-import { setEntitlement, extendEntitlement, entitlementsOf } from './entitlements.js';
+import { verifyStorePurchase, mergePlaySubscriptions, claimPurchase, refreshStoreEntitlement, storeEntitlementExpiry, googleOrderMoney, googleOrderDetails, StoreError, withStoreDeadline, PURCHASE_VERIFY_DEADLINE_MS } from './store_verification.js';
+import { setEntitlement, extendEntitlement, entitlementsOf, storeSubscriptions } from './entitlements.js';
 import { accountTokenForUserId } from './store_account.js';
 import { deleteAccountDocuments, executeAppleRevocation } from './apple_account.js';
 import { handlePayIntent, handlePayCheck, handlePayLead, handlePlategaCallback, listPayIntents, webPaymentsLive, refreshPaymentOrder, PaymentError } from './payments.js';
@@ -3901,7 +3901,7 @@ const workerHandlers = {
       const raw = await env.INSTALLS.get(kvKey);
       const existing = raw ? JSON.parse(raw) : null;
 
-      const merged = mergeProgress(existing, progress);
+      const merged = mergeProgress(existing, progress, body.legacyUtcOffsetMinutes);
       if (appVersion) merged.appVersion = appVersion;
       if (platform) merged.platform = platform;
       merged.lastSeenAt = new Date().toISOString();
@@ -3939,9 +3939,10 @@ const workerHandlers = {
         const effectiveUser = ratingUser || { id: userId, name: authenticatedUser?.name || 'Игрок' };
         const { rating, isNew } = await readUserRating(env, userId, { existingProgress: existing, now });
         const settled = await settleUserPeriods(env, userId, effectiveUser, rating, now);
-        const changed = !existing || content(existing) !== content(merged);
-        const beforeRating = changed && !isNew && !settled.ratingChanged ? JSON.stringify(rating) : null;
-        const award = changed ? awardLearningProgress(rating, existing, merged, now) : { awarded: 0 };
+        const checkAwards = !existing || content(existing) !== content(merged) ||
+          (rating.retryExamAt > 0 && rating.retryExamAt <= now);
+        const beforeRating = checkAwards && !isNew && !settled.ratingChanged ? JSON.stringify(rating) : null;
+        const award = checkAwards ? awardLearningProgress(rating, existing, merged, now, body.legacyUtcOffsetMinutes) : { awarded: 0 };
         const ratingMutated = beforeRating !== null && JSON.stringify(rating) !== beforeRating;
         if (award.awarded > 0 && env.RATING) {
           const opId = crypto.randomUUID();
@@ -4385,6 +4386,7 @@ const workerHandlers = {
         isPremium: updatedUser ? updatedUser.isPremium : false,
         premiumExpiresAt: updatedUser ? updatedUser.premiumExpiresAt : null,
         premiumSource: updatedUser ? updatedUser.premiumSource : null,
+        storeSubscriptions: storeSubscriptions(updatedUser),
         grantNotice: updatedUser ? (updatedUser.grantNotice || null) : null
       });
     }
@@ -4430,11 +4432,12 @@ const workerHandlers = {
       }
 
       // Срок стора — отдельно от сайта и админки: итог берёт самый дальний.
-      setEntitlement(user, store, storeEntitlementExpiry(verified));
-      user.verifiedPurchase = verified.reference;
-      user.verifiedPurchases = { ...(user.verifiedPurchases || {}), [store]: verified.reference };
+      const access = await mergePlaySubscriptions(env, user, verified);
+      setEntitlement(user, store, storeEntitlementExpiry(access));
+      user.verifiedPurchase = access.reference;
+      user.verifiedPurchases = { ...(user.verifiedPurchases || {}), [store]: access.reference };
       user.storeVerifiedAtByStore = { ...(user.storeVerifiedAtByStore || {}), [store]: Date.now() };
-      user.autoRenewEnabled = verified.autoRenewEnabled;
+      user.autoRenewEnabled = access.autoRenewEnabled;
       user.storeVerifiedAt = Date.now();
       if (store !== 'appstore' && !verified.reference.isTest && !verified.reference.refunded && verified.reference.paid !== false &&
           (!isTrialProduct(verified.reference.productId) || verified.reference.paid === true)) {
@@ -4461,7 +4464,8 @@ const workerHandlers = {
         user: publicUser(user),
         isPremium: user.isPremium,
         premiumExpiresAt: user.premiumExpiresAt,
-        premiumSource: user.premiumSource
+        premiumSource: user.premiumSource,
+        storeSubscriptions: storeSubscriptions(user)
       });
     }
 
@@ -4481,6 +4485,7 @@ const workerHandlers = {
         isPremium: Boolean(user.isPremium) && (!user.premiumExpiresAt || Date.parse(user.premiumExpiresAt) > Date.now()),
         premiumExpiresAt: user.premiumExpiresAt || null,
         premiumSource: user.premiumSource || null,
+        storeSubscriptions: storeSubscriptions(user),
         grantNotice: user.grantNotice || null
       });
     }
@@ -5328,14 +5333,15 @@ export async function handleAccountMaintenance(path, request, env) {
     const raw = await env.INSTALLS.get('user:' + env.__ACCOUNT_ID);
     if (!raw) return jsonResponse({ error: 'account deleted' }, 410);
     const user = JSON.parse(raw);
-    const verified = await verifyStorePurchase(reference, env, user.id, { refresh: true });
+    const verified = await withStoreDeadline(verifyStorePurchase(reference, env, user.id, { refresh: true }), PURCHASE_VERIFY_DEADLINE_MS);
     if (verified.key !== key) return jsonResponse({ error: 'wrong subscription' }, 403);
     const ownerResponse = await env.PURCHASE_CLAIMS.get(env.PURCHASE_CLAIMS.idFromName(key)).fetch('https://purchase-claims/owner');
     if (!ownerResponse.ok || (await ownerResponse.json()).userId !== user.id) return jsonResponse({ error: 'wrong account' }, 403);
-    setEntitlement(user, reference.store, storeEntitlementExpiry(verified));
-    user.verifiedPurchases = { ...(user.verifiedPurchases || {}), [reference.store]: verified.reference };
+    const access = await mergePlaySubscriptions(env, user, verified);
+    setEntitlement(user, reference.store, storeEntitlementExpiry(access));
+    user.verifiedPurchases = { ...(user.verifiedPurchases || {}), [reference.store]: access.reference };
     user.storeVerifiedAtByStore = { ...(user.storeVerifiedAtByStore || {}), [reference.store]: Date.now() };
-    user.verifiedPurchase = verified.reference; user.storeVerifiedAt = Date.now(); user.autoRenewEnabled = verified.autoRenewEnabled;
+    user.verifiedPurchase = access.reference; user.storeVerifiedAt = Date.now(); user.autoRenewEnabled = access.autoRenewEnabled;
     await putUserRecord(env, user);
     const trialConversion = await observeSubscription(env, user, verified, sendTelegram);
     const revenueTracked = await trackStoreRevenue(env, user, verified);

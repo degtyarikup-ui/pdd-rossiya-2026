@@ -100,6 +100,7 @@ func _ready() -> void:
 
 
 func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> void:
+	set_suspended(false)
 	_host_muted = muted_by_host
 	_no_haptics = no_haptics_by_host
 	_active = true
@@ -157,7 +158,20 @@ func activate(muted_by_host: bool = false, no_haptics_by_host: bool = false) -> 
 	set_process(true)
 
 
+# The autoload lives outside the Drive subtree. Suspend all its players and
+# fades, including the generator and both music decks, without losing settings.
+func set_suspended(value: bool) -> void:
+	if (process_mode == Node.PROCESS_MODE_DISABLED) == value: return
+	if _tts_used:
+		if value: DisplayServer.tts_pause()
+		else: DisplayServer.tts_resume()
+	process_mode = Node.PROCESS_MODE_DISABLED if value else Node.PROCESS_MODE_INHERIT
+	for player in get_children():
+		if player is AudioStreamPlayer: player.stream_paused = value
+
+
 func deactivate() -> void:
+	set_suspended(false)
 	_active = false
 	driving_active = false
 	road.stop()
@@ -241,15 +255,15 @@ func set_voice_enabled(val: bool) -> void:
 		stop_voice()
 
 
-func play_voice(stream: AudioStream, fallback_text: String = "") -> void:
+func play_voice(stream: AudioStream, fallback_text: String = "", language := "ru") -> void:
 	if not _active or _is_headless or _host_muted or not SaveData.voice_enabled or not SaveData.sound_enabled:
 		return
 	stop_voice()
 	if stream != null and _voice_player != null:
 		_voice_player.stream = stream
 		_voice_player.play()
-	elif not fallback_text.is_empty() and OS.get_name() != "Linux":
-		var voices := DisplayServer.tts_get_voices_for_language("ru")
+	elif not fallback_text.is_empty() and OS.get_name() != "Linux" and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		var voices := DisplayServer.tts_get_voices_for_language(language)
 		if not voices.is_empty():
 			_tts_used = true
 			DisplayServer.tts_speak(fallback_text, voices[0], 70, 1.05, 1.18)

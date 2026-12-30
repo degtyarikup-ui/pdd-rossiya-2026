@@ -1,3 +1,4 @@
+import 'package:pdd_app/data/services/onboarding_service.dart';
 import 'package:pdd_app/core/config/school_pilot.dart';
 import 'package:pdd_app/core/layout/app_content_frame.dart';
 import 'dart:async';
@@ -57,6 +58,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _gitCommit = commit.isNotEmpty ? commit : null;
       });
     } catch (_) {}
+  }
+
+  Future<void> _showPacePicker() async {
+    HapticFeedbackHelper.tap();
+    final service = OnboardingService.instance;
+    final pace = await showModalBottomSheet<OnboardingPace>(
+      context: context,
+      backgroundColor: AppColors.of(context).cardBackground,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppDimensions.screenPadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                appL10n.onboardingSetupPaceOnlyTitle,
+                style: Theme.of(sheet).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppDimensions.spacingM),
+              for (final option in OnboardingPace.values)
+                _ThemeOptionTile(
+                  icon: Icons.timer_outlined,
+                  label: appL10n.onboardingPaceMinutes(option.minutesPerDay),
+                  selected: service.pace == option,
+                  onTap: () => Navigator.pop(sheet, option),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || pace == null || pace == service.pace) return;
+    try {
+      await service.setPace(pace);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          appL10n.onboardingPlanSaveFailed,
+          type: AppToastType.error,
+        );
+      }
+    }
   }
 
   Future<void> _showThemePicker(
@@ -275,6 +321,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(appL10n.resetStats),
+        scrollable: true,
         content: Text(appL10n.resetStatsDetail),
         actions: [
           TextButton(
@@ -413,6 +460,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _buildSectionCard(
                       children: [
                         _buildSettingItem(
+                          icon: Icons.timer_outlined,
+                          title: appL10n.onboardingSetupPaceOnlyTitle,
+                          subtitle: appL10n.onboardingPaceMinutes(
+                            OnboardingService.instance.dailyGoalMinutes,
+                          ),
+                          onTap: _showPacePicker,
+                        ),
+                        _buildDivider(),
+                        _buildSettingItem(
                           icon: Icons.gavel_outlined,
                           title: appL10n.pdd,
                           subtitle: appL10n.pddSettingsItem,
@@ -477,34 +533,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             },
                           ),
                         ),
-                        _buildDivider(),
-                        _buildSettingItem(
-                          icon: Icons.notifications_none_rounded,
-                          title: appL10n.notificationsSetting,
-                          subtitle: appL10n.notificationsHint,
-                          trailing: Switch(
-                            value: settings.notificationsEnabled,
-                            onChanged: (value) {
-                              HapticFeedbackHelper.select();
-                              settingsController.setNotificationsEnabled(value);
-                            },
+                        if (!kIsWeb) ...[
+                          _buildDivider(),
+                          _buildSettingItem(
+                            icon: Icons.notifications_none_rounded,
+                            title: appL10n.notificationsSetting,
+                            subtitle: appL10n.notificationsHint,
+                            trailing: Switch(
+                              value: settings.notificationsEnabled,
+                              onChanged: (value) {
+                                HapticFeedbackHelper.select();
+                                settingsController.setNotificationsEnabled(
+                                  value,
+                                );
+                              },
+                            ),
                           ),
-                        ),
-                        _buildDivider(),
-                        _buildSettingItem(
-                          icon: Icons.emoji_events_outlined,
-                          title: appL10n.settingsRatingReminders,
-                          subtitle: appL10n.settingsRatingRemindersHint,
-                          trailing: Switch(
-                            value: settings.ratingRemindersEnabled,
-                            onChanged: (value) {
-                              HapticFeedbackHelper.select();
-                              settingsController.setRatingRemindersEnabled(
-                                value,
-                              );
-                            },
+                          _buildDivider(),
+                          _buildSettingItem(
+                            icon: Icons.emoji_events_outlined,
+                            title: appL10n.settingsRatingReminders,
+                            subtitle: appL10n.settingsRatingRemindersHint,
+                            trailing: Switch(
+                              value: settings.ratingRemindersEnabled,
+                              onChanged: (value) {
+                                HapticFeedbackHelper.select();
+                                settingsController.setRatingRemindersEnabled(
+                                  value,
+                                );
+                              },
+                            ),
                           ),
-                        ),
+                        ],
                         if (const bool.fromEnvironment(
                           'ENABLE_REMOTE_PUSH',
                         )) ...[

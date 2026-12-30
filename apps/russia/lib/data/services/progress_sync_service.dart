@@ -12,6 +12,7 @@ import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
 import 'package:pdd_app/data/services/rating_service.dart';
 import 'package:pdd_app/data/sources/progress_data_source.dart';
+import 'package:pdd_app/data/sources/profile_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Local progress remains the first write. The account's latest pending snapshot
@@ -49,7 +50,7 @@ class ProgressSyncService with WidgetsBindingObserver {
   ValueListenable<bool> get waitingForSync => _waitingForSync;
 
   final _outboxes = <String, _ProgressOutbox>{};
-  Future<void> _storageTail = Future<void>.value();
+  Future<void>? _storageTail;
   ProgressDataSource? _dataSource;
   Timer? _timer;
   DateTime? _timerAt;
@@ -117,6 +118,18 @@ class ProgressSyncService with WidgetsBindingObserver {
     _restoredGeneration = null;
   }
 
+  Future<void> forgetDeletedAccount(SharedPreferences prefs, String id) {
+    if (_observedAccount == id) cancel();
+    // Drain writes already scheduled before dropping the local snapshot.
+    return _stored(() async {
+      _outboxes.remove(id);
+      await Future.wait([
+        prefs.remove(_prefix + Uri.encodeComponent(id)),
+        ProfilePreferences.forgetDeletedAccount(prefs, id),
+      ]);
+    });
+  }
+
   void dispose() {
     cancel();
     _disposed = true;
@@ -146,6 +159,15 @@ class ProgressSyncService with WidgetsBindingObserver {
       return;
     }
     cancel();
+    final previous = _observedAccount;
+    if (previous != null && previous != _auth.currentUser?.id) {
+      // Reload from the durable owner-specific outbox on the next login.
+      unawaited(
+        _stored(() async {
+          _outboxes.remove(previous);
+        }),
+      );
+    }
     _observedAccount = _auth.currentUser?.id;
     _observedAuthRevision = _auth.accountRevision;
     _dataSource?.profileChanged();
@@ -200,7 +222,9 @@ class ProgressSyncService with WidgetsBindingObserver {
       identical(context.source, _dataSource);
 
   Future<T> _stored<T>(Future<T> Function() work) {
-    final result = _storageTail.then((_) => work());
+    // Create the queue in the zone of its first write. Auth can touch the
+    // singleton before progress has been initialized.
+    final result = (_storageTail ?? Future<void>.value()).then((_) => work());
     _storageTail = result.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
@@ -364,6 +388,9 @@ class ProgressSyncService with WidgetsBindingObserver {
         body: jsonEncode({
           'userId': context.id,
           'progress': jsonDecode(attempt.snapshot),
+          // Old wall-clock timestamps are interpreted locally on import.
+          // Give the server the same reference without rewriting exam IDs.
+          'legacyUtcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
           if (appVersion.isNotEmpty) 'appVersion': appVersion,
           if (platform.isNotEmpty) 'platform': platform,
         }),

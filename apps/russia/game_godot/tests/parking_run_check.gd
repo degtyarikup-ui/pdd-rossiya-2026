@@ -68,6 +68,44 @@ func _park(scene: Parking) -> void:
 	await process_frame
 
 
+func _touch_input(target: Node, index: int, point: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = point
+	event.pressed = pressed
+	target._input(event)
+
+
+func _check_interruption(scene: Parking) -> void:
+	var gas: Vector2 = scene.controls._buttons.gas.get_global_rect().get_center()
+	for first in [0, 1]:
+		_touch_input(scene.controls, 0, gas, true)
+		_touch_input(scene.controls, 1, gas, true)
+		_touch_input(scene.controls, first, Vector2.ZERO, false)
+		_check("the remaining finger keeps the gas down", scene.controls.gas)
+		_touch_input(scene.controls, 1 - first, gas, false)
+		_check("the last finger releases the gas", not scene.controls.gas)
+	_touch_input(scene.controls, 0, gas, true)
+	_touch_input(scene.ui.wheel, 1, scene.ui.wheel._centre(), true)
+	_check("both controls held", scene.controls.gas and scene.ui.wheel.held())
+	scene.speed = 4.0
+	var before := scene.pose
+	scene.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	scene.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	scene.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	for frame in 3: await process_frame
+	scene._process(2.2)
+	_check("OS interruption freezes the car and releases both controls",
+		not scene.can_process() and before == scene.pose and not scene.controls.gas and not scene.ui.wheel.held())
+	scene.speed = 0.0
+	var resume := scene._interruption.find_child("Continue", true, false) as Button
+	resume.pressed.emit()
+	_check("continue restores controls", scene.can_process() and scene.controls.active)
+	_touch_input(scene.ui.wheel, 0, scene.ui.wheel._centre(), true)
+	_check("the next finger can steer", scene.ui.wheel._finger == 0)
+	_touch_input(scene.ui.wheel, 0, scene.ui.wheel._centre(), false)
+
+
 func _check_scene() -> void:
 	var scene: Parking = load("res://parking.tscn").instantiate()
 	scene.progress = ParkingProgress.parse("2")   # what the app passes as --stars=2
@@ -84,7 +122,25 @@ func _check_scene() -> void:
 	await create_timer(0.5).timeout
 	_check("an open level starts with three lives", scene.playing and scene.level_index == 1 and scene.lives == Parking.LEVEL_LIVES and not scene.ui.menu.visible and not root.disable_3d)
 	_check("the driver gets the controls", scene.controls.active and scene.ui.wheel.visible)
+	await _check_interruption(scene)
 	scene.set_process(false)
+	var start := scene.pose
+	var spot: Dictionary = scene.level.target
+	scene.pose = ParkingLevels.rear_of(spot.c, spot.yaw + PI, scene.geo)
+	scene._check_spots(Parking.HOLD + 0.01, true)
+	_check("facing backwards cannot unlock the next level", not scene._attempt_parked and not scene.progress.unlocked(2))
+	scene.pose = ParkingLevels.rear_of(spot.c, spot.yaw, scene.geo)
+	scene.speed = -1.0
+	scene._check_spots(0.1, false)
+	scene.speed = 0.1
+	scene._check_spots(0.1, false)
+	scene.speed = 0.0
+	scene.gear = 1
+	scene._check_spots(Parking.HOLD + 0.01, true)
+	_check("changing gear inside cannot fake a forward approach", not scene._attempt_parked)
+	scene.pose = start
+	scene._check_spots(0.1, false)
+	_check("leaving the bay permits a new approach", scene._entry_motion == 0)
 	scene._touch()
 	_check("a touch costs a life", scene.lives == 2 and scene.playing)
 	scene.set_process(true)
@@ -126,9 +182,23 @@ func _check_scene() -> void:
 	# Leaving a level half-way keeps the list as it was.
 	scene._on_level_chosen(0)
 	await create_timer(0.5).timeout
+	scene.distance_m = 4.715
 	scene._to_menu()
+	_check("a clean incomplete attempt keeps its mileage", scene._session_summary().runs.back().mileage_mm[scene.vehicle_id] == 4715)
 	await create_timer(1.6).timeout
 	_check("leaving a level changes no stars", scene.progress.stars[0] == 2 and scene.ui.menu.visible and not scene.playing)
+	scene._on_level_chosen(2)
+	await create_timer(0.5).timeout
+	spot = scene.level.target
+	scene.pose = ParkingLevels.rear_of(spot.c, spot.yaw, scene.geo)
+	scene.speed = 0.0
+	scene._check_spots(Parking.HOLD + 0.01, true)
+	_check("the win is recorded before celebration", scene.done_timer > 0.0 and scene.progress.unlocked(3))
+	scene.ui.menu_pressed.emit()
+	await create_timer(1.6).timeout
+	summary = scene._session_summary()
+	_check("immediate close keeps exactly one win", summary.runs.size() == 5 and summary.runs.back().finished
+		and summary.runs.back().stars == 3 and summary.stars[2] == 3 and scene.progress.unlocked(3))
 	scene._exiting = true
 	root.disable_3d = false
 	Models.release_geometry(scene)

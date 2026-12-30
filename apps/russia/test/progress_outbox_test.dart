@@ -503,6 +503,10 @@ void main() {
                 'two transport routes fail, then one scheduled attempt recovers',
           );
           expect(
+            jsonDecode(bodies.first)['legacyUtcOffsetMinutes'],
+            DateTime.now().timeZoneOffset.inMinutes,
+          );
+          expect(
             bodies.toSet().length,
             1,
             reason:

@@ -43,33 +43,22 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
   }
 
   Future<void> _restoreInvite() async {
+    // The old device-wide key had no owner or proof of validation. A fresh
+    // deep link remains in this route while the user completes sign-in.
     if (!kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
-      if (!mounted) return;
-      if (invite == 'my') {
-        invite = SchoolGroupRoute.parse(prefs.getString(pendingKey)) ?? 'my';
-      } else {
-        await prefs.setString(pendingKey, invite);
-        if (!mounted) return;
-      }
+      if (prefs.containsKey(pendingKey)) await prefs.remove(pendingKey);
     } else {
       setSchoolGroupLocation(invite);
     }
+    if (!mounted) return;
     ready = true;
     _accountChanged();
   }
 
-  Future<void> _remember(String value) async {
-    if (kIsWeb) {
-      setSchoolGroupLocation(value);
-    } else {
-      final prefs = await SharedPreferences.getInstance();
-      if (value == 'my') {
-        await prefs.remove(pendingKey);
-      } else {
-        await prefs.setString(pendingKey, value);
-      }
-    }
+  void _setInvite(String value) {
+    invite = value;
+    if (kIsWeb) setSchoolGroupLocation(value);
   }
 
   @override
@@ -85,6 +74,11 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
     if (!ready || id == owner) return;
     generation++;
     setState(() {
+      if (owner != null) {
+        _setInvite('my');
+        enteringCode = false;
+        code.clear();
+      }
       owner = id;
       agreed = busy = false;
       membership = null;
@@ -114,8 +108,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
           RatingService.instance.setSchoolGroupId(result.current?.id);
         }
         if (action == 'join' || action == 'leave') {
-          invite = 'my';
-          unawaited(_remember('my'));
+          _setInvite('my');
           enteringCode = false;
           agreed = false;
         }
@@ -124,7 +117,21 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
       if (!mounted || sequence != generation) return;
       if (e.status == 401) {
         await auth.signOut();
-      } else if (e.status == 409) {
+      } else if (invite != 'my' &&
+          (e.status == 410 ||
+              e.status == 404 ||
+              (action == 'preview' && e.status == 400))) {
+        setState(() {
+          _setInvite('my');
+          agreed = busy = enteringCode = false;
+          membership = null;
+          code.clear();
+        });
+        await _load();
+        if (mounted && sequence + 1 == generation && error == null) {
+          setState(() => error = appL10n.studentSchoolUnavailable);
+        }
+      } else if (e.status == 409 && action != 'mine' && action != 'preview') {
         setState(() {
           busy = false;
           agreed = false;
@@ -171,8 +178,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
       return;
     }
     setState(() {
-      invite = key;
-      unawaited(_remember(key));
+      _setInvite(key);
       agreed = false;
       enteringCode = false;
       membership = null;
@@ -224,8 +230,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
   void _enterCode() {
     setState(() {
       enteringCode = true;
-      invite = 'my';
-      unawaited(_remember('my'));
+      _setInvite('my');
       error = null;
       agreed = false;
       code.clear();

@@ -12,6 +12,8 @@ import 'dart:async';
 import 'package:pdd_app/data/models/marathon_progress.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
@@ -49,6 +51,7 @@ class TrainingScreen extends ConsumerStatefulWidget {
   /// С какого вопроса открыть. Используется при возврате к незаконченной
   /// тренировке с главного экрана.
   final int startIndex;
+  final Map<String, int> choices;
 
   const TrainingScreen({
     super.key,
@@ -57,6 +60,7 @@ class TrainingScreen extends ConsumerStatefulWidget {
     this.isExam = false,
     this.usageFeature,
     this.startIndex = 0,
+    this.choices = const {},
     this.marathonCategory,
     this.marathonProgress,
   }) : assert(marathonProgress == null || marathonCategory != null);
@@ -113,6 +117,15 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
             ? 0
             : widget.startIndex.clamp(0, widget.questions.length - 1));
     for (var i = 0; i < _savedChoices.length; i++) {
+      if (!_isMarathon && !widget.isExam) {
+        final question = widget.questions[i];
+        final saved = widget.choices[question['id']];
+        if (saved != null &&
+            saved >= 0 &&
+            saved < (question['answers'] as List).length) {
+          _savedChoices[i] = saved;
+        }
+      }
       final choice = _savedChoices[i];
       if (choice == null) continue;
       final correct =
@@ -128,9 +141,8 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     );
   }
 
-  /// Запоминает, на каком вопросе человек сейчас — чтобы главный экран мог
-  /// предложить «Продолжить». Экзамен не запоминаем: там своя логика с
-  /// таймером, и вернуться в середину экзамена нельзя.
+  /// Экзамен хранит время и ответы отдельно. Для тренировки сохраняем
+  /// выборы по ID, чтобы пропавший вопрос не сдвинул оставшиеся ответы.
   void _rememberPosition() {
     if (_isMarathon) {
       _saveMarathon();
@@ -151,6 +163,11 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
             title: widget.title,
             usageFeature: widget.usageFeature?.name,
             questionIds: ids,
+            choices: {
+              for (var i = 0; i < _savedChoices.length; i++)
+                if (_savedChoices[i] != null)
+                  widget.questions[i]['id'] as String: _savedChoices[i]!,
+            },
             index: _currentIndex,
             category: ref.read(appSettingsProvider).ticketCategory,
           ),
@@ -239,14 +256,17 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       _savedChoices[_currentIndex] = index;
     });
 
-    dataSource.saveAnswer(
-      questionId: question['id'] as String,
-      isCorrect: isCorrect,
-      selectedAnswerIndex: index,
-      category: category,
-    );
+    // Feed signs are practice only, not questions from the ticket bank.
+    if (question['isRoadSign'] != true) {
+      dataSource.saveAnswer(
+        questionId: question['id'] as String,
+        isCorrect: isCorrect,
+        selectedAnswerIndex: index,
+        category: category,
+      );
+    }
+    _rememberPosition();
     ref.read(appDataRefreshProvider.notifier).state++;
-    _saveMarathon();
 
     if (isCorrect) {
       setState(() => _correctIndices.add(_currentIndex));
@@ -268,8 +288,44 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   void _clearSessionIfComplete() {
     if (_isMarathon) return;
     if (widget.isExam) return;
-    if (_savedChoices.any((c) => c == null)) return;
-    unawaited(ref.read(progressDataSourceProvider).clearUnfinishedSession());
+    if (!_isAllAnswered) return;
+    final data = ref.read(progressDataSourceProvider);
+    unawaited(data.clearUnfinishedSession());
+
+    // A completed ticket is earned at the last answer, even if the user
+    // closes the page before tapping Finish. Other practice sets do not count.
+    if (widget.usageFeature != UsageFeature.tickets) return;
+    final config = CountryConfig.current;
+    final questions = widget.questions;
+    if (questions.length != config.examRules.mainCount) return;
+    final ticket = questions.first['ticketNumber'];
+    if (ticket is! int || ticket < 1 || ticket > config.ticketsPerCategory) {
+      return;
+    }
+    final numbers = <int>{};
+    final ids = <String>{};
+    for (final q in questions) {
+      final number = q['questionNumber'];
+      final id = q['id'];
+      if (q['ticketNumber'] != ticket ||
+          id is! String ||
+          id.isEmpty ||
+          !ids.add(id) ||
+          number is! int ||
+          number < 1 ||
+          number > questions.length ||
+          !numbers.add(number)) {
+        return;
+      }
+    }
+    unawaited(
+      data.saveTicketProgress(
+        ticketNumber: ticket,
+        correctAnswers: _correctIndices.length,
+        totalAnswered: questions.length,
+        category: _category,
+      ),
+    );
   }
 
   bool get _isAllAnswered => !_savedChoices.contains(null);
@@ -644,7 +700,17 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       image: hasImage
           ? ClipRRect(
               borderRadius: BorderRadius.circular(AppDimensions.smallRadius),
-              child: QuestionImage(assetPath: imagePath),
+              child:
+                  question['isRoadSign'] == true &&
+                      imagePath.toLowerCase().endsWith('.svg')
+                  ? SvgPicture.asset(
+                      imagePath,
+                      height: 160,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.broken_image_outlined),
+                    )
+                  : QuestionImage(assetPath: imagePath),
             )
           : null,
       question: Text(

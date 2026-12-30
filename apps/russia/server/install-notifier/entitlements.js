@@ -69,3 +69,16 @@ export function clearEntitlements(user) {
   user.premiumExpiresAt = null;
   return user;
 }
+
+// The longest grant determines access. It cannot identify every store where
+// the customer can manage a renewal. Keep receipts private, including in
+// responses that do not include a public profile (promo and referral).
+export function storeSubscriptions(user) {
+  const entries = entitlementsOf(user);
+  const stores = {};
+  for (const store of ['googleplay', 'appstore']) {
+    const entry = entries[store];
+    if (entry) stores[store] = { expiresAt: entry.expiresAt ?? null };
+  }
+  return stores;
+}

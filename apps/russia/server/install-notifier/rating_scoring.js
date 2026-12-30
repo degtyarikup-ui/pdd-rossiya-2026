@@ -1,3 +1,4 @@
+import { parseProgressTime } from './progress_merge.js';
 // Модуль расчёта единого рейтинга (Лиги + Сезоны + Игры + Учёба).
 // Чистая логика без прямого I/O: используется внутри AccountState и в тестах.
 // Все календарные границы (день, ISO-неделя, месяц сезона) считаются по МСК (UTC+3).
@@ -57,10 +58,10 @@ function whole(value, max = Number.MAX_SAFE_INTEGER) {
   return Number.isFinite(num) ? Math.max(0, Math.min(max, Math.trunc(num))) : 0;
 }
 
-function parseStamp(value) {
+function parseStamp(value, legacyUtcOffsetMinutes) {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.max(0, Math.trunc(value));
   if (typeof value === 'string' && value) {
-    const ms = Date.parse(value);
+    const ms = parseProgressTime(value, legacyUtcOffsetMinutes);
     if (Number.isFinite(ms)) return Math.max(0, ms);
   }
   return 0;
@@ -330,6 +331,7 @@ export function initUserRating({ existingRating = null, existingProgress = null,
       schoolGroupId: typeof existingRating.schoolGroupId === 'string' && existingRating.schoolGroupId ? existingRating.schoolGroupId : null,
       pendingResults: Array.isArray(existingRating.pendingResults) ? existingRating.pendingResults.slice(-10) : [],
       daily: normalizeDaily(existingRating.daily, ratingDayKey(now)),
+      ...(whole(existingRating.retryExamAt) ? { retryExamAt: whole(existingRating.retryExamAt) } : {}),
       credited: {
         questions: { ...(credited.questions || {}) },
         tickets: { ...(credited.tickets || {}) },
@@ -446,7 +448,7 @@ function applyDailyHabitBonuses(state, streakDays) {
   return { bonus, comboAwarded, streakAwarded };
 }
 
-export function awardLearningProgress(state, previousProgress, mergedProgress, now = Date.now()) {
+export function awardLearningProgress(state, previousProgress, mergedProgress, now = Date.now(), legacyUtcOffsetMinutes = 0) {
   const day = ratingDayKey(now);
   state.daily = normalizeDaily(state.daily, day);
   const prev = previousProgress && typeof previousProgress === 'object' ? previousProgress : {};
@@ -454,6 +456,9 @@ export function awardLearningProgress(state, previousProgress, mergedProgress, n
   const streakDays = whole(next.streak?.current);
   const mult = streakMultiplier(streakDays);
 
+  // A device clock can run ahead, and old clients sent local ISO dates.
+  // Retry only when the exam becomes eligible, even on an unchanged upload.
+  delete state.retryExamAt;
   let rawStudy = 0;
   const breakdown = { questions: 0, tickets: 0, mistakes: 0, exams: 0, marathon: 0 };
 
@@ -503,11 +508,15 @@ export function awardLearningProgress(state, previousProgress, mergedProgress, n
 
     for (const ex of parseExams(next['examResults' + suffix])) {
       const key = examKey(suffix, ex);
-      if (state.credited.exams[key]) continue;
+      if (ex.passed !== true || state.credited.exams[key]) continue;
+      const stamp = parseStamp(ex.completedAt ?? ex.date, legacyUtcOffsetMinutes);
+      if (!stamp || now - stamp > MAX_EXAM_AGE_MS) continue;
+      const eligibleAt = stamp - 5 * 60000;
+      if (eligibleAt > now) {
+        state.retryExamAt = Math.min(state.retryExamAt ?? eligibleAt, eligibleAt);
+        continue;
+      }
       state.credited.exams[key] = 1;
-      if (ex.passed !== true) continue;
-      const stamp = parseStamp(ex.completedAt ?? ex.date);
-      if (!stamp || now - stamp > MAX_EXAM_AGE_MS || stamp > now + 5 * 60000) continue;
       state.daily.examsCount += 1;
       const slotFactor = examSlotMultiplier(state.daily.examsCount);
       if (slotFactor <= 0) continue;

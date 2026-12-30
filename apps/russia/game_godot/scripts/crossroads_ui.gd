@@ -488,6 +488,8 @@ func set_mode(mode: String) -> void:
 		current_mode = "blitz"
 
 	var is_practice := current_mode == "practice"
+	if is_instance_valid(_bonus_tween): _bonus_tween.kill()
+	_hide_hard_bonus()
 	_style_tab(_blitz_tab, not is_practice, Ui.c("gold"))
 	_style_tab(_practice_tab, is_practice, Ui.c("accent"))
 
@@ -704,7 +706,7 @@ func show_hard_bonus_toast() -> void:
 
 func _hide_hard_bonus() -> void:
 	_bonus_visible = false
-	_hard_badge_label.text = Ui.t("crossroadsHardSituationBadge")
+	_hard_badge_label.text = Ui.t("gameCrossroadsCatHard" if current_mode == "practice" else "crossroadsHardSituationBadge")
 	if is_inside_tree(): call_deferred("_layout")
 
 

@@ -47,6 +47,7 @@ func _run() -> void:
 	_save_data.ensure_loaded()
 
 	_test_question_bank()
+	_test_game_profiles()
 	_test_config_and_lanes()
 	_test_gate_logic()
 	_test_models()
@@ -284,6 +285,11 @@ func _test_integrated_drive_scene() -> void:
 	assert_true(is_equal_approx(drive.hud._safe_bottom, 34.0), "safe bottom inset applied")
 
 	var hud = drive.hud
+	var old_best: int = _save_data.best_score
+	drive._parse_cli_args(["--best-score=%d" % (old_best + 1240)])
+	drive._parse_cli_args(["--best-score=0"])
+	assert_true(_save_data.best_score == old_best + 1240, "host record restores and a lower value cannot replace it")
+	_save_data.best_score = old_best
 	var original_mode: String = _save_data.selected_mode
 	var unlocked: bool = _save_data.vice_city_unlocked
 	_save_data.vice_city_unlocked = false
@@ -379,14 +385,94 @@ func _test_integrated_drive_scene() -> void:
 	var runs: Array = summary.get("runs", [])
 	assert_true(runs.size() == 1 and int(runs[0].get("solved", 0)) == 1 and int(runs[0].get("score", 0)) > 0, "summary run recorded")
 
+	assert_true(runs.front().id == drive._session_id + "-1" and runs.front().finished, "first run uses the verified session format")
 	drive.go_to_title()
 	assert_true(drive.state == 0, "go_to_title returns to TITLE")
+	drive.start_run()
+	drive.player._active_touch_id = 1
+	drive.player._swiping = true
+	drive.player.brake_held = true
+	var distance: float = drive.player.distance_m
+	var fx_time: float = hud._fx_clock
+	drive._hitstop = 0.3
+	drive.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	drive.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	drive.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	drive._process(2.2)
+	hud.brake_button_pressed.emit()
+	await process_frame
+	assert_true(drive.player.brake_time == 0.0 and drive._hitstop == 0.3 and hud._fx_clock == fx_time,
+		"interrupted games ignore pedal presses and freeze all effect clocks")
+	drive._hitstop = 0.0
+	assert_true(drive.state == 2 and not _sound_fx.can_process() and drive.player.distance_m == distance,
+		"system interruption stops motion and audio until the player continues")
+	assert_true(not drive.player.brake_held and not drive.player._swiping and drive.player._active_touch_id == -1,
+		"system interruption clears all held driving controls")
+	drive._back()
+	assert_true(drive.state == 1 and _sound_fx.can_process(), "resume restores motion and sound")
+	drive._on_capsule_collected(q_sample, 8.0, 50.0)
+	drive._on_question_resolved(true, q_sample.correct_index, q_sample)
+	var score: int = int(drive.score)
+	hud.btn_pause.pressed.emit()
+	hud.pause_overlay.get_child(2).pressed.emit()
+	drive.start_run()
+	runs = drive._build_summary().runs
+	assert_true(runs.size() == 2 and runs.back().id == drive._session_id + "-2" and not runs.back().finished
+		and runs.back().score == score and score > 0 and runs.back().solved == 1,
+		"pause to menu to new game preserves the second score once without a completion bonus")
+	drive.go_to_title()
 	drive.queue_free()
 	await process_frame
 
 
+func _test_game_profiles() -> void:
+	var sd = load("res://scripts/drive/drive_save_data.gd").new()
+	var token := str(Time.get_ticks_usec()).sha256_text()
+	sd._legacy_path = "user://test_garage_%s.json" % token
+	sd.ensure_loaded()
+	sd.total_coins = 234
+	sd.unlocked_cars.append(1)
+	sd.best_score = 900
+	sd.record_mistake("unowned")
+	var a := ["--profile-id=" + token]
+	var b := ["--profile-id=" + token.sha256_text()]
+	sd.ensure_loaded(a)
+	var first: String = sd._save_path
+	assert_true(sd.unlocked_cars.has(1) and sd.total_coins == 234 and sd.mistake_ids.is_empty() and sd.best_score == 0,
+		"the first profile keeps the old garage without the unowned history")
+	sd.record_mistake("a")
+	sd.ensure_loaded(b)
+	var second: String = sd._save_path
+	assert_true(first != second and sd.total_coins == 0 and not sd.unlocked_cars.has(1) and sd.mistake_ids.is_empty(),
+		"an account switch on the same autoload starts with an independent garage and answers")
+	sd.record_mistake("b")
+	sd.ensure_loaded(a)
+	assert_true(sd.mistake_ids.size() == 1 and sd.mistake_ids.front() == "a" and sd.unlocked_cars.has(1),
+		"switching back restores only this profile's garage and answers")
+	sd.ensure_loaded(["--profile-id=../bad"])
+	assert_true(sd._save_path.is_empty() and sd.mistake_ids.is_empty() and not sd.save_data(),
+		"a malformed profile cannot read or overwrite a shared save")
+	for file in [first, second, sd._legacy_path, sd._legacy_path + ".garage-claim"]:
+		DirAccess.remove_absolute(file)
+	sd.free()
+
+
 func _test_question_bank() -> void:
+	var original_lang := Ui.lang
+	Ui.lang = "ru"
 	var qb := QuestionBank.new()
+	for lang in ["en", "kk"]:
+		Ui.lang = lang
+		var localized := QuestionBank.new()
+		var same_mapping := localized.size() == qb.size() and qb.size() == 500
+		if same_mapping:
+			for i in qb.size():
+				var a: Dictionary = qb.questions[i]
+				var b: Dictionary = localized.questions[i]
+				same_mapping = same_mapping and a.id == b.id and a.correct_index == b.correct_index and a.answers.size() == b.answers.size()
+		assert_true(same_mapping and qb.questions.front().question != localized.questions.front().question,
+			"Drive %s uses localized questions with the same lane mapping" % lang)
+	Ui.lang = original_lang
 	assert_true(qb.size() >= 400, "QuestionBank should have >= 400 questions, got %d" % qb.size())
 	var missing_imgs := 0
 	var missing_aud := 0

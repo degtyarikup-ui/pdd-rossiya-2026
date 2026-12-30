@@ -138,6 +138,17 @@ static func user_args() -> Array:
 	return Array(OS.get_cmdline_user_args())
 
 
+## Standalone games use their original file. An invalid profile gets only an
+## in-memory session, never the device's unowned data.
+static func profile_path(legacy: String, args: Array) -> String:
+	for arg: String in args:
+		if not arg.begins_with("--profile-id="): continue
+		var slot := arg.trim_prefix("--profile-id=").to_lower()
+		if slot.length() != 64 or not slot.is_valid_hex_number(false) or slot[0] in ["-", "+"]: return ""
+		return "%s_%s.json" % [legacy.get_basename(), slot]
+	return legacy
+
+
 ## Snapshot the local season at entry, including each new embedded iOS run.
 static func game_season() -> String:
 	return resolve_season(user_args(), int(Time.get_date_dict_from_system().month))

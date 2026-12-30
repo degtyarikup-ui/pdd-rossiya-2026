@@ -57,6 +57,7 @@ func nudge(amount: float) -> void:
 
 func release() -> void:
 	_finger = -1
+	_last_tap = -10.0
 	_centring = false
 	_refresh()
 
@@ -138,3 +139,4 @@ func _refresh() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and is_instance_valid(_face): _refresh()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: release()

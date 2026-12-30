@@ -1,3 +1,5 @@
+import 'package:pdd_app/data/services/game_score_outbox.dart';
+import 'package:pdd_app/data/services/game_leaderboard_service.dart';
 import 'package:pdd_app/core/config/school_pilot.dart';
 import 'dart:async';
 
@@ -373,6 +375,33 @@ class _RatingScreenState extends ConsumerState<RatingScreen>
                   ),
                 ),
               ),
+              if (user != null)
+                if (GameLeaderboardService.instance.delivery
+                    case final delivery?)
+                  ValueListenableBuilder<GameScoreDelivery>(
+                    valueListenable: delivery,
+                    builder: (context, state, _) {
+                      if (state == GameScoreDelivery.confirmed) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppDimensions.screenPadding,
+                          vertical: AppDimensions.spacingS,
+                        ),
+                        child: Text(
+                          state == GameScoreDelivery.pending
+                              ? appL10n.gameRankPending
+                              : appL10n.gameRankUnverified,
+                          style: TextStyle(
+                            color: colors.secondaryText,
+                            fontSize: 13,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      );
+                    },
+                  ),
               if (user != null && hasSchool)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(

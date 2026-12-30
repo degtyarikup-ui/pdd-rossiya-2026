@@ -1,6 +1,6 @@
 // Lava.top author 1302072511. Only the subscription shown on this author's
 // Premium page is eligible. Never accept an offer, price or contract from a URL.
-import { setEntitlement, entitlementsOf } from './entitlements.js';
+import { setEntitlement, entitlementsOf, storeSubscriptions } from './entitlements.js';
 import { putUserRecord } from './user_store.js';
 import { lavaReportFields } from './lava_revenue.js';
 import { lavaFailure } from './diagnostic_context.js';
@@ -618,7 +618,7 @@ export async function lavaAction(env, identity, action, data, returnUrl = RETURN
         user.isPremium === true && user.premiumSource === 'lava' && Date.parse(order.expiresAt) > Date.now() &&
         user.premiumExpiresAt === order.expiresAt && entitlementsOf(user).lava?.expiresAt === order.expiresAt) {
       return reply({ ...view(order), access: { ok: true, userId: user.id, isPremium: true,
-        premiumSource: 'lava', premiumExpiresAt: order.expiresAt } });
+        premiumSource: 'lava', premiumExpiresAt: order.expiresAt, storeSubscriptions: storeSubscriptions(user) } });
     }
     // Legacy checkout clients render all prices as RUB. Don't expose a USD
     // checkout or a misleading price to them. Management still supports DELETE.

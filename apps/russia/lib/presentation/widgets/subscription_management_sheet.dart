@@ -60,6 +60,7 @@ class LavaManagement extends StatefulWidget {
     this.fallback,
     this.showRateWhenRenewing = true,
     this.showDateWhenOff = true,
+    this.hasOtherStore = false,
     this.onPlanChanged,
     this.onConfirmingChanged,
     this.onCloseSheet,
@@ -77,6 +78,7 @@ class LavaManagement extends StatefulWidget {
   /// When embedded below the Premium pass card showing the expiry date, avoid
   /// repeating the same date inside the cancelled status card.
   final bool showDateWhenOff;
+  final bool hasOtherStore;
 
   /// Notifies an enclosing sheet when the verified Lava plan or loading state
   /// changes so the header pass stays in sync without duplicating details.
@@ -101,6 +103,7 @@ class _LavaManagementState extends State<LavaManagement> {
   bool _loading = true;
   bool _stopping = false;
   bool _discovered = false;
+  bool _confirmedAbsent = false;
   bool _unconfirmed = false;
   bool _dateLocaleReady = false;
   LavaPlan? _plan;
@@ -155,8 +158,10 @@ class _LavaManagementState extends State<LavaManagement> {
       _notifyParent();
     }
     LavaPlan? result;
+    bool confirmed = false;
     try {
       result = await LavaSubscription.manage(cancel: cancel);
+      confirmed = true;
     } catch (_) {
       // An ambiguous DELETE is never retried. The next action only reads.
     }
@@ -167,6 +172,7 @@ class _LavaManagementState extends State<LavaManagement> {
           !result.renewing &&
           !result.expiresAt.isAfter(DateTime.now());
       _plan = _sameOwner && !expired ? result : null;
+      _confirmedAbsent = _sameOwner && confirmed && _plan == null;
       _loading = _stopping = false;
       if (_plan != null) {
         _discovered = true;
@@ -228,7 +234,10 @@ class _LavaManagementState extends State<LavaManagement> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final plan = _sameOwner ? _plan : null;
-    if (widget.fallback != null && !_discovered && plan == null) {
+    if (widget.fallback != null &&
+        !_loading &&
+        !_discovered &&
+        _confirmedAbsent) {
       return widget.fallback!;
     }
 
@@ -269,6 +278,8 @@ class _LavaManagementState extends State<LavaManagement> {
     } else if (!renewing) {
       description = widget.showDateWhenOff
           ? appL10n.lavaRetain(_date(plan.expiresAt))
+          : widget.hasOtherStore
+          ? 'Lava.top'
           : appL10n.subscriptionNoRenewalNote;
     } else {
       final parts = <String>[
@@ -332,11 +343,13 @@ class SubscriptionManagementSheet extends StatefulWidget {
     @visibleForTesting this.testPurchaseStore,
     @visibleForTesting this.testExpiresAt,
     @visibleForTesting this.useTestOverrides = false,
+    @visibleForTesting this.launchSubscription,
   });
 
   final String? testPurchaseStore;
   final DateTime? testExpiresAt;
   final bool useTestOverrides;
+  final Future<bool> Function(Uri, LaunchMode)? launchSubscription;
 
   static Future<void> show(BuildContext context) {
     HapticFeedbackHelper.tap();
@@ -380,11 +393,28 @@ class _SubscriptionManagementSheetState
 
   bool get _lava => _purchaseStore == 'lava';
 
-  /// Стор, где оформлена подписка (по данным сервера, а не по платформе:
-  /// премиум из App Store виден и на Android, и на сайте). Lava ведётся отдельно.
-  String? get _store {
+  Set<String> get _stores {
+    if (!widget.useTestOverrides) {
+      return PremiumService.instance.subscriptionStores;
+    }
     final source = _purchaseStore;
-    return source == 'appstore' || source == 'googleplay' ? source : null;
+    return {if (source == 'appstore' || source == 'googleplay') source!};
+  }
+
+  void _onPremiumChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    PremiumService.instance.addListener(_onPremiumChanged);
+  }
+
+  @override
+  void dispose() {
+    PremiumService.instance.removeListener(_onPremiumChanged);
+    super.dispose();
   }
 
   @override
@@ -416,27 +446,43 @@ class _SubscriptionManagementSheetState
     setState(() => _confirmingLava = confirming);
   }
 
-  Future<void> _openStoreSubscriptionSettings() async {
+  Future<void> _openStoreSubscriptionSettings(String store) async {
     HapticFeedbackHelper.select();
-    final uri = _store == 'appstore'
-        ? Uri.parse('https://apps.apple.com/account/subscriptions')
-        : Uri.parse(
-            'https://play.google.com/store/account/subscriptions?package=ru.pdd.pdd_app',
-          );
-
-    try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched) {
-        await launchUrl(
-          Uri.parse('https://play.google.com/store/account/subscriptions'),
-          mode: LaunchMode.externalApplication,
-        );
+    final apple = store == 'appstore';
+    final uri = Uri.parse(
+      apple
+          ? 'https://apps.apple.com/account/subscriptions'
+          : 'https://play.google.com/store/account/subscriptions?package=ru.pdd.pdd_app',
+    );
+    // The system's default browser can work even when opening an external
+    // app is refused. Never send an Apple subscription to Google Play.
+    for (final (target, mode) in [
+      (uri, LaunchMode.externalApplication),
+      (
+        apple ? uri : uri.replace(queryParameters: const {}),
+        LaunchMode.platformDefault,
+      ),
+    ]) {
+      if (!mounted) return;
+      try {
+        final launch = widget.launchSubscription;
+        if (await (launch == null
+            ? launchUrl(target, mode: mode)
+            : launch(target, mode))) {
+          return;
+        }
+      } catch (_) {
+        // Retry the same store and keep its manual instructions visible.
       }
-    } catch (e) {
-      debugPrint('Failed to open subscription url: $e');
+    }
+    if (mounted) {
+      AppToast.show(
+        context,
+        apple
+            ? appL10n.subscriptionStoreHintApple
+            : appL10n.subscriptionStoreHintGoogle,
+        type: AppToastType.error,
+      );
     }
   }
 
@@ -479,8 +525,9 @@ class _SubscriptionManagementSheetState
     final colors = AppColors.of(context);
     final locale = Localizations.localeOf(context).languageCode;
     final expiresAt = _expiresAt?.toLocal();
-    final store = _store;
-    final isIOS = store == 'appstore';
+    final stores = _stores;
+    final confirmed =
+        widget.useTestOverrides || PremiumService.instance.storesConfirmed;
 
     final dateStr = expiresAt != null
         ? _formatSubscriptionDate(
@@ -503,37 +550,26 @@ class _SubscriptionManagementSheetState
         ? appL10n.subscriptionUntilDate(dateStr)
         : appL10n.subscriptionNoExpiry;
 
-    final lavaWidget = _lava
-        ? LavaManagement(
-            key: _lavaKey,
-            showRateWhenRenewing: !lavaRenewingSameExpiry,
-            showDateWhenOff: false,
-            onPlanChanged: _onLavaStateChanged,
-            onConfirmingChanged: _onConfirmingChanged,
-            onCloseSheet: () => Navigator.of(context).pop(),
-          )
-        : LavaManagement(
-            key: _lavaKey,
-            showRateWhenRenewing: true,
-            showDateWhenOff: false,
-            onPlanChanged: _onLavaStateChanged,
-            onConfirmingChanged: _onConfirmingChanged,
-            onCloseSheet: () => Navigator.of(context).pop(),
-            fallback: _StatusSurface(
-              indicatorColor: store == null ? colors.green : colors.accent,
-              leadingIcon: store == null
-                  ? null
-                  : (isIOS ? Icons.apple_rounded : Icons.shop_rounded),
-              title: store == null
+    final lavaWidget = LavaManagement(
+      key: _lavaKey,
+      showRateWhenRenewing: !lavaRenewingSameExpiry,
+      showDateWhenOff: false,
+      hasOtherStore: stores.isNotEmpty || !confirmed,
+      onPlanChanged: _onLavaStateChanged,
+      onConfirmingChanged: _onConfirmingChanged,
+      onCloseSheet: () => Navigator.of(context).pop(),
+      fallback: _lava
+          ? null
+          : stores.isNotEmpty
+          ? const SizedBox.shrink()
+          : _StatusSurface(
+              indicatorColor: confirmed ? colors.green : colors.accent,
+              title: confirmed
                   ? appL10n.subscriptionNoRenewalTitle
-                  : (isIOS ? 'App Store' : 'Google Play'),
-              description: store == null
-                  ? appL10n.subscriptionNoRenewalNote
-                  : isIOS
-                  ? appL10n.subscriptionStoreHintApple
-                  : appL10n.subscriptionStoreHintGoogle,
+                  : appL10n.lavaErrorTitle,
+              description: confirmed ? appL10n.subscriptionNoRenewalNote : null,
             ),
-          );
+    );
 
     return _SheetContainer(
       child: Column(
@@ -550,17 +586,32 @@ class _SubscriptionManagementSheetState
             const SizedBox(height: AppDimensions.spacingM),
           ],
           lavaWidget,
-          if (!_confirmingLava && !_lava && store != null) ...[
-            const SizedBox(height: AppDimensions.spacingM),
-            _SheetActionButton(
-              label: isIOS
-                  ? appL10n.subscriptionManageAppStore
-                  : appL10n.subscriptionManageGooglePlay,
-              icon: isIOS ? Icons.apple_rounded : Icons.shop_rounded,
-              tone: _SheetButtonTone.primary,
-              onPressed: _openStoreSubscriptionSettings,
-            ),
-          ],
+          if (!_confirmingLava)
+            for (final store in stores) ...[
+              if (_lavaPlan != null || _lavaLoading || store != stores.first)
+                const SizedBox(height: AppDimensions.spacingM),
+              _StatusSurface(
+                indicatorColor: colors.accent,
+                leadingIcon: store == 'appstore'
+                    ? Icons.apple_rounded
+                    : Icons.shop_rounded,
+                title: store == 'appstore' ? 'App Store' : 'Google Play',
+                description: store == 'appstore'
+                    ? appL10n.subscriptionStoreHintApple
+                    : appL10n.subscriptionStoreHintGoogle,
+              ),
+              const SizedBox(height: AppDimensions.spacingM),
+              _SheetActionButton(
+                label: store == 'appstore'
+                    ? appL10n.subscriptionManageAppStore
+                    : appL10n.subscriptionManageGooglePlay,
+                icon: store == 'appstore'
+                    ? Icons.apple_rounded
+                    : Icons.shop_rounded,
+                tone: _SheetButtonTone.primary,
+                onPressed: () => _openStoreSubscriptionSettings(store),
+              ),
+            ],
           if (!_confirmingLava &&
               !_lava &&
               IapService.instance.supportsStoreBilling) ...[

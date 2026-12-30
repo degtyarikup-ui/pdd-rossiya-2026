@@ -27,6 +27,7 @@ class StoreSnapshotTest(unittest.TestCase):
             for line in filters:
                 self.assertIn('drive.tscn', line)
                 self.assertIn('drive_sfx/*', line)
+                self.assertIn('data/questions_road*.json', line)
                 self.assertIn('scripts/drive/*', line)
                 self.assertNotIn('scripts/drive.gd', line)
                 self.assertIn('tests/*', line)

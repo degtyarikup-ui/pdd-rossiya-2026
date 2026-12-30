@@ -77,14 +77,20 @@ void main() {
     type: RoadSignQuizType.folkNameMatch,
   );
 
-  setUp(() {
+  late ProgressDataSource gameProgress;
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    gameProgress = ProgressDataSource();
+    await gameProgress.init();
     SoundEffectsService.instance.setEnabled(false);
   });
 
   Widget buildTestApp(Widget child) {
     return ProviderScope(
-      overrides: [noAchievementAwards],
+      overrides: [
+        noAchievementAwards,
+        progressDataSourceProvider.overrideWithValue(gameProgress),
+      ],
       child: MaterialApp(
         theme: AppTheme.lightTheme,
         locale: const Locale('ru'),
@@ -233,7 +239,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [noAchievementAwards],
+          overrides: [
+            noAchievementAwards,
+            progressDataSourceProvider.overrideWithValue(gameProgress),
+          ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
             locale: const Locale('en'),

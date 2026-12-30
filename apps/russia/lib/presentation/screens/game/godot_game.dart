@@ -334,7 +334,8 @@ class GodotGame {
       final rankingSubmissions = <Future<int?>>[];
       var changed = false;
       for (final run in runs.whereType<Map>()) {
-        final id = run['id'] as String? ?? GameLeaderboardService.newRunId();
+        final id =
+            run['id'] as String? ?? GameLeaderboardService.localEventId();
         if (!seen.add(id)) continue;
         final solved = ((run['solved'] as num?)?.toInt() ?? 0).clamp(0, 10000);
         final wrong = ((run['wrong'] as num?)?.toInt() ?? 0).clamp(0, 10000);
@@ -513,7 +514,8 @@ class GodotGame {
       final rankingSubmissions = <Future<int?>>[];
       var changed = false;
       for (final run in runs.whereType<Map>()) {
-        final id = run['id'] as String? ?? GameLeaderboardService.newRunId();
+        final id =
+            run['id'] as String? ?? GameLeaderboardService.localEventId();
         if (!seen.add(id)) continue;
         final solved = ((run['solved'] as num?)?.toInt() ?? 0).clamp(0, 10000);
         final wrong = ((run['wrong'] as num?)?.toInt() ?? 0).clamp(0, 10000);
@@ -636,14 +638,21 @@ class GodotGame {
       final rankingSubmissions = <Future<int?>>[];
       var changed = false;
       for (final run in runs.whereType<Map>()) {
-        final id = run['id'] as String? ?? GameLeaderboardService.newRunId();
+        final id =
+            run['id'] as String? ?? GameLeaderboardService.localEventId();
         if (!seen.add(id)) continue;
         final solved = ((run['solved'] as num?)?.toInt() ?? 0).clamp(0, 10000);
         final wrong = ((run['wrong'] as num?)?.toInt() ?? 0).clamp(0, 10000);
         if (solved + wrong == 0) continue;
         if (!tracksViolator) UsageReporter.track(UsageFeature.violator);
+        // The local record is the actual game score. Only the weekly award
+        // uses the common per-run ceiling.
+        final rawScore = ((run['score'] as num?)?.toInt() ?? 0).clamp(
+          0,
+          1000000,
+        );
         final score = GameEconomy.rankedScore(
-          (run['score'] as num?)?.toInt() ?? 0,
+          rawScore,
           correct: solved,
           wrong: wrong,
         );
@@ -659,7 +668,7 @@ class GodotGame {
           unawaited(submission);
         }
         await progress.recordGameResult(
-          score: score,
+          score: solved > 0 ? rawScore : 0,
           combo: combo,
           solved: solved,
         );
@@ -742,9 +751,12 @@ class GodotGame {
       final awardGame = args.contains('--regulator')
           ? 'trafficController'
           : args.any(
-              (a) =>
-                  ['--crossroads', '--parking', '--violator', '--drive']
-                      .contains(a),
+              (a) => [
+                '--crossroads',
+                '--parking',
+                '--violator',
+                '--drive',
+              ].contains(a),
             )
           ? ''
           : 'game';
@@ -756,10 +768,14 @@ class GodotGame {
         overlay.close();
         return null;
       }
+      final gamePrefs = await _prefs();
+      final player = account == null ? 'guest' : 'user:$account';
+      final slot = gamePrefs?.nativeGameSuffix(account) ?? '';
+      final profileId = crypto.sha256.convert(utf8.encode('$player$slot'));
       final awardData = {
         'streak': await awards.nativeStreak(started),
         'sound': SoundEffectsService.instance.isEnabled,
-        'session': GameLeaderboardService.newRunId(),
+        'session': GameLeaderboardService.localEventId(),
         'game': awardGame,
         // Папка (или адрес) с картинками `<id>_<level>.webp` для наград.
         'art': art,
@@ -787,7 +803,8 @@ class GodotGame {
       args = [
         ...args,
         '--shared-question-voice',
-        '--usage-session=${GameLeaderboardService.newRunId()}',
+        '--usage-session=${GameLeaderboardService.localEventId()}',
+        '--profile-id=$profileId',
         '--achievement-awards=${jsonEncode(awardData)}',
         '--loading-label=${appL10n.gameLoading}',
         '--returning-label=${appL10n.gameReturning}',
@@ -1099,7 +1116,14 @@ class GodotGame {
       'can_start': GameRunsService.canRide(premium: unlimited, runs: runs),
       if (prefs != null && prefs.prefix.isNotEmpty)
         'history_slot': crypto.sha256
-            .convert(utf8.encode(prefs.prefix))
+            .convert(
+              utf8.encode(
+                prefs.prefix +
+                    prefs.nativeGameSuffix(
+                      AuthService.instance.currentUser?.id,
+                    ),
+              ),
+            )
             .toString(),
       'question_history': await GameQuestionHistoryService.instance.load(),
       if (pending != null) 'resume': pending.toJson(),
@@ -1222,26 +1246,29 @@ class GodotGame {
       final correct = (summary['correct'] as num?)?.toInt() ?? 0;
       final score = (summary['score'] as num?)?.toInt() ?? 0;
       // Only what this visit added: the earlier visits of a resumed run were booked then.
-      final bookedBefore = resumed && pending != null ? pending.bookedScore : 0;
-      final bookedCorrect = resumed ? (pending?.correct ?? 0) : 0;
-      final String runId;
-      if (resumed && pending != null) {
-        runId = pending.runId;
-      } else if (sessionRunId != null && sessionRunId.isNotEmpty) {
-        runId = freshRunIndex == 0
-            ? sessionRunId
-            : '$sessionRunId-$freshRunIndex';
-      } else {
-        runId = GameLeaderboardService.newRunId();
-      }
+      final previous = resumed ? pending : null;
+      final bookedCorrect = previous?.correct ?? 0;
+      final ranking = cityRankingWindow(
+        previousId: previous?.runId,
+        previousScore: previous?.score ?? 0,
+        previousBase: previous?.rankingBase ?? 0,
+        sessionId: sessionRunId ?? GameLeaderboardService.localEventId(),
+        freshRunIndex: freshRunIndex,
+        now: DateTime.now(),
+      );
+      final runId = ranking.runId;
+      final bookedBefore = ranking.renewed
+          ? ranking.base
+          : previous?.bookedScore ?? 0;
       final best = await _bestScore();
       if (owner != ProfilePreferences.owner) return;
       final record = score > 0 && score > best;
       final booked = await _book(
         runId: runId,
         score: score,
+        rankingBase: ranking.base,
         delta: score - bookedBefore,
-        newRun: !resumed,
+        newRun: !resumed || ranking.renewed,
         record: record,
       );
 
@@ -1267,6 +1294,7 @@ class GodotGame {
           runId: runId,
           score: score,
           bookedScore: booked ? score : bookedBefore,
+          rankingBase: ranking.base,
           correct: correct,
         );
       }
@@ -1341,6 +1369,7 @@ class GodotGame {
     required String runId,
     required int score,
     required int bookedScore,
+    required int rankingBase,
     required int correct,
   }) async {
     try {
@@ -1351,6 +1380,7 @@ class GodotGame {
         correct: correct,
         score: score,
         bookedScore: bookedScore,
+        rankingBase: rankingBase,
         streak: (summary['streak'] as num?)?.toInt() ?? 0,
         violations: (summary['violations'] as num?)?.toInt() ?? 0,
         distanceM: (summary['distance_m'] as num?)?.toInt() ?? 0,
@@ -1429,6 +1459,7 @@ class GodotGame {
   static Future<bool> _book({
     required String runId,
     required int score,
+    required int rankingBase,
     required int delta,
     required bool newRun,
     required bool record,
@@ -1439,7 +1470,7 @@ class GodotGame {
       booked = await GameLeaderboardService.instance.reportProgress(
         runId: runId,
         delta: delta,
-        runScore: score,
+        runScore: (score - rankingBase).clamp(0, GameEconomy.maxRunScore),
         newRun: newRun,
         mode: 'city',
       );
@@ -1695,6 +1726,7 @@ class _PendingRun {
   final int correct;
   final int score;
   final int bookedScore;
+  final int rankingBase;
   final int streak;
   final int violations;
   final int distanceM;
@@ -1707,6 +1739,7 @@ class _PendingRun {
     required this.correct,
     required this.score,
     required this.bookedScore,
+    required this.rankingBase,
     required this.streak,
     required this.violations,
     required this.distanceM,
@@ -1717,11 +1750,12 @@ class _PendingRun {
   factory _PendingRun.fromJson(Map<String, dynamic> json) {
     final score = (json['score'] as num?)?.toInt() ?? 0;
     return _PendingRun(
-      runId: json['run_id'] as String? ?? GameLeaderboardService.newRunId(),
+      runId: json['run_id'] as String? ?? '',
       answered: (json['answered'] as num?)?.toInt() ?? 0,
       correct: (json['correct'] as num?)?.toInt() ?? 0,
       score: score,
       bookedScore: (json['booked_score'] as num?)?.toInt() ?? score,
+      rankingBase: (json['ranking_base'] as num?)?.toInt() ?? 0,
       streak: (json['streak'] as num?)?.toInt() ?? 0,
       violations: (json['violations'] as num?)?.toInt() ?? 0,
       distanceM: (json['distance_m'] as num?)?.toInt() ?? 0,
@@ -1740,10 +1774,38 @@ class _PendingRun {
     'correct': correct,
     'score': score,
     'booked_score': bookedScore,
+    'ranking_base': rankingBase,
     'streak': streak,
     'violations': violations,
     'distance_m': distanceM,
     'mistakes': mistakes,
     'answer_log': answerLog,
   };
+}
+
+/// After a day the server retires the original online registration. Reserve
+/// suffix zero for the resumed segment, and never send the old score again.
+/// An earlier response may have been lost even if the server credited it.
+({String runId, int base, bool renewed}) cityRankingWindow({
+  required String? previousId,
+  required int previousScore,
+  required int previousBase,
+  required String sessionId,
+  required int freshRunIndex,
+  required DateTime now,
+}) {
+  if (previousId == null) {
+    return (
+      runId: freshRunIndex == 0 ? sessionId : '$sessionId-$freshRunIndex',
+      base: 0,
+      renewed: false,
+    );
+  }
+  final started = int.tryParse(previousId.split('-').first);
+  if (started == null ||
+      now.microsecondsSinceEpoch - started >=
+          const Duration(days: 1).inMicroseconds) {
+    return (runId: '$sessionId-0', base: previousScore, renewed: true);
+  }
+  return (runId: previousId, base: previousBase, renewed: false);
 }

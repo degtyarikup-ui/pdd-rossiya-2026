@@ -2,7 +2,7 @@ import { accountRead, accountRpc } from './account_state.js';
 import { mapAdminReads } from './admin_reads.js';
 import { sanitizeCode, codeRpc, liveUser, readClaimCode } from './referrals.js';
 import { recordPromoNotice } from './subscription_events.js';
-import { extendEntitlement, applyEntitlements } from './entitlements.js';
+import { extendEntitlement, applyEntitlements, storeSubscriptions } from './entitlements.js';
 import { putUserRecord } from './user_store.js';
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -65,7 +65,7 @@ export async function promoAccountStep(request, env) {
     applyEntitlements(user);
   }
   return json({ ok: true, kind: 'promotion', daysAdded: receipt ? JSON.parse(receipt).days : job.days, alreadyApplied: Boolean(receipt),
-    isPremium: user.isPremium, premiumExpiresAt: user.premiumExpiresAt, premiumSource: user.premiumSource });
+    isPremium: user.isPremium, premiumExpiresAt: user.premiumExpiresAt, premiumSource: user.premiumSource, storeSubscriptions: storeSubscriptions(user) });
 }
 
 async function finish(storage, env, key, job, serial) {

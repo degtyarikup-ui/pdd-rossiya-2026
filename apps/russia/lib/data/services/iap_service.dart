@@ -336,10 +336,16 @@ class IapService extends ChangeNotifier {
 
   PurchaseFailure _lastFailure = PurchaseFailure.other;
   PurchaseFailure get lastFailure => _lastFailure;
+  bool _restoreTimedOut = false;
   String get restoreFailureMessage => switch (_lastFailure) {
     PurchaseFailure.accountMismatch => appL10n.purchaseAccountMismatch,
     PurchaseFailure.legacyOwnerRequired => appL10n.purchaseLegacyOwnerRequired,
     PurchaseFailure.verificationPending => appL10n.purchaseVerificationPending,
+    _ when _restoreTimedOut => appL10n.payErrorStoreUnavailable(
+      PaymentStore.current == PaymentStore.googlePlay
+          ? 'Google Play'
+          : 'App Store',
+    ),
     _ => appL10n.payRestoreNone,
   };
 
@@ -1490,29 +1496,47 @@ class IapService extends ChangeNotifier {
 
   Future<bool> _restoreNative() async {
     _lastFailure = PurchaseFailure.other;
+    _restoreTimedOut = false;
     final owner = AuthService.instance.currentUser?.id;
     if (!supportsStoreBilling || !AuthService.instance.hasServerSession) {
       return false;
     }
 
-    if (!_isAvailable || _subscription == null) {
-      await init();
-      if (!_isAvailable) return false;
-    }
+    if (_restoreCompleter != null) return false;
+    final revision = AuthService.instance.accountRevision;
+    final completer = Completer<bool>();
+    _restoreCompleter = completer;
+    _restoreOwner = owner;
+    bool current() =>
+        identical(_restoreCompleter, completer) && !completer.isCompleted;
+    bool sameSession() =>
+        AuthService.instance.accountRevision == revision &&
+        AuthService.instance.currentUser?.id == owner &&
+        AuthService.instance.hasServerSession;
 
-    if (AuthService.instance.currentUser?.id != owner ||
-        !AuthService.instance.hasServerSession) {
-      return false;
+    // Completion comes from the purchase stream. The platform call itself
+    // may never return, or may throw after a subsequent restore has begun.
+    Future<void> launch() async {
+      try {
+        if (!_isAvailable || _subscription == null) await init();
+        if (!current()) return;
+        if (!_isAvailable || !sameSession()) {
+          completer.complete(false);
+          return;
+        }
+        await _iap.restorePurchases();
+      } catch (e) {
+        if (!current()) return;
+        _report('iap.restore', error: e);
+        completer.complete(false);
+      }
     }
 
     try {
-      if (_restoreCompleter != null) return false;
-      final completer = Completer<bool>();
-      _restoreCompleter = completer;
-      _restoreOwner = owner;
-      await _iap.restorePurchases();
+      unawaited(launch());
       const storeWait = Duration(seconds: 35);
       bool timeout() {
+        _restoreTimedOut = true;
         _report('iap.restore', code: 'timeout');
         return false;
       }
@@ -1538,15 +1562,10 @@ class IapService extends ChangeNotifier {
           );
         },
       );
+      return result && sameSession();
+    } finally {
       _restoreCompleter = null;
       _restoreOwner = null;
-      return result;
-    } catch (e) {
-      debugPrint('IapService: restore error: $e');
-      _report('iap.restore', error: e);
-      _restoreCompleter = null;
-      _restoreOwner = null;
-      return false;
     }
   }
 

@@ -86,12 +86,6 @@ class AppSettingsController extends StateNotifier<AppSettings> {
       await StreakNotifier.instance.requestPermission();
       final streak = await _dataSource.loadStreak();
       await StreakNotifier.instance.refreshStreakReminder(streak);
-      await StreakNotifier.instance.refreshRatingReminder(
-        RatingService.instance.overview,
-      );
-    } else {
-      await StreakNotifier.instance.cancelStreakReminder();
-      await StreakNotifier.instance.cancelRatingReminder();
     }
     await _dataSource.saveAppSettings(state);
   }
@@ -99,13 +93,11 @@ class AppSettingsController extends StateNotifier<AppSettings> {
   Future<void> setRatingRemindersEnabled(bool value) async {
     state = state.copyWith(ratingRemindersEnabled: value);
     await StreakNotifier.instance.setUserRatingEnabled(value);
-    if (value && state.notificationsEnabled) {
+    if (value) {
       await StreakNotifier.instance.requestPermission();
       await StreakNotifier.instance.refreshRatingReminder(
         RatingService.instance.overview,
       );
-    } else {
-      await StreakNotifier.instance.cancelRatingReminder();
     }
     await _dataSource.saveAppSettings(state);
   }
@@ -183,24 +175,31 @@ final unfinishedSessionProvider = FutureProvider<Map<String, dynamic>?>((
   final rawIds = saved['questionIds'] as List?;
   if (rawIds == null || rawIds.isEmpty) return null;
   final ids = rawIds.map((e) => e.toString()).toList();
-  final all = await ref
-      .watch(questionsDataSourceProvider)
-      .loadTickets(category, lang);
+  final source = ref.watch(questionsDataSourceProvider);
+  final all = await source.loadTickets(category, lang);
   final byId = {for (final q in all) q.id: q};
+  final signs = saved['kind'] == 'exam'
+      ? const <String, Map<String, dynamic>>{}
+      : await FeedRepository.signQuestions(source, ids.toSet(), lang);
 
   final questions = <Map<String, dynamic>>[];
   for (final id in ids) {
-    final q = byId[id];
-    if (q != null) questions.add(q.toMap());
+    final q = byId[id]?.toMap() ?? signs[id];
+    if (q != null) questions.add(q);
   }
   // Половина вопросов потерялась — набор уже не тот, что был; лучше не
   // предлагать возврат, чем вернуть человека в поломанную сессию.
   if (questions.isEmpty || questions.length < ids.length / 2) return null;
 
-  final index = ((saved['index'] as num?)?.toInt() ?? 0).clamp(
+  final oldIndex = ((saved['index'] as num?)?.toInt() ?? 0).clamp(
     0,
-    questions.length - 1,
+    ids.length - 1,
   );
+  final index = ids
+      .take(oldIndex)
+      .where((id) => byId.containsKey(id) || signs.containsKey(id))
+      .length
+      .clamp(0, questions.length - 1);
 
   // Прерванный экзамен возвращается со всем своим состоянием: ответами,
   // остатком времени и доп. фазой. Если хоть один вопрос выпал из базы,
@@ -262,8 +261,14 @@ final unfinishedSessionProvider = FutureProvider<Map<String, dynamic>?>((
     }
   }
 
+  final savedChoices = saved['choices'];
   return {
     'kind': 'training',
+    if (savedChoices is Map)
+      'choices': <String, int>{
+        for (final id in ids)
+          if (savedChoices[id] is int) id: savedChoices[id] as int,
+      },
     'usageFeature': saved['usageFeature'],
     'title': localizedTitle,
     'questions': questions,

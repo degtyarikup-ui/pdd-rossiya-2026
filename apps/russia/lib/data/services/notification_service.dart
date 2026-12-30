@@ -48,12 +48,12 @@ class StreakNotifier {
   bool _userStreakEnabled = true;
   bool _userRatingEnabled = true;
 
+  bool get streakAllowed => _streakEnabled && _userStreakEnabled;
+  bool get ratingAllowed => _streakEnabled && _userRatingEnabled;
+
   Future<void> setUserStreakEnabled(bool enabled) async {
     _userStreakEnabled = enabled;
-    if (!enabled) {
-      await cancelStreakReminder();
-      await cancelRatingReminder();
-    }
+    if (!enabled) await cancelStreakReminder();
   }
 
   Future<void> setUserRatingEnabled(bool enabled) async {
@@ -69,7 +69,10 @@ class StreakNotifier {
   }) async {
     _streakEnabled = streakEnabled;
     _gameEnabled = gameEnabled;
-    if (!streakEnabled) await cancelStreakReminder();
+    if (!streakEnabled) {
+      await cancelStreakReminder();
+      await cancelRatingReminder();
+    }
     if (!gameEnabled) await cancelGameRunReady();
   }
 
@@ -229,7 +232,7 @@ class StreakNotifier {
     if (kIsWeb || !_initialized) return;
 
     await _plugin.cancel(_reminderId);
-    if (!_streakEnabled || !_userStreakEnabled) return;
+    if (!streakAllowed) return;
     final target = computeStreakReminderTime(streak, DateTime.now());
     if (target == null) return;
 
@@ -286,7 +289,7 @@ class StreakNotifier {
   Future<void> refreshRatingReminder(RatingOverview? overview) async {
     if (kIsWeb || !_initialized) return;
     await _plugin.cancel(_ratingReminderId);
-    if (!_streakEnabled || !_userStreakEnabled || !_userRatingEnabled) return;
+    if (!ratingAllowed) return;
     if (overview == null) return;
     final plan = computeRatingReminderPlan(overview, DateTime.now());
     if (plan == null) return;
@@ -546,13 +549,7 @@ RatingReminderPlan? computeRatingReminderPlan(
   if (kind == null) return null;
 
   final daysUntilSunday = DateTime.sunday - now.weekday;
-  var target = DateTime(
-    now.year,
-    now.month,
-    now.day + daysUntilSunday,
-    19,
-    30,
-  );
+  var target = DateTime(now.year, now.month, now.day + daysUntilSunday, 19, 30);
   final latestAllowed = weekEnd.toLocal().subtract(const Duration(minutes: 30));
   if (target.isAfter(latestAllowed)) {
     target = weekEnd.toLocal().subtract(const Duration(hours: 3));

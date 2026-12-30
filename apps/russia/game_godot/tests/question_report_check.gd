@@ -146,8 +146,21 @@ func run() -> void:
 			"no timeout, answer, replacement card or second pause during report/background")
 		world.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 		await process_frame
-		check(not world.paused and world.report_dialog == null and world.ui._card == card and world.ui.remaining_seconds() == remaining,
-			"Back closes the form and resumes the same question and remaining time")
+		await process_frame
+		check(world.paused and world.report_dialog == null and world.pause_menu != null and world.ui.remaining_seconds() == remaining,
+			"Back releases the form but retains the interruption pause")
+		world.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+		world.pause_menu.resume_requested.emit()
+		check(not world.paused and world.ui._card == card, "Continue resumes the same question")
+		flag.pressed.emit()
+		world.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		world.report_dialog._on_result(true)
+		await process_frame
+		world._process(2.2)
+		check(world.paused and world.pause_menu != null and world.ui.remaining_seconds() == remaining,
+			"an asynchronous success under an overlay cannot restart the timer")
+		world.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+		world.pause_menu.resume_requested.emit()
 		flag.pressed.emit()
 		world.report_dialog._on_result(true)
 		check(not world.paused and world.ui._notice_text.text == Ui.t("reportSent"), "success resumes question with localized confirmation")

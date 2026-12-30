@@ -173,6 +173,8 @@ class ProgressDataSource {
     }
   }
 
+  static const _identityVersion = 2;
+
   // Older versions shared one record between different ticket illustrations.
   // Preserve that initial state for both variants, then store future changes
   // independently. An explicit new favorite tombstone must never be recreated.
@@ -190,8 +192,14 @@ class ProgressDataSource {
       for (final entry in QuestionIdentity.aliases[category]!.entries) {
         final variant = entry.key;
         final legacy = entry.value;
-        if (!progress.containsKey(variant) && progress[legacy] is Map) {
-          progress[variant] = jsonDecode(jsonEncode(progress[legacy]));
+        // Version the record, not the whole profile: a sync or guest claim
+        // can mix legacy and already independent answers in one snapshot.
+        final oldAnswer = progress[legacy];
+        if (oldAnswer is Map && oldAnswer['identityVersion'] == null) {
+          if (!progress.containsKey(variant)) {
+            progress[variant] = Map<String, dynamic>.from(oldAnswer);
+          }
+          oldAnswer['identityVersion'] = _identityVersion;
           progressChanged = true;
         }
         if (!states.containsKey(variant)) {
@@ -199,10 +207,13 @@ class ProgressDataSource {
           final present = oldState is Map
               ? oldState['present'] == true
               : favorites.contains(legacy);
-          if (present) {
-            states[variant] = oldState is Map
+          if (present &&
+              (oldState is! Map || oldState['identityVersion'] == null)) {
+            final original = oldState is Map
                 ? Map<String, dynamic>.from(oldState)
                 : {'present': true, 'updatedAt': 0};
+            states[variant] = original;
+            states[legacy] = {...original, 'identityVersion': _identityVersion};
             statesChanged = true;
             if (!favorites.contains(variant)) {
               favorites.add(variant);
@@ -565,8 +576,11 @@ class ProgressDataSource {
       'isCorrect': isCorrect,
       'selectedAnswerIndex': selectedAnswerIndex,
       'source': source.name,
+      if (QuestionIdentity.aliases[category]!.containsValue(questionId))
+        'identityVersion': _identityVersion,
       'answeredAt': DateTime.fromMillisecondsSinceEpoch(
         stamp,
+        isUtc: true,
       ).toIso8601String(),
       'attemptsCount': attemptsCount + 1,
       'correctAttempts': correctAttempts + (isCorrect ? 1 : 0),
@@ -597,6 +611,7 @@ class ProgressDataSource {
       'totalAnswered': totalAnswered,
       'answeredAt': DateTime.fromMillisecondsSinceEpoch(
         _nextMutationTime(),
+        isUtc: true,
       ).toIso8601String(),
     };
     _saveMap(tkey, ticketProgress);
@@ -647,6 +662,8 @@ class ProgressDataSource {
     final states = _loadMap(stateKey);
     states[questionId] = {
       'present': favs.contains(questionId),
+      if (QuestionIdentity.aliases[category]!.containsValue(questionId))
+        'identityVersion': _identityVersion,
       'updatedAt': _nextMutationTime(),
     };
     _saveMap(stateKey, states);
@@ -960,6 +977,7 @@ class ProgressDataSource {
   /// поэтому пишем без await-цепочек на каждый ответ.
   Future<void> saveUnfinishedSession({
     String? usageFeature,
+    Map<String, int> choices = const {},
     required String title,
     required List<String> questionIds,
     required int index,
@@ -971,6 +989,7 @@ class ProgressDataSource {
         'title': title,
         'questionIds': questionIds,
         'usageFeature': ?usageFeature,
+        if (choices.isNotEmpty) 'choices': choices,
         'index': index,
         'category': category.name,
         'savedAt': DateTime.now().millisecondsSinceEpoch,
@@ -1102,6 +1121,7 @@ class ProgressDataSource {
         'passed': passed,
         'completedAt': DateTime.fromMillisecondsSinceEpoch(
           _nextMutationTime(),
+          isUtc: true,
         ).toIso8601String(),
       }),
     );

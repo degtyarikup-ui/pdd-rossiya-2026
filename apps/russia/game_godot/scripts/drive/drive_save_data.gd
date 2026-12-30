@@ -1,6 +1,8 @@
 extends Node
 
 const SAVE_PATH := "user://pdd_road_save.json"
+var _legacy_path := SAVE_PATH
+var _save_path := SAVE_PATH
 
 var best_score: int = 0
 var total_score: int = 0
@@ -34,27 +36,54 @@ func _ready() -> void:
 	_is_headless = DisplayServer.get_name() == "headless"
 
 
-func ensure_loaded() -> void:
-	if _loaded:
-		return
+func ensure_loaded(args: Array = []) -> void:
+	# iOS can keep this autoload alive when the next player signs in.
+	var path := Host.profile_path(_legacy_path, args)
+	if _loaded and not path.is_empty() and path == _save_path: return
+	if _loaded: flush_if_dirty()
+	_save_path = path
+	_dirty = false
 	_loaded = true
-	load_data()
-	ensure_missions()
+	if path.is_empty():
+		_apply_save({})
+		return
+	if path != _legacy_path and not FileAccess.file_exists(path) and _import_legacy_garage(): return
+	load_data(path)
 
 
-func load_data(path: String = SAVE_PATH) -> void:
-	if not FileAccess.file_exists(path):
-		ensure_missions()
-		return
-	var text := FileAccess.get_file_as_string(path)
-	if text.is_empty():
-		ensure_missions()
-		return
-	var parsed = JSON.parse_string(text)
-	if not (parsed is Dictionary):
-		ensure_missions()
-		return
-	var d: Dictionary = parsed
+func _import_legacy_garage() -> bool:
+	# The old device save has no verified owner. Preserve the first player's
+	# purchases once, never import their answer history or record by guesswork.
+	if not FileAccess.file_exists(_legacy_path): return false
+	var claim := _legacy_path + ".garage-claim"
+	var owner := _save_path.get_file()
+	if FileAccess.file_exists(claim) and FileAccess.get_file_as_string(claim) != owner: return false
+	var old = JSON.parse_string(FileAccess.get_file_as_string(_legacy_path))
+	if not old is Dictionary: return false
+	# Claim first. If writing the new save fails, only this same profile can retry.
+	if not FileAccess.file_exists(claim):
+		var marker := FileAccess.open(claim + ".tmp", FileAccess.WRITE)
+		if marker == null: return false
+		marker.store_string(owner)
+		marker.flush()
+		var ok := marker.get_error() == OK
+		marker.close()
+		if not ok or DirAccess.rename_absolute(claim + ".tmp", claim) != OK: return false
+	var garage := {}
+	for key in ["unlocked_skins", "unlocked_cars", "selected_skin", "selected_car_tier", "tuning", "total_coins", "vice_city_unlocked"]:
+		if old.has(key): garage[key] = old[key]
+	_apply_save(garage)
+	_dirty = not save_data()
+	return true
+
+
+func load_data(path := "") -> void:
+	if path.is_empty(): path = _save_path
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	_apply_save(data if data is Dictionary else {})
+
+
+func _apply_save(d: Dictionary) -> void:
 	best_score = int(d.get("best_score", 0))
 	total_score = int(d.get("total_score", best_score))
 	claimed_rank_idx = clampi(int(d.get("claimed_rank_idx", GameConfig.get_rank_index(total_score))), 0, GameConfig.DRIVER_RANKS.size() - 1)
@@ -136,7 +165,9 @@ func load_data(path: String = SAVE_PATH) -> void:
 	ensure_missions()
 
 
-func save_data(path: String = SAVE_PATH) -> bool:
+func save_data(path := "") -> bool:
+	if path.is_empty(): path = _save_path
+	if path.is_empty(): return false
 	var payload := {
 		"best_score": best_score,
 		"total_score": total_score,
@@ -159,19 +190,19 @@ func save_data(path: String = SAVE_PATH) -> bool:
 		"total_answered": total_answered,
 		"mistake_ids": mistake_ids,
 	}
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return false
+	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if file == null: return false
 	file.store_string(JSON.stringify(payload, "\t"))
+	file.flush()
+	var ok := file.get_error() == OK
 	file.close()
+	if not ok or DirAccess.rename_absolute(path + ".tmp", path) != OK: return false
 	_dirty = false
 	return true
 
 
 func flush_if_dirty() -> void:
-	if _dirty:
-		_dirty = false
-		save_data()
+	if _dirty: save_data()
 
 
 func is_skin_unlocked(skin_id: String) -> bool:
@@ -484,5 +515,6 @@ func reset_progress() -> void:
 	vice_city_unlocked = false
 	total_correct = 0
 	total_answered = 0
+	mistake_ids.clear()
 	ensure_missions()
 	save_data()

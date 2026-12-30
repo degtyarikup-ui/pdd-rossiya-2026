@@ -176,6 +176,7 @@ var road_after := 300.0           # world z after which the next road question m
 var road_base_limit := 60         # the built-up limit to return to after a zone
 var pause_menu: RidePause
 var report_dialog: CanvasLayer
+var _interrupted_during_report := false
 var loader: Loader                # the preloader over the first frames (loader.gd); null once dismissed
 var startup_loading_failed := false
 var _restarting := false
@@ -3303,6 +3304,7 @@ func _notification(what: int) -> void:
 		# iOS stops rendering at focus loss, before entering the background. The
 		# app switcher/notification centre can also return without PAUSED at all.
 		# Foreground notifications deliberately keep the ride paused until Continue.
+		if is_instance_valid(report_dialog): _interrupted_during_report = true
 		_on_pause(true)
 
 
@@ -3324,7 +3326,13 @@ func _on_report_question(question: Dictionary) -> void:
 	report_dialog.sent.connect(func(): ui.show_notice("report_sent"))
 	report_dialog.closed.connect(func():
 		report_dialog = null
-		_on_resume())
+		# Closing the report may release its own pause only. A response arriving
+		# under the notification shade must not restart the question countdown.
+		if _interrupted_during_report:
+			_interrupted_during_report = false
+			_show_pause_menu.call_deferred()
+		else:
+			_on_resume())
 
 
 func _freeze_ride() -> bool:

@@ -72,7 +72,6 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   bool _isAnswerSubmitted = false;
   final List<int> _wrongAnswers = [];
   final List<int> _correctAnswers = [];
-  int _unansweredTotal = 0;
   late int _remainingTime = _rules.totalSeconds;
   late int _totalTimeSeconds = _rules.totalSeconds;
   Timer? _timer;
@@ -278,18 +277,14 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   /// Ошибки основной части, разложенные по тематическим блокам:
   /// номер блока → сколько в нём ошибок.
   ///
-  /// [countUnanswered] — считать ли неотвеченные вопросы ошибками. По ходу
-  /// экзамена false (человек ещё может ответить), при подведении итогов true.
-  Map<int, int> _mistakesByBlock({bool countUnanswered = false}) {
+  /// Пропуски не относятся к ошибкам в тематическом блоке.
+  Map<int, int> _mistakesByBlock() {
     final end = _examQuestions.length < _mainCount
         ? _examQuestions.length
         : _mainCount;
     final byBlock = <int, int>{};
     for (var i = 0; i < end; i++) {
-      final isMistake = countUnanswered
-          ? (_savedAnswers[i] == null || _isAnswerWrongAt(i))
-          : _isAnswerWrongAt(i);
-      if (!isMistake) continue;
+      if (!_isAnswerWrongAt(i)) continue;
       final block =
           (_examQuestions[i]['examGroup'] as int?) ?? _rules.blockIndexOf(i);
       byBlock[block] = (byBlock[block] ?? 0) + 1;
@@ -303,12 +298,11 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   /// Срабатывает РАНЬШЕ общего лимита ошибок: на реальном экзамене две ошибки
   /// в одном блоке валят сразу, хотя суммарно ошибок всего две и по общему
   /// лимиту экзамен ещё продолжался бы.
-  bool _failedByBlockRule({bool countUnanswered = false}) {
-    if (!_rules.hasBlockRule) return false;
-    return _mistakesByBlock(
-      countUnanswered: countUnanswered,
-    ).values.any((count) => count >= _rules.maxMistakesPerBlock);
-  }
+  bool _failedByBlockRule() =>
+      _rules.hasBlockRule &&
+      _mistakesByBlock().values.any(
+        (count) => count >= _rules.maxMistakesPerBlock,
+      );
 
   /// Ошибки среди отвеченных доп. вопросов (правило «ошибка в доп. блоке — не сдал»).
   int _additionalAnsweredWrongCount() {
@@ -322,13 +316,9 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   void _recomputeScoreLists() {
     _correctAnswers.clear();
     _wrongAnswers.clear();
-    _unansweredTotal = 0;
     for (var i = 0; i < _examQuestions.length; i++) {
       final s = _savedAnswers[i];
-      if (s == null) {
-        _unansweredTotal++;
-        continue;
-      }
+      if (s == null) continue;
       final ok = (_examQuestions[i]['answers'] as List)[s]['correct'] as bool;
       if (ok) {
         _correctAnswers.add(i);
@@ -577,7 +567,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     final mainAllowed = _rules.hasAdditionalPhase ? 0 : _rules.maxMistakes;
     // Блочное правило считаем и здесь: экзамен мог закончиться досрочным
     // выходом или таймаутом, а не через _evaluateExamState.
-    _failedByBlock = _failedByBlockRule(countUnanswered: true);
+    _failedByBlock = _failedByBlockRule();
     final passed =
         !_timedOut &&
         !_failedByBlock &&
@@ -913,15 +903,20 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     );
   }
 
-  /// Картинка и текст результата через общий «Поделиться» итоговых экранов.
-  Future<void> _shareResult() => shareStudyResult(
-    context,
-    passed: _examPassed,
-    title: _examPassed ? appL10n.examPassed : appL10n.examFailed,
-    correct: _correctAnswers.length,
-    total: _examQuestions.length,
-    wrong: _wrongAnswers.length + _unansweredTotal,
-  );
+  String? get _resultCaption {
+    if (_examPassed) return null;
+    if (_timedOut) return appL10n.examResultTimeout;
+    if (_failedByBlock) {
+      return appL10n.examFailedByBlock(_rules.maxMistakesPerBlock);
+    }
+    if (_additionalPhase && _additionalAnsweredWrongCount() > 0) {
+      return appL10n.examFailedAdditional;
+    }
+    if (_mainAnsweredWrongCount() > _rules.maxMistakes) {
+      return appL10n.examFailedLimit(_rules.maxMistakes);
+    }
+    return appL10n.examResultFailed;
+  }
 
   /// Итог в общем формате завершающих экранов ([ResultStage]): сдан — синий
   /// фон, не сдан — красный.
@@ -931,6 +926,9 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     final timeSpent = _totalTimeSeconds - _remainingTime;
     final background = passed ? ResultStage.success : ResultStage.failure;
     final correct = _correctAnswers.length;
+    final wrong = _wrongAnswers.length;
+    final unanswered = totalQuestions - correct - wrong;
+    final title = passed ? appL10n.examPassed : appL10n.examFailed;
 
     void close() => Navigator.pop(context);
 
@@ -939,9 +937,8 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       body: ResultStage(
         background: background,
         spinRays: false,
-        title: passed ? appL10n.examPassed : appL10n.examFailed,
-        // Провал по таймеру без подписи выглядел как провал по ошибкам.
-        caption: _timedOut && !passed ? appL10n.examResultTimeout : null,
+        title: title,
+        caption: _resultCaption,
         emblem: ResultVerdictEmblem(passed: passed),
         rays: passed,
         badge: ResultBadge(
@@ -954,7 +951,9 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
               '${appL10n.valueOfTotal(correct, totalQuestions)}',
         ),
         stats: [
-          ResultStat(appL10n.wrongAnswers, '${_wrongAnswers.length}'),
+          ResultStat(appL10n.wrongAnswers, '$wrong'),
+          if (unanswered > 0)
+            ResultStat(appL10n.statisticsUnanswered, '$unanswered'),
           ResultStat(
             appL10n.examTimeSpent,
             _formatTime(timeSpent),
@@ -964,7 +963,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
             ResultStat(appL10n.examMainBlockErrors, '$_initialWrongCount'),
             ResultStat(
               appL10n.examAdditionalBlock,
-              '${_additionalQuestionsCount - _additionalAnsweredWrongCount()}'
+              '${_correctAnswers.where((i) => i >= _mainCount).length}'
               '/$_additionalQuestionsCount',
             ),
           ],
@@ -973,7 +972,14 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
           ResultHeaderButton(
             icon: Icons.ios_share_rounded,
             tooltip: appL10n.share,
-            onPressed: _shareResult,
+            onPressed: () => shareStudyResult(
+              context,
+              passed: passed,
+              title: title,
+              correct: correct,
+              total: totalQuestions,
+              wrong: wrong,
+            ),
           ),
         ],
         closeTooltip: appL10n.close,

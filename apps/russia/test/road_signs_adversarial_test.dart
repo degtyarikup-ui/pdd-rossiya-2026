@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/theme/app_theme.dart';
 import 'package:pdd_app/data/models/road_signs_model.dart';
+import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
+import 'package:pdd_app/data/sources/progress_data_source.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/screens/games/road_signs/road_signs_screen.dart';
 import 'package:pdd_app/presentation/screens/games/road_signs/widgets/road_signs_grid.dart';
@@ -65,14 +67,20 @@ void main() {
     );
   }
 
-  setUp(() {
+  late ProgressDataSource gameProgress;
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    gameProgress = ProgressDataSource();
+    await gameProgress.init();
     SoundEffectsService.instance.setEnabled(false);
   });
 
   Widget buildTestApp(Widget child) {
     return ProviderScope(
-      overrides: [noAchievementAwards],
+      overrides: [
+        noAchievementAwards,
+        progressDataSourceProvider.overrideWithValue(gameProgress),
+      ],
       child: MaterialApp(
         theme: AppTheme.lightTheme,
         locale: const Locale('ru'),

@@ -34,3 +34,27 @@ test('Godot rounds share their session allowance and expired sessions cannot be 
   now += 25 * 3600000;
   assert.equal((await (await call(object, 'verify', { runId: 'godot-session-1', runScore: 600, startedAt: now - 100000, week: '2026-W45' })).json()).ranked, false);
 });
+test('old and new Drive packs use the same verified round and do not reopen a score', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const object = new RankedRuns({ storage: new MemoryStorage() });
+  const verify = async (runId, mode = 'drive') => (await call(object, 'verify', {
+    runId, mode, score: 1500, week: '2026-W48',
+  })).json();
+  await call(object, 'start', { runId: 'registered-drive' });
+  now += 40000;
+  assert.equal((await verify('missing:1')).ranked, false);
+  assert.equal((await verify('registered-drive:1', 'parking')).ranked, false);
+  const old = await verify('registered-drive:1');
+  assert.equal(old.score.runId, 'registered-drive-1');
+  assert.deepEqual(await verify('registered-drive-1'), old);
+  const retry = await call(object, 'verify', {
+    runId: 'registered-drive-2', mode: 'drive', score: 1500, week: '2026-W48',
+  });
+  assert.equal(retry.status, 429);
+  assert.equal(retry.headers.get('Retry-After'), '38');
+  now += 38000;
+  assert.equal((await verify('registered-drive-2')).score.delta, 1500);
+  now += 86400000;
+  assert.equal((await verify('registered-drive:1')).ranked, false);
+});

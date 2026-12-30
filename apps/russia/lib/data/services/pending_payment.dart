@@ -36,6 +36,19 @@ class PendingPayment {
     );
   }
 
+  /// Keep an unresolved order only if it is still the current one. There
+  /// must be no await between comparing the cached record and replacing it.
+  static Future<bool> keepIfCurrent(
+    String order, {
+    required String ownerId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = _read(prefs, ownerId);
+    if (saved == null || saved['order'] != order) return false;
+    if (saved['keep'] == true) return true;
+    return prefs.setString(_key(ownerId), jsonEncode({...saved, 'keep': true}));
+  }
+
   static Map<String, dynamic>? _read(SharedPreferences prefs, String? ownerId) {
     final raw = prefs.getString(_key(ownerId));
     if (raw != null) {

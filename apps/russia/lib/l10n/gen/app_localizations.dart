@@ -1099,7 +1099,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetStatsDetail.
   ///
   /// In ru, this message translates to:
-  /// **'Будут очищены прогресс по вопросам, результаты экзаменов и избранные вопросы.'**
+  /// **'Будут удалены ответы, прогресс по билетам, результаты экзаменов, избранное, незаконченные занятия и марафоны в обеих категориях. Также сбросятся история занятий, текущая и лучшая серии дней и статистика достижений. После синхронизации сброс применится на других устройствах.'**
   String get resetStatsDetail;
 
   /// No description provided for @reset.
@@ -1474,6 +1474,18 @@ abstract class AppLocalizations {
   /// **'Доп. вопрос {current} из {total}'**
   String examAdditionalQuestionOfTotal(int current, int total);
 
+  /// No description provided for @examFailedAdditional.
+  ///
+  /// In ru, this message translates to:
+  /// **'В дополнительном блоке нельзя допускать ошибок.'**
+  String get examFailedAdditional;
+
+  /// No description provided for @examFailedLimit.
+  ///
+  /// In ru, this message translates to:
+  /// **'Превышено допустимое число ошибок ({count}).'**
+  String examFailedLimit(int count);
+
   /// No description provided for @examResultTimeout.
   ///
   /// In ru, this message translates to:
@@ -1501,7 +1513,7 @@ abstract class AppLocalizations {
   /// No description provided for @examFailedByBlock.
   ///
   /// In ru, this message translates to:
-  /// **'Билет состоит из 4 тематических блоков по 5 вопросов. По регламенту ГИБДД {count} ошибки в одном блоке — экзамен не сдан, даже если всего ошибок не больше двух.'**
+  /// **'Вы допустили {count} ошибки в одном тематическом блоке.'**
   String examFailedByBlock(int count);
 
   /// No description provided for @examAdditionalBlock.
@@ -10246,6 +10258,18 @@ abstract class AppLocalizations {
   /// **'Легенда ПДД'**
   String get ratingLeagueLegend;
 
+  /// No description provided for @gameRankPending.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игровые очки ждут отправки. Повторим автоматически.'**
+  String get gameRankPending;
+
+  /// No description provided for @gameRankUnverified.
+  ///
+  /// In ru, this message translates to:
+  /// **'Последний результат игры сохранён на устройстве. Рейтинг его не засчитал.'**
+  String get gameRankUnverified;
+
   /// No description provided for @ratingTitle.
   ///
   /// In ru, this message translates to:
@@ -11418,7 +11442,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPlanReadyTitle.
   ///
   /// In ru, this message translates to:
-  /// **'План занятий\nдо {date}'**
+  /// **'Примерный план\nдо {date}'**
   String onboardingPlanReadyTitle(String date);
 
   /// No description provided for @onboardingPlanReadySubtitle.

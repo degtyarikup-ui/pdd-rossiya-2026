@@ -1,4 +1,4 @@
-import { applyEntitlements, extendEntitlement } from './entitlements.js';
+import { applyEntitlements, extendEntitlement, storeSubscriptions } from './entitlements.js';
 import { putUserRecord } from './user_store.js';
 import { accountRpc } from './account_state.js';
 
@@ -115,6 +115,7 @@ const premiumStatus = user => ({
   isPremium: Boolean(user.isPremium),
   premiumExpiresAt: user.premiumExpiresAt || null,
   premiumSource: user.premiumSource || null,
+  storeSubscriptions: storeSubscriptions(user),
 });
 const success = (user, inviterDaysAdded = INVITER_DAYS, alreadyApplied = false) => reply({
   ok: true, kind: 'referral', alreadyApplied, daysAdded: FRIEND_DAYS, inviterDaysAdded, ...premiumStatus(user),

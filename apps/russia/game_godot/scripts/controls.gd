@@ -154,8 +154,9 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					break
 		elif _fingers.has(event.index):
-			_press(_fingers[event.index], false)
+			var action: String = _fingers[event.index]
 			_fingers.erase(event.index)
+			_release_if_idle(action)
 	elif event is InputEventKey and not event.echo and KEY_CONTROLS.has(event.physical_keycode):
 		var key: int = event.physical_keycode
 		if event.pressed and not _keys.has(key):
@@ -164,9 +165,16 @@ func _input(event: InputEvent) -> void:
 			pressed.emit()
 			get_viewport().set_input_as_handled()
 		elif not event.pressed and _keys.has(key):
-			_press(_keys[key], false)
+			var action: String = _keys[key]
 			_keys.erase(key)
+			_release_if_idle(action)
 			get_viewport().set_input_as_handled()
+
+
+# A second finger or a keyboard alias may still hold this very pedal.
+func _release_if_idle(action: String) -> void:
+	if not _fingers.values().has(action) and not _keys.values().has(action):
+		_press(action, false)
 
 
 func _release_keys() -> void:
@@ -200,7 +208,7 @@ func _press(name: String, down: bool) -> void:
 
 func _notification(what: int) -> void:
 	# Back from the background: no finger is down any more.
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		for index in _fingers.keys():
 			_press(_fingers[index], false)
 		_fingers.clear()

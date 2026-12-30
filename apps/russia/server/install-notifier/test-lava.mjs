@@ -1417,7 +1417,7 @@ for (const stage of ['invoices', 'subscriptions']) {
     const paid = await (await check()).json();
     assert.equal(paid.state, 'paid');
     assert.deepEqual(paid.access, { ok: true, userId: id, isPremium: true,
-      premiumExpiresAt: mock.sub.expiredAt, premiumSource: 'lava' });
+      premiumExpiresAt: mock.sub.expiredAt, premiumSource: 'lava', storeSubscriptions: {} });
     assert.deepEqual(reads.map(s => signals.get(s).ms), [4000, 3000]);
     assert.notEqual(reads[0], reads[1]);
     const granted = await stored();

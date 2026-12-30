@@ -9,6 +9,7 @@ import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/core/utils/safe_user_message.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
+import 'package:pdd_app/data/repositories/feed_repository.dart';
 import 'package:pdd_app/data/services/usage_reporter.dart';
 import 'package:pdd_app/presentation/screens/training/training_screen.dart';
 import 'package:pdd_app/presentation/widgets/app_scroll_fade.dart';
@@ -133,6 +134,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                       }
 
                       final allQuestions = snapshot.data!;
+                      if (allQuestions.isEmpty) return _buildEmptyState();
                       final filteredQuestions = _filterQuestions(allQuestions);
 
                       final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -320,28 +322,16 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     final allQuestions = await dataSource.loadTickets(category, lang);
     final favoriteSet = favoriteIds.toSet();
 
-    return allQuestions
-        .where((question) => favoriteSet.contains(question.id))
-        .map(
-          (question) => {
-            'id': question.id,
-            'question': question.question,
-            'answers': question.answers
-                .map(
-                  (answer) => {
-                    'text': answer.text,
-                    'correct': answer.isCorrect,
-                  },
-                )
-                .toList(),
-            'comment': question.comment ?? '',
-            'pddPoints': question.pddPoints,
-            'image': question.image,
-            'topic': question.topic,
-            'ticketNumber': question.ticketNumber,
-          },
-        )
-        .toList();
+    final signs = await FeedRepository.signQuestions(
+      dataSource,
+      favoriteSet,
+      lang,
+    );
+    return [
+      for (final question in allQuestions)
+        if (favoriteSet.contains(question.id)) question.toMap(),
+      ...signs.values,
+    ];
   }
 
   /// Плашка на всю ширину, закреплена у нижнего края (над home indicator) —
@@ -451,7 +441,8 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                   ),
                   const Spacer(),
                   Text(
-                    appL10n.ticketNumber(question['ticketNumber']),
+                    question['signBadge'] as String? ??
+                        appL10n.ticketNumber(question['ticketNumber']),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

@@ -150,8 +150,10 @@ class SupportChatService {
   /// Сохранить сообщения в локальный кэш
   Future<void> saveCachedMessages(List<SupportChatMessage> messages) async {
     try {
+      final revision = AuthService.instance.accountRevision;
       final clientId = await getClientId();
       final prefs = await SharedPreferences.getInstance();
+      if (revision != AuthService.instance.accountRevision) return;
       final encoded = jsonEncode(messages.map((m) => m.toJson()).toList());
       await prefs.setString('$_prefCachePrefix$clientId', encoded);
     } catch (_) {}
@@ -248,9 +250,11 @@ class SupportChatService {
       return null;
     }
 
+    final revision = AuthService.instance.accountRevision;
     final clientId = await getClientId();
     final userName = getUserDisplayName();
     final appVersion = await _getAppVersion();
+    if (revision != AuthService.instance.accountRevision) return null;
     final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
     final isPremium = PremiumService.instance.isPremium;
 
@@ -303,6 +307,7 @@ class SupportChatService {
       }
 
       final parsed = SupportChatMessage.fromJson(msgJson);
+      if (revision != AuthService.instance.accountRevision) return null;
       unawaited(SupportInbox.instance.noteSent());
       if (localImagePath != null && parsed.localImagePath == null) {
         return parsed.copyWith(localImagePath: localImagePath);

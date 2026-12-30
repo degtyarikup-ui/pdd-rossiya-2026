@@ -5018,6 +5018,15 @@ func _on_classification_selected(chosen_code: String) -> void:
 			_tutorial_finish(false)
 		return
 
+	if tutorial_step == "answer":
+		# The training car gives feedback only, even when the player exits on "done".
+		var correct := chosen_code == locked_car.violation_type
+		sound.play("correct" if correct else "incorrect")
+		locked_car.violation_state = "detected" if correct else "missed"
+		locked_car = null
+		_tutorial_finish(correct)
+		return
+
 	if chosen_code == locked_car.violation_type:
 		sound.play("correct")
 		locked_car.violation_state = "detected"
@@ -5036,10 +5045,9 @@ func _on_classification_selected(chosen_code: String) -> void:
 				ui.show_toast(ViolatorUiScript.tr_v("violatorLifeRestored"), false)
 
 		var points := roundi(float((50 + bonus) * combo) * float(DIFFICULTIES[difficulty].points))
-		if tutorial_step != "answer":   # the practice car scores nothing: the round starts from zero
-			score += points
-			if is_instance_valid(ui):
-				ui.show_toast("+%d (x%d)" % [points, combo], false)
+		score += points
+		if is_instance_valid(ui):
+			ui.show_toast("+%d (x%d)" % [points, combo], false)
 	else:
 		sound.play("incorrect")
 		locked_car.violation_state = "missed"
@@ -5055,13 +5063,10 @@ func _on_classification_selected(chosen_code: String) -> void:
 		if is_instance_valid(ui):
 			ui.update_hud(score, combo, seconds_left if game_mode == "blitz" else patrol_elapsed, lives)
 
-	var was_right := locked_car != null and chosen_code == locked_car.violation_type
 	locked_car = null
 	if is_instance_valid(ui):
 		var time_metric := seconds_left if game_mode == "blitz" else patrol_elapsed
 		ui.update_hud(score, combo, time_metric, lives)
-	if tutorial_step == "answer":
-		_tutorial_finish(was_right)
 
 
 # --- First-run tutorial ---
@@ -5234,8 +5239,6 @@ func _end_game() -> void:
 	Engine.time_scale = 1.0
 
 	var is_rec := score > previous_best
-	if is_rec:
-		previous_best = score
 
 	completed_runs.append({
 		"id": "%s-%d" % [session_id, run_sequence],
@@ -5251,13 +5254,16 @@ func _end_game() -> void:
 
 	if is_instance_valid(ui):
 		ui.show_game_results(score, solved_count, wrong_count, max_combo, is_rec, previous_best)
+	previous_best = maxi(previous_best, score)
 
-	Host.send({"event": "run_finished", "summary": _session_summary()})
+	var checkpoint := {"event": "run_finished", "summary": _session_summary()}
+	Host.send(checkpoint)
+	if Host.io != "": Host._write(checkpoint)
 
 
 func _session_summary() -> Dictionary:
 	var runs: Array[Dictionary] = completed_runs.duplicate()
-	if not is_game_over:
+	if not is_game_over and tutorial_step.is_empty() and solved_count + wrong_count > 0:
 		runs.append({
 			"id": "%s-%d" % [session_id, run_sequence],
 			"game": "violator",

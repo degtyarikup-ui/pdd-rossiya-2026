@@ -64,6 +64,11 @@ static func build(index: int) -> Dictionary:
 		_: l = _city()
 	l.id = IDS[index]
 	l.family = FAMILIES[index]
+	# The sign describes the actual approach, independent of the selected gear at rest.
+	match l.id:
+		"school", "supermarket", "wash", "forest", "courtyard": l.entry_gear = 1
+		"office", "garages", "house", "station", "camp", "underground": l.entry_gear = -1
+		"quay": l.entry_gear = -1  # A short forward correction follows the reverse approach.
 	l.search = index >= GUIDED
 	if l.search: l.show_path = false
 	ParkingNightLayout.configure(l)

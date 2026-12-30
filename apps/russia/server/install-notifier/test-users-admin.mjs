@@ -238,3 +238,18 @@ test('выдача с уведомлением сохраняет текст, т
   const second = JSON.parse(await env.INSTALLS.get('user:u1'));
   assert.deepEqual(second.grantNotice, first.grantNotice);
 });
+
+test('договоры и дополнительные чеки не попадают в карточку или сводку', async () => {
+  const env = setup();
+  const reference = { store: 'googleplay', purchaseToken: 'primary-fixture', parallel: [
+    { reference: { purchaseToken: 'second-fixture' } },
+  ] };
+  await env.INSTALLS.put('user:u1', JSON.stringify({
+    id: 'u1', verifiedPurchase: reference, verifiedPurchases: { googleplay: reference },
+  }));
+  for (const path of ['/api/admin/users', '/api/admin/users/detail?id=u1']) {
+    const result = await call(env, path);
+    assert.equal(result.status, 200);
+    assert.doesNotMatch(JSON.stringify(result.data), /primary-fixture|second-fixture|purchaseToken/);
+  }
+});

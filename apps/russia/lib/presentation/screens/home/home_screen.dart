@@ -1,3 +1,5 @@
+import 'package:pdd_app/presentation/screens/settings/settings_screen.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/presentation/screens/home/desktop_study_dashboard.dart';
 import 'package:pdd_app/presentation/widgets/notifications_bell_button.dart';
 import 'package:pdd_app/presentation/widgets/app_navigation_shell.dart';
@@ -287,12 +289,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return true;
   }
 
+  int _noticeSequence = 0;
+
   /// Executes the action attached to a popup / banner / push.
   Future<void> _runNoticeTap(NoticeTap tap) async {
     if (!mounted) return;
-    void tab(int index) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
+    final sequence = ++_noticeSequence;
+    bool tab(int index) {
+      // Never bypass the exam/training exit handler. Wait until the user
+      // leaves the protected route and its progress has been saved.
+      Route<dynamic>? blocked;
+      Navigator.of(context).popUntil((route) {
+        if (route.isFirst) return true;
+        if (route.popDisposition != RoutePopDisposition.doNotPop &&
+            route is! PopupRoute) {
+          return false;
+        }
+        blocked = route;
+        return true;
+      });
+      final active = blocked;
+      if (active != null) {
+        final revision = AuthService.instance.accountRevision;
+        unawaited(
+          active.popped.then((_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted &&
+                  sequence == _noticeSequence &&
+                  revision == AuthService.instance.accountRevision) {
+                unawaited(_runNoticeTap(tap));
+              }
+            });
+          }),
+        );
+        return false;
+      }
       setState(() => _currentIndex = index);
+      return true;
     }
 
     switch (tap.action) {
@@ -312,7 +345,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       case NoticeAction.feed:
         tab(2);
       case NoticeAction.settings:
-        tab(3);
+        if (!tab(3)) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+        );
       case NoticeAction.premium:
         await PremiumPaywallSheet.show(context, source: 'notice_banner');
       case NoticeAction.support:
@@ -321,7 +358,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           MaterialPageRoute(builder: (_) => const SupportChatScreen()),
         );
       case NoticeAction.tickets || NoticeAction.topics:
-        tab(0);
+        if (!tab(0)) return;
         await Navigator.push(
           context,
           MaterialPageRoute(

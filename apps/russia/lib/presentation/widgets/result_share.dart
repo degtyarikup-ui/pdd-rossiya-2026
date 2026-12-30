@@ -8,11 +8,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:pdd_app/data/models/study_readiness.dart';
 import 'package:pdd_app/core/config/country_config.dart';
 import 'package:pdd_app/data/repositories/providers.dart';
 import 'package:pdd_app/data/services/share_card_renderer.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/share_result_card.dart';
+
+/// Подписи под числами на карточке склоняются по количеству ответов.
+List<({String value, String label})> studyShareStats({
+  required int correct,
+  required int wrong,
+  required int total,
+}) => [
+  (value: '$correct', label: appL10n.shareCardCorrectWord(correct)),
+  (value: '$wrong', label: appL10n.shareCardWrongWord(wrong)),
+  if (total > correct + wrong)
+    (value: '${total - correct - wrong}', label: appL10n.statisticsUnanswered),
+];
 
 /// «Поделиться» с завершающего экрана экзамена, билета или темы: картинка
 /// [ShareResultCard] и текст.
@@ -40,9 +53,7 @@ Future<void> shareStudyResult(
     final stats = await container.read(statsProvider.future);
     final correctTotal = stats['correctAnswers'] ?? 0;
     final totalQuestions = stats['totalQuestions'] ?? 0;
-    final readiness = totalQuestions > 0
-        ? (correctTotal / totalQuestions * 100).round()
-        : 0;
+    final readiness = studyReadinessPercent(correctTotal, totalQuestions);
     footer = '${appL10n.examReadiness} — $readiness%';
   } catch (_) {
     // Без готовности карточка просто короче.
@@ -55,13 +66,7 @@ Future<void> shareStudyResult(
       passed: passed,
       title: title,
       badge: '$correct/$total',
-      // Короткие формы со склонением: на карточке подпись стоит прямо под
-      // числом, и «6 ошибка» из обычного ярлыка выглядело бы безграмотно —
-      // а картинку увидят посторонние люди.
-      stats: [
-        (value: '$correct', label: appL10n.shareCardCorrectWord(correct)),
-        (value: '$wrong', label: appL10n.shareCardWrongWord(wrong)),
-      ],
+      stats: studyShareStats(correct: correct, wrong: wrong, total: total),
       footer: footer,
       siteUrl: config.shareCardHost,
     ),

@@ -34,6 +34,7 @@ var hint_used := false
 var awaiting_next := false
 var is_game_over := false
 var _exiting := false
+var _interruption: CanvasLayer
 
 var score := 0
 var combo := 0
@@ -345,7 +346,7 @@ func _perform_auto_answer() -> void:
 
 
 func _on_move_selected(move: RegulatorRules.Move) -> void:
-	if _exiting or awaiting_next or is_game_over:
+	if _exiting or awaiting_next or is_game_over or _interruption != null:
 		return
 
 	awaiting_next = true
@@ -404,7 +405,7 @@ func _process(delta: float) -> void:
 	if sound != null and car != null:
 		sound.speed = 8.5 if car.is_moving else 0.0
 		sound.player_kind = "suv" if car.vehicle_id in ["suv", "pickup"] else "car"
-	if _exiting: return
+	if _exiting or _interruption != null: return
 	_update_frame_budget(delta)
 	_update_camera(delta)
 	if leaves:
@@ -441,7 +442,7 @@ func _process(delta: float) -> void:
 ## Pinch zoom: the fingers apart bring the camera closer, together move it away; a trackpad's magnify
 ## gesture does the same on desktop. Buttons still take their taps: this only reads the touches.
 func _input(event: InputEvent) -> void:
-	if _exiting: return
+	if _exiting or _interruption != null: return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_touches[event.index] = event.position
@@ -571,6 +572,11 @@ func _has_arg(name: String) -> bool:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and ui != null:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		if _exiting or is_game_over or _interruption != null or ui == null: return
+		_touches.clear()
+		_pinch_span = 0.0
+		_interruption = MiniGameHud.interrupt(self, func(): _interruption = null)
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and ui != null:
 		if ui._results.dismiss_review(): return
 		_on_exit_pressed.call_deferred()

@@ -141,6 +141,69 @@ class PremiumService extends ChangeNotifier {
   DateTime? _expiresAt;
   String? _purchaseStore;
   String? get purchaseStore => _ownsSession ? _purchaseStore : null;
+  // Store management is independent of the source with the longest grant.
+  // null means the server has not supplied the complete list yet.
+  Map<String, String?>? _storeTerms;
+  bool _storesConfirmed = false;
+  bool get storesConfirmed => _ownsSession && _storesConfirmed;
+  Set<String> get subscriptionStores {
+    if (!_ownsSession) return {};
+    final now = DateTime.now();
+    return {
+      for (final store in const ['appstore', 'googleplay'])
+        if (_storeTerms?.containsKey(store) == true &&
+            (_storeTerms![store] == null ||
+                DateTime.tryParse(_storeTerms![store]!)?.isAfter(now) == true))
+          store,
+      if ((_purchaseStore == 'appstore' || _purchaseStore == 'googleplay') &&
+          _isPremium &&
+          (_expiresAt?.isAfter(now) ?? true))
+        _purchaseStore!,
+    };
+  }
+
+  bool _updateStores(Map<String, dynamic> data, {bool cached = false}) {
+    final user = data['user'];
+    final entries =
+        data['storeSubscriptions'] ??
+        (user is Map ? user['entitlements'] : null);
+    final old = _storeTerms;
+    final confirmed = _storesConfirmed;
+    _storesConfirmed = false;
+    if (entries is Map) {
+      final terms = <String, String?>{};
+      var valid = true;
+      for (final store in const ['appstore', 'googleplay']) {
+        if (!entries.containsKey(store)) continue;
+        final row = entries[store];
+        if (row is! Map || !row.containsKey('expiresAt')) {
+          valid = false;
+          continue;
+        }
+        final expiry = row['expiresAt'];
+        if (expiry == null ||
+            expiry is String && DateTime.tryParse(expiry) != null) {
+          terms[store] = expiry as String?;
+        } else {
+          valid = false;
+        }
+      }
+      if (valid) {
+        _storeTerms = terms;
+        _storesConfirmed = !cached;
+      }
+    } else if (data['isPremium'] == false) {
+      _storeTerms = null;
+    } else if (data['premiumSource'] case 'appstore' || 'googleplay') {
+      // Older servers can return just the winning source on a purchase.
+      _storeTerms = {
+        ...?old,
+        data['premiumSource'] as String: data['premiumExpiresAt'] as String?,
+      };
+    }
+    return !mapEquals(old, _storeTerms) || confirmed != _storesConfirmed;
+  }
+
   int _dailyCardsCount = 0;
   String? _dailyCardsDate;
   @visibleForTesting
@@ -171,6 +234,10 @@ class PremiumService extends ChangeNotifier {
 
   bool _isInitialized = false;
   int _entitlementRevision = 0;
+  // Separate ordinary reads from a verified purchase/grant. A later failed
+  // read cannot invalidate the last successful one, nor can a background
+  // response arriving out of order write an older access state to disk.
+  int _nextRead = 0, _acceptedRead = 0, _cacheWrite = 0;
   PurchaseVerificationFailure? _purchaseVerificationFailure;
   PurchaseVerificationFailure? get purchaseVerificationFailure =>
       _purchaseVerificationFailure;
@@ -279,6 +346,7 @@ class PremiumService extends ChangeNotifier {
       );
       _purchaseStore = record['premiumSource'] as String?;
       _isPremium = record['isPremium'] == true;
+      _updateStores(record, cached: true);
     } catch (_) {
       // Ignore damaged entries and refresh from the server.
     }
@@ -344,6 +412,8 @@ class PremiumService extends ChangeNotifier {
         _serverAiLimit = null;
         _serverAiResetsAt = null;
         _purchaseStore = null;
+        _storeTerms = null;
+        _storesConfirmed = false;
         _isPremium = false;
         _expiresAt = null;
         notifyListeners();
@@ -400,6 +470,7 @@ class PremiumService extends ChangeNotifier {
     if (!BackendConfig.hasNotifier) return;
     final revision = AuthService.instance.accountRevision;
     final entitlementRevision = _entitlementRevision;
+    final read = ++_nextRead;
 
     try {
       String appVersion = '';
@@ -453,6 +524,8 @@ class PremiumService extends ChangeNotifier {
           entitlementRevision == _entitlementRevision) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
         if (!_hasValidPremiumState(data)) return;
+        // Status responses contain no avatar or nickname. The independent
+        // profile revision still decides whether this part of sync is newer.
         if (data['profile'] != null) {
           unawaited(
             AuthService.instance.applyProfileSettings(
@@ -461,6 +534,8 @@ class PremiumService extends ChangeNotifier {
             ),
           );
         }
+        if (read < _acceptedRead) return;
+        _acceptedRead = read;
         final serverIsPremium = data['isPremium'] == true;
         final serverExpStr = data['premiumExpiresAt'] as String?;
         final serverExpiresAt = serverExpStr != null
@@ -473,12 +548,14 @@ class PremiumService extends ChangeNotifier {
           serverExpiresAt,
         );
         if (revision != AuthService.instance.accountRevision ||
+            read != _acceptedRead ||
             entitlementRevision != _entitlementRevision) {
           return;
         }
 
         // Сервер — единый источник правды для состояния подписки аккаунта
         _purchaseStore = data['premiumSource'] as String?;
+        _updateStores(data);
         _isPremium = serverIsPremium;
         _expiresAt = serverIsPremium ? serverExpiresAt : null;
         await _saveState();
@@ -519,9 +596,11 @@ class PremiumService extends ChangeNotifier {
     final at = DateTime.tryParse(notice['at'] as String? ?? '');
     if (at == null) return;
     final revision = _entitlementRevision;
+    final read = _acceptedRead;
     bool valid() =>
         _ownsSession &&
         _currentUserId == userId &&
+        _acceptedRead == read &&
         _entitlementRevision == revision;
     final prefs = await SharedPreferences.getInstance();
     if (!valid()) return;
@@ -568,6 +647,7 @@ class PremiumService extends ChangeNotifier {
         (expiry == null || expiry.isAfter(DateTime.now()));
     _expiresAt = _isPremium ? expiry : null;
     _purchaseStore = data['premiumSource'] as String?;
+    _updateStores(data);
     _entitlementRevision++;
     notifyListeners();
     await _saveState();
@@ -589,6 +669,7 @@ class PremiumService extends ChangeNotifier {
     }
     final revision = AuthService.instance.accountRevision;
     final entitlementRevision = _entitlementRevision;
+    final read = ++_nextRead;
     try {
       final resp = await NotifierApi.get(
         '/api/user/status',
@@ -602,19 +683,22 @@ class PremiumService extends ChangeNotifier {
         return null;
       }
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
-      if (!_hasValidPremiumState(data)) return null;
+      if (!_hasValidPremiumState(data) || read < _acceptedRead) return null;
+      _acceptedRead = read;
       final serverIsPremium = data['isPremium'] == true;
       final serverExpiresAt = DateTime.tryParse(
         data['premiumExpiresAt'] as String? ?? '',
       );
       await _handleGrantNotice(data, user.id, serverIsPremium, serverExpiresAt);
       if (revision != AuthService.instance.accountRevision ||
+          read != _acceptedRead ||
           entitlementRevision != _entitlementRevision) {
         return null;
       }
       // Ignore background reads started before this confirmed payment.
       if (afterPayment) _entitlementRevision++;
-      if (serverIsPremium != _isPremium ||
+      if (_updateStores(data) ||
+          serverIsPremium != _isPremium ||
           serverExpiresAt != _expiresAt ||
           data['premiumSource'] != _purchaseStore) {
         _purchaseStore = data['premiumSource'] as String?;
@@ -795,6 +879,7 @@ class PremiumService extends ChangeNotifier {
       }
       _isPremium = true;
       _purchaseStore = data['premiumSource'] as String? ?? store;
+      _updateStores(data);
       _expiresAt = expiry;
       _entitlementRevision++;
       _purchaseVerificationFailure = null;
@@ -1123,11 +1208,9 @@ class PremiumService extends ChangeNotifier {
       'requires_refund',
       'mismatch',
     ].contains(status)) {
-      await PendingPayment.remember(
-        order,
-        ownerId: owner,
-        keepUntilResolved: true,
-      );
+      if (!await PendingPayment.keepIfCurrent(order, ownerId: owner)) {
+        return null;
+      }
     }
     return current() ? status : null;
   }
@@ -1140,6 +1223,9 @@ class PremiumService extends ChangeNotifier {
       _isPremium = false;
       _expiresAt = null;
       _purchaseStore = null;
+      _storeTerms = null;
+      _storesConfirmed = false;
+      _cacheWrite++;
       _grantMessage = null;
       consumePendingGrantNotification();
     }
@@ -1153,20 +1239,31 @@ class PremiumService extends ChangeNotifier {
         ])
           prefs.remove(key),
       prefs.remove(_entitlementKey(id)),
+      prefs.remove(_getDailyDateKey(id)),
+      prefs.remove(_getDailyCardsKey(id)),
+      prefs.remove(_getAiMessagesKey(id)),
+      prefs.remove('premium_last_seen_grant_$id'),
     ]);
   }
 
   Future<void> _saveState() async {
     final id = _currentUserId;
     if (id == null || !_ownsSession) return;
+    final write = ++_cacheWrite;
     final record = jsonEncode({
       'isPremium': _isPremium,
       'premiumExpiresAt': _expiresAt?.toIso8601String(),
       'premiumSource': _purchaseStore,
+      if (_storeTerms != null)
+        'storeSubscriptions': {
+          for (final entry in _storeTerms!.entries)
+            entry.key: {'expiresAt': entry.value},
+        },
     });
     AnalyticsService.instance.syncPremiumStatus(_isPremium);
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (write != _cacheWrite) return;
       await prefs.setString(_entitlementKey(id), record);
     } catch (e) {
       debugPrint('PremiumService: save error: $e');

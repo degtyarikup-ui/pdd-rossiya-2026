@@ -11,6 +11,21 @@ Streak _streak({required int current, DateTime? lastActive}) => Streak(
 );
 
 void main() {
+  test('streak and rating switches have independent schedules', () async {
+    final service = StreakNotifier.instance;
+    for (final streak in [false, true]) {
+      for (final rating in [false, true]) {
+        await service.setUserRatingEnabled(rating);
+        await service.setUserStreakEnabled(streak);
+        expect(service.streakAllowed, streak);
+        expect(service.ratingAllowed, rating);
+      }
+    }
+    await service.applyRemotePolicy(streakEnabled: false, gameEnabled: true);
+    expect(service.streakAllowed, isFalse);
+    expect(service.ratingAllowed, isFalse);
+    await service.applyRemotePolicy(streakEnabled: true, gameEnabled: true);
+  });
   group('computeStreakReminderTime', () {
     final today = DateTime(2026, 7, 17);
     final yesterday = DateTime(2026, 7, 16);

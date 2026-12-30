@@ -17,6 +17,16 @@ func check(ok: bool, message: String) -> void:
 		printerr("FAIL ", message)
 
 
+func _select_profile(game: Crossroads, slot: String) -> void:
+	var saved_io := Host.io
+	var saved_args := Host.io_args
+	Host.io = "user://"
+	Host.io_args = ["--profile-id=" + slot]
+	game._setup_args()
+	Host.io = saved_io
+	Host.io_args = saved_args
+
+
 func run() -> void:
 	root.size = Vector2i(390, 844)
 	root.content_scale_size = root.size
@@ -150,6 +160,40 @@ func run() -> void:
 	check(game.completed_runs.size() == 1, "repeated completion records one run")
 	game._start_game()
 	check(not game.is_game_over and not game.ui._results.visible, "restart dismisses the shared results and restores play")
+	var owner_a := str(Time.get_ticks_usec()).sha256_text()
+	var owner_b := owner_a.sha256_text()
+	_select_profile(game, owner_a)
+	var first_path := game._practice_path
+	game.solved_count = 1
+	game.score = 40
+	game.ui._practice_tab.pressed.emit()
+	game._on_category_selected("hardSituations")
+	await process_frame
+	check(game.ui._hard_badge_label.text == Ui.t("gameCrossroadsCatHard"), "practice promises no bonus points")
+	var id: String = game._current_scenario().id
+	game._on_crossroad_completed()
+	check(game.practice_solved.has(id) and game.score == 0, "practice records this scenario without blitz points")
+	_select_profile(game, owner_b)
+	game._load_practice_progress()
+	check(game.practice_solved.is_empty(), "the second profile starts without the first profile's answers")
+	_select_profile(game, owner_a)
+	game._load_practice_progress()
+	check(game.practice_solved.has(id), "the first profile recovers its own answers")
+	DirAccess.remove_absolute(first_path)
+	game.ui._blitz_tab.pressed.emit()
+	game.ui._practice_tab.pressed.emit()
+	game.ui._blitz_tab.pressed.emit()
+	var runs: Array = game._session_summary().runs
+	check(runs.size() == 2 and runs.back().solved == 1 and runs.back().score == 40 and not runs.back().finished,
+		"switching to practice and back preserves the partial blitz exactly once")
+	for i in game.all_scenarios.size():
+		if game.all_scenarios[i].id != id: continue
+		game.scenario_order.assign([i])
+		game.cur_scenario_idx = 0
+		game._load_current_scenario()
+		game._on_crossroad_completed()
+		check(game.score == 3 * int(game.economy.get("base", 40)), "the same hard task gives triple points in blitz")
+		break
 	game.queue_free()
 	await process_frame
 	await process_frame

@@ -616,7 +616,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetStatsDetail =>
-      'Progress on questions, exam results and favorite questions will be cleared.';
+      'Both categories will lose answers, ticket progress, exam results, favorites, unfinished sessions and marathons. Study history, current and longest streaks and achievement statistics will also be cleared. The reset will apply to other devices after syncing.';
 
   @override
   String get reset => 'Reset';
@@ -865,6 +865,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get examFailedAdditional =>
+      'You must answer every additional question correctly.';
+
+  @override
+  String examFailedLimit(int count) {
+    return 'You exceeded the limit of $count mistakes.';
+  }
+
+  @override
   String get examResultTimeout => 'Time\'s up. Try again at a relaxed pace.';
 
   @override
@@ -881,7 +890,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examFailedByBlock(int count) {
-    return 'The ticket consists of 4 thematic blocks of 5 questions each. According to the traffic police regulations, $count errors in one block means the exam is not passed, even if there are no more than two errors in total.';
+    return 'You made $count mistakes in the same topic block.';
   }
 
   @override
@@ -6077,6 +6086,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ratingLeagueLegend => 'Traffic Legend';
 
   @override
+  String get gameRankPending =>
+      'Game points are pending. We’ll retry automatically.';
+
+  @override
+  String get gameRankUnverified =>
+      'Your last game result was saved locally but did not count towards the ranking.';
+
+  @override
   String get ratingTitle => 'Rating';
 
   @override
@@ -6793,7 +6810,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String onboardingPlanReadyTitle(String date) {
-    return 'Study plan\nthrough $date';
+    return 'Estimated plan\nthrough $date';
   }
 
   @override

@@ -58,6 +58,7 @@ const Map<String, List<String>> miniGameCounters = {
     'level24',
     'level25',
   ],
+  'drive': ['bestScore', 'maxCombo', 'totalSolved', 'trainingCount'],
   'violator': [
     'bestScore',
     'maxCombo',

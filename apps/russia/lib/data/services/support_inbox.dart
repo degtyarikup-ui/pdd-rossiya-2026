@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:pdd_app/data/models/support_chat_message.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/support_chat_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -94,25 +95,33 @@ class SupportInbox {
   /// whether the conversation is alive or closed.
   Future<void> markShown(List<SupportChatMessage> messages) async {
     if (messages.isEmpty) return;
+    final revision = AuthService.instance.accountRevision;
     final id = await clientId();
     final prefs = await SharedPreferences.getInstance();
+    if (revision != AuthService.instance.accountRevision) return;
     final seen = prefs.getInt(_prefSeenPrefix + id) ?? 0;
     final newest = messages.reduce(
       (a, b) => a.timestamp >= b.timestamp ? a : b,
     );
     if (newest.timestamp > seen) {
-      await prefs.setInt(_prefSeenPrefix + id, newest.timestamp);
-      await prefs.setInt(_prefActivePrefix + id, now().millisecondsSinceEpoch);
-      await prefs.setBool(_prefClosedPrefix + id, newest.isClosedNotice);
+      await Future.wait([
+        prefs.setInt(_prefSeenPrefix + id, newest.timestamp),
+        prefs.setInt(_prefActivePrefix + id, now().millisecondsSinceEpoch),
+        prefs.setBool(_prefClosedPrefix + id, newest.isClosedNotice),
+      ]);
     }
   }
 
   /// Человек отправил сообщение: разговор снова живой (и закрытое обращение открыто).
   Future<void> noteSent() async {
+    final revision = AuthService.instance.accountRevision;
     final id = await clientId();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_prefActivePrefix + id, now().millisecondsSinceEpoch);
-    await prefs.setBool(_prefClosedPrefix + id, false);
+    if (revision != AuthService.instance.accountRevision) return;
+    await Future.wait([
+      prefs.setInt(_prefActivePrefix + id, now().millisecondsSinceEpoch),
+      prefs.setBool(_prefClosedPrefix + id, false),
+    ]);
   }
 
   /// Шаг таймера: спрашивает сервер, только если по [pollEvery] подошёл срок.
@@ -147,25 +156,34 @@ class SupportInbox {
     _polling = true;
     _lastFetch = now();
     try {
+      final revision = AuthService.instance.accountRevision;
       final id = await clientId();
+      bool current() => revision == AuthService.instance.accountRevision;
       final key = _prefSeenPrefix + id;
       final prefs = await SharedPreferences.getInstance();
+      if (!current()) return;
       final seen = prefs.getInt(key);
       final list = await fetch(since: (seen ?? 0) > 0 ? seen : null);
       if (list == null) return; // Failed: retried next tick, nothing is marked.
 
+      if (await clientId() != id || !current()) return;
       final newest = list.map((m) => m.timestamp).fold<int>(seen ?? 0, max);
-      if (seen == null || newest > seen) await prefs.setInt(key, newest);
+      final writes = <Future<bool>>[];
+      if (seen == null || newest > seen) writes.add(prefs.setInt(key, newest));
       if (list.isNotEmpty) {
         final last = list.reduce((a, b) => a.timestamp >= b.timestamp ? a : b);
-        await prefs.setBool(_prefClosedPrefix + id, last.isClosedNotice);
+        writes.add(prefs.setBool(_prefClosedPrefix + id, last.isClosedNotice));
         // Новое сообщение — разговор живой. При первом взгляде на старую переписку
         // время берём из самого сообщения, чтобы она не опрашивалась как свежая.
-        await prefs.setInt(
-          _prefActivePrefix + id,
-          seen == null ? newest : now().millisecondsSinceEpoch,
+        writes.add(
+          prefs.setInt(
+            _prefActivePrefix + id,
+            seen == null ? newest : now().millisecondsSinceEpoch,
+          ),
         );
       }
+      await Future.wait(writes);
+      if (await clientId() != id || !current()) return;
       if (seen == null) {
         return; // First look at this thread: old replies stay silent.
       }

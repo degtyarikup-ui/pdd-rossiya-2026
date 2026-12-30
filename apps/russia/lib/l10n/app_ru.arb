@@ -269,7 +269,7 @@
   "ticketCategorySetting": "Категория билетов",
   "ticketCategoryHint": "A/B – легковые и мото, C/D – грузовые и автобусы",
   "dataSection": "Данные",
-  "resetStatsDetail": "Будут очищены прогресс по вопросам, результаты экзаменов и избранные вопросы.",
+  "resetStatsDetail": "Будут удалены ответы, прогресс по билетам, результаты экзаменов, избранное, незаконченные занятия и марафоны в обеих категориях. Также сбросятся история занятий, текущая и лучшая серии дней и статистика достижений. После синхронизации сброс применится на других устройствах.",
   "reset": "Сбросить",
   "statsReset": "Статистика сброшена",
   "searchByQuestionOrTopic": "Поиск по вопросу или теме",
@@ -425,6 +425,9 @@
       }
     }
   },
+  "examFailedAdditional": "В дополнительном блоке нельзя допускать ошибок.",
+  "examFailedLimit": "Превышено допустимое число ошибок ({count}).",
+  "@examFailedLimit": {"placeholders": {"count": {"type": "int"}}},
   "examResultTimeout": "Время вышло. Попробуйте снова в спокойном темпе.",
   "examResultPassed": "Отличный результат. Можно закрепить его билетами.",
   "examResultFailed": "Разберите ошибки и повторите слабые места.",
@@ -439,7 +442,7 @@
       }
     }
   },
-  "examFailedByBlock": "Билет состоит из 4 тематических блоков по 5 вопросов. По регламенту ГИБДД {count} ошибки в одном блоке — экзамен не сдан, даже если всего ошибок не больше двух.",
+  "examFailedByBlock": "Вы допустили {count} ошибки в одном тематическом блоке.",
   "@examFailedByBlock": {
     "placeholders": {
       "count": {
@@ -2845,6 +2848,8 @@
   "ratingLeaguePro": "Профи",
   "ratingLeagueInstructor": "Инструктор",
   "ratingLeagueLegend": "Легенда ПДД",
+  "gameRankPending": "Игровые очки ждут отправки. Повторим автоматически.",
+  "gameRankUnverified": "Последний результат игры сохранён на устройстве. Рейтинг его не засчитал.",
   "ratingTitle": "Рейтинг",
   "ratingTabLeague": "Лига",
   "ratingTabSeason": "Сезон",
@@ -3374,7 +3379,7 @@
   "onboardingPaceCalmSub": "~4 недели",
   "onboardingPaceOptimalSub": "~18 дней",
   "onboardingPaceIntensiveSub": "~10 дней",
-  "onboardingPlanReadyTitle": "План занятий\nдо {date}",
+  "onboardingPlanReadyTitle": "Примерный план\nдо {date}",
   "@onboardingPlanReadyTitle": {
     "placeholders": {
       "date": {

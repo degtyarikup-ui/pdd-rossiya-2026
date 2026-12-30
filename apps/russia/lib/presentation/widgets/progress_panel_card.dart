@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:pdd_app/data/models/study_readiness.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/l10n/l10n.dart';
@@ -39,13 +40,8 @@ class ProgressPanelCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final total = stats['totalQuestions'] ?? 0;
     final correct = stats['correctAnswers'] ?? 0;
-    final complete = total > 0 && correct == total;
-    // Округление 799/800 не должно досрочно заполнять шкалу.
-    final percent = total <= 0
-        ? 0
-        : complete
-        ? 100
-        : (100 * correct / total).round().clamp(0, 99);
+    final percent = studyReadinessPercent(correct, total);
+    final complete = percent == 100;
     // Пока нет данных, показываем вход в статистику без фиктивных «0 из 0».
     final label = total > 0
         ? appL10n.statisticsCorrectOf(correct, total)

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' as crypto;
+
 import 'package:pdd_app/data/models/daily_answers.dart';
 import 'package:pdd_app/data/models/ticket_category.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
@@ -25,7 +27,81 @@ class ProfilePreferences {
   static const _outbox = 'progress_sync_outbox_v1:';
   // A guest returning after sign-out must also get fresh in-memory game state.
   static int _guestGeneration = 0;
-  static int get generation => owner.isEmpty ? _guestGeneration : 0;
+  static final _deleted = <String, int>{};
+  static int get generation =>
+      owner.isEmpty ? _guestGeneration : _deleted[owner] ?? 0;
+
+  // Native saves live outside SharedPreferences. After account deletion a
+  // provider can issue the same ID again. Rotate that player's filenames
+  // across app restarts without storing the deleted account ID in the marker.
+  static String _nativeGenerationKey(String id) =>
+      'game_slot_v1:${crypto.sha256.convert(utf8.encode(id))}';
+
+  String nativeGameSuffix(String? id) {
+    if (id == null) return '';
+    final marker = raw.get(_nativeGenerationKey(id));
+    return marker is int ? ':v$marker' : '';
+  }
+
+  /// Only after confirmed account deletion. A normal logout keeps every
+  /// profile, including a guest transfer interrupted before it was committed.
+  static Future<void> forgetDeletedAccount(
+    SharedPreferences raw,
+    String id,
+  ) async {
+    if (id.isEmpty) return;
+    _deleted[id] = (_deleted[id] ?? 0) + 1;
+    final state = _read(raw);
+    final encoded = Uri.encodeComponent(id);
+    final prefixes = {'profile:user:$encoded:'};
+    final keys = {
+      'daily_answers_reset:$encoded',
+      for (final category in TicketCategory.values)
+        'daily_answers_v1:${category.name}:$encoded',
+      'game_best_rank:$id',
+      'game_board_earned_v1:$id',
+      'game_board_cache_v1:user:$encoded',
+      'game_garage_mileage_v1:$id',
+    };
+    var legacy = state['legacyOwner'] == id;
+    if (legacy) state.remove('legacyOwner');
+    for (final kind in ['pending', 'dailyPending']) {
+      final pending = state[kind];
+      if (pending is! Map) continue;
+      for (final slot in pending.keys.whereType<String>().toList()) {
+        if (pending[slot] != id) continue;
+        pending.remove(slot);
+        if (kind == 'dailyPending') {
+          keys.addAll(TicketCategory.values.map((c) => guestDayKey(c, slot)));
+        } else if (slot.isEmpty) {
+          legacy = true;
+        } else {
+          prefixes.add(_guestPrefix(slot));
+        }
+      }
+      if (pending.isEmpty) state.remove(kind);
+    }
+    for (final k in raw.getKeys()) {
+      if (prefixes.any(k.startsWith) ||
+          (legacy &&
+              !k.contains(':') &&
+              (_legacyProgressKey(k) ||
+                  k == 'progress_mutation_clock' ||
+                  k.startsWith('game_vehicle_') ||
+                  k == 'game_garage_rating_paints_v1'))) {
+        keys.add(k);
+      }
+    }
+    await Future.wait([
+      _save(raw, state),
+      ...keys.map(raw.remove),
+      raw.setInt(
+        _nativeGenerationKey(id),
+        DateTime.now().microsecondsSinceEpoch,
+      ),
+    ]);
+  }
+
   static String get owner => AuthService.instance.currentUser?.id ?? '';
 
   static Map<String, dynamic> _read(SharedPreferences raw) {
@@ -161,6 +237,7 @@ class ProfilePreferences {
     merge,
   }) async {
     if (id.isEmpty || id != owner) return;
+    final revision = _deleted[id];
     final state = _read(raw);
     final pending = Map<String, dynamic>.from(state['pending'] as Map? ?? {});
     final days = Map<String, dynamic>.from(state['dailyPending'] as Map? ?? {});
@@ -189,6 +266,7 @@ class ProfilePreferences {
     state['pending'] = pending;
     state['dailyPending'] = days;
     await _save(raw, state);
+    if (_deleted[id] != revision) return;
 
     final writes = <Future<bool>>[];
     final guests = [

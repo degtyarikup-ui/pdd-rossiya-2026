@@ -178,6 +178,14 @@ export async function verifyStorePurchase(body, env, userId, { refresh = false }
     });
     const account = data.externalAccountIdentifiers?.obfuscatedExternalAccountId;
     if (account && account !== await tokenHash(userId)) throw new StoreError('purchase belongs to another account', 403);
+    // RTDN identifies the contract by token only. An earlier contract can
+    // have a different plan. Only accept a SKU confirmed by Play and allowed
+    // for this deployment. A client purchase still needs an exact match.
+    if (refresh && !data.lineItems?.some(item => item.productId === productId)) {
+      productId = data.lineItems?.filter(item => allowed.includes(item.productId))
+        .sort((a, b) => Date.parse(b.expiryTime) - Date.parse(a.expiryTime))[0]?.productId;
+      if (!productId) throw new StoreError('wrong product', 422);
+    }
     const line = data.lineItems?.filter(item => item.productId === productId)
       .sort((a, b) => Date.parse(b.expiryTime) - Date.parse(a.expiryTime))[0];
     const isTest = data.testPurchase != null;
@@ -383,6 +391,61 @@ export function storeEntitlementExpiry(verified, now = Date.now()) {
 // повтор списания длится до 60 дней); новая покупка придёт через /purchase.
 const REFRESH_AFTER_EXPIRY_MS = 60 * 86400000;
 
+// Keep the longest verified Play contract as the legacy projection. Retain
+// shorter concurrent contracts privately so a refund or lapse of the longest
+// can reveal them again. No event is ever attributed to a different token.
+export async function mergePlaySubscriptions(env, user, incoming, deadlineMs = REFRESH_VERIFY_DEADLINE_MS) {
+  if (incoming.reference.store !== 'googleplay') return incoming;
+  const saved = user.verifiedPurchases?.googleplay || user.verifiedPurchase;
+  if (saved?.store !== 'googleplay' || !saved.purchaseToken) return incoming;
+  const { parallel = [], ...main } = saved;
+  const primary = { reference: main, expiresAt: entitlementsOf(user).googleplay?.expiresAt,
+    autoRenewEnabled: saved.autoRenewEnabled ?? (user.verifiedPurchase?.store === 'googleplay' ? user.autoRenewEnabled : null) };
+  const others = [primary, ...parallel].filter(row => row.reference.purchaseToken !== incoming.reference.purchaseToken);
+  if (!others.length) return incoming;
+  const deadline = Date.now() + deadlineMs;
+  const checked = [];
+  async function recheck(row) {
+    try {
+      const budget = deadline - Date.now();
+      if (budget <= 0) throw new StoreError('store verification timeout');
+      return await withStoreDeadline(verifyStorePurchase(row.reference, env, user.id, { refresh: true }), budget);
+    } catch (error) {
+      // A transient failure cannot shorten or extend the previously verified term.
+      const invalid = error instanceof StoreError && [403, 422].includes(error.status);
+      return { ...row, active: !invalid && Date.parse(row.expiresAt) > Date.now(), retryable: !invalid };
+    }
+  }
+  // Bound the number of concurrent Play requests and share one deadline.
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(2, others.length) }, async () => {
+    while (next < others.length) {
+      const index = next++;
+      checked[index] = await recheck(others[index]);
+    }
+  }));
+  const now = Date.now();
+  const candidates = [incoming, ...checked];
+  const active = candidates.filter(item => item.active && Date.parse(item.expiresAt) > now)
+    .sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
+  // A renewal can fall due during an outage. Keep the receipt for the usual
+  // retry window, but never count an unverified renewal as paid access.
+  const pending = candidates.filter(item => item.retryable && Date.parse(item.expiresAt) <= now &&
+    Date.parse(item.expiresAt) >= now - REFRESH_AFTER_EXPIRY_MS);
+  let [best, ...remaining] = active;
+  if (!best) {
+    // Keep the current reference on a late, expired event unless its own
+    // retry window has closed and it would prevent checking a newer receipt.
+    best = main.purchaseToken !== incoming.reference.purchaseToken && checked[0]?.expiresAt ? checked[0] : incoming;
+    if (pending.length && Date.parse(best.expiresAt) < now - REFRESH_AFTER_EXPIRY_MS) best = pending[0];
+  }
+  remaining.push(...pending.filter(item => item !== best));
+  if (!remaining.length) return best;
+  const contracts = remaining.map(({reference, expiresAt, autoRenewEnabled}) => ({reference, expiresAt, autoRenewEnabled}));
+  return { ...best, reference: { ...best.reference, autoRenewEnabled: best.autoRenewEnabled, parallel: contracts },
+    autoRenewEnabled: active.some(item => item.autoRenewEnabled) ? true : best.autoRenewEnabled };
+}
+
 export async function refreshStoreEntitlement(env, user, { deadlineMs = REFRESH_VERIFY_DEADLINE_MS, onVerified } = {}) {
   if (!user) return user;
   const references = { ...(user.verifiedPurchases || {}) };
@@ -394,6 +457,7 @@ export async function refreshStoreEntitlement(env, user, { deadlineMs = REFRESH_
     if (Date.now() - (verifiedAt[store] || (user.verifiedPurchase?.store === store ? user.storeVerifiedAt : 0) || 0) < 300000) continue;
     const entry = entitlementsOf(user)[store];
     if (!entry || (entry.expiresAt && Date.now() - Date.parse(entry.expiresAt) > REFRESH_AFTER_EXPIRY_MS)) continue;
+    const deadline = Date.now() + deadlineMs;
     try {
       // A status read keeps the saved entitlement rather than wait on the store.
       const verified = await withStoreDeadline(verifyStorePurchase(reference, env, user.id, { refresh: true }), deadlineMs);
@@ -406,16 +470,34 @@ export async function refreshStoreEntitlement(env, user, { deadlineMs = REFRESH_
         const ownerId = (await owner.json()).userId;
         if (ownerId && ownerId !== user.id) continue;
       }
-      setEntitlement(user, store, storeEntitlementExpiry(verified));
-      references[store] = verified.reference;
+      const access = await mergePlaySubscriptions(env, user, verified, deadline - Date.now());
+      setEntitlement(user, store, storeEntitlementExpiry(access));
+      references[store] = access.reference;
       verifiedAt[store] = Date.now();
-      user.verifiedPurchase = verified.reference; // Compatible read projection.
-      user.autoRenewEnabled = verified.autoRenewEnabled;
+      user.verifiedPurchase = access.reference; // Compatible read projection.
+      user.autoRenewEnabled = access.autoRenewEnabled;
       user.storeVerifiedAt = verifiedAt[store];
       changed = true;
       observations.push(verified);
     } catch (error) {
-      if (error instanceof StoreError && error.status === 422) {
+      const revoked = error instanceof StoreError && error.status === 422;
+      if (store === 'googleplay' && reference.parallel?.length) {
+        // A 404/410 or a timeout on the main token says nothing about
+        // independent contracts. Retain only previously verified time when
+        // a status is temporarily unavailable.
+        const { parallel, ...main } = reference;
+        const fallback = await mergePlaySubscriptions(env, user, {
+          reference: main, active: !revoked && Date.parse(entry.expiresAt) > Date.now(),
+          expiresAt: entry.expiresAt || new Date().toISOString(),
+          autoRenewEnabled: revoked ? false : main.autoRenewEnabled,
+          retryable: !revoked && !(error instanceof StoreError && error.status === 403),
+        }, deadline - Date.now());
+        setEntitlement(user, store, storeEntitlementExpiry(fallback));
+        references[store] = user.verifiedPurchase = fallback.reference;
+        user.autoRenewEnabled = fallback.autoRenewEnabled;
+        verifiedAt[store] = user.storeVerifiedAt = Date.now();
+        changed = true;
+      } else if (revoked) {
         setEntitlement(user, store, storeEntitlementExpiry({ active: false, expiresAt: entry.expiresAt || new Date().toISOString() }));
         verifiedAt[store] = Date.now(); changed = true;
       }

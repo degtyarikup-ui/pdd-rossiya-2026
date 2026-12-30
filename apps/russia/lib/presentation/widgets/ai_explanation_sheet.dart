@@ -213,7 +213,9 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
       isPremium: isPremium,
       predefined: predefinedText != null,
     );
-    _textController.clear();
+    if (predefinedText == null && _textController.text.trim() == textToSend) {
+      _textController.clear();
+    }
 
     // The server atomically counts daily quota; local attempts never consume it.
 
@@ -280,7 +282,9 @@ class _AiExplanationSheetState extends State<AiExplanationSheet> {
           // Keep the question ready for an explicit retry without duplicating
           // it in history; never replace a draft typed during the request.
           _chatMessages.remove(userMessage);
-          if (_textController.text.isEmpty) _textController.text = textToSend;
+          if (predefinedText == null && _textController.text.isEmpty) {
+            _textController.text = textToSend;
+          }
           _chatMessages.add(
             AiChatMessage(
               isNotice: true,

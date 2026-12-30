@@ -1,3 +1,4 @@
+import 'package:pdd_app/data/services/game_leaderboard_service.dart';
 import 'package:pdd_app/core/config/school_pilot.dart';
 import 'package:pdd_app/data/services/school_login_route.dart';
 import 'package:pdd_app/data/services/school_group_route.dart';
@@ -351,6 +352,7 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _launchInvite = widget.startupInvite?.take();
+    unawaited(GameLeaderboardService.instance.retryPending());
     _showOnboarding =
         _schoolLogin == null &&
         _schoolGroup == null &&
@@ -446,6 +448,7 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       TtsService.instance.setAppActive(true).ignore();
       unawaited(PremiumService.instance.refreshDailyLimits());
+      unawaited(GameLeaderboardService.instance.retryPending());
       unawaited(NotificationInboxService.instance.refresh());
       UsageReporter.track(UsageFeature.appOpen);
       unawaited(ErrorReporter.instance.flush());
@@ -513,6 +516,7 @@ class _PddAppState extends ConsumerState<PddApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     ref.listen(progressOwnerProvider, (_, _) {
+      unawaited(GameLeaderboardService.instance.retryPending());
       unawaited(_refreshStreakReminder());
     });
     final appSettings = ref.watch(appSettingsProvider);

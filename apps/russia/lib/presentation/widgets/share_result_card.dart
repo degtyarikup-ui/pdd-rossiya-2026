@@ -164,7 +164,7 @@ class ShareResultCard extends StatelessWidget {
                 ),
               ),
 
-              // Две метрики.
+              // Счётчики результата.
               Positioned(
                 top: 744,
                 left: _margin,

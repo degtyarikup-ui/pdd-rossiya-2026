@@ -22,9 +22,18 @@ function mergeGame(existing, incoming) {
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const strings = value => Array.isArray(value) ? value.filter(x => typeof x === 'string') : [];
+// Pre-UTC clients used local ISO strings. The upgrading client supplies the
+// offset it uses on import. Missing/invalid hints retain the historical Worker
+// behavior. Never rewrite exam strings: they are also stable reward keys.
+export function parseProgressTime(value, legacyUtcOffsetMinutes = 0) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value)) return Date.parse(value);
+  const offset = Number.isInteger(legacyUtcOffsetMinutes) &&
+    legacyUtcOffsetMinutes >= -720 && legacyUtcOffsetMinutes <= 840 ? legacyUtcOffsetMinutes : 0;
+  return Date.parse(value + 'Z') - offset * 60000;
+}
 const time = value => typeof value === 'number' && Number.isFinite(value)
   ? Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(value)))
-  : typeof value === 'string' ? Math.max(0, Date.parse(value) || 0) : 0;
+  : typeof value === 'string' ? Math.max(0, parseProgressTime(value) || 0) : 0;
 
 // A local day can be yesterday or tomorrow UTC. Keep a one-day margin on
 // either side of the app's 30-day chart. Each app run owns a random counter.
@@ -75,7 +84,9 @@ function mergeDailyAnswers(ex, inc) {
 
 // Same merge contract as progress_snapshot.dart: the last answer wins;
 // explicit removals and resets survive delayed replies and older devices.
-export function mergeProgress(existing, incoming) {
+export function mergeProgress(existing, incoming, legacyUtcOffsetMinutes = 0) {
+  const studyTime = value => typeof value === 'string'
+    ? Math.max(0, parseProgressTime(value, legacyUtcOffsetMinutes) || 0) : time(value);
   const ex = object(existing), inc = object(incoming);
   const reset = Math.max(time(ex.resetAt), time(inc.resetAt));
   const records = (field, favorite = false) => {
@@ -83,10 +94,10 @@ export function mergeProgress(existing, incoming) {
     for (const source of [ex, inc]) for (const [id, raw] of Object.entries(object(source[field]))) {
       const value = object(raw);
       if (raw !== value || ['__proto__','constructor','prototype'].includes(id)) continue;
-      const stamp = time(value[favorite ? 'updatedAt' : 'answeredAt']);
+      const stamp = studyTime(value[favorite ? 'updatedAt' : 'answeredAt']);
       if (reset && stamp <= reset) continue;
       const old = result[id];
-      const oldStamp = time(old?.[favorite ? 'updatedAt' : 'answeredAt']);
+      const oldStamp = studyTime(old?.[favorite ? 'updatedAt' : 'answeredAt']);
       if (!old || stamp > oldStamp || (stamp === oldStamp &&
           (favorite ? value.present === false : time(value.attemptsCount) >= time(old.attemptsCount)))) {
         result[id] = value;
@@ -111,7 +122,7 @@ export function mergeProgress(existing, incoming) {
       const entry = typeof raw === 'string' ? raw : JSON.stringify(raw);
       try {
         const exam = JSON.parse(entry);
-        if (exam && typeof exam === 'object' && (!reset || time(exam.completedAt ?? exam.date) > reset)) exams.add(entry);
+        if (exam && typeof exam === 'object' && (!reset || studyTime(exam.completedAt ?? exam.date) > reset)) exams.add(entry);
       } catch { /* Invalid history entry. */ }
     }
     out['examResults'+suffix] = [...exams];
@@ -142,6 +153,7 @@ export const MINI_GAME_COUNTERS = {
   // level1…level25: stars of the «Парковка» levels (0–3), the best result of each.
   parking: ['bestScore','maxCombo','totalSolved','trainingCount',
     ...Array.from({ length: 25 }, (_, i) => `level${i + 1}`)],
+  drive: ['bestScore','maxCombo','totalSolved','trainingCount'],
   violator: ['bestScore','maxCombo','totalViolatorsCaught','totalSolved','gamesPlayed'],
   roadSigns: ['bestScore','maxCombo','totalAnswered','totalCorrect'],
 };

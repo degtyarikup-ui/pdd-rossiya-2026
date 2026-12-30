@@ -268,6 +268,13 @@ void main() {
       }
 
       expect(find.text('Экзамен сдан!'), findsOneWidget);
+      final result = tester.widget<ResultStage>(find.byType(ResultStage));
+      expect(
+        result.stats
+            .singleWhere((s) => s.label == appL10n.examAdditionalBlock)
+            .value,
+        '10/10',
+      );
     },
   );
 
@@ -358,9 +365,18 @@ void main() {
       tester.widget<ResultStage>(find.byType(ResultStage)).background,
       ResultStage.failure,
     );
-    // Неотвеченные отдельной строкой не показываем: они уже учтены в
-    // «неправильных», а лишняя карточка удлиняла экран результата.
-    expect(find.text('Без ответа'), findsNothing);
+    expect(find.text(appL10n.examFailedLimit(2)), findsOneWidget);
+    final stats = tester.widget<ResultStage>(find.byType(ResultStage)).stats;
+    expect(
+      stats.singleWhere((stat) => stat.label == appL10n.wrongAnswers).value,
+      '3',
+    );
+    expect(
+      stats
+          .singleWhere((stat) => stat.label == appL10n.statisticsUnanswered)
+          .value,
+      '9',
+    );
   });
 
   // --- Блочное правило ГИБДД -------------------------------------------
@@ -379,7 +395,8 @@ void main() {
     await answerCurrent(tester, correct: false);
 
     expect(find.text('Экзамен не сдан'), findsOneWidget);
-    expect(find.text('Без ответа'), findsNothing);
+    expect(find.text(appL10n.examFailedByBlock(2)), findsOneWidget);
+    expect(find.text(appL10n.statisticsUnanswered), findsOneWidget);
   });
 
   testWidgets(
@@ -417,6 +434,47 @@ void main() {
     await answerCurrent(tester, correct: false);
 
     expect(find.text('Экзамен не сдан'), findsOneWidget);
+    final result = tester.widget<ResultStage>(find.byType(ResultStage));
+    expect(result.caption, appL10n.examFailedAdditional);
+    expect(
+      result.stats
+          .singleWhere((s) => s.label == appL10n.examAdditionalBlock)
+          .value,
+      '0/5',
+    );
+  });
+
+  testWidgets('timeout before answering any additional question reports 0/5', (
+    tester,
+  ) async {
+    await pumpExam(
+      tester,
+      resume: {
+        'questions': buildQuestions(25),
+        'answers': [
+          1,
+          ...List<int>.filled(19, 0),
+          ...List<int?>.filled(5, null),
+        ],
+        'index': 20,
+        'additionalPhase': true,
+        'additionalQuestionsCount': 5,
+        'initialWrongCount': 1,
+        'remainingSeconds': 2,
+      },
+    );
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pumpAndSettle();
+    final result = tester.widget<ResultStage>(find.byType(ResultStage));
+    expect(result.caption, appL10n.examResultTimeout);
+    expect(
+      result.stats
+          .singleWhere((s) => s.label == appL10n.examAdditionalBlock)
+          .value,
+      '0/5',
+    );
   });
 
   testWidgets('крестик: выходим без результата, не объявляя провал', (
@@ -601,33 +659,34 @@ void main() {
     expect(find.text('Мои ошибки'), findsNothing);
   });
 
-  testWidgets('разбор экзамена без ошибок и ответов показывает пустое состояние', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final dataSource = ProgressDataSource();
-    await dataSource.init();
-    updateAppLocale(const Locale('ru'));
+  testWidgets(
+    'разбор экзамена без ошибок и ответов показывает пустое состояние',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final dataSource = ProgressDataSource();
+      await dataSource.init();
+      updateAppLocale(const Locale('ru'));
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          noAchievementAwards,
-          progressDataSourceProvider.overrideWithValue(dataSource),
-        ],
-        child: MaterialApp(
-          locale: const Locale('ru'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: ExamReviewScreen(
-            questions: buildQuestions(3),
-            savedAnswers: const [0, null, null],
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            noAchievementAwards,
+            progressDataSourceProvider.overrideWithValue(dataSource),
+          ],
+          child: MaterialApp(
+            locale: const Locale('ru'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ExamReviewScreen(
+              questions: buildQuestions(3),
+              savedAnswers: const [0, null, null],
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Нет вопросов для разбора'), findsOneWidget);
-  });
+      expect(find.text('Нет вопросов для разбора'), findsOneWidget);
+    },
+  );
 }

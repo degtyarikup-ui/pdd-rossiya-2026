@@ -1330,16 +1330,19 @@ class AuthService extends ChangeNotifier {
       }
       if (!deleted) return false;
       AnalyticsService.instance.trackAccountDeleted();
-      if (revision != _accountRevision) return true;
       if (user != null) {
         try {
           final prefs = await SharedPreferences.getInstance();
-          await PremiumService.instance.forgetDeletedAccount(prefs, user.id);
+          await Future.wait([
+            PremiumService.instance.forgetDeletedAccount(prefs, user.id),
+            ProgressSyncService.instance.forgetDeletedAccount(prefs, user.id),
+          ]);
           await prefs.remove('default_avatar_${user.id}');
           await prefs.remove('rating_overview_cache_v1:${user.id}');
           await prefs.remove('rating_overview_v1:${user.id}');
         } catch (_) {}
       }
+      if (revision != _accountRevision) return true;
       appleRevocationPending = pendingAppleRevocation;
       if (requiresAppleRevocation) {
         // Use a fixed Apple URL; never open an arbitrary URL from a response.

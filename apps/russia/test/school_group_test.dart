@@ -196,4 +196,62 @@ void main() {
       }),
     );
   });
+  testWidgets('expired or legacy invite cannot mask the current group', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'school_group_invite': token});
+    updateAppLocale(const Locale('ru'));
+    final auth = AuthService.instance;
+    auth.setSessionForTesting(
+      user: UserProfile(
+        id: 'google_student',
+        name: 'Анна',
+        email: '',
+        provider: AuthProviderType.google,
+        createdAt: DateTime(2026),
+      ),
+      token: 'fixture',
+      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+    );
+    addTearDown(() => auth.setSessionForTesting());
+    final actions = <String>[];
+    await http.runWithClient(
+      () async {
+        for (final code in [token, 'my']) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: SchoolGroupScreen(key: ValueKey(code), invite: code),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Вы в группе'), findsOneWidget);
+        }
+        expect(actions, ['preview', 'mine', 'mine']);
+        expect(
+          (await SharedPreferences.getInstance()).containsKey(
+            'school_group_invite',
+          ),
+          isFalse,
+        );
+      },
+      () => MockClient((r) async {
+        final action = r.url.pathSegments.last;
+        actions.add(action);
+        if (action == 'preview') return http.Response('{}', 410);
+        return http.Response(
+          jsonEncode({
+            'current': {
+              'id': 'g',
+              'school': 'School',
+              'name': 'Class',
+              'instructor': 'Teacher',
+            },
+            'version': '1:in',
+          }),
+          200,
+        );
+      }),
+    );
+  });
 }

@@ -133,6 +133,9 @@ class ContinueSessionCardState extends ConsumerState<ContinueSessionCard>
                               questions: questions,
                               title: title,
                               startIndex: index,
+                              choices:
+                                  session['choices'] as Map<String, int>? ??
+                                  const {},
                               usageFeature: switch (session['usageFeature']) {
                                 'tickets' => UsageFeature.tickets,
                                 'topics' => UsageFeature.topics,

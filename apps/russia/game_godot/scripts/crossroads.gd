@@ -40,7 +40,8 @@ var game_mode := "blitz"  # "blitz" or "practice"
 var practice_category := "prioritySigns"
 var practice_index := 0
 var practice_solved := {}
-const PRACTICE_SAVE_PATH := "user://crossroads_practice.json"
+# Standalone launches keep the legacy file. An app profile never adopts unowned answers.
+var _practice_path := "user://crossroads_practice.json"
 ## Easy junctions in a row before the arcade deck forces a difficult one.
 const MAX_EASY_BETWEEN_HARD := 2
 
@@ -139,9 +140,11 @@ func _dismiss_loader(loader: Loader) -> void:
 func _setup_args() -> void:
 	GameSound.haptics = true
 	Ui.lang = "ru"
-	Ui.configure_theme(Host.user_args())
+	var args := Host.user_args()
+	Ui.configure_theme(args)
+	_practice_path = Host.profile_path("user://crossroads_practice.json", args)
 
-	for arg in Host.user_args():
+	for arg in args:
 		if arg.begins_with("--lang="):
 			Ui.lang = arg.trim_prefix("--lang=")
 		elif arg == "--no-haptics":
@@ -527,27 +530,46 @@ func _get_category_stats() -> Dictionary:
 
 
 func _load_practice_progress() -> void:
-	if FileAccess.file_exists(PRACTICE_SAVE_PATH):
-		var raw := FileAccess.get_file_as_string(PRACTICE_SAVE_PATH)
+	practice_solved.clear()
+	if not _practice_path.is_empty() and FileAccess.file_exists(_practice_path):
+		var raw := FileAccess.get_file_as_string(_practice_path)
 		var data = JSON.parse_string(raw)
-		if data is Dictionary and data.has("solved"):
+		if data is Dictionary and data.get("solved") is Array:
 			for sc_id in data["solved"]:
 				practice_solved[str(sc_id)] = true
 
 
 func _save_practice_progress() -> void:
-	var f := FileAccess.open(PRACTICE_SAVE_PATH, FileAccess.WRITE)
+	if _practice_path.is_empty(): return
+	var f := FileAccess.open(_practice_path + ".tmp", FileAccess.WRITE)
 	if f != null:
 		var data := {"solved": practice_solved.keys()}
 		f.store_string(JSON.stringify(data))
+		f.flush()
+		var ok := f.get_error() == OK
 		f.close()
+		if ok: DirAccess.rename_absolute(_practice_path + ".tmp", _practice_path)
+
+
+func _enter_practice() -> void:
+	if game_mode == "practice": return
+	game_mode = "practice"
+	if not is_game_over and solved_count + wrong_count > 0:
+		completed_runs.append(_run_summary())
+		previous_best = maxi(previous_best, score)
+		_checkpoint()
+	score = 0
+	combo = 0
+	max_combo = 0
+	solved_count = 0
+	wrong_count = 0
 
 
 func _on_mode_changed(new_mode: String) -> void:
 	if _exiting: return
 	if new_mode in ["practice", "training"]:
 		if game_mode != "practice":
-			game_mode = "practice"
+			_enter_practice()
 			_start_practice()
 	else:
 		if game_mode != "blitz":
@@ -570,7 +592,8 @@ func _on_category_selected(cat_id: String) -> void:
 	practice_category = cat_id
 	practice_index = 0
 	if game_mode != "practice":
-		game_mode = "practice"
+		_enter_practice()
+		_load_practice_progress()
 		ui.set_mode("practice")
 	_rebuild_practice_deck()
 	_load_current_scenario()
@@ -695,7 +718,7 @@ func _load_current_scenario() -> void:
 
 	# A difficult junction has triple points; the countdown never gains time.
 	var is_hard: bool = sc.get("isHard", false)
-	if is_hard and not _rewarded_hard.has(cur_scenario_idx):
+	if game_mode == "blitz" and is_hard and not _rewarded_hard.has(cur_scenario_idx):
 		_rewarded_hard[cur_scenario_idx] = true
 		ui.show_hard_bonus_toast()
 
@@ -1554,7 +1577,7 @@ func _run_summary() -> Dictionary:
 
 func _session_summary() -> Dictionary:
 	var runs := completed_runs.duplicate(true)
-	if not is_game_over and (solved_count + wrong_count > 0):
+	if game_mode == "blitz" and not is_game_over and (solved_count + wrong_count > 0):
 		runs.append(_run_summary())
 	return { "game": "crossroads", "runs": runs, "result_action": result_action }
 

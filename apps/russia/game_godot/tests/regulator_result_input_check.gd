@@ -50,6 +50,28 @@ func _run() -> void:
 		check(restarts == 0 and ui._results.visible, "Holding past the input delay cannot restart: %s" % move)
 	ui.queue_free()
 	await process_frame
+	var game := Regulator.new()
+	root.add_child(game)
+	for frame in 15: await process_frame
+	game.sound.enabled = false
+	var remaining := game.seconds_left
+	game._touches[0] = Vector2.ZERO
+	game.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	game.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	game.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	for frame in 4: await process_frame
+	game._process(2.2)
+	check(not game.can_process() and game.seconds_left == remaining and game._touches.is_empty(), "Focus loss stops the timer and clears held fingers")
+	var resume := game._interruption.find_child("Continue", true, false) as Button
+	var position := resume.get_global_rect().get_center()
+	check(root.get_visible_rect().has_point(position), "Continue is on screen")
+	_pointer(position, true)
+	_pointer(position, false)
+	await process_frame
+	game._process(1.1)
+	check(game.can_process() and game.seconds_left < remaining, "Continue restores the countdown with one tap")
+	game.queue_free()
+	await process_frame
 	print("Regulator result input: %d failures" % failures)
 	quit(1 if failures else 0)
 

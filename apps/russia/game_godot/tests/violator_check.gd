@@ -678,10 +678,12 @@ func _check_regressions() -> void:
 	game.tutorial_forced = true
 	game._on_difficulty_chosen(game.difficulty)
 	_check("Tutorial starts with one scripted offender", game.tutorial_step == "watch" and game.tutorial_car != null and game.light_state == "red")
+	_check("Exiting during the tutorial introduction sends no attempt", game._session_summary().runs == game.completed_runs)
 	var tc = game.tutorial_car
 	tc.position.z = -10.0 - ViolatorScript.CAR_FRONT + 0.2   # over its stop line on the red
 	game._check_car_violation_state(tc)
 	_check("Time nearly stops when it offends", game.tutorial_step == "tap" and Engine.time_scale < 0.1)
+	_check("Exiting while waiting for a tap sends no attempt", game._session_summary().runs == game.completed_runs)
 	var lives_tut: int = game.lives
 	var bystander = game.spawn_specific_car("main_straight", 1, false, "")
 	bystander.position = Vector3(1.8, 0, -30)
@@ -693,9 +695,12 @@ func _check_regressions() -> void:
 	tc.position = Vector3(-1.8, 0, -8.0)
 	game.handle_car_tapped(tc, Vector2.ZERO)
 	_check("Tapping it opens the answer", game.tutorial_step == "answer" and game.is_classifying)
+	_check("Exiting while classifying the tutorial car sends no attempt", game._session_summary().runs == game.completed_runs)
 	game.ui.hide_classification()
 	game._on_classification_selected(ViolatorScript.VIOLATION_RED_LIGHT)
 	_check("The right answer ends the tutorial without points", game.tutorial_step == "done" and game.score == 0 and game.ui.is_coaching())
+	_check("No tutorial attempt reaches the exit summary", game.solved_count == 0 and game.wrong_count == 0
+		and game._session_summary().runs == game.completed_runs)
 	game._tutorial_complete()
 	_check("Then a clean round starts", game.tutorial_step == "" and game.score == 0 and not game.ui.is_coaching() and Engine.time_scale == 1.0 and game.ui.answer_time < 100.0)
 

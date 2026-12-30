@@ -26,6 +26,41 @@ const HEART_SIZE := 15
 const HEART_GAP := 3
 
 
+## Stop the entire game subtree, including the moving car, gesture handlers and
+## sound. Only this overlay receives input until a deliberate Continue tap.
+## During an OS notification the parent's child list is locked.
+static func interrupt(game: Node, on_resume: Callable) -> CanvasLayer:
+	var original_mode := game.process_mode
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.56)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	var content := VBoxContainer.new()
+	content.custom_minimum_size.x = 220
+	content.add_theme_constant_override("separation", 16)
+	center.add_child(content)
+	var title := Ui.scaled_label(Ui.t("gamePause"), 22, 700, Ui.c("white"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(title)
+	var button := RidePause.action_button(Ui.t("gameLobbyContinue"), Ui.c("accent"), Ui.c("white"), func():
+		if layer.is_queued_for_deletion(): return
+		layer.queue_free()
+		game.process_mode = original_mode
+		on_resume.call())
+	button.name = "Continue"
+	content.add_child(button)
+	game.add_child.call_deferred(layer)
+	return layer
+
+
 ## The countdown always shows its unit («45 с»), urgent in the app's error colour.
 static func paint_timer(icon: Label, label: Label, seconds: int) -> void:
 	var urgent := seconds <= 10

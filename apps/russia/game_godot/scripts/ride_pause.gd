@@ -176,8 +176,8 @@ func _ready() -> void:
 	_actions.add_theme_constant_override("h_separation", 12)
 	_actions.add_theme_constant_override("v_separation", 12)
 	_shell.add_child(_actions)
-	_continue_button = _button(Ui.t("gameLobbyContinue"), Ui.c("accent"), Ui.c("white"), func(): resume_requested.emit())
-	_exit_button = _button(Ui.t("gameExit"), Ui.c("red_light"), Ui.c("red"), func(): exit_requested.emit())
+	_continue_button = action_button(Ui.t("gameLobbyContinue"), Ui.c("accent"), Ui.c("white"), func(): resume_requested.emit())
+	_exit_button = action_button(Ui.t("gameExit"), Ui.c("red_light"), Ui.c("red"), func(): exit_requested.emit())
 	_actions.add_child(_continue_button)
 	_actions.add_child(_exit_button)
 	_refresh()
@@ -253,13 +253,13 @@ func _build_debug_menu() -> void:
 	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
 	box.add_child(Ui.scaled_label(Ui.t("gameDebugMenuTitle"), 14, 700, Ui.c("text"), true))
-	_debug_perf_button = _button("", Ui.c("card"), Ui.c("text"), _on_debug_perf_pressed)
+	_debug_perf_button = action_button("", Ui.c("card"), Ui.c("text"), _on_debug_perf_pressed)
 	_debug_perf_button.name = "DebugPerfToggle"
 	box.add_child(_debug_perf_button)
 	_refresh_debug_perf_button()
 	for item in [["car", "gameDebugRewardCar"], ["paint", "gameDebugRewardPaint"], ["queue", "gameDebugRewardQueue"]]:
 		var kind: String = item[0]
-		var button := _button(Ui.t(item[1]), Ui.c("card"), Ui.c("text"), func(): debug_reward_requested.emit(kind))
+		var button := action_button(Ui.t(item[1]), Ui.c("card"), Ui.c("text"), func(): debug_reward_requested.emit(kind))
 		button.name = "DebugReward" + kind.capitalize()
 		button.accessibility_name = Ui.t(item[1])
 		box.add_child(button)
@@ -991,7 +991,7 @@ func _layout_content() -> void:
 
 # --- Controls -------------------------------------------------------------------------------
 
-func _focus_ring() -> StyleBoxFlat:
+static func _focus_ring() -> StyleBoxFlat:
 	var focus := Ui.box(Color.TRANSPARENT, RADIUS)
 	focus.draw_center = false
 	focus.border_color = Ui.c("accent")
@@ -999,7 +999,7 @@ func _focus_ring() -> StyleBoxFlat:
 	return focus
 
 
-func _press(control: Control, down: bool, depth := 0.97) -> void:
+static func _press(control: Control, down: bool, depth := 0.97) -> void:
 	if not control.is_inside_tree() or (control is BaseButton and control.disabled):
 		return
 	var previous: Tween = control.get_meta("press_tween") if control.has_meta("press_tween") else null
@@ -1038,7 +1038,7 @@ func _icon_button(code: int, label: String, action: Callable) -> Button:
 	return button
 
 
-func _button(text: String, background: Color, ink: Color, action: Callable) -> Button:
+static func action_button(text: String, background: Color, ink: Color, action: Callable) -> Button:
 	var button := Button.new()
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size.y = maxf(56.0, 28.0 * Ui.text_scale() + 24.0)

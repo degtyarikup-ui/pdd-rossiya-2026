@@ -609,7 +609,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get resetStatsDetail =>
-      'Сұрақ барысы, емтихан нәтижелері және таңдаулы сұрақтар жойылады.';
+      'Екі санаттағы жауаптар, билеттер бойынша үлгерім, емтихан нәтижелері, таңдаулылар, аяқталмаған сабақтар мен марафондар жойылады. Оқу тарихы, ағымдағы және ең ұзақ күндер сериясы мен жетістіктер статистикасы да өшіріледі. Синхрондаудан кейін бұл өзгеріс басқа құрылғыларға да қолданылады.';
 
   @override
   String get reset => 'Тазарту';
@@ -859,6 +859,14 @@ class AppLocalizationsKk extends AppLocalizations {
   }
 
   @override
+  String get examFailedAdditional => 'Қосымша блокта қате жіберуге болмайды.';
+
+  @override
+  String examFailedLimit(int count) {
+    return 'Рұқсат етілген қате саны ($count) асып кетті.';
+  }
+
+  @override
   String get examResultTimeout =>
       'Уақыт бітті. Жай қарқынмен қайталап көріңіз.';
 
@@ -876,7 +884,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String examFailedByBlock(int count) {
-    return 'Билет әрқайсысы 5 сұрақтан тұратын 4 тақырыптық блоктан тұрады. Ресейдің жол полициясы регламенті бойынша бір блоктағы $count қате емтиханнан өтпеуге әкеледі, тіпті жалпы қате саны екіден аспаса да.';
+    return 'Бір тақырыптық блоктағы қателер саны — $count.';
   }
 
   @override
@@ -6058,6 +6066,14 @@ class AppLocalizationsKk extends AppLocalizations {
   String get ratingLeagueLegend => 'ЖҚЕ аңызы';
 
   @override
+  String get gameRankPending =>
+      'Ойын ұпайлары жіберіледі. Қайтадан автоматты түрде жібереміз.';
+
+  @override
+  String get gameRankUnverified =>
+      'Соңғы ойын нәтижесі құрылғыда сақталды, бірақ рейтингке кірмеді.';
+
+  @override
   String get ratingTitle => 'Рейтинг';
 
   @override
@@ -6774,7 +6790,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String onboardingPlanReadyTitle(String date) {
-    return '$date дейінгі\nоқу жоспары';
+    return 'Болжамды жоспар\n$date дейін';
   }
 
   @override

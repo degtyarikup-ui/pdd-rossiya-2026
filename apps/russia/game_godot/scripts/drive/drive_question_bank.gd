@@ -1,7 +1,9 @@
 class_name QuestionBank
 extends RefCounted
 
-const DATA_PATH := "res://data/questions_road.json"
+# EN and KK use the same ticket slots and lane mapping as the Russian deck.
+# Regenerate them with tools/godot_export/export_drive_questions.py.
+const DATA_PATH := "res://data/questions_road%s.json"
 const MAX_IMAGES := 8
 
 # The worker owns only the WebP bytes and a fresh Image. The native asset bridge,
@@ -38,10 +40,11 @@ func _init() -> void:
 func load_bank() -> bool:
 	questions.clear()
 	_deck.clear()
-	if not FileAccess.file_exists(DATA_PATH):
-		push_warning("QuestionBank: missing %s" % DATA_PATH)
+	var path := DATA_PATH % ("_" + Ui.lang if Ui.lang in ["en", "kk"] else "")
+	if not FileAccess.file_exists(path):
+		push_warning("QuestionBank: missing %s" % path)
 		return false
-	var raw := FileAccess.get_file_as_string(DATA_PATH)
+	var raw := FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(raw)
 	if not (parsed is Array):
 		push_warning("QuestionBank: invalid JSON array")

@@ -58,7 +58,6 @@ class FeedRepository {
     // 2. Parse ticket questions & categorize by mastery level
     final Map<int, List<Question>> ticketGroups = {};
     for (final q in allQuestions) {
-      if (excluded.contains(q.id) || excluded.contains('q_${q.id}')) continue;
       ticketGroups.putIfAbsent(q.ticketNumber, () => []).add(q);
     }
 
@@ -70,10 +69,11 @@ class FeedRepository {
     ticketGroups.forEach((tNum, qList) {
       for (int i = 0; i < qList.length; i++) {
         final q = qList[i];
+        if (excluded.contains(q.id) || excluded.contains('q_${q.id}')) continue;
         final correctIdx = q.answers.indexWhere((a) => a.isCorrect);
         if (correctIdx == -1 || q.answers.isEmpty) continue;
 
-        final qNum = i + 1;
+        final qNum = q.questionNumber > 0 ? q.questionNumber : i + 1;
         final qProgress = userProgress[q.id] as Map<String, dynamic>?;
 
         final String badge;
@@ -135,55 +135,7 @@ class FeedRepository {
     });
 
     // 3. Parse road signs from manifest
-    final List<FeedItem> signFeedItems = [];
-    if (signsManifest.isNotEmpty) {
-      for (final s in signsManifest) {
-        try {
-          final signId = s['id']?.toString() ?? 'sign_${signFeedItems.length}';
-          if (excluded.contains(signId)) continue;
-
-          final signImg = s['image'] as String? ?? '';
-          final isSvg = signImg.toLowerCase().endsWith('.svg');
-          final fullImgPath = '${CountryConfig.current.signImagesDir}/$signImg';
-          final rawAnswers = s['answers'];
-          final List<String> answersList = rawAnswers is List
-              ? rawAnswers.map((e) => e.toString()).toList()
-              : <String>[];
-
-          if (answersList.isEmpty) continue;
-
-          signFeedItems.add(
-            FeedItem(
-              id: signId,
-              type: FeedItemType.roadSign,
-              questionText:
-                  s['questionText'] as String? ??
-                  (lang == 'en'
-                      ? 'What does this road sign mean?'
-                      : lang == 'kk'
-                      ? 'Бұл жол белгісі нені білдіреді?'
-                      : 'Что означает этот дорожный знак?'),
-              imagePath: fullImgPath,
-              isSvgImage: isSvg,
-              answers: answersList,
-              correctAnswerIndex:
-                  (s['correctAnswerIndex'] as num?)?.toInt() ?? 0,
-              explanation: (s['description'] as String?)?.isNotEmpty == true
-                  ? s['description'] as String
-                  : null,
-              badgeText: lang == 'en'
-                  ? 'Sign № ${s['number'] ?? ''}'
-                  : lang == 'kk'
-                  ? 'Белгі № ${s['number'] ?? ''}'
-                  : 'Знак № ${s['number'] ?? ''}',
-              signNumber: s['number']?.toString(),
-              rawQuestionId: signId,
-              isAiSmart: false,
-            ),
-          );
-        } catch (_) {}
-      }
-    }
+    final signFeedItems = _signItems(signsManifest, excluded, lang);
 
     // Sort mastered items by oldest answered date (spaced repetition)
     masteredItems.sort((a, b) {
@@ -262,5 +214,97 @@ class FeedRepository {
     }
 
     return resultFeed;
+  }
+
+  static List<FeedItem> _signItems(
+    List<Map<String, dynamic>> signsManifest,
+    Set<String> excluded,
+    String? lang,
+  ) {
+    final List<FeedItem> signFeedItems = [];
+    if (signsManifest.isNotEmpty) {
+      for (final s in signsManifest) {
+        try {
+          final signId = s['id']?.toString() ?? 'sign_${signFeedItems.length}';
+          if (excluded.contains(signId)) continue;
+
+          final signImg = s['image'] as String? ?? '';
+          final isSvg = signImg.toLowerCase().endsWith('.svg');
+          final fullImgPath = '${CountryConfig.current.signImagesDir}/$signImg';
+          final rawAnswers = s['answers'];
+          final List<String> answersList = rawAnswers is List
+              ? rawAnswers.map((e) => e.toString()).toList()
+              : <String>[];
+
+          final correct = (s['correctAnswerIndex'] as num?)?.toInt() ?? 0;
+          if (answersList.isEmpty ||
+              correct < 0 ||
+              correct >= answersList.length) {
+            continue;
+          }
+
+          signFeedItems.add(
+            FeedItem(
+              id: signId,
+              type: FeedItemType.roadSign,
+              questionText:
+                  s['questionText'] as String? ??
+                  (lang == 'en'
+                      ? 'What does this road sign mean?'
+                      : lang == 'kk'
+                      ? 'Бұл жол белгісі нені білдіреді?'
+                      : 'Что означает этот дорожный знак?'),
+              imagePath: fullImgPath,
+              isSvgImage: isSvg,
+              answers: answersList,
+              correctAnswerIndex: correct,
+              explanation: (s['description'] as String?)?.isNotEmpty == true
+                  ? s['description'] as String
+                  : null,
+              badgeText: lang == 'en'
+                  ? 'Sign № ${s['number'] ?? ''}'
+                  : lang == 'kk'
+                  ? 'Белгі № ${s['number'] ?? ''}'
+                  : 'Знак № ${s['number'] ?? ''}',
+              signNumber: s['number']?.toString(),
+              rawQuestionId: signId,
+              isAiSmart: false,
+            ),
+          );
+        } catch (_) {}
+      }
+    }
+
+    return signFeedItems;
+  }
+
+  /// Feed sign IDs already have a stable sign_ namespace. Keep those IDs for
+  /// existing favorites, removal tombstones and unfinished sessions.
+  static Future<Map<String, Map<String, dynamic>>> signQuestions(
+    QuestionsDataSource source,
+    Set<String> ids,
+    String lang,
+  ) async {
+    if (!ids.any((id) => id.startsWith('sign_'))) return {};
+    final manifest = await source.loadSignsFeedManifest(lang);
+    final selected = manifest
+        .where((entry) => ids.contains(entry['id']))
+        .toList();
+    return {
+      for (final sign in _signItems(selected, const {}, lang))
+        sign.id: {
+          'id': sign.id,
+          'isRoadSign': true,
+          'signBadge': sign.badgeText,
+          'question': sign.questionText,
+          'answers': [
+            for (final (index, text) in sign.answers.indexed)
+              {'text': text, 'correct': index == sign.correctAnswerIndex},
+          ],
+          'comment': sign.explanation ?? '',
+          'image': sign.imagePath,
+          'topic': [sign.answers[sign.correctAnswerIndex]],
+        },
+    };
   }
 }

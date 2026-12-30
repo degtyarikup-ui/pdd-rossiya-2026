@@ -1,3 +1,4 @@
+import 'package:pdd_app/data/services/payment_mode.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -346,6 +347,23 @@ void main() {
     }
 
     await open(true, true);
+    if (PaymentStore.current?.hasBilling == false) {
+      // RuStore cannot display native billing plans. A broken revision must
+      // keep the last working alternative rather than hiding both choices.
+      expect(find.byKey(standard), findsNothing);
+      expect(find.byKey(lava).hitTestable(), findsOneWidget);
+      await open(true, false);
+      expect(find.byKey(standard), findsNothing);
+      expect(find.byKey(lava).hitTestable(), findsOneWidget);
+      await http.runWithClient(() async {
+        await tester.tap(find.byKey(lava));
+        await tester.pumpAndSettle();
+        expect(find.byType(MobileCheckoutSheet), findsOneWidget);
+        expect(find.byType(PremiumPlansSheet), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }, () => MockClient((r) async => http.Response(jsonEncode(_ready), 200)));
+      return;
+    }
     expect(find.byKey(standard).hitTestable(), findsOneWidget);
     expect(find.byKey(lava).hitTestable(), findsOneWidget);
     if (_capture) {

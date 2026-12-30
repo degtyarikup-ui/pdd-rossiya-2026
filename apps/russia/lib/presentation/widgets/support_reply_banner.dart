@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/data/models/support_chat_message.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/l10n/l10n.dart';
 import 'package:pdd_app/presentation/widgets/support_chat_message_text.dart';
 
@@ -16,6 +17,12 @@ class SupportReplyBanner {
 
   static OverlayEntry? _entry;
   static Timer? _hideTimer;
+  static (String?, int)? _session;
+
+  static void _sessionChanged() {
+    final auth = AuthService.instance;
+    if ((auth.currentUser?.id, auth.accountRevision) != _session) hide();
+  }
 
   static void show(
     OverlayState overlay,
@@ -36,12 +43,17 @@ class SupportReplyBanner {
         onDismiss: hide,
       ),
     );
+    final auth = AuthService.instance;
+    _session = (auth.currentUser?.id, auth.accountRevision);
+    AuthService.instance.addListener(_sessionChanged);
     _entry = entry;
     overlay.insert(entry);
     _hideTimer = Timer(visibleFor, hide);
   }
 
   static void hide() {
+    if (_session != null) AuthService.instance.removeListener(_sessionChanged);
+    _session = null;
     _hideTimer?.cancel();
     _hideTimer = null;
     _entry?.remove();
@@ -72,10 +84,8 @@ class _BannerView extends StatelessWidget {
         tween: Tween(begin: -1.0, end: 0.0),
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,
-        builder: (context, value, child) => Transform.translate(
-          offset: Offset(0, value * 120),
-          child: child,
-        ),
+        builder: (context, value, child) =>
+            Transform.translate(offset: Offset(0, value * 120), child: child),
         child: Dismissible(
           key: const ValueKey('support-reply-banner'),
           direction: DismissDirection.up,

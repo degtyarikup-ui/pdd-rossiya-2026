@@ -55,3 +55,46 @@ test('daily history bounds payloads and ignores invalid days, writer IDs and cou
   assert.deepEqual(dailyAnswers.ab, {[day(0)]: {v11795000000000: valid}});
   assert.equal(Object.keys(dailyAnswers.cd[day(0)]).length, 128);
 });
+
+test('preserves independent question identity markers through partial and old uploads', () => {
+  const progress = {
+    questionProgressCd: {q: {answeredAt: 100, identityVersion: 2, isCorrect: true}},
+    favoriteStatesCd: {q: {updatedAt: 100, identityVersion: 2, present: true}},
+  };
+  const merged = mergeProgress(progress, {favoritesCd: ['q']});
+  assert.deepEqual(merged.questionProgressCd, progress.questionProgressCd);
+  assert.deepEqual(merged.favoriteStatesCd, progress.favoriteStatesCd);
+});
+
+test('drive records and counters merge by maximum independently', () => {
+  const a = {miniGames: {drive: {bestScore: 1240, trainingCount: 3}}};
+  const b = {miniGames: {drive: {bestScore: 1010, maxCombo: 5, totalSolved: 110}}};
+  const expected = {bestScore: 1240, maxCombo: 5, totalSolved: 110, trainingCount: 3};
+  assert.deepEqual(mergeProgress(a,b).miniGames.drive, expected);
+  assert.deepEqual(mergeProgress(b,a).miniGames.drive, expected);
+});
+
+test('legacy timestamps keep Worker UTC ordering, explicit offsets retain their instant', () => {
+  const resetAt = Date.parse('2026-12-30T12:00:00.000Z');
+  const rows = {
+    legacy: {answeredAt:'2026-12-30T12:00:01.000'},
+    utc: {answeredAt:'2026-12-30T12:00:02.000Z'},
+    before: {answeredAt:'2026-12-30T14:59:00.000+03:00'},
+    after: {answeredAt:'2026-12-30T07:01:00.000-05:00'},
+  };
+  const result = mergeProgress({resetAt}, {questionProgressAb:rows});
+  assert.deepEqual(Object.keys(result.questionProgressAb), ['legacy','utc','after']);
+});
+
+test('legacy offset is bounded and only applies to dates without an offset', () => {
+  const resetAt = Date.parse('2026-12-30T12:00:00Z');
+  const old = { questionProgressAb: {
+    local: { answeredAt: '2026-12-30T07:01:00.123' },
+    instant: { answeredAt: '2026-12-30T11:59:00.000Z' },
+    numeric: { answeredAt: resetAt + 1 },
+    explicit: { answeredAt: '2026-12-30T14:59:00.000+03:00' },
+  } };
+  const surviving = offset => Object.keys(mergeProgress(old, {resetAt}, offset).questionProgressAb);
+  assert.deepEqual(surviving(-300), ['local','numeric']);
+  for (const bad of [undefined, null, '-300', -1000, -300.25, 900]) assert.deepEqual(surviving(bad), ['numeric']);
+});

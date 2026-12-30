@@ -241,6 +241,10 @@
         "regulator": {
           "bestScore": 500,
           "totalSolved": 20
+        },
+        "drive": {
+          "bestScore": 1240,
+          "trainingCount": 3
         }
       }
     },
@@ -249,6 +253,11 @@
         "regulator": {
           "bestScore": 100,
           "totalSolved": 30
+        },
+        "drive": {
+          "bestScore": 1010,
+          "totalSolved": 110,
+          "maxCombo": 5
         }
       }
     },
@@ -318,6 +327,12 @@
           "maxCombo": 0,
           "totalAnswered": 0,
           "totalCorrect": 0
+        },
+        "drive": {
+          "bestScore": 1240,
+          "maxCombo": 5,
+          "totalSolved": 110,
+          "trainingCount": 3
         }
       }
     }
@@ -464,6 +479,12 @@
           "maxCombo": 60,
           "totalAnswered": 80,
           "totalCorrect": 50
+        },
+        "drive": {
+          "bestScore": 0,
+          "maxCombo": 0,
+          "totalSolved": 0,
+          "trainingCount": 0
         }
       }
     }
@@ -548,6 +569,53 @@
           "1.1"
         ]
       }
+    }
+  },
+  {
+    "name": "opposite offsets compare to the exact UTC reset for tickets, answers and exams",
+    "local": {
+      "questionProgressAb": {
+        "old": {
+          "answeredAt": "2026-12-30T14:59:59.999+03:00"
+        },
+        "new": {
+          "answeredAt": "2026-12-30T07:00:00.001-05:00"
+        }
+      },
+      "ticketProgressCd": {
+        "1": {
+          "answeredAt": "2026-12-30T11:59:59.999Z"
+        },
+        "2": {
+          "answeredAt": "2026-12-30T12:00:00.001Z"
+        }
+      },
+      "examResultsAb": [
+        {
+          "completedAt": "2026-12-30T14:59:59.999+03:00"
+        },
+        {
+          "completedAt": "2026-12-30T07:00:00.001-05:00"
+        }
+      ]
+    },
+    "remote": {
+      "resetAt": 1798632000000
+    },
+    "expected": {
+      "questionProgressAb": {
+        "new": {
+          "answeredAt": "2026-12-30T07:00:00.001-05:00"
+        }
+      },
+      "ticketProgressCd": {
+        "2": {
+          "answeredAt": "2026-12-30T12:00:00.001Z"
+        }
+      },
+      "examResultsAb": [
+        "{\"completedAt\":\"2026-12-30T07:00:00.001-05:00\"}"
+      ]
     }
   }
 ]

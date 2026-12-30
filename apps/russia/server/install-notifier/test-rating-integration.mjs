@@ -581,3 +581,77 @@ test('tickets solved after hitting study daily cap cannot double-award points th
   }, tokDay2), env)).json();
   assert.equal(resNextDay.ratingAwarded, 15);
 });
+
+test('future legacy exam can earn once when eligible on an unchanged upload', async t => {
+  let now = Date.parse('2026-12-07T10:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { env } = fullFixture();
+  const id = 'google_exam_clock';
+  await env.INSTALLS.put('user:' + id, JSON.stringify(identity(id)));
+  let token = await session(env, id);
+  const exam = completedAt => JSON.stringify({
+    ticketNumber: 0, passed: true, wrongAnswers: 0, correctAnswers: 20, completedAt,
+  });
+  const progress = {
+    examResultsAb: [
+      exam('2026-12-07T10:00:00.000Z'),
+      exam('2026-12-07T13:00:00.000'),
+      exam('2026-11-07T10:00:00.000Z'),
+      exam('invalid'),
+    ],
+  };
+  async function upload() {
+    const response = await worker.fetch(request('/api/user/progress/sync', {userId: id, progress}, token), env);
+    assert.equal(response.status, 200);
+    return (await response.json()).ratingAwarded;
+  }
+  assert.equal(await upload(), 400);
+  assert.equal(await upload(), 0);
+  now += 3 * 3600 * 1000;
+  token = await session(env, id);
+  assert.equal(await upload(), 400);
+  assert.equal(await upload(), 0);
+  progress.ticketProgressAb = {'1': {answeredAt: now, totalAnswered: 20, correctAnswers: 18}};
+  assert.equal(await upload(), 120);
+  assert.equal(await upload(), 0);
+  progress.ticketProgressAb['1'] = {answeredAt: now + 1, totalAnswered: 20, correctAnswers: 20};
+  assert.equal(await upload(), 130);
+  assert.equal(await upload(), 0);
+});
+
+test('upgrade from local time to UTC keeps the latest answer, exam credit and reset', async t => {
+  const now = Date.parse('2026-12-30T12:03:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { env } = fullFixture();
+  const userId = 'google_clock_upgrade';
+  await env.INSTALLS.put('user:' + userId, JSON.stringify(identity(userId)));
+  const token = await session(env, userId);
+  async function sync(progress, legacyUtcOffsetMinutes) {
+    const response = await worker.fetch(request('/api/user/progress/sync',
+      { userId, progress, legacyUtcOffsetMinutes }, token), env);
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  const old = '2026-12-30T15:00:00.000';
+  const exam = JSON.stringify({ completedAt: old, ticketNumber: 1, passed: true, wrongAnswers: 0 });
+  const saved = {
+    questionProgressAb: { q: { answeredAt: old, isCorrect: false }, r: { answeredAt: old } },
+    ticketProgressCd: { '5': { answeredAt: old } },
+    examResultsAb: [exam],
+  };
+  assert.equal((await sync(saved)).ratingAwarded, 0);
+  const answeredAt = '2026-12-30T12:01:00.000Z';
+  const update = { questionProgressAb: { q: { answeredAt, isCorrect: true } } };
+  const upgraded = await sync(update, 180);
+  assert.equal(upgraded.progress.questionProgressAb.q.answeredAt, answeredAt);
+  assert.deepEqual(upgraded.progress.examResultsAb, [exam]);
+  assert.equal(upgraded.ratingAwarded, 415);
+  assert.equal((await sync(saved, 180)).ratingAwarded, 0);
+  const resetAt = Date.parse('2026-12-30T12:02:00.000Z');
+  for (const data of [await sync({resetAt}, 180), await sync(saved, 180)]) {
+    assert.deepEqual(data.progress.questionProgressAb, {});
+    assert.deepEqual(data.progress.ticketProgressCd, {});
+    assert.deepEqual(data.progress.examResultsAb, []);
+    assert.equal(data.ratingAwarded, 0);
+  }
+});

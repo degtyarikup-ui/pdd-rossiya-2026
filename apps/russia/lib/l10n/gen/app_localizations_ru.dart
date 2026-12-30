@@ -631,7 +631,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get resetStatsDetail =>
-      'Будут очищены прогресс по вопросам, результаты экзаменов и избранные вопросы.';
+      'Будут удалены ответы, прогресс по билетам, результаты экзаменов, избранное, незаконченные занятия и марафоны в обеих категориях. Также сбросятся история занятий, текущая и лучшая серии дней и статистика достижений. После синхронизации сброс применится на других устройствах.';
 
   @override
   String get reset => 'Сбросить';
@@ -890,6 +890,15 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get examFailedAdditional =>
+      'В дополнительном блоке нельзя допускать ошибок.';
+
+  @override
+  String examFailedLimit(int count) {
+    return 'Превышено допустимое число ошибок ($count).';
+  }
+
+  @override
   String get examResultTimeout =>
       'Время вышло. Попробуйте снова в спокойном темпе.';
 
@@ -907,7 +916,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String examFailedByBlock(int count) {
-    return 'Билет состоит из 4 тематических блоков по 5 вопросов. По регламенту ГИБДД $count ошибки в одном блоке — экзамен не сдан, даже если всего ошибок не больше двух.';
+    return 'Вы допустили $count ошибки в одном тематическом блоке.';
   }
 
   @override
@@ -6124,6 +6133,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ratingLeagueLegend => 'Легенда ПДД';
 
   @override
+  String get gameRankPending =>
+      'Игровые очки ждут отправки. Повторим автоматически.';
+
+  @override
+  String get gameRankUnverified =>
+      'Последний результат игры сохранён на устройстве. Рейтинг его не засчитал.';
+
+  @override
   String get ratingTitle => 'Рейтинг';
 
   @override
@@ -6841,7 +6858,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String onboardingPlanReadyTitle(String date) {
-    return 'План занятий\nдо $date';
+    return 'Примерный план\nдо $date';
   }
 
   @override

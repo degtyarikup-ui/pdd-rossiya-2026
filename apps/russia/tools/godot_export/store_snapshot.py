@@ -42,7 +42,7 @@ def _exclude_drive(snapshot):
     # The city uses scripts/drive.gd. Only the separate drive/ directory is
     # private. Its two autoloads must not run at startup in other modes.
     lines = project.read_text().splitlines(keepends=True)
-    exclude = 'drive.tscn, scripts/drive/*, shaders/drive/*, drive_sfx/*, icons/drive_effects.png'
+    exclude = 'drive.tscn, scripts/drive/*, shaders/drive/*, drive_sfx/*, icons/drive_effects.png, data/questions_road*.json'
     text = presets.read_text()
     if 'exclude_filter="' not in text:
         raise ValueError('Missing Godot export filters')

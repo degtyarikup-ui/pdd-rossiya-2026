@@ -60,7 +60,8 @@ class _Lessons extends InheritedWidget {
   bool updateShouldNotify(_Lessons oldWidget) => !setEquals(ids, oldWidget.ids);
 }
 
-class _TicketState extends ConsumerState<QuestionVideoTicket> {
+class _TicketState extends ConsumerState<QuestionVideoTicket>
+    with WidgetsBindingObserver {
   final _auth = AuthService.instance;
   final _published = <String, QuestionVideoHint>{};
   final _checked = <String>{};
@@ -71,9 +72,34 @@ class _TicketState extends ConsumerState<QuestionVideoTicket> {
   QuestionVideoLibrary? _library;
   bool _denied = false;
   Future<void>? _discovery;
+  Timer? _retry;
+  int _failures = 0;
+  bool _foreground = true;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _retry?.cancel();
+    if (_foreground) _lookupMissing();
+  }
+
+  void _lookupMissing() {
+    if (!mounted ||
+        !_foreground ||
+        _library == null ||
+        _denied ||
+        _discovery != null ||
+        !_ids.any((id) => !_checked.contains(id))) {
+      return;
+    }
+    _retry?.cancel();
+    _discovery = _discover(_generation);
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _auth.addListener(_changed);
     _update(reset: true);
   }
@@ -106,6 +132,8 @@ class _TicketState extends ConsumerState<QuestionVideoTicket> {
 
   void _clear({bool purge = false}) {
     _generation++;
+    _retry?.cancel();
+    _failures = 0;
     _library?.dispose();
     _library = null;
     if (purge && _owner != null) {
@@ -150,9 +178,7 @@ class _TicketState extends ConsumerState<QuestionVideoTicket> {
     if (!reset && listEquals(_ids, next)) return;
     _ids = next;
     _prioritize();
-    if (_ids.any((id) => !_checked.contains(id))) {
-      _discovery ??= _discover(_generation);
-    }
+    _lookupMissing();
   }
 
   void _prioritize() {
@@ -168,6 +194,7 @@ class _TicketState extends ConsumerState<QuestionVideoTicket> {
         if (missing.isEmpty) break;
         final clips = await _library!.lookup(missing);
         if (!mounted || generation != _generation) return;
+        _failures = 0;
         _checked.addAll(missing);
         if (clips.isNotEmpty) {
           setState(() {
@@ -182,7 +209,15 @@ class _TicketState extends ConsumerState<QuestionVideoTicket> {
         }
       }
     } on Object {
-      // No published lesson can be confirmed. Keep the question usable.
+      // An empty successful response is final. An unavailable catalogue is
+      // retried for the current window only, never after a session change.
+      if (!mounted || generation != _generation || _denied) return;
+      const delays = [5, 15, 30, 60, 120];
+      final seconds = delays[_failures.clamp(0, delays.length - 1)];
+      _failures++;
+      if (_foreground) {
+        _retry = Timer(Duration(seconds: seconds), _lookupMissing);
+      }
     } finally {
       if (generation == _generation) _discovery = null;
     }
@@ -190,6 +225,7 @@ class _TicketState extends ConsumerState<QuestionVideoTicket> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_changed);
     _clear();
     super.dispose();

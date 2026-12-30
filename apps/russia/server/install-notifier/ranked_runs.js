@@ -48,6 +48,12 @@ export class RankedRuns {
       return Response.json({ ok: true, ranked: true });
     }
     if (path !== '/verify') return new Response(null, { status: 404 });
+    // Older Drive packs used session:round. Resolve both spellings to one
+    // high-water mark, and still require a registered session for this user.
+    if (body.mode === 'drive' && !Object.hasOwn(saved.runs, body.runId)) {
+      const legacy = /^(.+):(\d+)$/.exec(body.runId);
+      if (legacy && Object.hasOwn(saved.runs, legacy[1])) body.runId = legacy[1] + '-' + legacy[2];
+    }
     let run = Object.hasOwn(saved.runs, body.runId) ? saved.runs[body.runId] : null;
     if (!run) {
       // Godot mini-games append a round sequence to their registered session.

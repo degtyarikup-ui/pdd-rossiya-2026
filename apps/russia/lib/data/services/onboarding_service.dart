@@ -130,6 +130,14 @@ class OnboardingService {
     }
   }
 
+  Future<void> setPace(OnboardingPace pace) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setInt(dailyGoalKey, pace.minutesPerDay)) {
+      throw StateError('Failed to save pace');
+    }
+    _pace = pace;
+  }
+
   /// Помечает онбординг завершённым и сохраняет выбранный дневной темп.
   Future<void> complete({required OnboardingPace pace}) async {
     final prefs = await SharedPreferences.getInstance();

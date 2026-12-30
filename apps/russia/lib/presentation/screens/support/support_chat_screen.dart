@@ -13,6 +13,7 @@ import 'package:pdd_app/core/constants/app_dimensions.dart';
 import 'package:pdd_app/core/utils/haptic_feedback.dart';
 import 'package:pdd_app/data/models/support_chat_message.dart';
 import 'package:pdd_app/data/services/sound_effects_service.dart';
+import 'package:pdd_app/data/services/auth_service.dart';
 import 'package:pdd_app/data/services/support_chat_service.dart';
 import 'package:pdd_app/data/services/support_inbox.dart';
 import 'package:pdd_app/l10n/l10n.dart';
@@ -25,22 +26,48 @@ import 'package:pdd_app/presentation/widgets/support_chat_message_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Экран интерактивного чата техподдержки приложения.
-class SupportChatScreen extends StatefulWidget {
+class SupportChatScreen extends StatelessWidget {
   const SupportChatScreen({super.key, this.service, this.onLaunchUrl});
 
   final SupportChatService? service;
   final Future<bool> Function(Uri uri)? onLaunchUrl;
 
   @override
-  State<SupportChatScreen> createState() => _SupportChatScreenState();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AuthService.instance,
+    builder: (_, _) => _SupportThread(
+      key: ValueKey(_supportSession),
+      service: service,
+      onLaunchUrl: onLaunchUrl,
+    ),
+  );
 }
 
-class _SupportChatScreenState extends State<SupportChatScreen> {
+(String?, int) get _supportSession => (
+  AuthService.instance.currentUser?.id,
+  AuthService.instance.accountRevision,
+);
+
+class _SupportThread extends StatefulWidget {
+  const _SupportThread({super.key, this.service, this.onLaunchUrl});
+  final SupportChatService? service;
+  final Future<bool> Function(Uri uri)? onLaunchUrl;
+
+  @override
+  State<_SupportThread> createState() => _SupportChatScreenState();
+}
+
+class _SupportChatScreenState extends State<_SupportThread> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
 
   List<SupportChatMessage> _messages = [];
+  // POST only acknowledges the outgoing row. Only a successful history GET
+  // can advance the cursor. Reconcile the retained history once on each open.
+  int _historyThrough = 0;
+  final _session = _supportSession;
+  bool get _current => _session == _supportSession;
   bool _isLoading = true;
   bool _isSending = false;
   bool _isRefreshing = false;
@@ -63,7 +90,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
   @override
   void dispose() {
-    SupportInbox.instance.chatOpen = false;
+    if (_current) SupportInbox.instance.chatOpen = false;
     _pollTimer?.cancel();
     _readCooldown?.cancel();
     _textController.dispose();
@@ -75,10 +102,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   Future<void> _initChat() async {
     // 1. Мгновенно отображаем локально сохранённую историю
     final cached = await _service.loadCachedMessages();
-    if (!mounted) return;
+    if (!mounted || !_current) return;
     if (mounted) {
       setState(() {
-        _messages = cached;
+        _messages = {
+          for (final message in cached) message.id: message,
+        }.values.toList();
         _isLoading = false;
       });
       _scrollToBottom();
@@ -86,12 +115,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
     // 2. Сразу запрашиваем актуальные сообщения с сервера
     await _refreshMessages();
-    if (!mounted) return;
+    if (!mounted || !_current) return;
 
     // 3. Пока чат открыт, спрашиваем раз в 3.5 секунды. Обращение закрыто
     // (/close) — оператор не напишет, пока не напишет человек: раз в 30 секунд.
     _pollTimer = Timer.periodic(const Duration(milliseconds: 3500), (_) {
-      if (!mounted) return;
+      if (!mounted || !_current) return;
       if (_readCooldown?.isActive ?? false) {
         return;
       }
@@ -112,7 +141,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   Future<void> _refreshMessages({bool silent = false}) async {
     // Фото может грузиться дольше интервала polling. Не запускаем повторную
     // загрузку и не даём следующему ответу обогнать сообщение с фото.
-    if (_isRefreshing) return;
+    if (_isRefreshing || !_current) return;
     _isRefreshing = true;
     try {
       await _fetchAndPrepareMessages(silent: silent);
@@ -123,17 +152,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
   Future<void> _fetchAndPrepareMessages({required bool silent}) async {
     _lastRefresh = DateTime.now();
-    final lastTs = _messages.isNotEmpty
-        ? _messages
-              .where((m) => m.status == SupportMessageStatus.sent)
-              .fold<int>(0, (max, m) => m.timestamp > max ? m.timestamp : max)
-        : 0;
-
     final incoming = await _service.tryFetchMessages(
-      since: lastTs > 0 ? lastTs : null,
+      // Server time is in milliseconds. Include the last millisecond to
+      // recover distinct messages with identical timestamps.
+      since: _historyThrough > 1 ? _historyThrough - 1 : null,
     );
-
-    if (!mounted) return;
+    if (!mounted || !_current) return;
     if (incoming == null) {
       _readFailures = (_readFailures + 1).clamp(1, 5);
       _readCooldown?.cancel();
@@ -159,15 +183,16 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     await Future.wait<void>(
       images.map((image) => precacheImage(image, context, onError: (_, _) {})),
     ).timeout(const Duration(seconds: 8), onTimeout: () => []);
-    if (!mounted) return;
+    if (!mounted || !_current) return;
 
     // Shown here, so the banner over the app must not bring them up again.
     unawaited(SupportInbox.instance.markShown(incoming));
 
     final existingIds = _messages.map((m) => m.id).toSet();
-    final newItems = incoming
-        .where((m) => !existingIds.contains(m.id))
-        .toList();
+    for (final row in incoming) {
+      if (row.timestamp > _historyThrough) _historyThrough = row.timestamp;
+    }
+    final newItems = incoming.where((m) => existingIds.add(m.id)).toList();
 
     if (newItems.isNotEmpty) {
       setState(() {
@@ -344,7 +369,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     final text = _textController.text.trim();
     final image = _selectedImage;
     final imageBytes = _selectedImageBytes;
-    if ((text.isEmpty && imageBytes == null) || _isSending) return;
+    if (!_current || (text.isEmpty && imageBytes == null) || _isSending) return;
 
     HapticFeedbackHelper.tap();
     _textController.clear();
@@ -380,7 +405,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       localImagePath: image?.path,
     );
 
-    if (!mounted) return;
+    if (!mounted || !_current) return;
 
     setState(() {
       _isSending = false;
@@ -391,7 +416,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             _pendingBytesMap[result.id] = imageBytes;
             _pendingBytesMap.remove(tempId);
           }
-          _messages[index] = result;
+          _acceptSent(index, result);
         } else {
           _messages[index] = pendingMsg.copyWith(
             status: SupportMessageStatus.failed,
@@ -402,6 +427,15 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
     await _service.saveCachedMessages(_messages);
     _scrollToBottom();
+  }
+
+  void _acceptSent(int pendingIndex, SupportChatMessage sent) {
+    // A poll may have fetched the real server ID before POST returned. Keep
+    // the acknowledgement (including any local attachment) exactly once.
+    _messages.removeAt(pendingIndex);
+    _messages.removeWhere((message) => message.id == sent.id);
+    _messages.add(sent);
+    _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
   }
 
   Future<void> _handleRetry(SupportChatMessage failedMsg) async {
@@ -425,12 +459,13 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       } catch (_) {}
     }
 
+    if (!mounted || !_current) return;
     final result = await _service.sendMessage(
       failedMsg.text,
       imageBytes: retryBytes,
       localImagePath: failedMsg.localImagePath,
     );
-    if (!mounted) return;
+    if (!mounted || !_current) return;
 
     setState(() {
       final index = _messages.indexWhere((m) => m.id == failedMsg.id);
@@ -440,7 +475,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             _pendingBytesMap[result.id] = retryBytes;
             _pendingBytesMap.remove(failedMsg.id);
           }
-          _messages[index] = result;
+          _acceptSent(index, result);
         } else {
           _messages[index] = failedMsg.copyWith(
             status: SupportMessageStatus.failed,
@@ -495,7 +530,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       }
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !_current) return;
     AppToast.show(context, appL10n.supportChatEmailCopied(email));
   }
 
@@ -512,7 +547,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     final webUri = Uri.https('t.me', '/$handle');
     if (await _tryLaunchExternal(webUri)) return;
 
-    if (!mounted) return;
+    if (!mounted || !_current) return;
     AppToast.show(
       context,
       appL10n.telegramOpenFailed,

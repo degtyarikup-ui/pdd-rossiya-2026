@@ -442,7 +442,14 @@ func _spawn_detached_tire() -> void:
 	})
 
 
+func cancel_input() -> void:
+	_active_touch_id = -1
+	_swiping = false
+	brake_held = false
+
+
 func reset_run() -> void:
+	cancel_input()
 	lane = 1
 	var start_tier := debug_start_tier if debug_start_tier >= 0 else SaveData.selected_car_tier
 	var init_stats := GameConfig.get_car_stats(start_tier)

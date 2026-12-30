@@ -107,6 +107,7 @@ var _host_no_haptics := false
 var _drive_debug := false
 var _session_id := "drive"
 var _run_seq := 0
+var _run_open := false
 var _completed_runs: Array[Dictionary] = []
 var _shared_voice: SharedQuestionVoice
 var _voice_clip := ""
@@ -133,7 +134,7 @@ func _ready() -> void:
 	Ui.lang = "ru"
 	_reduce_motion = user_args.has("--reduce-motion")
 	var loader := Loader.attach(self)
-	SaveData.ensure_loaded()
+	SaveData.ensure_loaded(user_args)
 	_parse_cli_args(user_args)
 	SoundFX.activate(_host_muted, _host_no_haptics)
 	_setup_scene_nodes()
@@ -257,7 +258,10 @@ func _apply_safe_insets() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _exiting:
+	if _exiting: return
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		if state == GameState.PLAYING and hud != null: toggle_pause()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_back()
 
 
@@ -292,19 +296,7 @@ func _on_exit() -> void:
 	if _exiting:
 		return
 	_exiting = true
-	if state == GameState.PLAYING or state == GameState.PAUSED:
-		if answered_count > 0 or int(score) > 0:
-			_run_seq += 1
-			var dist_i := int(player.distance_m) if player != null else 0
-			_completed_runs.append({
-				"id": "%s:%d" % [_session_id, _run_seq],
-				"score": int(score),
-				"solved": correct_count,
-				"wrong": maxi(0, answered_count - correct_count),
-				"combo": max_combo,
-				"distance_m": dist_i,
-				"mileage_mm": dist_i * 1000,
-			})
+	_close_partial_run()
 	_stop_question_voice()
 	SaveData.flush_if_dirty()
 	SoundFX.deactivate()
@@ -316,7 +308,12 @@ func _play_question_voice(q: Dictionary) -> void:
 		return
 	var qid := String(q.get("id", ""))
 	_voice_question_text = String(q.get("question", ""))
-	if _shared_voice != null and qid.length() == 32:
+	if Ui.lang in ["en", "kk"]:
+		# Studio clips use Russian speech. Never read a translated card in Russian.
+		var lines := PackedStringArray([_voice_question_text])
+		for answer in q.get("answers", []): lines.append(str(answer.text))
+		SoundFX.play_voice(null, ". ".join(lines), Ui.lang)
+	elif _shared_voice != null and qid.length() == 32:
 		_voice_clip = qid
 		_voice_paused = false
 		_shared_voice.apply(qid, "drive:%s" % _run_seq, false, 1.0)
@@ -355,6 +352,8 @@ func _parse_cli_args(args: Array = []) -> void:
 			_host_no_haptics = true
 		elif arg == "--drive-debug":
 			_drive_debug = true
+		elif arg.begins_with("--best-score="):
+			SaveData.best_score = maxi(SaveData.best_score, int(arg.trim_prefix("--best-score=")))
 		elif arg.begins_with("--session-id="):
 			var sid := arg.trim_prefix("--session-id=")
 			if not sid.is_empty():
@@ -546,10 +545,10 @@ func _connect_signals() -> void:
 		showroom.rotate_by_drag(dx)
 	)
 	hud.turbo_button_pressed.connect(func():
-		player.try_activate_turbo()
+		if state == GameState.PLAYING: player.try_activate_turbo()
 	)
 	hud.brake_button_pressed.connect(func():
-		player.trigger_brake(1.25)
+		if state == GameState.PLAYING: player.trigger_brake(1.25)
 	)
 	hud.sound_toggled.connect(func(enabled: bool):
 		if not enabled:
@@ -1016,6 +1015,9 @@ func _start_selected_mode() -> void:
 
 
 func start_run() -> void:
+	_close_partial_run()
+	SoundFX.set_suspended(false)
+	_run_open = true
 	score = 0.0
 	coins_run = 0
 	combo = 0
@@ -1067,6 +1069,8 @@ func start_run() -> void:
 
 
 func go_to_title() -> void:
+	_close_partial_run()
+	SoundFX.set_suspended(false)
 	SaveData.flush_if_dirty()
 	state = GameState.TITLE
 	SoundFX.driving_active = false
@@ -1090,15 +1094,17 @@ func toggle_pause() -> void:
 	if state == GameState.PLAYING:
 		SaveData.flush_if_dirty()
 		state = GameState.PAUSED
-		player.brake_held = false
+		player.cancel_input()
+		hud.btn_turbo._reset_stroke()
+		hud.btn_brake._reset_stroke()
 		SoundFX.driving_active = false
 		if _shared_voice != null and not _voice_clip.is_empty():
 			_voice_paused = true
 			_shared_voice.apply(_voice_clip, "drive:%s" % _run_seq, true, 1.0)
-		else:
-			SoundFX.stop_voice()
+		SoundFX.set_suspended(true)
 		hud.show_pause(true)
 	elif state == GameState.PAUSED:
+		SoundFX.set_suspended(false)
 		state = GameState.PLAYING
 		SoundFX.driving_active = true
 		if _shared_voice != null and not _voice_clip.is_empty() and _voice_paused:
@@ -1218,14 +1224,24 @@ func _on_player_died() -> void:
 	_complete_run_gameover(0, Ui.t("driveFinish"))
 
 
-func _complete_run_gameover(extra_bonus_stars: int, header_title: String) -> void:
+# Menu, restart and app exit commit the same attempt once, without a finish bonus.
+func _close_partial_run() -> void:
+	if not _run_open: return
+	if answered_count > 0 or int(score) > 0 or coins_run > 0:
+		_record_run(false, 0)
+	else:
+		_run_open = false
+
+
+func _record_run(finished: bool, extra_bonus_stars: int) -> Dictionary:
+	_run_open = false
 	_stop_question_voice()
-	SaveData.flush_if_dirty()
 	var final_score := int(score)
 	var dist_i := int(player.distance_m)
 	_run_seq += 1
 	_completed_runs.append({
-		"id": "%s:%d" % [_session_id, _run_seq],
+		"id": "%s-%d" % [_session_id, _run_seq],
+		"finished": finished,
 		"score": final_score,
 		"solved": correct_count,
 		"wrong": maxi(0, answered_count - correct_count),
@@ -1233,8 +1249,18 @@ func _complete_run_gameover(extra_bonus_stars: int, header_title: String) -> voi
 		"distance_m": dist_i,
 		"mileage_mm": dist_i * 1000,
 	})
-	Host.send({"event": "run_finished", "summary": _build_summary()})
 	var breakdown := SaveData.record_run_detailed(final_score, dist_i, coins_run, correct_count, answered_count, extra_bonus_stars)
+	var checkpoint := {"event": "run_finished", "summary": _build_summary()}
+	Host.send(checkpoint)
+	if Host.io != "": Host._write(checkpoint)
+	return breakdown
+
+
+func _complete_run_gameover(extra_bonus_stars: int, header_title: String) -> void:
+	if not _run_open: return
+	var breakdown := _record_run(true, extra_bonus_stars)
+	var final_score := int(score)
+	var dist_i := int(player.distance_m)
 	if int(breakdown.get("rank_up_stars", 0)) > 0:
 		SoundFX.play_event("rank_up")
 	hud.show_gameover(
@@ -1274,6 +1300,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if state == GameState.PAUSED or _exiting: return
 	_sample_frame_time(delta)
 	var dt := minf(delta, 0.05)
 

@@ -209,6 +209,27 @@ void main() {
     );
   }
 
+  testWidgets(
+    'personal Violator record survives the ranked ceiling and a lower round',
+    (tester) async {
+      await open(tester);
+      for (final score in [2345, 1600]) {
+        nativeResponse = jsonEncode({
+          'runs': [
+            {'id': 'session-$score', 'score': score, 'solved': 9, 'wrong': 0},
+          ],
+        });
+        await launch(tester, 'Violator');
+        expect(progress.getViolatorProgress().bestScore, 2345);
+        expect(
+          launches.last.singleWhere((s) => s.startsWith('--profile-id=')),
+          matches(RegExp(r'^--profile-id=[0-9a-f]{64}$')),
+        );
+      }
+      expect(launches.last, contains('--best-score=2345'));
+    },
+  );
+
   for (final genericTracking in [false, true]) {
     testWidgets(
       'legacy Violator pack uses per-round fallback (generic tracking: $genericTracking)',

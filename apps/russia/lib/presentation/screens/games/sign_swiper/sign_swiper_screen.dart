@@ -233,7 +233,14 @@ class _SignSwiperScreenState extends ConsumerState<SignSwiperScreen> {
   // --- UI ---
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<Object?>(
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop && _totalSwipedInRound > 0) _endGame();
+    },
+    child: _buildBody(context),
+  );
+
+  Widget _buildBody(BuildContext context) {
     final colors = AppColors.of(context);
     final signsAsync = ref.watch(signsProvider);
 
@@ -318,7 +325,6 @@ class _SignSwiperScreenState extends ConsumerState<SignSwiperScreen> {
         totalLives: GameEconomy.miniGameLives,
         onExit: () {
           HapticFeedbackHelper.tap();
-          if (_totalSwipedInRound > 0) _endGame();
           Navigator.of(context).pop();
         },
       ),

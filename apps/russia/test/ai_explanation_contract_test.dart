@@ -1,7 +1,8 @@
 import 'package:pdd_app/data/models/user_profile.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
 import 'dart:convert';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:pdd_app/presentation/widgets/ai_explanation_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -35,6 +36,50 @@ void main() {
     updateAppLocale(const Locale('ru'));
   });
   tearDown(() => updateAppLocale(const Locale('ru')));
+  for (final ok in [true, false]) {
+    testWidgets('Quick suggestion keeps the typed draft, success=$ok', (
+      tester,
+    ) async {
+      const draft = 'My own unfinished question';
+      final sent = <String>[];
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: Scaffold(
+                body: AiExplanationSheet(
+                  questionId: 'fixture',
+                  questionText: 'Test?',
+                  answers: ['A', 'B'],
+                  correctAnswerIndex: 0,
+                  officialExplanation: 'Source',
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final input = find.byType(TextField);
+          await tester.enterText(input, draft);
+          await tester.pump();
+          await tester.tap(find.byType(ActionChip).first);
+          await tester.pumpAndSettle();
+          expect(sent, [appL10n.aiSuggestRule]);
+          expect(tester.widget<TextField>(input).controller!.text, draft);
+          await tester.pumpWidget(const SizedBox());
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/api/ai/status') {
+            return http.Response('{"remaining":5}', 200);
+          }
+          sent.add(jsonDecode(request.body)['userMessage'] as String);
+          return http.Response(
+            ok ? '{"reply":"Test answer"}' : '{}',
+            ok ? 200 : 400,
+          );
+        }),
+      );
+    });
+  }
   test(
     'local official explanation never invents a signal or priority mnemonic and is localized',
     () {

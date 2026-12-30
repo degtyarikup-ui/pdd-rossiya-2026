@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:pdd_app/data/sources/profile_preferences.dart';
 import 'package:pdd_app/core/config/game_economy.dart';
 import 'package:pdd_app/core/constants/app_colors.dart';
 import 'package:pdd_app/core/constants/app_dimensions.dart';
@@ -85,34 +84,6 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
     if (widget.initialDeck != null && widget.initialDeck!.isNotEmpty) {
       _deck = List.of(widget.initialDeck!);
       _startRound();
-    }
-    _loadPreviousBest();
-  }
-
-  Future<void> _loadPreviousBest() async {
-    try {
-      final best = ref.read(roadSignsProgressProvider).bestScore;
-      if (best > 0) {
-        if (mounted) {
-          setState(() => _previousBest = best);
-        }
-        return;
-      }
-      final prefs = await ProfilePreferences.current();
-      if (mounted) {
-        setState(() {
-          _previousBest = prefs.getInt('roadSignsBest') ?? best;
-        });
-      }
-    } catch (_) {
-      try {
-        final prefs = await ProfilePreferences.current();
-        if (mounted) {
-          setState(() {
-            _previousBest = prefs.getInt('roadSignsBest') ?? 0;
-          });
-        }
-      } catch (_) {}
     }
   }
 
@@ -253,7 +224,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
     _timer?.cancel();
     _advanceTimer?.cancel();
 
-    final currentBest = _previousBest;
+    final currentBest = ref.read(roadSignsProgressProvider).bestScore;
     final isRecord = _score > 0 && _score > currentBest;
 
     // Сохранение рекорда и прогресса в провайдер и хранилище
@@ -287,6 +258,7 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
     );
 
     setState(() {
+      _previousBest = currentBest;
       _isNewRecord = isRecord;
       _isGameOver = true;
       _isProcessing = false;
@@ -302,7 +274,14 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<Object?>(
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop && _totalAnswered > 0) _endGame();
+    },
+    child: _buildBody(context),
+  );
+
+  Widget _buildBody(BuildContext context) {
     final colors = AppColors.of(context);
 
     // Если колода передана извне (например, в виджет-тестах)
@@ -528,7 +507,6 @@ class _RoadSignsScreenState extends ConsumerState<RoadSignsScreen> {
       lives: _lives,
       totalLives: widget.initialLives,
       onExit: () {
-        if (_totalAnswered > 0) _endGame();
         Navigator.of(context).pop();
       },
     );

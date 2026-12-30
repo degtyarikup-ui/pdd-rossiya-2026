@@ -1,3 +1,6 @@
+import 'package:pdd_app/data/services/remote_notifications_service.dart';
+import 'package:pdd_app/data/services/onboarding_service.dart';
+import 'package:pdd_app/presentation/screens/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,38 +39,78 @@ class _Bank extends QuestionsDataSource {
 }
 
 void main() {
+  Future<ProgressDataSource> openHome(WidgetTester tester) async {
+    await initAppDateFormatting();
+    SharedPreferences.setMockInitialValues({
+      'notification_prompt_shown': true,
+      'app_settings': '{"languageCode":"ru"}',
+      'question_progress_ab': '{"q0":{"isCorrect":false,"source":"training"}}',
+    });
+    final source = ProgressDataSource();
+    await source.init();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          questionsDataSourceProvider.overrideWithValue(_Bank()),
+          progressDataSourceProvider.overrideWithValue(source),
+          currentUserProvider.overrideWithValue(null),
+          isAuthenticatedProvider.overrideWithValue(false),
+          topicsProvider.overrideWith((_) async => []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          navigatorObservers: [appRouteObserver],
+          locale: const Locale('ru'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return source;
+  }
+
+  testWidgets('a settings notice waits for a guarded route to finish', (
+    tester,
+  ) async {
+    await openHome(tester);
+    final navigator = Navigator.of(tester.element(find.byType(HomeScreen)));
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Scaffold(body: Text('guarded exam')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    RemoteNotificationsService.instance.runTap(
+      const NoticeTap(NoticeAction.settings),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('guarded exam'), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsNothing);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    final pace = find.text(appL10n.onboardingSetupPaceOnlyTitle);
+    await tester.ensureVisible(pace);
+    await tester.tap(pace);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(appL10n.onboardingPaceMinutes(30)));
+    await tester.pumpAndSettle();
+    expect(OnboardingService.instance.dailyGoalMinutes, 30);
+    await OnboardingService.instance.init();
+    expect(OnboardingService.instance.dailyGoalMinutes, 30);
+    OnboardingService.instance.resetForTest();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'return from statistics refreshes progress, mistakes and resume',
     (tester) async {
-      await initAppDateFormatting();
-      SharedPreferences.setMockInitialValues({
-        'notification_prompt_shown': true,
-        'app_settings': '{"languageCode":"ru"}',
-        'question_progress_ab':
-            '{"q0":{"isCorrect":false,"source":"training"}}',
-      });
-      final source = ProgressDataSource();
-      await source.init();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            questionsDataSourceProvider.overrideWithValue(_Bank()),
-            progressDataSourceProvider.overrideWithValue(source),
-            currentUserProvider.overrideWithValue(null),
-            isAuthenticatedProvider.overrideWithValue(false),
-            topicsProvider.overrideWith((_) async => []),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            navigatorObservers: [appRouteObserver],
-            locale: const Locale('ru'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const HomeScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      final source = await openHome(tester);
       expect(find.text(appL10n.statisticsCorrectOf(0, 20)), findsOneWidget);
       expect(find.widgetWithText(Badge, '1'), findsOneWidget);
       expect(find.byType(ContinueSessionCard), findsNothing);

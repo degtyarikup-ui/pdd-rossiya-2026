@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdd_app/core/config/backend_config.dart';
 import 'package:pdd_app/data/services/auth_service.dart';
+import 'package:pdd_app/data/services/game_score_outbox.dart';
 import 'package:pdd_app/data/services/network_retry.dart';
 import 'package:pdd_app/data/services/dev_mock_endpoint.dart';
 import 'package:pdd_app/data/services/notifier_api.dart';
@@ -168,10 +169,12 @@ class GameLeaderboardService {
     Duration(seconds: 8),
   ];
 
+  static String localEventId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-'
+      '${Random.secure().nextInt(0x7FFFFFFF).toRadixString(16)}';
+
   static String newRunId() {
-    final id =
-        '${DateTime.now().microsecondsSinceEpoch}-'
-        '${Random.secure().nextInt(0x7FFFFFFF).toRadixString(16)}';
+    final id = localEventId();
     unawaited(instance._startRankedRun(id));
     return id;
   }
@@ -210,57 +213,85 @@ class GameLeaderboardService {
 
   Map<String, String> get _headers => AuthService.instance.serverHeaders;
 
-  /// Adds a run's score to this week's total. Silent on any failure: the
-  /// game must never depend on the network.
+  GameScoreOutbox? _outbox;
+  int? _queueRevision;
+  String? _queueOwner;
+
+  GameScoreOutbox? _currentBox() {
+    final auth = AuthService.instance;
+    final id = auth.currentUser?.id;
+    final revision = auth.accountRevision;
+    if (_queueRevision == revision && _queueOwner == id) return _outbox;
+    _outbox?.close();
+    _queueRevision = revision;
+    _queueOwner = id;
+    if (id == null) return _outbox = null;
+    bool current() =>
+        auth.accountRevision == revision && auth.currentUser?.id == id;
+    return _outbox = GameScoreOutbox(
+      userId: id,
+      current: current,
+      send: (payload) async {
+        await _waitForRegistration(payload['runId'] as String);
+        if (!current() || !_canNetwork(auth)) throw StateError('Session ended');
+        return NotifierApi.post(
+          '/api/game/score',
+          idempotent: true,
+          headers: auth.serverHeaders,
+          attempts: _attempts,
+          stillWanted: current,
+          body: jsonEncode({
+            ...payload,
+            'userId': id,
+            'name': auth.currentUser!.name,
+          }),
+        );
+      },
+      confirmed: (data) async {
+        if (!current()) return;
+        await RatingService.instance.applyGameScoreResponse(data);
+        _notifyScore(id);
+      },
+    );
+  }
+
+  ValueListenable<GameScoreDelivery>? get delivery => _currentBox()?.delivery;
+
+  Future<void> retryPending() async {
+    final box = _currentBox();
+    if (box != null && _canNetwork(AuthService.instance)) await box.flush();
+  }
+
+  Future<ScoreResponse?> _submit(Map<String, dynamic> payload) async {
+    final auth = AuthService.instance;
+    final user = auth.currentUser;
+    if (user == null) return null;
+    final box = _currentBox()!;
+    if ((payload['score'] ?? payload['runScore']) > 0) {
+      unawaited(_markEarned(user.id));
+    }
+    if (!_canNetwork(auth)) {
+      box.delivery.value = GameScoreDelivery.unranked;
+      return null;
+    }
+    return box.submit(payload);
+  }
+
   Future<int?> submitRun(
     int score, {
     required String runId,
     String? mode,
   }) async {
-    final auth = AuthService.instance;
-    final user = auth.currentUser;
-    if (user == null || score <= 0) return null;
-    final revision = auth.accountRevision;
-    final headers = auth.serverHeaders;
-    final canSubmit = _canNetwork(auth);
-    unawaited(_markEarned(user.id));
-    if (!canSubmit) return null;
-    try {
-      await _waitForRegistration(runId);
-      if (auth.currentUser?.id != user.id) return null;
-      final resp = await NotifierApi.post(
-        '/api/game/score',
-        idempotent: true,
-        headers: headers,
-        attempts: _attempts,
-        body: jsonEncode({
-          'userId': user.id,
-          'name': user.name,
-          'score': score,
-          'runId': runId,
-          if (mode != null && mode.isNotEmpty) 'mode': mode,
-        }),
-      );
-      if (auth.accountRevision != revision || auth.currentUser?.id != user.id) {
-        return null;
-      }
-      if (resp.statusCode != 200) return null;
-      final data = jsonDecode(resp.body);
-      if (data is! Map || data['ranked'] == false) return null;
-      await RatingService.instance.applyGameScoreResponse(
-        Map<String, dynamic>.from(data),
-      );
-      _notifyScore(user.id);
-      return (data['rank'] as num?)?.toInt();
-    } catch (e) {
-      debugPrint('GameLeaderboardService.submitRun: $e');
-      return null;
-    }
+    if (score <= 0) return null;
+    final data = await _submit({
+      'score': score,
+      'runId': runId,
+      if (mode != null && mode.isNotEmpty) 'mode': mode,
+    });
+    return (data?['rank'] as num?)?.toInt();
   }
 
-  /// Reports the change of the current run's score since the last report.
-  /// Returns true when the server took it (the caller then advances its
-  /// "reported" mark); false keeps the delta for the next attempt.
+  /// Only advance the local watermark on a confirmed server response.
   Future<bool> reportProgress({
     required String runId,
     required int delta,
@@ -268,46 +299,15 @@ class GameLeaderboardService {
     required bool newRun,
     String mode = 'city',
   }) async {
-    final auth = AuthService.instance;
-    final user = auth.currentUser;
-    if (user == null || (delta == 0 && !newRun)) return false;
-    final revision = auth.accountRevision;
-    final headers = auth.serverHeaders;
-    if (runScore > 0) unawaited(_markEarned(user.id));
-    if (!_canNetwork(auth)) return false;
-    try {
-      await _waitForRegistration(runId);
-      if (auth.currentUser?.id != user.id) return false;
-      final resp = await NotifierApi.post(
-        '/api/game/score',
-        idempotent: true,
-        headers: headers,
-        attempts: _attempts,
-        body: jsonEncode({
-          'userId': user.id,
-          'name': user.name,
-          'runId': runId,
-          'delta': delta,
-          'runScore': runScore,
-          'newRun': newRun,
-          if (mode.isNotEmpty) 'mode': mode,
-        }),
-      );
-      if (auth.accountRevision != revision || auth.currentUser?.id != user.id) {
-        return false;
-      }
-      if (resp.statusCode != 200) return false;
-      final data = jsonDecode(resp.body);
-      if (data is! Map || data['ranked'] == false) return false;
-      await RatingService.instance.applyGameScoreResponse(
-        Map<String, dynamic>.from(data),
-      );
-      if (delta != 0 || runScore > 0) _notifyScore(user.id);
-      return true;
-    } catch (e) {
-      debugPrint('GameLeaderboardService.reportProgress: $e');
-      return false;
-    }
+    if (delta == 0 && !newRun) return false;
+    final data = await _submit({
+      'runId': runId,
+      'delta': delta,
+      'runScore': runScore,
+      'newRun': newRun,
+      if (mode.isNotEmpty) 'mode': mode,
+    });
+    return data != null;
   }
 
   /// Лучшее место игрока за все закрытые недели (null — не был в топ-100

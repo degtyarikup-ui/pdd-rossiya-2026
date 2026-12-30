@@ -129,7 +129,8 @@ async function withAccountCode(user) {
 
 async function adminUser(user) {
   if (!user) return null;
-  const { pushToken, ...rest } = user;
+  // The dashboard needs the entitlement summary, never store receipt references.
+  const { pushToken, verifiedPurchase, verifiedPurchases, ...rest } = user;
   return withAccountCode({ ...rest, hasPushToken: Boolean(pushToken), premiumActive: isPremiumActive(user) });
 }
 

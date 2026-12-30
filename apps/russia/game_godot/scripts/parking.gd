@@ -82,6 +82,9 @@ var pose := Vector3.ZERO         # rear axle (x, z, yaw)
 var speed := 0.0
 var steer := 0.0                 # front wheel angle, rad
 var gear := 1
+var _entry_motion := 0
+var _wrong_direction_shown := false
+var _interruption: CanvasLayer
 var hold := 0.0
 var hit_cooldown := 0.0
 var shake := 0.0
@@ -347,7 +350,7 @@ func _switch_to(index: int) -> void:
 func _to_menu() -> void:
 	if _exiting or _switching or ui.menu.visible: return
 	if playing:
-		if touches + wrong_spots > 0: completed_runs.append(_run_summary())
+		if _pending_attempt(): completed_runs.append(_run_summary())
 		playing = false
 		is_game_over = true
 		done_timer = -1.0
@@ -382,10 +385,10 @@ func _finish_level(success: bool) -> void:
 	playing = false
 	done_timer = -1.0
 	speed = 0.0
-	level_stars = maxi(1, ParkingProgress.rating(lives)) if success else 0
-	if success: progress.record(level_index, level_stars)
-	completed_runs.append(_run_summary())
-	_checkpoint()
+	# A win was already recorded before its celebration.
+	if not success:
+		completed_runs.append(_run_summary())
+		_checkpoint()
 	if _play_all and success and level_index + 1 < ParkingLevels.COUNT:
 		_load_level(level_index + 1)
 		_begin_level()
@@ -429,6 +432,9 @@ func _load_level(index: int) -> void:
 	touches = 0
 	wrong_spots = 0
 	is_game_over = false
+	level_stars = 0
+	_entry_motion = 0
+	_wrong_direction_shown = false
 	_attempt_parked = false
 	_pristine = true
 	if is_instance_valid(root3d):
@@ -1104,7 +1110,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if _exiting: return
+	if _exiting or _interruption != null: return
 	# Under the level list nothing moves and nothing is drawn.
 	if not playing and ui.menu_open(): return
 	if playing and _ready_for_play:
@@ -1113,7 +1119,9 @@ func _process(delta: float) -> void:
 			speed = move_toward(speed, 0.0, BRAKE * delta)
 			if done_timer < 0.0: _finish_level(true)
 		else:
-			for i in 4: _step(delta / 4.0)
+			for i in 4:
+				if is_game_over or _attempt_parked: break
+				_step(delta / 4.0)
 	_place_car()
 	var braking: bool = bool(_auto.get("brake", false)) if auto_drive else controls.brake
 	if is_instance_valid(lighting):
@@ -1134,6 +1142,7 @@ func _process(delta: float) -> void:
 
 
 func _step(dt: float) -> void:
+	if _interruption != null or _attempt_parked or is_game_over: return
 	var gas: bool = controls.gas
 	var brake: bool = controls.brake
 	if auto_drive: _autopilot()
@@ -1214,14 +1223,40 @@ func _advance_segment() -> void:
 	_refresh_hud()
 
 
+func _matches_task(spot: Dictionary) -> bool:
+	if not spot.ok: return true  # A prohibited space stays prohibited from either side.
+	var angle := absf(wrapf(pose.z - float(spot.box.yaw), -PI, PI))
+	if spot.get("either_heading", false): angle = minf(angle, PI - angle)
+	if angle > deg_to_rad(14.0): return false
+	var required := int(level.get("entry_gear", 0))
+	if required == 0: return true
+	return (_entry_motion if _entry_motion != 0 else gear) == required
+
+
 func _check_spots(dt: float, still: bool) -> void:
-	if done_timer >= 0.0: return
+	if done_timer >= 0.0 or is_game_over or _attempt_parked: return
 	var body := ParkingLevels.car_box(pose, geo)
 	var inside := {}
 	for spot: Dictionary in level.spots:
 		if ParkingLevels.contains(spot.box, body):
 			inside = spot
 			break
+	# Judge the approach when the centre crosses the boundary. Changing gear
+	# or making a short adjustment inside (e.g. parallel parking) cannot change it.
+	if level.has("entry_gear"):
+		var local := ParkingLevels.local(level.target, body.c)
+		if absf(local.x) > level.target.half.x or absf(local.y) > level.target.half.y:
+			_entry_motion = 0
+		elif _entry_motion == 0 and speed != 0.0:
+			_entry_motion = 1 if speed > 0.0 else -1
+	var wrong_direction := not inside.is_empty() and not _matches_task(inside)
+	if wrong_direction:
+		inside = {}
+		if not _wrong_direction_shown and absf(speed) < 0.05 and still:
+			_wrong_direction_shown = true
+			ui.toast(Ui.t(level.mission), "bad", 3.0)
+	else:
+		_wrong_direction_shown = false
 	if not inside.is_empty() and absf(speed) < 0.05 and still: hold += dt
 	else: hold = 0.0
 	_paint_spots(inside, dt)
@@ -1270,6 +1305,9 @@ func _parked(spot: Dictionary) -> void:
 	score = mini(gain, int(economy.maxScore))
 	parked_count += 1
 	_attempt_parked = true
+	level_stars = maxi(1, ParkingProgress.rating(lives))
+	progress.record(level_index, level_stars)
+	completed_runs.append(_run_summary())
 	sound.play("correct")
 	GameSound.buzz(20)
 	ui.toast("%s  +%d" % [Ui.t("gameParkingParked"), gain], "good")
@@ -1381,16 +1419,20 @@ func _update_occluders(delta: float) -> void:
 func _run_summary() -> Dictionary:
 	var clean := _attempt_parked and touches + wrong_spots == 0
 	return {"id": "%s-%d" % [session_id, run_sequence], "game": "parking", "score": score,
-		"level": level_index + 1, "stars": level_stars if is_game_over and _attempt_parked else 0,
+		"level": level_index + 1, "stars": level_stars if _attempt_parked else 0,
 		"mileage_mm": {vehicle_id: roundi(distance_m * 1000.0)},
 		"solved": 1 if _attempt_parked else 0, "wrong": touches + wrong_spots, "combo": 1 if clean else 0,
-		"finished": is_game_over}
+		"finished": is_game_over or _attempt_parked}
+
+
+func _pending_attempt() -> bool:
+	return playing and not _attempt_parked and (touches + wrong_spots > 0 or distance_m > 0.0)
 
 
 ## `stars` is the whole record, one number per level: the app keeps the best of each.
 func _session_summary() -> Dictionary:
 	var runs := completed_runs.duplicate(true)
-	if playing and (_attempt_parked or touches + wrong_spots > 0 or distance_m > 0.0): runs.append(_run_summary())
+	if _pending_attempt(): runs.append(_run_summary())
 	return {"game": "parking", "runs": runs, "stars": progress.to_array(), "result_action": ""}
 
 
@@ -1420,7 +1462,17 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		if _exiting or _interruption != null or not (playing or _switching): return
+		controls.set_active(false)
+		ui.wheel.release()
+		ui.wheel.active = false
+		_interruption = MiniGameHud.interrupt(self, func():
+			_interruption = null
+			ui.wheel.active = true
+			controls.set_active(playing and not _attempt_parked))
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _interruption != null: return
 		# Back leaves a level for the list, and the list for the app.
 		if ui != null and not ui.menu.visible: _to_menu.call_deferred()
 		else: _on_exit.call_deferred()
