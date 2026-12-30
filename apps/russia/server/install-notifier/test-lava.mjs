@@ -1357,6 +1357,143 @@ test('Lava retries one temporary read within its deadline and respects Retry-Aft
   assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
 });
 
+test('two transient catalog 503s recover within one deadline, never replay a POST', async t => {
+  const { login, create, mock } = setup(t);
+  await login();
+  const original = globalThis.fetch;
+  const reads = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.includes('v2/products?')) {
+      reads.push(init.signal);
+      if (reads.length < 3) return new Response(null, { status: 503 });
+    }
+    return original(url, init);
+  });
+  assert.equal((await create()).data.state, 'pending');
+  assert.equal(reads.length, 3);
+  assert.equal(new Set(reads).size, 1);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('catalog retry stops on a provider cooldown even after a transient 503', async t => {
+  const { login, create, mock } = setup(t);
+  await login();
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, {
+    status: 503, headers: ++calls === 1 ? {} : { 'Retry-After': '90' },
+  }));
+  assert.equal((await create()).code, 502);
+  assert.equal(calls, 2);
+  assert.ok(mock.calls.every(c => c.method === 'GET'));
+});
+
+for (const stage of ['invoices', 'subscriptions']) {
+  test('checkout retries a stalled ' + stage + ' read, then acknowledges the committed mobile grant offline', async t => {
+    const { env, login, create, mock, stored, restart } = setup(t);
+    await login();
+    await create();
+    mock.bill.status = 'COMPLETED';
+    const auth = await session(env, id);
+    const check = () => worker.fetch(request('/api/user/lava', {
+      action: 'checkout', platform: 'ios', userId: id, cardCurrencies: true, includeAccess: true,
+    }, auth), env);
+    const original = globalThis.fetch;
+    const signals = new Map(), reads = [];
+    t.mock.method(AbortSignal, 'timeout', ms => {
+      const controller = new AbortController();
+      signals.set(controller.signal, { ms, controller });
+      return controller.signal;
+    });
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      if (url.includes('/' + stage + '/')) {
+        reads.push(init.signal);
+        if (reads.length === 1) {
+          signals.get(init.signal).controller.abort();
+          throw new Error('late');
+        }
+      }
+      return original(url, init);
+    });
+    const paid = await (await check()).json();
+    assert.equal(paid.state, 'paid');
+    assert.deepEqual(paid.access, { ok: true, userId: id, isPremium: true,
+      premiumExpiresAt: mock.sub.expiredAt, premiumSource: 'lava' });
+    assert.deepEqual(reads.map(s => signals.get(s).ms), [4000, 3000]);
+    assert.notEqual(reads[0], reads[1]);
+    const granted = await stored();
+    assert.equal(granted.entitlements.lava.expiresAt, mock.sub.expiredAt);
+    assert.equal((await stored('payment_ledger:lava:' + mock.contract)).awarded, true);
+    restart(id);
+    const calls = mock.calls.length;
+    assert.deepEqual((await (await check()).json()).access, paid.access);
+    assert.equal(mock.calls.length, calls, 'no additional Lava fetch for the active mobile receipt');
+    assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+  });
+}
+
+test('invoice and subscription reads share the checkout deadline, timeout grants nothing', async t => {
+  const { login, create, mock, call, stored } = setup(t);
+  await login();
+  await create();
+  mock.bill.status = 'COMPLETED';
+  const original = globalThis.fetch;
+  const signals = new Map(), durations = [];
+  let clock = Date.now();
+  t.mock.method(Date, 'now', () => clock);
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    const controller = new AbortController();
+    signals.set(controller.signal, { ms, controller });
+    return controller.signal;
+  });
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { ms, controller } = signals.get(init.signal);
+    durations.push(ms);
+    if (durations.length === 2) {
+      clock += 2900;
+      return original(url, init);
+    }
+    clock += ms;
+    controller.abort();
+    throw new Error('timeout');
+  });
+  assert.equal((await call('status')).code, 502);
+  assert.deepEqual(durations, [4000, 3000, 3600]);
+  assert.ok(!(await stored()).isPremium);
+  assert.equal(await stored('payment_ledger:lava:' + mock.contract), null);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('a failed foreground check advances the pending alarm and credits once after the user leaves', async t => {
+  const { login, create, call, mock, stored, states, objects, restart } = setup(t);
+  await login();
+  await create();
+  const initial = await stored('lava:' + id);
+  assert.ok(initial.next <= Date.now() + 10000);
+  assert.equal((await call('status')).data.state, 'pending');
+  assert.equal((await stored('lava:' + id)).next, initial.next);
+  mock.unreachable = true;
+  assert.equal((await call('status')).code, 502);
+  const due = (await stored('lava:' + id)).next;
+  assert.ok(due < initial.next && due <= Date.now() + 5000);
+  assert.equal((await states.get(id).get('lava-due')).at, due);
+  assert.ok(await states.get(id).getAlarm() <= due);
+  assert.equal(await stored('payment_ledger:lava:' + mock.contract), null);
+  assert.ok(!(await stored()).isPremium);
+  mock.unreachable = false;
+  mock.bill.status = 'COMPLETED';
+  restart(id);
+  assert.equal((await stored('lava:' + id)).next, due);
+  t.mock.method(Date, 'now', () => due + 10);
+  await objects.get(id).alarm();
+  assert.equal((await stored()).premiumExpiresAt, mock.sub.expiredAt);
+  const receipt = await stored('payment_ledger:lava:' + mock.contract);
+  assert.equal(receipt.awarded, true);
+  assert.ok(Number.isFinite(Date.parse(receipt.verifiedAt)));
+  await objects.get(id).alarm();
+  assert.deepEqual(await stored('payment_ledger:lava:' + mock.contract), receipt);
+  assert.equal(mock.calls.filter(c => c.method === 'POST').length, 1);
+});
+
 test('a reserve blocks stale new mobile invoices but an open Lava order can still settle', async t => {
   const { env, mock, login, create, stored } = setup(t);
   const { recordPaywallProbe } = await import('./premium_offers.js');
